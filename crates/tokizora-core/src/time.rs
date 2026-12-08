@@ -90,65 +90,6 @@ pub fn project_range(
     })
 }
 
-/// Computes conflict flags and baseline single-column layout metadata on day timed items.
-///
-/// Stream 2 (`layout.rs`) builds multi-column effective-span collision packing on top of
-/// these projected spans.
-pub fn pack_day_timed_items(timed_items: &mut Vec<ProjectedTimedItem>) {
-    timed_items.sort_by(|a, b| {
-        a.effective_start_min
-            .cmp(&b.effective_start_min)
-            .then_with(|| a.start_min.cmp(&b.start_min))
-            .then_with(|| a.end_min.cmp(&b.end_min))
-            .then_with(|| a.item.id.cmp(&b.item.id))
-    });
-
-    for item in timed_items.iter_mut() {
-        item.column_index = 0;
-        item.column_count = 1;
-        item.has_core_conflict = false;
-        item.has_buffer_conflict = false;
-    }
-
-    let len = timed_items.len();
-    for i in 0..len {
-        for j in (i + 1)..len {
-            let (left, right) = {
-                let (head, tail) = timed_items.split_at_mut(j);
-                (&mut head[i], &mut tail[0])
-            };
-
-            let core_overlap = left.start_min < right.end_min && right.start_min < left.end_min;
-            if core_overlap {
-                left.has_core_conflict = true;
-                right.has_core_conflict = true;
-            }
-
-            let left_pre_overlaps_right = left.effective_start_min < left.start_min
-                && left.effective_start_min < right.effective_end_min
-                && right.effective_start_min < left.start_min;
-            let left_post_overlaps_right = left.end_min < left.effective_end_min
-                && left.end_min < right.effective_end_min
-                && right.effective_start_min < left.effective_end_min;
-            let right_pre_overlaps_left = right.effective_start_min < right.start_min
-                && right.effective_start_min < left.effective_end_min
-                && left.effective_start_min < right.start_min;
-            let right_post_overlaps_left = right.end_min < right.effective_end_min
-                && right.end_min < left.effective_end_min
-                && left.effective_start_min < right.effective_end_min;
-
-            if left_pre_overlaps_right
-                || left_post_overlaps_right
-                || right_pre_overlaps_left
-                || right_post_overlaps_left
-            {
-                left.has_buffer_conflict = true;
-                right.has_buffer_conflict = true;
-            }
-        }
-    }
-}
-
 fn project_day_expanded(
     items: &[CalendarItem],
     target_date: Date,
@@ -349,7 +290,7 @@ fn project_day_expanded(
         }
     }
 
-    pack_day_timed_items(&mut timed_items);
+    crate::layout::pack_day_timed_items(&mut timed_items);
 
     let hidden_item_count = timed_items
         .iter()

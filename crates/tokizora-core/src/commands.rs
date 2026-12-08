@@ -1,0 +1,202 @@
+use jiff::civil::DateTime;
+use jiff::{SignedDuration, Timestamp};
+use serde::{Deserialize, Serialize};
+
+use crate::model::{CalendarItem, CoreError, SyncState, TimeMode};
+
+/// Default sync-debounce grace window in milliseconds (5 seconds).
+pub const SYNC_GRACE_WINDOW_MS: i64 = 5_000;
+
+/// Reversible state mutation command executed by `TokizoraEngine`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Command {
+    CreateItem {
+        item: CalendarItem,
+    },
+    UpdateItem {
+        item: CalendarItem,
+    },
+    DeleteItem {
+        item_id: String,
+    },
+    ScheduleItem {
+        item_id: String,
+        time_mode: TimeMode,
+    },
+    BulkShift {
+        item_ids: Vec<String>,
+        delta_min: i32,
+    },
+}
+
+/// Outbound sync action produced after the debounce grace window expires.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncOperationKind {
+    Upsert,
+    Delete,
+}
+
+/// Queued outbound provider sync operation tracked per item ID.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingSyncOperation {
+    pub item_id: String,
+    pub kind: SyncOperationKind,
+    pub item: Option<CalendarItem>,
+    pub deadline_ms: i64,
+}
+
+/// Metadata returned after executing `apply`, `undo`, `redo`, or `bulk_shift_remaining`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineMutationResult {
+    pub undo_label: String,
+    pub affected_ids: Vec<String>,
+    pub pending_sync_deadline_ms: Option<i64>,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub pending_sync_count: usize,
+}
+
+fn default_snapshot_version() -> u32 {
+    1
+}
+
+/// Serializable snapshot of engine items for local persistence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineSnapshot {
+    #[serde(default = "default_snapshot_version")]
+    pub version: u32,
+    #[serde(default)]
+    pub items: Vec<CalendarItem>,
+}
+
+/// Snapshot-based reversible history entry guaranteeing byte-identical Undo/Redo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistoryEntry {
+    pub undo_label: String,
+    pub affected_ids: Vec<String>,
+    pub before_items: Vec<CalendarItem>,
+    pub after_items: Vec<CalendarItem>,
+}
+
+/// Bounded/unbounded Undo-Redo command history stack.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CommandHistory {
+    undo_stack: Vec<HistoryEntry>,
+    redo_stack: Vec<HistoryEntry>,
+}
+
+impl CommandHistory {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn push(&mut self, entry: HistoryEntry) {
+        self.undo_stack.push(entry);
+        self.redo_stack.clear();
+    }
+
+    pub fn pop_undo(&mut self) -> Option<HistoryEntry> {
+        let entry = self.undo_stack.pop()?;
+        self.redo_stack.push(entry.clone());
+        Some(entry)
+    }
+
+    pub fn pop_redo(&mut self) -> Option<HistoryEntry> {
+        let entry = self.redo_stack.pop()?;
+        self.undo_stack.push(entry.clone());
+        Some(entry)
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo_stack.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo_stack.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+    }
+}
+
+/// Transitions synced items to `PendingPush` on local mutation while preserving `LocalOnly`.
+pub(crate) fn dirty_sync_state(sync_state: SyncState) -> SyncState {
+    match sync_state {
+        SyncState::Clean | SyncState::Conflict | SyncState::PendingPush => SyncState::PendingPush,
+        SyncState::LocalOnly => SyncState::LocalOnly,
+    }
+}
+
+/// Shifts a `FixedUtc` or `FloatingLocal` `TimeMode` by `delta_min` minutes.
+pub(crate) fn shift_time_mode(time_mode: &TimeMode, delta_min: i32) -> Result<TimeMode, CoreError> {
+    let delta = SignedDuration::from_mins(delta_min as i64);
+    match time_mode {
+        TimeMode::FixedUtc { start_utc, end_utc } => {
+            let start_ts: Timestamp = start_utc
+                .trim()
+                .parse()
+                .map_err(|e| CoreError::InvalidTimestamp(format!("{start_utc}: {e}")))?;
+            let end_ts: Timestamp = end_utc
+                .trim()
+                .parse()
+                .map_err(|e| CoreError::InvalidTimestamp(format!("{end_utc}: {e}")))?;
+            let new_start = start_ts
+                .checked_add(delta)
+                .map_err(|e| CoreError::InvalidTimestamp(format!("shift overflow: {e}")))?;
+            let new_end = end_ts
+                .checked_add(delta)
+                .map_err(|e| CoreError::InvalidTimestamp(format!("shift overflow: {e}")))?;
+            Ok(TimeMode::FixedUtc {
+                start_utc: new_start.to_string(),
+                end_utc: new_end.to_string(),
+            })
+        }
+        TimeMode::FloatingLocal {
+            start_local,
+            end_local,
+            origin_tz,
+        } => {
+            let start_dt: DateTime = start_local
+                .trim()
+                .parse()
+                .map_err(|e| CoreError::InvalidDateTime(format!("{start_local}: {e}")))?;
+            let end_dt: DateTime = end_local
+                .trim()
+                .parse()
+                .map_err(|e| CoreError::InvalidDateTime(format!("{end_local}: {e}")))?;
+            let new_start = start_dt
+                .checked_add(delta)
+                .map_err(|e| CoreError::InvalidDateTime(format!("shift overflow: {e}")))?;
+            let new_end = end_dt
+                .checked_add(delta)
+                .map_err(|e| CoreError::InvalidDateTime(format!("shift overflow: {e}")))?;
+            Ok(TimeMode::FloatingLocal {
+                start_local: format_civil_datetime(new_start),
+                end_local: format_civil_datetime(new_end),
+                origin_tz: origin_tz.clone(),
+            })
+        }
+        TimeMode::AllDay { .. } | TimeMode::Unscheduled => Err(CoreError::InvalidCommand(
+            "cannot shift all-day or unscheduled time mode by minutes".to_string(),
+        )),
+    }
+}
+
+fn format_civil_datetime(dt: DateTime) -> String {
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
+        dt.year(),
+        dt.month(),
+        dt.day(),
+        dt.hour(),
+        dt.minute(),
+        dt.second()
+    )
+}
