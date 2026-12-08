@@ -1,15 +1,255 @@
 /* tslint:disable */
 /* eslint-disable */
 
+export type CoreErrorKind =
+| 'invalidTimeZone'
+| 'invalidTimestamp'
+| 'invalidDateTime'
+| 'invalidDate'
+| 'invalidTimeRange'
+| 'invalidRecurrenceRule'
+| 'itemNotFound'
+| 'invalidCommand'
+| 'parseError'
+| 'serializationError'
+| 'invalidArgument';
+
+export interface TokizoraWasmError extends Error {
+    kind: CoreErrorKind;
+}
+
+export type ItemKind = 'context' | 'event' | 'task' | 'tbdDraft';
+
+export type SyncState = 'localOnly' | 'clean' | 'pendingPush' | 'conflict';
+
+export type TimeMode =
+| { kind: 'fixedUtc'; startUtc: string; endUtc: string }
+| { kind: 'floatingLocal'; startLocal: string; endLocal: string; originTz?: string | null }
+| { kind: 'allDay'; startDate: string; endDate: string }
+| { kind: 'unscheduled' };
+
+export interface Buffers {
+    prepMin: number;
+    travelMin: number;
+    recoveryMin: number;
+}
+
+export interface ChecklistItem {
+    id: string;
+    label: string;
+    done: boolean;
+}
+
+export interface CalendarItem {
+    id: string;
+    calendarId: string;
+    externalId?: string | null;
+    icalUid?: string | null;
+    kind: ItemKind;
+    title: string;
+    notes: string;
+    location: string;
+    timeMode: TimeMode;
+    buffers: Buffers;
+    rrule?: string | null;
+    recurrenceMasterId?: string | null;
+    originalStartUtc?: string | null;
+    isCancelled: boolean;
+    isCompleted: boolean;
+    checklist: ChecklistItem[];
+    colorHex?: string | null;
+    syncState: SyncState;
+}
+
+export interface QuietHoursConfig {
+    startMin?: number;
+    endMin?: number;
+    collapsed?: boolean;
+    seamPx?: number;
+    pxPerHour?: number;
+}
+
+export interface QuietHoursSummary {
+    startMin: number;
+    endMin: number;
+    collapsed: boolean;
+    seamPx: number;
+    gridStartMin: number;
+    totalGridPx: number;
+    hiddenItemCount: number;
+    label: string;
+}
+
+export interface LayoutSpan {
+    startMin: number;
+    endMin: number;
+    durationMin: number;
+    topPx: number;
+    heightPx: number;
+    topNorm: number;
+    heightNorm: number;
+}
+
+export interface ProjectedTimedItem {
+    item: CalendarItem;
+    occurrenceId: string;
+    date: string;
+    startLabel: string;
+    endLabel: string;
+    isFloating: boolean;
+    isRecurring: boolean;
+    startMin: number;
+    endMin: number;
+    effectiveStartMin: number;
+    effectiveEndMin: number;
+    columnIndex: number;
+    columnCount: number;
+    coreSpan: LayoutSpan;
+    prepWing: LayoutSpan | null;
+    travelWing: LayoutSpan | null;
+    recoveryWing: LayoutSpan | null;
+    hasBufferConflict: boolean;
+    hasCoreConflict: boolean;
+}
+
+export interface ProjectedDay {
+    date: string;
+    viewTz: string;
+    contextRibbons: CalendarItem[];
+    allDayItems: CalendarItem[];
+    timedItems: ProjectedTimedItem[];
+    quietHours: QuietHoursSummary;
+}
+
+export interface ProjectedRange {
+    startDate: string;
+    endDate: string;
+    viewTz: string;
+    days: ProjectedDay[];
+    contextRibbons: CalendarItem[];
+}
+
+export type ParsedTokenKind =
+| 'kind'
+| 'title'
+| 'date'
+| 'time'
+| 'duration'
+| 'buffer'
+| 'timeMode'
+| 'location';
+
+export interface ParsedToken {
+    kind: ParsedTokenKind;
+    raw: string;
+    label: string;
+    startIndex: number;
+    endIndex: number;
+}
+
+export interface ParsedQuickAdd {
+    draft: CalendarItem;
+    tokens: ParsedToken[];
+    summary: string;
+}
+
+export type Command =
+| { kind: 'createItem'; item: CalendarItem }
+| { kind: 'updateItem'; item: CalendarItem }
+| { kind: 'deleteItem'; itemId: string }
+| { kind: 'scheduleItem'; itemId: string; timeMode: TimeMode }
+| { kind: 'bulkShift'; itemIds: string[]; deltaMin: number };
+
+export type SyncOperationKind = 'upsert' | 'delete';
+
+export interface PendingSyncOperation {
+    itemId: string;
+    kind: SyncOperationKind;
+    item: CalendarItem | null;
+    deadlineMs: number;
+}
+
+export interface EngineMutationResult {
+    undoLabel: string;
+    affectedIds: string[];
+    pendingSyncDeadlineMs: number | null;
+    canUndo: boolean;
+    canRedo: boolean;
+    pendingSyncCount: number;
+}
+
+export interface EngineSnapshot {
+    version?: number;
+    items: CalendarItem[];
+}
+
+
+
+export class WasmEngine {
+    free(): void;
+    [Symbol.dispose](): void;
+    applyCommand(command: Command, now_ms?: number | null): EngineMutationResult;
+    bulkShiftRemaining(date_str: string, after_minute: number, delta_min: number, view_tz: string, now_ms?: number | null): EngineMutationResult;
+    canRedo(): boolean;
+    canUndo(): boolean;
+    exportSnapshotJson(): string;
+    exportSnapshot(): EngineSnapshot;
+    flushDueSync(now_ms?: number | null): PendingSyncOperation[];
+    static fromSnapshot(snapshot: string | EngineSnapshot): WasmEngine;
+    getItem(item_id: string): CalendarItem | null;
+    getVersion(): string;
+    listItems(): CalendarItem[];
+    listUnscheduled(): CalendarItem[];
+    constructor(initial_items?: CalendarItem[] | null);
+    nextSyncDeadlineMs(): number | undefined;
+    parseQuickAdd(input: string, reference_local: string, view_tz: string): ParsedQuickAdd;
+    pendingSyncCount(): number;
+    pendingSyncOperations(): PendingSyncOperation[];
+    projectDay(date_str: string, view_tz: string, quiet_hours?: QuietHoursConfig | null): ProjectedDay;
+    projectRange(start_date: string, end_date: string, view_tz: string, quiet_hours?: QuietHoursConfig | null): ProjectedRange;
+    redo(now_ms?: number | null): EngineMutationResult | null;
+    undo(now_ms?: number | null): EngineMutationResult | null;
+}
+
+export function parseQuickAdd(input: string, reference_local: string, view_tz: string): ParsedQuickAdd;
+
 export function wasm_version(): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_wasmengine_free: (a: number, b: number) => void;
+    readonly parseQuickAdd: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wasm_version: () => [number, number];
-    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly wasmengine_applyCommand: (a: number, b: any, c: number, d: number) => [number, number, number];
+    readonly wasmengine_bulkShiftRemaining: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number];
+    readonly wasmengine_canRedo: (a: number) => number;
+    readonly wasmengine_canUndo: (a: number) => number;
+    readonly wasmengine_exportSnapshot: (a: number) => [number, number, number];
+    readonly wasmengine_exportSnapshotJson: (a: number) => [number, number, number, number];
+    readonly wasmengine_flushDueSync: (a: number, b: number, c: number) => [number, number, number];
+    readonly wasmengine_fromSnapshot: (a: any) => [number, number, number];
+    readonly wasmengine_getItem: (a: number, b: number, c: number) => [number, number, number];
+    readonly wasmengine_getVersion: (a: number) => [number, number];
+    readonly wasmengine_listItems: (a: number) => [number, number, number];
+    readonly wasmengine_listUnscheduled: (a: number) => [number, number, number];
+    readonly wasmengine_new: (a: any) => [number, number, number];
+    readonly wasmengine_nextSyncDeadlineMs: (a: number) => [number, number];
+    readonly wasmengine_parseQuickAdd: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
+    readonly wasmengine_pendingSyncCount: (a: number) => number;
+    readonly wasmengine_pendingSyncOperations: (a: number) => [number, number, number];
+    readonly wasmengine_projectDay: (a: number, b: number, c: number, d: number, e: number, f: any) => [number, number, number];
+    readonly wasmengine_projectRange: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: any) => [number, number, number];
+    readonly wasmengine_redo: (a: number, b: number, c: number) => [number, number, number];
+    readonly wasmengine_undo: (a: number, b: number, c: number) => [number, number, number];
+    readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_exn_store: (a: number) => void;
+    readonly __externref_table_alloc: () => number;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }
 
