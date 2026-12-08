@@ -1,0 +1,528 @@
+import type { QuietHoursSummary, TimeMode } from '../bridge';
+
+export interface TimezoneOption {
+  tz: string;
+  label: string;
+  shortLabel: string;
+}
+
+export const TIMEZONE_OPTIONS: readonly TimezoneOption[] = [
+  { tz: 'America/Los_Angeles', label: 'Los Angeles (LA)', shortLabel: 'LA' },
+  { tz: 'Asia/Tokyo', label: 'Tokyo (JST)', shortLabel: 'JST' },
+  { tz: 'America/New_York', label: 'New York (ET)', shortLabel: 'ET' },
+  { tz: 'UTC', label: 'UTC', shortLabel: 'UTC' },
+] as const;
+
+export function getTimezoneOption(tz: string): TimezoneOption {
+  const found = TIMEZONE_OPTIONS.find((opt) => opt.tz === tz);
+  if (found) {
+    return found;
+  }
+  const parts = tz.split('/');
+  const city = (parts[parts.length - 1] ?? tz).replace(/_/g, ' ');
+  return { tz, label: city, shortLabel: city.slice(0, 4).toUpperCase() };
+}
+
+function pad2(n: number): string {
+  return String(Math.trunc(n)).padStart(2, '0');
+}
+
+export function parseDateParts(dateStr: string): [number, number, number] {
+  const trimmed = dateStr.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!match) {
+    throw new Error(`Invalid YYYY-MM-DD date string: ${dateStr}`);
+  }
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  const check = new Date(Date.UTC(y, m - 1, d));
+  if (
+    check.getUTCFullYear() !== y ||
+    check.getUTCMonth() + 1 !== m ||
+    check.getUTCDate() !== d
+  ) {
+    throw new Error(`Invalid calendar date: ${dateStr}`);
+  }
+  return [y, m, d];
+}
+
+export function addDays(dateStr: string, deltaDays: number): string {
+  const [y, m, d] = parseDateParts(dateStr);
+  const utc = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return `${utc.getUTCFullYear()}-${pad2(utc.getUTCMonth() + 1)}-${pad2(utc.getUTCDate())}`;
+}
+
+export function getMondayOfWeek(dateStr: string): string {
+  const [y, m, d] = parseDateParts(dateStr);
+  const utc = new Date(Date.UTC(y, m - 1, d));
+  const dayOfWeek = utc.getUTCDay(); // 0=Sun..6=Sat
+  const offsetToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  return addDays(dateStr, offsetToMonday);
+}
+
+export function getWeekDates(anchorDateStr: string): string[] {
+  const monday = getMondayOfWeek(anchorDateStr);
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+}
+
+export function getRolling4WeekDates(anchorDateStr: string): string[] {
+  const monday = getMondayOfWeek(anchorDateStr);
+  return Array.from({ length: 28 }, (_, i) => addDays(monday, i));
+}
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const;
+
+const MONTH_SHORT_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+const WEEKDAY_SHORT_NAMES = [
+  'Sun',
+  'Mon',
+  'Tue',
+  'Wed',
+  'Thu',
+  'Fri',
+  'Sat',
+] as const;
+
+export function formatMonthYear(dateStr: string): string {
+  const [y, m] = parseDateParts(dateStr);
+  return `${MONTH_NAMES[m - 1] ?? ''} ${y}`;
+}
+
+export interface DayHeaderParts {
+  weekdayShort: string;
+  dayNumber: string;
+  monthShort: string;
+  isFirstOfMonth: boolean;
+}
+
+export function formatDayHeaderParts(dateStr: string): DayHeaderParts {
+  const [y, m, d] = parseDateParts(dateStr);
+  const utc = new Date(Date.UTC(y, m - 1, d));
+  return {
+    weekdayShort: WEEKDAY_SHORT_NAMES[utc.getUTCDay()] ?? '',
+    dayNumber: String(d),
+    monthShort: MONTH_SHORT_NAMES[m - 1] ?? '',
+    isFirstOfMonth: d === 1,
+  };
+}
+
+export function formatDayHeader(dateStr: string): string {
+  const parts = formatDayHeaderParts(dateStr);
+  return `${parts.weekdayShort} ${parts.dayNumber}`;
+}
+
+export function formatMinutes(min: number): string {
+  const clamped = Math.max(0, Math.min(1440, Math.round(min)));
+  if (clamped === 1440) {
+    return '24:00';
+  }
+  const hh = Math.floor(clamped / 60);
+  const mm = clamped % 60;
+  return `${pad2(hh)}:${pad2(mm)}`;
+}
+
+export function formatDuration(min: number): string {
+  const total = Math.max(0, Math.round(min));
+  const hours = Math.floor(total / 60);
+  const mins = total % 60;
+  if (hours > 0 && mins > 0) {
+    return `${hours}h ${mins}m`;
+  }
+  if (hours > 0) {
+    return `${hours}h`;
+  }
+  return `${mins}m`;
+}
+
+export function parseTimeToMinutes(timeStr: string): number {
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(timeStr.trim());
+  if (!match) {
+    return 0;
+  }
+  const hh = Math.max(0, Math.min(24, Number(match[1])));
+  const mm = Math.max(0, Math.min(59, Number(match[2])));
+  if (hh === 24) {
+    return 1440;
+  }
+  return hh * 60 + mm;
+}
+
+interface ZonedWallClockParts {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+}
+
+function getZonedWallClockParts(
+  utcMs: number,
+  timeZone: string,
+): ZonedWallClockParts {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
+  const parts = formatter.formatToParts(new Date(utcMs));
+  const read = (type: Intl.DateTimeFormatPartTypes): number => {
+    const found = parts.find((p) => p.type === type);
+    return found ? Number(found.value) : 0;
+  };
+  return {
+    year: read('year'),
+    month: read('month'),
+    day: read('day'),
+    hour: read('hour') % 24,
+    minute: read('minute'),
+    second: read('second'),
+  };
+}
+
+export interface ZonedNowInfo {
+  dateStr: string;
+  minuteOfDay: number;
+  localDateTimeStr: string;
+}
+
+export function getNowInTimeZone(
+  viewTz: string,
+  now: Date = new Date(),
+): ZonedNowInfo {
+  const parts = getZonedWallClockParts(now.getTime(), viewTz);
+  const dateStr = `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`;
+  const minuteOfDay = parts.hour * 60 + parts.minute;
+  const localDateTimeStr = `${dateStr}T${pad2(parts.hour)}:${pad2(parts.minute)}:${pad2(parts.second)}`;
+  return {
+    dateStr,
+    minuteOfDay,
+    localDateTimeStr,
+  };
+}
+
+function normalizeTimeWithSeconds(timeStr: string): [number, number, number] {
+  const parts = timeStr.trim().split(':').map((p) => Number(p));
+  const hh = Number.isFinite(parts[0]) ? parts[0] : 0;
+  const mm = Number.isFinite(parts[1]) ? parts[1] : 0;
+  const ss = Number.isFinite(parts[2]) ? parts[2] : 0;
+  return [hh, mm, ss];
+}
+
+export function zonedLocalToUtcIso(
+  dateStr: string,
+  timeStr: string,
+  tz: string,
+): string {
+  const [y, m, d] = parseDateParts(dateStr);
+  const [hh, mm, ss] = normalizeTimeWithSeconds(timeStr);
+  const targetAsUtcMs = Date.UTC(y, m - 1, d, hh, mm, ss);
+
+  let utcMs = targetAsUtcMs;
+  for (let i = 0; i < 3; i += 1) {
+    const z = getZonedWallClockParts(utcMs, tz);
+    const zonedAsUtcMs = Date.UTC(
+      z.year,
+      z.month - 1,
+      z.day,
+      z.hour,
+      z.minute,
+      z.second,
+    );
+    const diffMs = targetAsUtcMs - zonedAsUtcMs;
+    if (diffMs === 0) {
+      break;
+    }
+    utcMs += diffMs;
+  }
+
+  return new Date(utcMs).toISOString().replace('.000Z', 'Z');
+}
+
+export interface ZonedParts {
+  dateStr: string;
+  timeStr: string;
+  timeWithSeconds: string;
+  minuteOfDay: number;
+}
+
+export function utcIsoToZonedParts(utcIso: string, tz: string): ZonedParts {
+  const ms = Date.parse(utcIso);
+  if (!Number.isFinite(ms)) {
+    throw new Error(`Invalid UTC ISO timestamp: ${utcIso}`);
+  }
+  const parts = getZonedWallClockParts(ms, tz);
+  const dateStr = `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`;
+  const timeStr = `${pad2(parts.hour)}:${pad2(parts.minute)}`;
+  const timeWithSeconds = `${timeStr}:${pad2(parts.second)}`;
+  const minuteOfDay = parts.hour * 60 + parts.minute;
+  return {
+    dateStr,
+    timeStr,
+    timeWithSeconds,
+    minuteOfDay,
+  };
+}
+
+export function buildTimeModeForSlot(
+  dateStr: string,
+  startMin: number,
+  durationMin: number,
+  kind: 'fixedUtc' | 'floatingLocal',
+  viewTz: string,
+): TimeMode {
+  const safeStartMin = Math.max(0, Math.min(1439, Math.round(startMin)));
+  const safeDuration = Math.max(15, Math.round(durationMin));
+  const totalEndMin = safeStartMin + safeDuration;
+  const dayOffset = Math.floor(totalEndMin / 1440);
+  const endMinInDay = totalEndMin % 1440;
+
+  const startTimeSec = `${formatMinutes(safeStartMin)}:00`;
+  const endDateStr = dayOffset > 0 ? addDays(dateStr, dayOffset) : dateStr;
+  const endTimeSec = `${formatMinutes(endMinInDay)}:00`;
+
+  if (kind === 'floatingLocal') {
+    return {
+      kind: 'floatingLocal',
+      startLocal: `${dateStr}T${startTimeSec}`,
+      endLocal: `${endDateStr}T${endTimeSec}`,
+      originTz: viewTz,
+    };
+  }
+
+  const startUtc = zonedLocalToUtcIso(dateStr, startTimeSec, viewTz);
+  let endUtc = zonedLocalToUtcIso(endDateStr, endTimeSec, viewTz);
+  const startMs = Date.parse(startUtc);
+  const endMs = Date.parse(endUtc);
+  if (Number.isFinite(startMs) && (!Number.isFinite(endMs) || endMs <= startMs)) {
+    endUtc = new Date(startMs + safeDuration * 60_000)
+      .toISOString()
+      .replace('.000Z', 'Z');
+  }
+
+  return {
+    kind: 'fixedUtc',
+    startUtc,
+    endUtc,
+  };
+}
+
+function splitCivilDateTime(dt: string): { dateStr: string; timeWithSeconds: string } {
+  const [datePart, timePart = '09:00:00'] = dt.trim().split('T');
+  const [hh, mm, ss] = normalizeTimeWithSeconds(timePart);
+  return {
+    dateStr: datePart,
+    timeWithSeconds: `${pad2(hh)}:${pad2(mm)}:${pad2(ss)}`,
+  };
+}
+
+export function convertItemTimeMode(
+  timeMode: TimeMode,
+  targetKind: 'fixedUtc' | 'floatingLocal',
+  viewTz: string,
+): TimeMode {
+  if (timeMode.kind === targetKind) {
+    return timeMode;
+  }
+
+  if (timeMode.kind === 'fixedUtc' && targetKind === 'floatingLocal') {
+    const start = utcIsoToZonedParts(timeMode.startUtc, viewTz);
+    const end = utcIsoToZonedParts(timeMode.endUtc, viewTz);
+    return {
+      kind: 'floatingLocal',
+      startLocal: `${start.dateStr}T${start.timeWithSeconds}`,
+      endLocal: `${end.dateStr}T${end.timeWithSeconds}`,
+      originTz: viewTz,
+    };
+  }
+
+  if (timeMode.kind === 'floatingLocal' && targetKind === 'fixedUtc') {
+    const start = splitCivilDateTime(timeMode.startLocal);
+    const end = splitCivilDateTime(timeMode.endLocal);
+    const startUtc = zonedLocalToUtcIso(start.dateStr, start.timeWithSeconds, viewTz);
+    let endUtc = zonedLocalToUtcIso(end.dateStr, end.timeWithSeconds, viewTz);
+    const startMs = Date.parse(startUtc);
+    const endMs = Date.parse(endUtc);
+    if (Number.isFinite(startMs) && (!Number.isFinite(endMs) || endMs < startMs)) {
+      const civilStartMs = Date.parse(`${start.dateStr}T${start.timeWithSeconds}Z`);
+      const civilEndMs = Date.parse(`${end.dateStr}T${end.timeWithSeconds}Z`);
+      const civilDurationMs =
+        Number.isFinite(civilStartMs) && Number.isFinite(civilEndMs) && civilEndMs >= civilStartMs
+          ? civilEndMs - civilStartMs
+          : 60 * 60_000;
+      endUtc = new Date(startMs + civilDurationMs)
+        .toISOString()
+        .replace('.000Z', 'Z');
+    }
+    return {
+      kind: 'fixedUtc',
+      startUtc,
+      endUtc,
+    };
+  }
+
+  if (timeMode.kind === 'allDay') {
+    return buildTimeModeForSlot(
+      timeMode.startDate,
+      9 * 60,
+      60,
+      targetKind,
+      viewTz,
+    );
+  }
+
+  return timeMode;
+}
+
+function shiftCivilDateTime(dtStr: string, deltaMin: number): string {
+  const { dateStr, timeWithSeconds } = splitCivilDateTime(dtStr);
+  const [y, m, d] = parseDateParts(dateStr);
+  const [hh, mm, ss] = normalizeTimeWithSeconds(timeWithSeconds);
+  const shiftedMs = Date.UTC(y, m - 1, d, hh, mm, ss) + deltaMin * 60_000;
+  const shifted = new Date(shiftedMs);
+  return `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())}T${pad2(shifted.getUTCHours())}:${pad2(shifted.getUTCMinutes())}:${pad2(shifted.getUTCSeconds())}`;
+}
+
+export function shiftTimeModeByMinutes(
+  timeMode: TimeMode,
+  deltaMin: number,
+): TimeMode {
+  if (deltaMin === 0) {
+    return timeMode;
+  }
+
+  if (timeMode.kind === 'fixedUtc') {
+    const startMs = Date.parse(timeMode.startUtc);
+    const endMs = Date.parse(timeMode.endUtc);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
+      return timeMode;
+    }
+    return {
+      kind: 'fixedUtc',
+      startUtc: new Date(startMs + deltaMin * 60_000)
+        .toISOString()
+        .replace('.000Z', 'Z'),
+      endUtc: new Date(endMs + deltaMin * 60_000)
+        .toISOString()
+        .replace('.000Z', 'Z'),
+    };
+  }
+
+  if (timeMode.kind === 'floatingLocal') {
+    return {
+      kind: 'floatingLocal',
+      startLocal: shiftCivilDateTime(timeMode.startLocal, deltaMin),
+      endLocal: shiftCivilDateTime(timeMode.endLocal, deltaMin),
+      originTz: timeMode.originTz ?? null,
+    };
+  }
+
+  return timeMode;
+}
+
+export function minuteToGridY(
+  minute: number,
+  quietHours: QuietHoursSummary,
+  pxPerHour: number,
+): number {
+  const finiteMin = Number.isFinite(minute) ? minute : 0;
+  const safePxPerHour = Number.isFinite(pxPerHour) && pxPerHour > 0 ? pxPerHour : 64;
+  const clamped = Math.max(0, Math.min(1440, finiteMin));
+  if (!quietHours.collapsed) {
+    return (clamped / 60) * safePxPerHour;
+  }
+  const qhStart = quietHours.startMin;
+  const qhEnd = quietHours.endMin;
+  if (clamped <= qhStart) {
+    return (clamped / 60) * safePxPerHour;
+  }
+  const prePx = (qhStart / 60) * safePxPerHour;
+  if (clamped <= qhEnd) {
+    const span = qhEnd - qhStart;
+    if (span <= 0) {
+      return prePx;
+    }
+    return prePx + ((clamped - qhStart) / span) * quietHours.seamPx;
+  }
+  return prePx + quietHours.seamPx + ((clamped - qhEnd) / 60) * safePxPerHour;
+}
+
+export function gridYToMinute(
+  y: number,
+  quietHours: QuietHoursSummary,
+  pxPerHour: number,
+  snapMin: number = 15,
+): number {
+  const safeY = Number.isFinite(y) ? Math.max(0, y) : 0;
+  const safePxPerHour = Number.isFinite(pxPerHour) && pxPerHour > 0 ? pxPerHour : 64;
+  const safeSnap = Number.isFinite(snapMin) && snapMin > 0 ? snapMin : 15;
+  let rawMin: number;
+
+  if (!quietHours.collapsed) {
+    rawMin = (safeY / safePxPerHour) * 60;
+  } else {
+    const qhStart = quietHours.startMin;
+    const qhEnd = quietHours.endMin;
+    const prePx = (qhStart / 60) * safePxPerHour;
+    const seamEndPx = prePx + quietHours.seamPx;
+
+    if (safeY <= prePx) {
+      rawMin = (safeY / safePxPerHour) * 60;
+    } else if (safeY <= seamEndPx) {
+      const span = qhEnd - qhStart;
+      rawMin =
+        quietHours.seamPx > 0
+          ? qhStart + ((safeY - prePx) / quietHours.seamPx) * span
+          : qhStart;
+    } else {
+      rawMin = qhEnd + ((safeY - seamEndPx) / safePxPerHour) * 60;
+    }
+  }
+
+  const clamped = Math.max(0, Math.min(1425, rawMin));
+  const snapped = Math.round(clamped / safeSnap) * safeSnap;
+  return Math.max(0, Math.min(1425, snapped));
+}
+
+let idCounter = 0;
+
+export function createItemId(prefix: string = 'item'): string {
+  idCounter += 1;
+  const timePart = Date.now().toString(36);
+  const countPart = idCounter.toString(36);
+  const randPart = Math.floor(Math.random() * 0xffff).toString(36);
+  return `${prefix}-${timePart}-${countPart}-${randPart}`;
+}

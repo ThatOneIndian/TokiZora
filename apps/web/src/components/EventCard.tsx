@@ -1,0 +1,577 @@
+import React, { useState } from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type GestureResponderEvent,
+} from 'react-native';
+import type { CalendarItem, LayoutSpan, ProjectedTimedItem } from '../bridge';
+import { useTheme } from '../theme/ThemeContext';
+import { computeEventCardGeometry } from '../utils/eventLayout';
+import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
+
+export interface EventCardProps {
+  projected: ProjectedTimedItem;
+  isSelected?: boolean;
+  onPress: (item: CalendarItem) => void;
+  onNudge: (projected: ProjectedTimedItem, deltaMin: number) => void;
+  onToggleComplete: (projected: ProjectedTimedItem) => void;
+}
+
+function resolveAccentColor(
+  projected: ProjectedTimedItem,
+  tokens: ReturnType<typeof useTheme>['tokens'],
+): string {
+  const { item, isFloating } = projected;
+  if (item.colorHex) {
+    return item.colorHex;
+  }
+  if (isFloating) {
+    return tokens.teal;
+  }
+  if (item.kind === 'task') {
+    return tokens.gold;
+  }
+  return tokens.blue;
+}
+
+interface WingBlockProps {
+  span: LayoutSpan & { topOffset: number };
+  hatchVar: string;
+  label: string;
+  borderColor: string;
+  textColor: string;
+  position: 'top' | 'middle' | 'bottom';
+}
+
+function WingBlock({
+  span,
+  hatchVar,
+  label,
+  borderColor,
+  textColor,
+  position,
+}: WingBlockProps): React.ReactElement | null {
+  const { typography } = useTheme();
+
+  if (span.heightPx <= 0.5) {
+    return null;
+  }
+
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        styles.wing,
+        webViewStyle({
+          backgroundImage: hatchVar,
+        }),
+        position === 'top'
+          ? styles.wingTop
+          : position === 'middle'
+            ? styles.wingMiddle
+            : styles.wingBottom,
+        {
+          top: span.topOffset,
+          height: span.heightPx,
+          borderColor,
+        },
+      ]}
+    >
+      {span.heightPx >= 12 && (
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.wingText,
+            typography.tabularNumsStyle,
+            {
+              fontFamily: typography.uiFont,
+              color: textColor,
+            },
+          ]}
+        >
+          {label}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+export function EventCard({
+  projected,
+  isSelected = false,
+  onPress,
+  onNudge,
+  onToggleComplete,
+}: EventCardProps): React.ReactElement {
+  const { tokens, typography } = useTheme();
+  const [hovered, setHovered] = useState(false);
+
+  const {
+    item,
+    startLabel,
+    endLabel,
+    isFloating,
+    isRecurring,
+    columnIndex,
+    columnCount,
+    hasBufferConflict,
+    hasCoreConflict,
+  } = projected;
+
+  const geometry = computeEventCardGeometry(projected);
+  const {
+    outerTop,
+    outerHeight,
+    coreTopOffset,
+    coreHeight: renderedCoreHeight,
+    prepSpan,
+    travelSpan,
+    recoverySpan,
+  } = geometry;
+
+  const safeCols = Math.max(1, columnCount);
+  const leftPct = `${(columnIndex / safeCols) * 100}%` as const;
+  const widthPct = `${100 / safeCols}%` as const;
+
+  const accent = resolveAccentColor(projected, tokens);
+  const showControls = hovered || isSelected;
+  const isCompact = renderedCoreHeight < 46;
+  const showLocation =
+    renderedCoreHeight >= 54 && item.location.trim().length > 0;
+  const doneChecklist = item.checklist.filter((c) => c.done).length;
+  const totalChecklist = item.checklist.length;
+
+  const coreBorderColor =
+    hasCoreConflict || hasBufferConflict
+      ? tokens.coral
+      : isSelected || hovered
+        ? tokens.borderHover
+        : tokens.border;
+
+  const handleStopProp = (
+    e: GestureResponderEvent,
+    fn: () => void,
+  ): void => {
+    e.stopPropagation?.();
+    fn();
+  };
+
+  return (
+    <View
+      style={[
+        styles.outerContainer,
+        {
+          top: outerTop,
+          height: outerHeight,
+          left: leftPct,
+          width: widthPct,
+          zIndex: isSelected ? 24 : hovered ? 22 : 12 + columnIndex,
+        },
+      ]}
+    >
+      {prepSpan && (
+        <WingBlock
+          span={prepSpan}
+          hatchVar="var(--tz-hatch-prep)"
+          label={`${prepSpan.durationMin}m prep`}
+          borderColor={hasBufferConflict ? tokens.coral : tokens.goldSoft}
+          textColor={hasBufferConflict ? tokens.coral : tokens.gold}
+          position="top"
+        />
+      )}
+
+      {travelSpan && (
+        <WingBlock
+          span={travelSpan}
+          hatchVar="var(--tz-hatch-travel)"
+          label={`${travelSpan.durationMin}m travel`}
+          borderColor={hasBufferConflict ? tokens.coral : tokens.tealSoft}
+          textColor={hasBufferConflict ? tokens.coral : tokens.teal}
+          position={prepSpan ? 'middle' : 'top'}
+        />
+      )}
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${item.title} ${startLabel} to ${endLabel}`}
+        onHoverIn={() => setHovered(true)}
+        onHoverOut={() => setHovered(false)}
+        onPress={() => onPress(item)}
+        style={[
+          styles.coreCard,
+          glassBlurStyle(14),
+          webViewStyle({
+            cursor: 'pointer',
+            transition: 'border-color 140ms ease, box-shadow 140ms ease',
+          }),
+          {
+            top: coreTopOffset,
+            height: renderedCoreHeight,
+            backgroundColor: tokens.glass,
+            borderColor: coreBorderColor,
+            borderLeftColor: accent,
+            opacity: item.isCompleted ? 0.62 : 1,
+          },
+        ]}
+      >
+        <View style={styles.topRow}>
+          <View style={styles.metaLeft}>
+            {item.kind === 'task' && (
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: item.isCompleted }}
+                onPress={(e) =>
+                  handleStopProp(e, () => onToggleComplete(projected))
+                }
+                style={[
+                  styles.checkbox,
+                  webViewStyle({ cursor: 'pointer' }),
+                  {
+                    borderColor: item.isCompleted ? tokens.gold : tokens.textMuted,
+                    backgroundColor: item.isCompleted
+                      ? tokens.gold
+                      : 'transparent',
+                  },
+                ]}
+              >
+                {item.isCompleted && (
+                  <Text style={[styles.checkmark, { color: tokens.sky }]}>
+                    ✓
+                  </Text>
+                )}
+              </Pressable>
+            )}
+
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.timeLabel,
+                typography.tabularNumsStyle,
+                {
+                  fontFamily: typography.uiFont,
+                  color: tokens.textSecondary,
+                },
+              ]}
+            >
+              {startLabel}–{endLabel}
+            </Text>
+
+            {isFloating && (
+              <View
+                style={[
+                  styles.localBadge,
+                  { backgroundColor: tokens.tealSoft },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.localBadgeText,
+                    { fontFamily: typography.uiFont, color: tokens.teal },
+                  ]}
+                >
+                  LOCAL
+                </Text>
+              </View>
+            )}
+
+            {isRecurring && (
+              <Text
+                style={[
+                  styles.recurringGlyph,
+                  { color: tokens.textSecondary },
+                ]}
+              >
+                ↻
+              </Text>
+            )}
+
+            {(hasBufferConflict || hasCoreConflict) && (
+              <View
+                style={[
+                  styles.conflictPill,
+                  { backgroundColor: tokens.coralSoft },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.conflictText,
+                    { fontFamily: typography.uiFont, color: tokens.coral },
+                  ]}
+                >
+                  !
+                </Text>
+              </View>
+            )}
+          </View>
+
+          {showControls && (
+            <View style={styles.nudgeRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Nudge 15 minutes earlier"
+                onPress={(e) => handleStopProp(e, () => onNudge(projected, -15))}
+                style={[
+                  styles.nudgeBtn,
+                  webViewStyle({ cursor: 'pointer' }),
+                  {
+                    backgroundColor: tokens.elevated,
+                    borderColor: tokens.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.nudgeText,
+                    typography.tabularNumsStyle,
+                    {
+                      fontFamily: typography.uiFont,
+                      color: tokens.textSecondary,
+                    },
+                  ]}
+                >
+                  -15m
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Nudge 15 minutes later"
+                onPress={(e) => handleStopProp(e, () => onNudge(projected, 15))}
+                style={[
+                  styles.nudgeBtn,
+                  webViewStyle({ cursor: 'pointer' }),
+                  {
+                    backgroundColor: tokens.elevated,
+                    borderColor: tokens.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.nudgeText,
+                    typography.tabularNumsStyle,
+                    {
+                      fontFamily: typography.uiFont,
+                      color: tokens.textSecondary,
+                    },
+                  ]}
+                >
+                  +15m
+                </Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.titleRow}>
+          <Text
+            numberOfLines={isCompact ? 1 : 2}
+            style={[
+              styles.title,
+              item.isCompleted && styles.completedTitle,
+              {
+                fontFamily: typography.uiFont,
+                color: tokens.textPrimary,
+                fontSize: isCompact ? 11.5 : 13,
+              },
+            ]}
+          >
+            {item.title}
+          </Text>
+
+          {totalChecklist > 0 && (
+            <View
+              style={[
+                styles.checklistBadge,
+                { backgroundColor: tokens.surface, borderColor: tokens.border },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.checklistText,
+                  typography.tabularNumsStyle,
+                  { fontFamily: typography.uiFont, color: tokens.textSecondary },
+                ]}
+              >
+                {doneChecklist}/{totalChecklist}
+              </Text>
+            </View>
+          )}
+        </View>
+
+        {showLocation && (
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.location,
+              webTextStyle({ whiteSpace: 'nowrap', textOverflow: 'ellipsis' }),
+              {
+                fontFamily: typography.uiFont,
+                color: tokens.textMuted,
+              },
+            ]}
+          >
+            {item.location}
+          </Text>
+        )}
+      </Pressable>
+
+      {recoverySpan && (
+        <WingBlock
+          span={recoverySpan}
+          hatchVar="var(--tz-hatch-recovery)"
+          label={`${recoverySpan.durationMin}m recovery`}
+          borderColor={hasBufferConflict ? tokens.coral : tokens.blueSoft}
+          textColor={hasBufferConflict ? tokens.coral : tokens.blue}
+          position="bottom"
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  outerContainer: {
+    position: 'absolute',
+    paddingHorizontal: 2,
+  },
+  wing: {
+    position: 'absolute',
+    left: 2,
+    right: 2,
+    borderWidth: 1,
+    paddingHorizontal: 6,
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  wingTop: {
+    borderTopLeftRadius: 6,
+    borderTopRightRadius: 6,
+    borderBottomWidth: 0,
+  },
+  wingMiddle: {
+    borderRadius: 0,
+    borderBottomWidth: 0,
+  },
+  wingBottom: {
+    borderBottomLeftRadius: 6,
+    borderBottomRightRadius: 6,
+    borderTopWidth: 0,
+  },
+  wingText: {
+    fontSize: 10,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  coreCard: {
+    position: 'absolute',
+    left: 2,
+    right: 2,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderLeftWidth: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    overflow: 'hidden',
+    gap: 2,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+  },
+  metaLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flexShrink: 1,
+    overflow: 'hidden',
+  },
+  checkbox: {
+    width: 13,
+    height: 13,
+    borderRadius: 3.5,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkmark: {
+    fontSize: 9,
+    fontWeight: '700',
+    lineHeight: 10,
+  },
+  timeLabel: {
+    fontSize: 10.5,
+    fontWeight: '500',
+  },
+  localBadge: {
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 4,
+  },
+  localBadgeText: {
+    fontSize: 8.5,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+  },
+  recurringGlyph: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  conflictPill: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  conflictText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  nudgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  nudgeBtn: {
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 4,
+    borderWidth: 1,
+  },
+  nudgeText: {
+    fontSize: 9.5,
+    fontWeight: '600',
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+  },
+  title: {
+    fontWeight: '600',
+    lineHeight: 16,
+    flexShrink: 1,
+  },
+  completedTitle: {
+    textDecorationLine: 'line-through',
+  },
+  checklistBadge: {
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 5,
+    borderWidth: 1,
+  },
+  checklistText: {
+    fontSize: 9.5,
+    fontWeight: '600',
+  },
+  location: {
+    fontSize: 11,
+    lineHeight: 14,
+  },
+});
