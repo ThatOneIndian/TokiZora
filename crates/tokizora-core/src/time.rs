@@ -163,7 +163,11 @@ fn project_day_expanded(
     } else {
         64.0
     };
-    let seam_px = if quiet_hours.collapsed && quiet_hours.seam_px.is_finite() && quiet_hours.seam_px >= 0.0 {
+    let seam_px = if quiet_hours.collapsed
+        && qh_end > qh_start
+        && quiet_hours.seam_px.is_finite()
+        && quiet_hours.seam_px >= 0.0
+    {
         quiet_hours.seam_px
     } else {
         0.0
@@ -178,7 +182,8 @@ fn project_day_expanded(
     };
 
     let total_grid_px = if normalized_qh.collapsed {
-        normalized_qh.seam_px
+        (normalized_qh.start_min as f64 / 60.0) * normalized_qh.px_per_hour
+            + normalized_qh.seam_px
             + ((1440 - normalized_qh.end_min) as f64 / 60.0) * normalized_qh.px_per_hour
     } else {
         24.0 * normalized_qh.px_per_hour
@@ -377,7 +382,7 @@ fn project_day_expanded(
             end_min: normalized_qh.end_min,
             collapsed: normalized_qh.collapsed,
             seam_px: normalized_qh.seam_px,
-            grid_start_min: if normalized_qh.collapsed {
+            grid_start_min: if normalized_qh.collapsed && normalized_qh.start_min == 0 {
                 normalized_qh.end_min
             } else {
                 0
@@ -473,14 +478,16 @@ fn map_min_to_px(min: u16, qh: &QuietHoursConfig) -> f64 {
     if !qh.collapsed {
         return (clamped as f64 / 60.0) * qh.px_per_hour;
     }
-    if clamped <= qh.end_min {
-        if qh.end_min == 0 {
-            0.0
-        } else {
-            (clamped as f64 / qh.end_min as f64) * qh.seam_px
-        }
+    if clamped <= qh.start_min {
+        (clamped as f64 / 60.0) * qh.px_per_hour
     } else {
-        qh.seam_px + ((clamped - qh.end_min) as f64 / 60.0) * qh.px_per_hour
+        let pre_px = (qh.start_min as f64 / 60.0) * qh.px_per_hour;
+        if clamped <= qh.end_min {
+            let span = (qh.end_min - qh.start_min) as f64;
+            pre_px + ((clamped - qh.start_min) as f64 / span) * qh.seam_px
+        } else {
+            pre_px + qh.seam_px + ((clamped - qh.end_min) as f64 / 60.0) * qh.px_per_hour
+        }
     }
 }
 
@@ -886,5 +893,292 @@ mod tests {
         assert_eq!(range.days[1].timed_items[0].start_min, 0);
         assert_eq!(range.days[1].timed_items[0].start_label, "00:00");
         assert_eq!(range.days[1].timed_items[0].end_min, 6 * 60 + 15);
+    }
+
+    #[test]
+    fn non_zero_quiet_hours_start_min_piecewise_mapping() {
+        // Quiet hours 02:00..06:00 (120..360) collapsed to 28px seam, px_per_hour = 64.0:
+        // [0, 120] => 2 * 64 = 128px
+        // [120, 360] => 28px
+        // [360, 1440] => 18 * 64 = 1152px
+        // Total => 1308.0px, grid_start_min => 0
+        let qh = QuietHoursConfig {
+            start_min: 120,
+            end_min: 360,
+            collapsed: true,
+            seam_px: 28.0,
+            px_per_hour: 64.0,
+        };
+        let early = make_event(
+            "early",
+            "Late Night",
+            TimeMode::FloatingLocal {
+                start_local: "2026-04-10T00:30:00".to_string(),
+                end_local: "2026-04-10T01:30:00".to_string(),
+                origin_tz: None,
+            },
+            Buffers::default(),
+        );
+        let seam_item = make_event(
+            "seam",
+            "Sleep",
+            TimeMode::FloatingLocal {
+                start_local: "2026-04-10T02:00:00".to_string(),
+                end_local: "2026-04-10T06:00:00".to_string(),
+                origin_tz: None,
+            },
+            Buffers::default(),
+        );
+        let morning = make_event(
+            "morning",
+            "Standup",
+            TimeMode::FloatingLocal {
+                start_local: "2026-04-10T08:00:00".to_string(),
+                end_local: "2026-04-11T00:00:00".to_string(),
+                origin_tz: None,
+            },
+            Buffers::default(),
+        );
+
+        let day = project_day_items(&[early, seam_item, morning], "2026-04-10", "UTC", qh).unwrap();
+        assert!((day.quiet_hours.total_grid_px - 1308.0).abs() < 1e-6);
+        assert_eq!(day.quiet_hours.grid_start_min, 0);
+        assert_eq!(day.quiet_hours.label, "✦ 4 quiet hours");
+
+        // 00:30..01:30 -> top 32.0, height 64.0
+        assert!((day.timed_items[0].core_span.top_px - 32.0).abs() < 1e-6);
+        assert!((day.timed_items[0].core_span.height_px - 64.0).abs() < 1e-6);
+
+        // 02:00..06:00 -> top 128.0, height 28.0
+        assert!((day.timed_items[1].core_span.top_px - 128.0).abs() < 1e-6);
+        assert!((day.timed_items[1].core_span.height_px - 28.0).abs() < 1e-6);
+
+        // 08:00..24:00 -> top 128 + 28 + 128 = 284.0, bottom == total_grid_px (1308.0)
+        assert!((day.timed_items[2].core_span.top_px - 284.0).abs() < 1e-6);
+        assert!(
+            (day.timed_items[2].core_span.top_px + day.timed_items[2].core_span.height_px
+                - 1308.0)
+                .abs()
+                < 1e-6
+        );
+        assert!(
+            (day.timed_items[2].core_span.top_norm + day.timed_items[2].core_span.height_norm - 1.0)
+                .abs()
+                < 1e-6
+        );
+
+        // Zero-width quiet hours (start_min == end_min) normalizes seam_px to 0.0
+        let zero_qh = QuietHoursConfig {
+            start_min: 120,
+            end_min: 120,
+            collapsed: true,
+            seam_px: 28.0,
+            px_per_hour: 64.0,
+        };
+        let zero_day = project_day_items(&[], "2026-04-10", "UTC", zero_qh).unwrap();
+        assert_eq!(zero_day.quiet_hours.seam_px, 0.0);
+        assert!((zero_day.quiet_hours.total_grid_px - 1536.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn floating_local_in_dst_gap_and_fold_zero_panic_exact_wall_clock() {
+        // Spring forward gap in America/Los_Angeles: 2026-03-08 02:30 (non-existent in local TZ, valid wall clock)
+        let gap_event = make_event(
+            "gap",
+            "Gap Floating",
+            TimeMode::FloatingLocal {
+                start_local: "2026-03-08T02:30:00".to_string(),
+                end_local: "2026-03-08T03:15:00".to_string(),
+                origin_tz: Some("America/Los_Angeles".to_string()),
+            },
+            Buffers::default(),
+        );
+        let spring = project_day_items(
+            &[gap_event],
+            "2026-03-08",
+            "America/Los_Angeles",
+            QuietHoursConfig::default(),
+        )
+        .unwrap();
+        assert_eq!(spring.timed_items.len(), 1);
+        assert_eq!(spring.timed_items[0].start_min, 150);
+        assert_eq!(spring.timed_items[0].end_min, 195);
+        assert_eq!(spring.timed_items[0].start_label, "02:30");
+        assert_eq!(spring.timed_items[0].end_label, "03:15");
+
+        // Fall back fold in America/Los_Angeles: 2026-11-01 01:30
+        let fold_event = make_event(
+            "fold",
+            "Fold Floating",
+            TimeMode::FloatingLocal {
+                start_local: "2026-11-01T01:30:00".to_string(),
+                end_local: "2026-11-01T02:15:00".to_string(),
+                origin_tz: Some("America/Los_Angeles".to_string()),
+            },
+            Buffers::default(),
+        );
+        // FixedUtc crossing the 2am->1am fold: 01:30 PDT (08:30Z) to 01:15 PST (09:15Z)
+        let fixed_across_fold = make_event(
+            "fold-fixed",
+            "Fold Fixed",
+            TimeMode::FixedUtc {
+                start_utc: "2026-11-01T08:30:00Z".to_string(),
+                end_utc: "2026-11-01T09:15:00Z".to_string(),
+            },
+            Buffers::default(),
+        );
+        let fall = project_day_items(
+            &[fold_event, fixed_across_fold],
+            "2026-11-01",
+            "America/Los_Angeles",
+            QuietHoursConfig::default(),
+        )
+        .unwrap();
+        assert_eq!(fall.timed_items.len(), 2);
+        let fixed_item = fall
+            .timed_items
+            .iter()
+            .find(|i| i.item.id == "fold-fixed")
+            .unwrap();
+        assert!(fixed_item.end_min >= fixed_item.start_min);
+        let floating_item = fall
+            .timed_items
+            .iter()
+            .find(|i| i.item.id == "fold")
+            .unwrap();
+        assert_eq!(floating_item.start_min, 90);
+        assert_eq!(floating_item.end_min, 135);
+        assert_eq!(floating_item.start_label, "01:30");
+        assert_eq!(floating_item.end_label, "02:15");
+    }
+
+    #[test]
+    fn zero_duration_midnight_clamped_buffers_and_bad_inputs() {
+        // Zero-duration events (FixedUtc & FloatingLocal)
+        let zero_fixed = make_event(
+            "zf",
+            "Instant Ping",
+            TimeMode::FixedUtc {
+                start_utc: "2026-04-10T10:00:00Z".to_string(),
+                end_utc: "2026-04-10T10:00:00Z".to_string(),
+            },
+            Buffers::default(),
+        );
+        let zero_local = make_event(
+            "zl",
+            "Midnight Ping",
+            TimeMode::FloatingLocal {
+                start_local: "2026-04-10T00:10:00".to_string(),
+                end_local: "2026-04-10T00:10:00".to_string(),
+                origin_tz: None,
+            },
+            Buffers {
+                prep_min: 15,
+                travel_min: 30,
+                recovery_min: 0,
+            },
+        );
+        let late_night = make_event(
+            "ln",
+            "Late Wrap",
+            TimeMode::FloatingLocal {
+                start_local: "2026-04-10T23:30:00".to_string(),
+                end_local: "2026-04-10T23:50:00".to_string(),
+                origin_tz: None,
+            },
+            Buffers {
+                prep_min: 0,
+                travel_min: 0,
+                recovery_min: 30,
+            },
+        );
+
+        let day = project_day_items(
+            &[zero_fixed, zero_local, late_night],
+            "2026-04-10",
+            "UTC",
+            QuietHoursConfig::default(),
+        )
+        .unwrap();
+        assert_eq!(day.timed_items.len(), 3);
+
+        // 00:10 with 30m travel + 15m prep -> clamped to 00:00 (prep clipped completely, travel 0..10)
+        assert_eq!(day.timed_items[0].item.id, "zl");
+        assert_eq!(day.timed_items[0].effective_start_min, 0);
+        assert!(day.timed_items[0].prep_wing.is_none());
+        let travel = day.timed_items[0].travel_wing.expect("clamped travel wing");
+        assert_eq!(travel.start_min, 0);
+        assert_eq!(travel.end_min, 10);
+        assert_eq!(travel.duration_min, 10);
+        assert_eq!(day.timed_items[0].core_span.duration_min, 0);
+        assert_eq!(day.timed_items[0].core_span.height_px, 0.0);
+
+        // 10:00 zero-duration FixedUtc
+        assert_eq!(day.timed_items[1].item.id, "zf");
+        assert_eq!(day.timed_items[1].core_span.duration_min, 0);
+
+        // 23:50 end with 30m recovery -> clamped to 24:00 (1430..1440)
+        assert_eq!(day.timed_items[2].item.id, "ln");
+        assert_eq!(day.timed_items[2].effective_end_min, 1440);
+        let rec = day.timed_items[2].recovery_wing.expect("clamped recovery wing");
+        assert_eq!(rec.start_min, 1430);
+        assert_eq!(rec.end_min, 1440);
+        assert_eq!(rec.duration_min, 10);
+
+        // Invalid dates & inverted ranges
+        let bad_date = project_day_items(&[], "2026-02-30", "UTC", QuietHoursConfig::default())
+            .unwrap_err();
+        assert!(matches!(bad_date, CoreError::InvalidDate(_)));
+
+        let bad_range = project_range(
+            &[],
+            "2026-04-12",
+            "2026-04-10",
+            "UTC",
+            QuietHoursConfig::default(),
+        )
+        .unwrap_err();
+        assert!(matches!(bad_range, CoreError::InvalidTimeRange(_)));
+
+        let inverted_fixed = make_event(
+            "inv-f",
+            "Inverted",
+            TimeMode::FixedUtc {
+                start_utc: "2026-04-10T12:00:00Z".to_string(),
+                end_utc: "2026-04-10T11:00:00Z".to_string(),
+            },
+            Buffers::default(),
+        );
+        assert!(matches!(
+            project_day_items(
+                &[inverted_fixed],
+                "2026-04-10",
+                "UTC",
+                QuietHoursConfig::default()
+            )
+            .unwrap_err(),
+            CoreError::InvalidTimeRange(_)
+        ));
+
+        let inverted_local = make_event(
+            "inv-l",
+            "Inverted",
+            TimeMode::FloatingLocal {
+                start_local: "2026-04-10T12:00:00".to_string(),
+                end_local: "2026-04-10T11:00:00".to_string(),
+                origin_tz: None,
+            },
+            Buffers::default(),
+        );
+        assert!(matches!(
+            project_day_items(
+                &[inverted_local],
+                "2026-04-10",
+                "UTC",
+                QuietHoursConfig::default()
+            )
+            .unwrap_err(),
+            CoreError::InvalidTimeRange(_)
+        ));
     }
 }

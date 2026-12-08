@@ -39,7 +39,9 @@ struct ParsedRRule {
     by_day: Vec<ByDaySpec>,
     by_month_day: Vec<i8>,
     by_month: Vec<i8>,
+    by_set_pos: Vec<i16>,
     wkst: Weekday,
+    tzid: Option<TimeZone>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,7 +106,7 @@ pub fn expand_items_in_window(
     let mut master_ids: BTreeSet<String> = BTreeSet::new();
 
     for item in items {
-        if item.rrule.is_some() && item.recurrence_master_id.is_none() && !item.is_cancelled {
+        if item.rrule.is_some() && item.recurrence_master_id.is_none() {
             master_ids.insert(item.id.clone());
         }
     }
@@ -357,10 +359,11 @@ fn expand_master(
     overrides: &[(OverrideKey, &CalendarItem)],
     window_start: Date,
     window_end: Date,
-    tz: &TimeZone,
+    view_tz: &TimeZone,
     out: &mut Vec<CalendarItem>,
 ) -> Result<(), CoreError> {
-    let timing = build_master_timing(master, tz)?;
+    let rule_tz = rule.tzid.as_ref().unwrap_or(view_tz);
+    let timing = build_master_timing(master, rule_tz)?;
     let (master_date, duration_days) = match &timing {
         MasterTiming::FixedUtc {
             master_date,
@@ -383,7 +386,10 @@ fn expand_master(
     let mut empty_periods = 0usize;
 
     // Fast-forward start period only when COUNT is absent so COUNT remains exact from master_date.
-    let search_start_date = add_days(window_start, -(duration_days + 2))?;
+    // Use a >= 3-day margin on search_start_date and +2-day margin on search_end_date so rule_tz vs view_tz
+    // date differences across the International Date Line never clip boundary occurrences.
+    let search_start_date = add_days_clamped(window_start, -(duration_days + 3)).unwrap_or(Date::MIN);
+    let search_end_date = add_days_clamped(window_end, 2).unwrap_or(Date::MAX);
     let mut period_idx: i64 = if rule.count.is_none() && search_start_date > master_date {
         fast_forward_period(rule, master_date, search_start_date)?
     } else {
@@ -400,7 +406,7 @@ fn expand_master(
 
         if candidates.is_empty() {
             empty_periods += 1;
-            if period_exceeds_bounds(rule, master_date, period_idx, window_end)? {
+            if period_exceeds_bounds(rule, master_date, period_idx, search_end_date, rule_tz)? {
                 break;
             }
             continue;
@@ -414,15 +420,14 @@ fn expand_master(
             had_valid_candidate = true;
             empty_periods = 0;
 
-            // Stop as soon as the occurrence starts strictly after window_end + 1 day buffer.
-            if occ_date > add_days(window_end, 1)? {
+            if occ_date > search_end_date {
                 break 'outer;
             }
 
-            let occ = build_occurrence(&timing, occ_date, tz)?;
+            let occ = build_occurrence(&timing, occ_date, rule_tz)?;
 
             if let Some(until) = &rule.until {
-                if exceeds_until(&occ, until, tz) {
+                if exceeds_until(&occ, until, rule_tz) {
                     break 'outer;
                 }
             }
@@ -442,13 +447,12 @@ fn expand_master(
                 if !consumed_overrides[idx] && *ov_key == occ.match_key {
                     consumed_overrides[idx] = true;
                     matched_override = Some(*ov_item);
-                    break;
                 }
             }
 
             if let Some(ov_item) = matched_override {
                 if !ov_item.is_cancelled
-                    && item_overlaps_window(ov_item, window_start, window_end, tz)?
+                    && item_overlaps_window(ov_item, window_start, window_end, view_tz)?
                 {
                     out.push(ov_item.clone());
                 }
@@ -462,14 +466,14 @@ fn expand_master(
             instance.original_start_utc = Some(occ.canonical_key);
             instance.time_mode = occ.time_mode;
 
-            if item_overlaps_window(&instance, window_start, window_end, tz)? {
+            if item_overlaps_window(&instance, window_start, window_end, view_tz)? {
                 out.push(instance);
             }
         }
 
         if !had_valid_candidate {
             empty_periods += 1;
-            if period_exceeds_bounds(rule, master_date, period_idx, window_end)? {
+            if period_exceeds_bounds(rule, master_date, period_idx, search_end_date, rule_tz)? {
                 break;
             }
         }
@@ -477,12 +481,29 @@ fn expand_master(
 
     // Emit any non-cancelled overrides whose original start lay outside the expanded search
     // but whose modified time falls inside [window_start, window_end].
-    for (idx, (_, ov_item)) in overrides.iter().enumerate() {
-        if !consumed_overrides[idx]
-            && !ov_item.is_cancelled
-            && item_overlaps_window(ov_item, window_start, window_end, tz)?
+    // Deduplicate duplicate overrides sharing the same non-empty original_start_utc (last wins).
+    let mut unconsumed_latest: Vec<(Option<&OverrideKey>, &CalendarItem)> = Vec::new();
+    for (idx, (ov_key, ov_item)) in overrides.iter().enumerate() {
+        if consumed_overrides[idx] {
+            continue;
+        }
+        let is_empty_raw = matches!(ov_key, OverrideKey::Raw(s) if s.is_empty());
+        if is_empty_raw {
+            unconsumed_latest.push((None, *ov_item));
+        } else if let Some(existing) = unconsumed_latest
+            .iter_mut()
+            .find(|(k, _)| k.is_some_and(|prev| prev == ov_key))
         {
-            out.push((*ov_item).clone());
+            existing.1 = *ov_item;
+        } else {
+            unconsumed_latest.push((Some(ov_key), *ov_item));
+        }
+    }
+    for (_, ov_item) in unconsumed_latest {
+        if !ov_item.is_cancelled
+            && item_overlaps_window(ov_item, window_start, window_end, view_tz)?
+        {
+            out.push(ov_item.clone());
         }
     }
 
@@ -523,7 +544,8 @@ fn period_exceeds_bounds(
     rule: &ParsedRRule,
     master_date: Date,
     period_idx: i64,
-    window_end: Date,
+    search_end_date: Date,
+    rule_tz: &TimeZone,
 ) -> Result<bool, CoreError> {
     let probe = match rule.freq {
         Freq::Daily => add_days_clamped(master_date, period_idx.saturating_mul(rule.interval)),
@@ -553,16 +575,16 @@ fn period_exceeds_bounds(
     let Some(probe_date) = probe else {
         return Ok(true);
     };
-    if probe_date > add_days(window_end, 1)? {
+    if probe_date > search_end_date {
         return Ok(true);
     }
     if let Some(until) = &rule.until {
         let until_date = match until {
             UntilBound::Date(d) => *d,
             UntilBound::Floating(dt) => dt.date(),
-            UntilBound::Timestamp(ts) => ts.to_zoned(TimeZone::UTC).date(),
+            UntilBound::Timestamp(ts) => ts.to_zoned(rule_tz.clone()).date(),
         };
-        if probe_date > add_days(until_date, 2)? {
+        if probe_date > add_days_clamped(until_date, 2).unwrap_or(Date::MAX) {
             return Ok(true);
         }
     }
@@ -574,7 +596,7 @@ fn period_candidates(
     master_date: Date,
     period_idx: i64,
 ) -> Result<Vec<Date>, CoreError> {
-    match rule.freq {
+    let raw = match rule.freq {
         Freq::Daily => {
             let Some(d) = add_days_clamped(master_date, period_idx.saturating_mul(rule.interval))
             else {
@@ -591,7 +613,7 @@ fn period_candidates(
             {
                 return Ok(Vec::new());
             }
-            Ok(vec![d])
+            vec![d]
         }
         Freq::Weekly => {
             let ws_base = week_start(master_date, rule.wkst)?;
@@ -621,7 +643,7 @@ fn period_candidates(
                 }
                 out.push(d);
             }
-            Ok(out)
+            out
         }
         Freq::Monthly => {
             let (y, m) = add_months_i64(
@@ -635,7 +657,7 @@ fn period_candidates(
             if !rule.by_month.is_empty() && !rule.by_month.contains(&m) {
                 return Ok(Vec::new());
             }
-            month_candidates(y as i16, m, master_date.day(), rule)
+            month_candidates(y as i16, m, master_date.day(), rule)?
         }
         Freq::Yearly => {
             let y = master_date.year() as i64 + period_idx.saturating_mul(rule.interval);
@@ -645,23 +667,48 @@ fn period_candidates(
             let year = y as i16;
             if rule.by_month.is_empty() && !rule.by_day.is_empty() && rule.by_month_day.is_empty()
             {
-                return year_byday_candidates(year, &rule.by_day);
-            }
-            let months: Vec<i8> = if rule.by_month.is_empty() {
-                vec![master_date.month()]
+                year_byday_candidates(year, &rule.by_day)?
             } else {
-                let mut ms = rule.by_month.clone();
-                ms.sort_unstable();
-                ms.dedup();
-                ms
-            };
-            let mut out = Vec::new();
-            for m in months {
-                out.extend(month_candidates(year, m, master_date.day(), rule)?);
+                let months: Vec<i8> = if rule.by_month.is_empty() {
+                    vec![master_date.month()]
+                } else {
+                    let mut ms = rule.by_month.clone();
+                    ms.sort_unstable();
+                    ms.dedup();
+                    ms
+                };
+                let mut out = Vec::new();
+                for m in months {
+                    out.extend(month_candidates(year, m, master_date.day(), rule)?);
+                }
+                out
             }
-            Ok(out)
+        }
+    };
+
+    Ok(apply_bysetpos(raw, &rule.by_set_pos))
+}
+
+fn apply_bysetpos(candidates: Vec<Date>, by_set_pos: &[i16]) -> Vec<Date> {
+    if by_set_pos.is_empty() || candidates.is_empty() {
+        return candidates;
+    }
+    let len = candidates.len();
+    let mut selected = BTreeSet::new();
+    for &pos in by_set_pos {
+        if pos > 0 {
+            let idx = (pos - 1) as usize;
+            if idx < len {
+                selected.insert(candidates[idx]);
+            }
+        } else if pos < 0 {
+            let from_end = (-pos) as usize;
+            if from_end <= len {
+                selected.insert(candidates[len - from_end]);
+            }
         }
     }
+    selected.into_iter().collect()
 }
 
 fn month_candidates(
@@ -861,7 +908,10 @@ fn item_overlaps_window(
 
 fn parse_rrule(raw: &str) -> Result<ParsedRRule, CoreError> {
     let trimmed = raw.trim();
-    let body = if trimmed.len() >= 6 && trimmed[..6].eq_ignore_ascii_case("RRULE:") {
+    let body = if trimmed
+        .get(..6)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("RRULE:"))
+    {
         trimmed[6..].trim()
     } else {
         trimmed
@@ -879,7 +929,9 @@ fn parse_rrule(raw: &str) -> Result<ParsedRRule, CoreError> {
     let mut by_day: Vec<ByDaySpec> = Vec::new();
     let mut by_month_day: Vec<i8> = Vec::new();
     let mut by_month: Vec<i8> = Vec::new();
+    let mut by_set_pos: Vec<i16> = Vec::new();
     let mut wkst: Weekday = Weekday::Monday;
+    let mut tzid: Option<TimeZone> = None;
 
     for part in body.split(';') {
         let part = part.trim();
@@ -967,8 +1019,27 @@ fn parse_rrule(raw: &str) -> Result<ParsedRRule, CoreError> {
                     by_month.push(mo);
                 }
             }
+            "BYSETPOS" => {
+                for token in val_trimmed.split(',') {
+                    let pos: i16 = token.trim().parse().map_err(|_| {
+                        CoreError::InvalidRecurrenceRule(format!("invalid BYSETPOS={token}"))
+                    })?;
+                    if pos == 0 || !(-366..=366).contains(&pos) {
+                        return Err(CoreError::InvalidRecurrenceRule(format!(
+                            "BYSETPOS out of range: {pos}"
+                        )));
+                    }
+                    by_set_pos.push(pos);
+                }
+            }
             "WKST" => {
                 wkst = parse_weekday_code(val_trimmed)?;
+            }
+            "TZID" => {
+                let parsed_tz = TimeZone::get(val_trimmed).map_err(|e| {
+                    CoreError::InvalidTimeZone(format!("TZID {val_trimmed}: {e}"))
+                })?;
+                tzid = Some(parsed_tz);
             }
             other => {
                 return Err(CoreError::InvalidRecurrenceRule(format!(
@@ -990,12 +1061,14 @@ fn parse_rrule(raw: &str) -> Result<ParsedRRule, CoreError> {
         by_day,
         by_month_day,
         by_month,
+        by_set_pos,
         wkst,
+        tzid,
     })
 }
 
 fn parse_byday_token(token: &str) -> Result<ByDaySpec, CoreError> {
-    if token.len() < 2 {
+    if !token.is_ascii() || token.len() < 2 {
         return Err(CoreError::InvalidRecurrenceRule(format!(
             "invalid BYDAY token: {token}"
         )));
@@ -1036,7 +1109,8 @@ fn parse_weekday_code(code: &str) -> Result<Weekday, CoreError> {
 
 fn parse_until(val: &str) -> Result<UntilBound, CoreError> {
     // Basic compact iCalendar UTC: YYYYMMDDTHHMMSSZ
-    if val.len() == 16
+    if val.is_ascii()
+        && val.len() == 16
         && val[8..9].eq_ignore_ascii_case("T")
         && val[15..16].eq_ignore_ascii_case("Z")
     {
@@ -1048,7 +1122,7 @@ fn parse_until(val: &str) -> Result<UntilBound, CoreError> {
         return Ok(UntilBound::Timestamp(ts));
     }
     // Compact iCalendar floating: YYYYMMDDTHHMMSS
-    if val.len() == 15 && val[8..9].eq_ignore_ascii_case("T") {
+    if val.is_ascii() && val.len() == 15 && val[8..9].eq_ignore_ascii_case("T") {
         let dt = parse_compact_datetime(val)?;
         return Ok(UntilBound::Floating(dt));
     }
@@ -1094,7 +1168,7 @@ fn parse_compact_date(s: &str) -> Result<Date, CoreError> {
 }
 
 fn parse_compact_datetime(s: &str) -> Result<DateTime, CoreError> {
-    if s.len() != 15 || !s[8..9].eq_ignore_ascii_case("T") {
+    if !s.is_ascii() || s.len() != 15 || !s[8..9].eq_ignore_ascii_case("T") {
         return Err(CoreError::InvalidRecurrenceRule(format!(
             "invalid compact datetime: {s}"
         )));
@@ -1133,12 +1207,16 @@ fn parse_date(s: &str) -> Result<Date, CoreError> {
 }
 
 fn add_days(date: Date, days: i64) -> Result<Date, CoreError> {
-    date.checked_add(Span::new().days(days))
+    let span = Span::new()
+        .try_days(days)
+        .map_err(|e| CoreError::InvalidDate(format!("date overflow adding {days} to {date}: {e}")))?;
+    date.checked_add(span)
         .map_err(|e| CoreError::InvalidDate(format!("date overflow adding {days} to {date}: {e}")))
 }
 
 fn add_days_clamped(date: Date, days: i64) -> Option<Date> {
-    date.checked_add(Span::new().days(days)).ok()
+    let span = Span::new().try_days(days).ok()?;
+    date.checked_add(span).ok()
 }
 
 fn days_between(a: Date, b: Date) -> Result<i64, CoreError> {
@@ -1401,5 +1479,356 @@ mod tests {
             expanded_2027[0].original_start_utc.as_deref(),
             Some("2027-02-28T18:00:00Z")
         );
+    }
+
+    #[test]
+    fn fixed_utc_rrule_tzid_la_viewed_in_tokyo_across_date_line_and_dst() {
+        // Master starts 2026-03-03T18:00:00Z (10:00 PST Tue in LA; 2026-03-04 03:00 JST Wed in Tokyo!).
+        let master = make_master(
+            "standup-tzid",
+            "Weekly Standup",
+            TimeMode::FixedUtc {
+                start_utc: "2026-03-03T18:00:00Z".to_string(),
+                end_utc: "2026-03-03T19:00:00Z".to_string(),
+            },
+            "TZID=America/Los_Angeles;FREQ=WEEKLY;BYDAY=TU",
+        );
+
+        let mut cancelled_0317 = master.clone();
+        cancelled_0317.id = "standup-cancel-0317".to_string();
+        cancelled_0317.rrule = None;
+        cancelled_0317.recurrence_master_id = Some("standup-tzid".to_string());
+        cancelled_0317.original_start_utc = Some("2026-03-17T17:00:00Z".to_string());
+        cancelled_0317.is_cancelled = true;
+
+        let mut moved_0324 = master.clone();
+        moved_0324.id = "standup-moved-0324".to_string();
+        moved_0324.title = "Moved Standup".to_string();
+        moved_0324.rrule = None;
+        moved_0324.recurrence_master_id = Some("standup-tzid".to_string());
+        moved_0324.original_start_utc = Some("2026-03-24T17:00:00Z".to_string());
+        moved_0324.time_mode = TimeMode::FixedUtc {
+            start_utc: "2026-03-24T20:00:00Z".to_string(),
+            end_utc: "2026-03-24T21:00:00Z".to_string(),
+        };
+
+        // Viewed in Asia/Tokyo (+09:00): visible_range 2026-03-16..=2026-03-22 -> window 2026-03-02..=2026-04-05.
+        // Because TZID=America/Los_Angeles is honored, LA DST (18:00Z -> 17:00Z) and overrides match identically!
+        let tokyo_expanded = expand_for_visible_range(
+            &[master, cancelled_0317, moved_0324],
+            "2026-03-16".parse().unwrap(),
+            "2026-03-22".parse().unwrap(),
+            "Asia/Tokyo",
+        )
+        .unwrap();
+
+        let keys: Vec<(String, String)> = tokyo_expanded
+            .iter()
+            .map(|i| match &i.time_mode {
+                TimeMode::FixedUtc { start_utc, .. } => (i.title.clone(), start_utc.clone()),
+                _ => unreachable!(),
+            })
+            .collect();
+
+        assert_eq!(
+            keys,
+            vec![
+                ("Weekly Standup".into(), "2026-03-03T18:00:00Z".into()),
+                ("Weekly Standup".into(), "2026-03-10T17:00:00Z".into()),
+                ("Moved Standup".into(), "2026-03-24T20:00:00Z".into()),
+                ("Weekly Standup".into(), "2026-03-31T17:00:00Z".into()),
+            ]
+        );
+
+        // Extreme IDL boundary test: Pacific/Kiritimati (UTC+14) vs Pacific/Pago_Pago (UTC-11), 25h shift (2 calendar days!).
+        // 2026-03-12 00:30+14 = 2026-03-11T10:30:00Z = 2026-03-10 23:30-11 (2 calendar days earlier!).
+        let kiritimati_daily = make_master(
+            "idl-daily",
+            "IDL Ping",
+            TimeMode::FixedUtc {
+                start_utc: "2026-03-05T10:30:00Z".to_string(),
+                end_utc: "2026-03-05T10:45:00Z".to_string(),
+            },
+            "TZID=Pacific/Kiritimati;FREQ=DAILY",
+        );
+        let pago_window = expand_items_in_window(
+            &[kiritimati_daily],
+            "2026-03-10".parse().unwrap(),
+            "2026-03-10".parse().unwrap(),
+            "Pacific/Pago_Pago",
+        )
+        .unwrap();
+        assert_eq!(pago_window.len(), 1);
+        assert_eq!(
+            pago_window[0].original_start_utc.as_deref(),
+            Some("2026-03-11T10:30:00Z")
+        );
+    }
+
+    #[test]
+    fn monthly_31st_and_leap_day_yearly_skip_cleanly() {
+        let monthly_31 = make_master(
+            "m31",
+            "Month End",
+            TimeMode::FloatingLocal {
+                start_local: "2026-01-31T12:00:00".to_string(),
+                end_local: "2026-01-31T13:00:00".to_string(),
+                origin_tz: None,
+            },
+            "FREQ=MONTHLY",
+        );
+        let m31_out = expand_items_in_window(
+            &[monthly_31],
+            "2026-01-01".parse().unwrap(),
+            "2026-05-31".parse().unwrap(),
+            "UTC",
+        )
+        .unwrap();
+        let m31_dates: Vec<&str> = m31_out
+            .iter()
+            .map(|i| i.original_start_utc.as_deref().unwrap())
+            .collect();
+        assert_eq!(
+            m31_dates,
+            vec![
+                "2026-01-31T12:00:00",
+                "2026-03-31T12:00:00",
+                "2026-05-31T12:00:00",
+            ]
+        );
+
+        let leap_yearly = make_master(
+            "leap",
+            "Leap Day",
+            TimeMode::AllDay {
+                start_date: "2024-02-29".to_string(),
+                end_date: "2024-02-29".to_string(),
+            },
+            "FREQ=YEARLY",
+        );
+        let leap_out = expand_items_in_window(
+            &[leap_yearly],
+            "2024-01-01".parse().unwrap(),
+            "2028-12-31".parse().unwrap(),
+            "UTC",
+        )
+        .unwrap();
+        let leap_dates: Vec<&str> = leap_out
+            .iter()
+            .map(|i| i.original_start_utc.as_deref().unwrap())
+            .collect();
+        assert_eq!(leap_dates, vec!["2024-02-29", "2028-02-29"]);
+    }
+
+    #[test]
+    fn bysetpos_and_invalid_overflow_rrules_return_err_without_panic() {
+        // Last weekday (Mon-Fri) of each month using BYSETPOS=-1
+        let last_weekday = make_master(
+            "lwd",
+            "Month Close",
+            TimeMode::AllDay {
+                start_date: "2026-01-01".to_string(),
+                end_date: "2026-01-01".to_string(),
+            },
+            "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1",
+        );
+        let lwd_out = expand_items_in_window(
+            &[last_weekday],
+            "2026-01-01".parse().unwrap(),
+            "2026-03-31".parse().unwrap(),
+            "UTC",
+        )
+        .unwrap();
+        let lwd_dates: Vec<&str> = lwd_out
+            .iter()
+            .map(|i| i.original_start_utc.as_deref().unwrap())
+            .collect();
+        // Jan 31 is Sat -> Jan 30 (Fri); Feb 28 is Sat -> Feb 27 (Fri); Mar 31 is Tue -> Mar 31
+        assert_eq!(lwd_dates, vec!["2026-01-30", "2026-02-27", "2026-03-31"]);
+
+        // Invalid / empty / zero-interval / zero-count / overflow / UTF-8 RRULEs
+        let bad_rules = [
+            "",
+            "RRULE:",
+            "INTERVAL=1",
+            "FREQ=DAILY;INTERVAL=0",
+            "FREQ=DAILY;INTERVAL=-2",
+            "FREQ=DAILY;COUNT=0",
+            "FREQ=DAILY;INTERVAL=99999999999999999999999",
+            "FREQ=DAILY;COUNT=99999999999999999999999",
+            "FREQ=HOURLY",
+            "FREQ=DAILY;BYDAY=日本語",
+            "あいうえお",
+            "FREQ=DAILY;BYSETPOS=0",
+            "FREQ=DAILY;BYSETPOS=400",
+            "FREQ=DAILY;UNTIL=20260230T000000Z",
+        ];
+        for rrule in bad_rules {
+            let m = make_master(
+                "bad",
+                "Bad",
+                TimeMode::AllDay {
+                    start_date: "2026-01-01".to_string(),
+                    end_date: "2026-01-01".to_string(),
+                },
+                rrule,
+            );
+            let err = expand_items_in_window(
+                &[m],
+                "2026-01-01".parse().unwrap(),
+                "2026-01-31".parse().unwrap(),
+                "UTC",
+            )
+            .unwrap_err();
+            assert!(
+                matches!(err, CoreError::InvalidRecurrenceRule(_)),
+                "expected InvalidRecurrenceRule for {rrule:?}, got {err:?}"
+            );
+        }
+
+        // Unknown TZID returns InvalidTimeZone
+        let bad_tz = make_master(
+            "bad-tz",
+            "Bad TZ",
+            TimeMode::FixedUtc {
+                start_utc: "2026-01-01T10:00:00Z".to_string(),
+                end_utc: "2026-01-01T11:00:00Z".to_string(),
+            },
+            "TZID=Mars/Olympus_Mons;FREQ=DAILY",
+        );
+        let tz_err = expand_items_in_window(
+            &[bad_tz],
+            "2026-01-01".parse().unwrap(),
+            "2026-01-05".parse().unwrap(),
+            "UTC",
+        )
+        .unwrap_err();
+        assert!(matches!(tz_err, CoreError::InvalidTimeZone(_)));
+
+        // Impossible Feb 30 & huge interval terminate cleanly with zero occurrences
+        let impossible = make_master(
+            "imp",
+            "Impossible",
+            TimeMode::AllDay {
+                start_date: "2026-01-01".to_string(),
+                end_date: "2026-01-01".to_string(),
+            },
+            "FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30",
+        );
+        let imp_out = expand_items_in_window(
+            &[impossible],
+            "2026-01-01".parse().unwrap(),
+            "2027-01-01".parse().unwrap(),
+            "UTC",
+        )
+        .unwrap();
+        assert!(imp_out.is_empty());
+
+        let huge_interval = make_master(
+            "huge",
+            "Huge",
+            TimeMode::AllDay {
+                start_date: "2026-01-01".to_string(),
+                end_date: "2026-01-01".to_string(),
+            },
+            "FREQ=DAILY;INTERVAL=1000000000000",
+        );
+        let huge_out = expand_items_in_window(
+            &[huge_interval],
+            "2026-01-01".parse().unwrap(),
+            "2026-02-01".parse().unwrap(),
+            "UTC",
+        )
+        .unwrap();
+        assert_eq!(huge_out.len(), 1);
+    }
+
+    #[test]
+    fn override_edge_cases_duplicates_and_out_of_window_moves() {
+        let master = make_master(
+            "series",
+            "Series",
+            TimeMode::FixedUtc {
+                start_utc: "2026-01-06T18:00:00Z".to_string(),
+                end_utc: "2026-01-06T19:00:00Z".to_string(),
+            },
+            "FREQ=WEEKLY;BYDAY=TU",
+        );
+
+        // 1. Duplicate overrides for 2026-03-17 (in-window): second (cancelled) wins, neither emits!
+        let mut ov_in_1 = master.clone();
+        ov_in_1.id = "ov-in-1".to_string();
+        ov_in_1.title = "Modified 1".to_string();
+        ov_in_1.rrule = None;
+        ov_in_1.recurrence_master_id = Some("series".to_string());
+        ov_in_1.original_start_utc = Some("2026-03-17T18:00:00Z".to_string());
+
+        let mut ov_in_2_cancel = ov_in_1.clone();
+        ov_in_2_cancel.id = "ov-in-2".to_string();
+        ov_in_2_cancel.is_cancelled = true;
+
+        // 2. Override moving an instance FROM outside visible_range±14d (2026-01-06) INTO visible_range (2026-03-18)
+        let mut ov_from_outside = master.clone();
+        ov_from_outside.id = "ov-from-outside".to_string();
+        ov_from_outside.title = "Pulled In From Jan".to_string();
+        ov_from_outside.rrule = None;
+        ov_from_outside.recurrence_master_id = Some("series".to_string());
+        ov_from_outside.original_start_utc = Some("2026-01-06T18:00:00Z".to_string());
+        ov_from_outside.time_mode = TimeMode::FixedUtc {
+            start_utc: "2026-03-18T18:00:00Z".to_string(),
+            end_utc: "2026-03-18T19:00:00Z".to_string(),
+        };
+
+        // 3. Override moving an instance FROM inside visible_range (2026-03-24) TO outside visible_range±14d (2026-05-01)
+        let mut ov_to_outside = master.clone();
+        ov_to_outside.id = "ov-to-outside".to_string();
+        ov_to_outside.title = "Pushed Out To May".to_string();
+        ov_to_outside.rrule = None;
+        ov_to_outside.recurrence_master_id = Some("series".to_string());
+        ov_to_outside.original_start_utc = Some("2026-03-24T18:00:00Z".to_string());
+        ov_to_outside.time_mode = TimeMode::FixedUtc {
+            start_utc: "2026-05-01T18:00:00Z".to_string(),
+            end_utc: "2026-05-01T19:00:00Z".to_string(),
+        };
+
+        // Visible range 2026-03-16..=2026-03-22 -> window 2026-03-02..=2026-04-05
+        let out = expand_for_visible_range(
+            &[
+                master.clone(),
+                ov_in_1,
+                ov_in_2_cancel,
+                ov_from_outside,
+                ov_to_outside,
+            ],
+            "2026-03-16".parse().unwrap(),
+            "2026-03-22".parse().unwrap(),
+            "UTC",
+        )
+        .unwrap();
+
+        let titles: Vec<&str> = out.iter().map(|i| i.title.as_str()).collect();
+        // Tuesdays in window: Mar 3, Mar 10, Mar 17 (cancelled by ov_in_2), Mar 24 (pushed out to May), Mar 31 + Pulled In From Jan
+        assert_eq!(
+            titles,
+            vec!["Series", "Series", "Series", "Pulled In From Jan"]
+        );
+
+        // Cancelled master suppresses uncancelled overrides
+        let mut cancelled_master = master;
+        cancelled_master.is_cancelled = true;
+        let mut orphan_override = cancelled_master.clone();
+        orphan_override.id = "ov-orphan".to_string();
+        orphan_override.rrule = None;
+        orphan_override.recurrence_master_id = Some("series".to_string());
+        orphan_override.original_start_utc = Some("2026-03-17T18:00:00Z".to_string());
+        orphan_override.is_cancelled = false;
+        let cancelled_out = expand_for_visible_range(
+            &[cancelled_master, orphan_override],
+            "2026-03-16".parse().unwrap(),
+            "2026-03-22".parse().unwrap(),
+            "UTC",
+        )
+        .unwrap();
+        assert!(cancelled_out.is_empty());
     }
 }
