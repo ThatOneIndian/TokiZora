@@ -906,6 +906,10 @@ fn item_overlaps_window(
     }
 }
 
+pub(crate) fn validate_rrule(raw: &str) -> Result<(), CoreError> {
+    parse_rrule(raw).map(|_| ())
+}
+
 fn parse_rrule(raw: &str) -> Result<ParsedRRule, CoreError> {
     let trimmed = raw.trim();
     let body = if trimmed
