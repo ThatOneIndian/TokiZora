@@ -1,0 +1,103 @@
+export type ThemeMode = 'yozora' | 'asazora';
+
+export interface ThemeTokens {
+  mode: ThemeMode;
+  sky: string;
+  surface: string;
+  elevated: string;
+  glass: string;
+  glassStrong: string;
+  border: string;
+  borderHover: string;
+  gridLine: string;
+  gridHalfLine: string;
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+  gold: string;
+  goldSoft: string;
+  blue: string;
+  blueSoft: string;
+  teal: string;
+  tealSoft: string;
+  rose: string;
+  roseSoft: string;
+  coral: string;
+  coralSoft: string;
+}
+
+export const YOZORA_TOKENS: ThemeTokens = {
+  mode: 'yozora',
+  sky: '#0B0C1A',
+  surface: '#101224',
+  elevated: '#171A33',
+  glass: 'rgba(21, 24, 48, 0.72)',
+  glassStrong: 'rgba(21, 24, 48, 0.88)',
+  border: 'rgba(255, 255, 255, 0.08)',
+  borderHover: 'rgba(232, 200, 122, 0.32)',
+  gridLine: 'rgba(255, 255, 255, 0.05)',
+  gridHalfLine: 'rgba(255, 255, 255, 0.025)',
+  textPrimary: '#F3F4FA',
+  textSecondary: '#9CA3C4',
+  textMuted: '#5B6282',
+  gold: '#E8C87A',
+  goldSoft: 'rgba(232, 200, 122, 0.14)',
+  blue: '#7C9EF8',
+  blueSoft: 'rgba(124, 158, 248, 0.14)',
+  teal: '#64D2C5',
+  tealSoft: 'rgba(100, 210, 197, 0.14)',
+  rose: '#E684A7',
+  roseSoft: 'rgba(230, 132, 167, 0.14)',
+  coral: '#F07178',
+  coralSoft: 'rgba(240, 113, 120, 0.16)',
+};
+
+export const ASAZORA_TOKENS: ThemeTokens = {
+  mode: 'asazora',
+  sky: '#F6F5F0',
+  surface: '#EFEDE6',
+  elevated: '#FFFFFF',
+  glass: 'rgba(255, 255, 255, 0.85)',
+  glassStrong: 'rgba(255, 255, 255, 0.96)',
+  border: 'rgba(20, 22, 43, 0.10)',
+  borderHover: 'rgba(181, 139, 46, 0.42)',
+  gridLine: 'rgba(20, 22, 43, 0.07)',
+  gridHalfLine: 'rgba(20, 22, 43, 0.035)',
+  textPrimary: '#14162B',
+  textSecondary: '#525874',
+  textMuted: '#8A90AB',
+  gold: '#B58B2E',
+  goldSoft: 'rgba(181, 139, 46, 0.14)',
+  blue: '#4A6FE0',
+  blueSoft: 'rgba(74, 111, 224, 0.12)',
+  teal: '#1E8F85',
+  tealSoft: 'rgba(30, 143, 133, 0.12)',
+  rose: '#C7537F',
+  roseSoft: 'rgba(199, 83, 127, 0.12)',
+  coral: '#D94B54',
+  coralSoft: 'rgba(217, 75, 84, 0.14)',
+};
+
+export function getThemeTokens(mode: ThemeMode): ThemeTokens {
+  return mode === 'asazora' ? ASAZORA_TOKENS : YOZORA_TOKENS;
+}
+
+export const editorialFont =
+  "'Cormorant Garamond', Georgia, 'Times New Roman', serif";
+
+export const uiFont =
+  "'Outfit', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif";
+
+export const tabularNumsStyle: {
+  fontVariant: ('tabular-nums')[];
+  fontFeatureSettings?: string;
+} = {
+  fontVariant: ['tabular-nums'],
+  fontFeatureSettings: '"tnum"',
+};
+
+export const TYPOGRAPHY = {
+  editorialFont,
+  uiFont,
+  tabularNumsStyle,
+} as const;
