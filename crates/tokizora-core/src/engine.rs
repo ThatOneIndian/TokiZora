@@ -12,6 +12,7 @@ use crate::model::{
     CalendarItem, CoreError, ItemKind, ProjectedDay, ProjectedRange, QuietHoursConfig, SyncState,
     TimeMode,
 };
+use crate::recurrence::validate_rrule;
 use crate::time::{project_day_items, project_range};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,7 +71,7 @@ impl TokizoraEngine {
                 id,
                 InternalPendingSync {
                     baseline,
-                    deadline_ms: now_ms + SYNC_GRACE_WINDOW_MS,
+                    deadline_ms: now_ms.saturating_add(SYNC_GRACE_WINDOW_MS),
                 },
             );
         }
@@ -90,13 +91,16 @@ impl TokizoraEngine {
                     id.clone(),
                     InternalPendingSync {
                         baseline: self.get_item(id).cloned(),
-                        deadline_ms: now_ms + SYNC_GRACE_WINDOW_MS,
+                        deadline_ms: now_ms.saturating_add(SYNC_GRACE_WINDOW_MS),
                     },
                 );
             }
         }
 
-        self.items = entry.before_items;
+        self.restore_items_preserving_unrelated_sync_states(
+            entry.before_items,
+            &entry.affected_ids,
+        );
         self.reconcile_pending_sync(&entry.affected_ids, now_ms);
 
         Some(self.mutation_result(entry.undo_label, entry.affected_ids))
@@ -112,13 +116,16 @@ impl TokizoraEngine {
                     id.clone(),
                     InternalPendingSync {
                         baseline: self.get_item(id).cloned(),
-                        deadline_ms: now_ms + SYNC_GRACE_WINDOW_MS,
+                        deadline_ms: now_ms.saturating_add(SYNC_GRACE_WINDOW_MS),
                     },
                 );
             }
         }
 
-        self.items = entry.after_items;
+        self.restore_items_preserving_unrelated_sync_states(
+            entry.after_items,
+            &entry.affected_ids,
+        );
         self.reconcile_pending_sync(&entry.affected_ids, now_ms);
 
         Some(self.mutation_result(entry.undo_label, entry.affected_ids))
@@ -323,17 +330,44 @@ impl TokizoraEngine {
         Ok(Self::from_snapshot(snapshot))
     }
 
+    fn restore_items_preserving_unrelated_sync_states(
+        &mut self,
+        mut restored: Vec<CalendarItem>,
+        affected_ids: &[String],
+    ) {
+        let affected: HashSet<&str> = affected_ids.iter().map(String::as_str).collect();
+        for item in &mut restored {
+            if !affected.contains(item.id.as_str()) {
+                if let Some(current) = self.get_item(&item.id) {
+                    item.sync_state = current.sync_state;
+                }
+            }
+        }
+        self.items = restored;
+    }
+
     fn reconcile_pending_sync(&mut self, affected_ids: &[String], now_ms: i64) {
         for id in affected_ids {
             let current = self.get_item(id).cloned();
-            let should_remove = match self.pending_sync.get(id) {
-                Some(entry) => entry.baseline == current,
-                None => false,
+            let matched_baseline_state = match self.pending_sync.get(id) {
+                Some(entry) if items_match_ignoring_sync_state(&entry.baseline, &current) => {
+                    Some(entry.baseline.as_ref().map(|b| b.sync_state))
+                }
+                _ => None,
             };
-            if should_remove {
+            if let Some(baseline_sync_state) = matched_baseline_state {
                 self.pending_sync.remove(id);
+                if let (Some(sync_state), Some(item)) = (
+                    baseline_sync_state,
+                    self.items.iter_mut().find(|i| i.id == *id),
+                ) {
+                    item.sync_state = sync_state;
+                }
             } else if let Some(entry) = self.pending_sync.get_mut(id) {
-                entry.deadline_ms = now_ms + SYNC_GRACE_WINDOW_MS;
+                entry.deadline_ms = now_ms.saturating_add(SYNC_GRACE_WINDOW_MS);
+                if let Some(item) = self.items.iter_mut().find(|i| i.id == *id) {
+                    item.sync_state = dirty_sync_state(item.sync_state);
+                }
             }
         }
     }
@@ -348,6 +382,98 @@ impl TokizoraEngine {
             pending_sync_count: self.pending_sync_count(),
         }
     }
+}
+
+fn items_match_ignoring_sync_state(a: &Option<CalendarItem>, b: &Option<CalendarItem>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(lhs), Some(rhs)) => {
+            if lhs.sync_state == rhs.sync_state {
+                lhs == rhs
+            } else {
+                let mut rhs_norm = rhs.clone();
+                rhs_norm.sync_state = lhs.sync_state;
+                lhs == &rhs_norm
+            }
+        }
+        _ => false,
+    }
+}
+
+fn validate_time_mode(time_mode: &TimeMode) -> Result<(), CoreError> {
+    match time_mode {
+        TimeMode::FixedUtc { start_utc, end_utc } => {
+            let start_ts: Timestamp = start_utc
+                .trim()
+                .parse()
+                .map_err(|e| CoreError::InvalidTimestamp(format!("{start_utc}: {e}")))?;
+            let end_ts: Timestamp = end_utc
+                .trim()
+                .parse()
+                .map_err(|e| CoreError::InvalidTimestamp(format!("{end_utc}: {e}")))?;
+            if end_ts < start_ts {
+                return Err(CoreError::InvalidTimeRange(format!(
+                    "end_utc ({end_utc}) precedes start_utc ({start_utc})"
+                )));
+            }
+            Ok(())
+        }
+        TimeMode::FloatingLocal {
+            start_local,
+            end_local,
+            ..
+        } => {
+            let start_dt: DateTime = start_local
+                .trim()
+                .parse()
+                .map_err(|e| CoreError::InvalidDateTime(format!("{start_local}: {e}")))?;
+            let end_dt: DateTime = end_local
+                .trim()
+                .parse()
+                .map_err(|e| CoreError::InvalidDateTime(format!("{end_local}: {e}")))?;
+            if end_dt < start_dt {
+                return Err(CoreError::InvalidTimeRange(format!(
+                    "end_local ({end_local}) precedes start_local ({start_local})"
+                )));
+            }
+            Ok(())
+        }
+        TimeMode::AllDay {
+            start_date,
+            end_date,
+        } => {
+            let start_d: Date = start_date
+                .trim()
+                .parse()
+                .map_err(|e| CoreError::InvalidDate(format!("{start_date}: {e}")))?;
+            let end_d: Date = end_date
+                .trim()
+                .parse()
+                .map_err(|e| CoreError::InvalidDate(format!("{end_date}: {e}")))?;
+            if end_d < start_d {
+                return Err(CoreError::InvalidTimeRange(format!(
+                    "end_date ({end_date}) precedes start_date ({start_date})"
+                )));
+            }
+            Ok(())
+        }
+        TimeMode::Unscheduled => Ok(()),
+    }
+}
+
+fn validate_item(item: &CalendarItem) -> Result<(), CoreError> {
+    validate_time_mode(&item.time_mode)?;
+    if !item.is_cancelled {
+        if let Some(rrule) = &item.rrule {
+            validate_rrule(rrule)?;
+            if matches!(item.time_mode, TimeMode::Unscheduled) {
+                return Err(CoreError::InvalidRecurrenceRule(
+                    "cannot expand rrule on an unscheduled item".to_string(),
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn execute_command(
@@ -367,6 +493,7 @@ fn execute_command(
                     item.id
                 )));
             }
+            validate_item(&item)?;
             item.sync_state = dirty_sync_state(item.sync_state);
             let id = item.id.clone();
             let label = format!("Create \"{}\"", item.title);
@@ -377,6 +504,7 @@ fn execute_command(
             let Some(pos) = items.iter().position(|existing| existing.id == item.id) else {
                 return Err(CoreError::ItemNotFound(item.id));
             };
+            validate_item(&item)?;
             item.sync_state = dirty_sync_state(item.sync_state);
             let id = item.id.clone();
             let label = format!("Update \"{}\"", item.title);
@@ -392,9 +520,18 @@ fn execute_command(
             Ok((label, vec![item_id]))
         }
         Command::ScheduleItem { item_id, time_mode } => {
+            validate_time_mode(&time_mode)?;
             let Some(existing) = items.iter_mut().find(|item| item.id == item_id) else {
                 return Err(CoreError::ItemNotFound(item_id));
             };
+            if existing.rrule.is_some()
+                && !existing.is_cancelled
+                && matches!(time_mode, TimeMode::Unscheduled)
+            {
+                return Err(CoreError::InvalidRecurrenceRule(
+                    "cannot unschedule an active recurring item".to_string(),
+                ));
+            }
             if existing.kind == ItemKind::TbdDraft && !matches!(time_mode, TimeMode::Unscheduled) {
                 existing.kind = ItemKind::Event;
             }
@@ -420,12 +557,18 @@ fn execute_command(
                 ));
             }
 
+            let mut planned: Vec<(usize, TimeMode)> = Vec::with_capacity(unique_ids.len());
             for id in &unique_ids {
-                let Some(existing) = items.iter_mut().find(|item| item.id == *id) else {
+                let Some(pos) = items.iter().position(|item| item.id == *id) else {
                     return Err(CoreError::ItemNotFound(id.clone()));
                 };
-                existing.time_mode = shift_time_mode(&existing.time_mode, delta_min)?;
-                existing.sync_state = dirty_sync_state(existing.sync_state);
+                let shifted = shift_time_mode(&items[pos].time_mode, delta_min)?;
+                planned.push((pos, shifted));
+            }
+
+            for (pos, shifted) in planned {
+                items[pos].time_mode = shifted;
+                items[pos].sync_state = dirty_sync_state(items[pos].sync_state);
             }
 
             let label = format!("Shift {} item(s) by {:+}m", unique_ids.len(), delta_min);
@@ -774,5 +917,453 @@ mod tests {
             .project_day("2026-04-10", "UTC", QuietHoursConfig::default())
             .unwrap();
         assert_eq!(day.timed_items.len(), 1);
+    }
+
+    #[test]
+    fn qa_validation_rejects_poisoned_commands_atomically() {
+        let valid = make_item(
+            "ok-1",
+            ItemKind::Event,
+            "Healthy Event",
+            TimeMode::FloatingLocal {
+                start_local: "2026-04-10T10:00:00".to_string(),
+                end_local: "2026-04-10T11:00:00".to_string(),
+                origin_tz: None,
+            },
+            SyncState::Clean,
+        );
+        let tbd = make_item(
+            "tbd-1",
+            ItemKind::TbdDraft,
+            "Unscheduled Draft",
+            TimeMode::Unscheduled,
+            SyncState::LocalOnly,
+        );
+        let mut recurring = make_item(
+            "rec-1",
+            ItemKind::Event,
+            "Weekly Sync",
+            TimeMode::FixedUtc {
+                start_utc: "2026-04-10T15:00:00Z".to_string(),
+                end_utc: "2026-04-10T16:00:00Z".to_string(),
+            },
+            SyncState::Clean,
+        );
+        recurring.rrule = Some("FREQ=WEEKLY".to_string());
+
+        let mut engine = TokizoraEngine::with_items(vec![valid.clone(), tbd, recurring]);
+
+        // Bad CreateItem cases
+        let bad_creates = vec![
+            make_item(
+                "bad-ts",
+                ItemKind::Event,
+                "Bad TS",
+                TimeMode::FixedUtc {
+                    start_utc: "not-a-timestamp".to_string(),
+                    end_utc: "2026-04-10T11:00:00Z".to_string(),
+                },
+                SyncState::LocalOnly,
+            ),
+            make_item(
+                "inv-utc",
+                ItemKind::Event,
+                "Inverted UTC",
+                TimeMode::FixedUtc {
+                    start_utc: "2026-04-10T12:00:00Z".to_string(),
+                    end_utc: "2026-04-10T11:00:00Z".to_string(),
+                },
+                SyncState::LocalOnly,
+            ),
+            make_item(
+                "bad-dt",
+                ItemKind::Event,
+                "Bad Local",
+                TimeMode::FloatingLocal {
+                    start_local: "2026-04-10T10:00:00Z".to_string(),
+                    end_local: "2026-04-10T11:00:00".to_string(),
+                    origin_tz: None,
+                },
+                SyncState::LocalOnly,
+            ),
+            make_item(
+                "inv-local",
+                ItemKind::Event,
+                "Inverted Local",
+                TimeMode::FloatingLocal {
+                    start_local: "2026-04-10T14:00:00".to_string(),
+                    end_local: "2026-04-10T13:00:00".to_string(),
+                    origin_tz: None,
+                },
+                SyncState::LocalOnly,
+            ),
+            make_item(
+                "bad-allday",
+                ItemKind::Event,
+                "Bad AllDay",
+                TimeMode::AllDay {
+                    start_date: "2026-02-30".to_string(),
+                    end_date: "2026-03-01".to_string(),
+                },
+                SyncState::LocalOnly,
+            ),
+            make_item(
+                "inv-allday",
+                ItemKind::Event,
+                "Inverted AllDay",
+                TimeMode::AllDay {
+                    start_date: "2026-04-12".to_string(),
+                    end_date: "2026-04-10".to_string(),
+                },
+                SyncState::LocalOnly,
+            ),
+            {
+                let mut bad_rrule = make_item(
+                    "bad-rrule",
+                    ItemKind::Event,
+                    "Bad RRULE",
+                    TimeMode::FloatingLocal {
+                        start_local: "2026-04-10T10:00:00".to_string(),
+                        end_local: "2026-04-10T11:00:00".to_string(),
+                        origin_tz: None,
+                    },
+                    SyncState::LocalOnly,
+                );
+                bad_rrule.rrule = Some("FREQ=HOURLY".to_string());
+                bad_rrule
+            },
+            {
+                let mut unsched_rrule = make_item(
+                    "unsched-rrule",
+                    ItemKind::Event,
+                    "Unscheduled RRULE",
+                    TimeMode::Unscheduled,
+                    SyncState::LocalOnly,
+                );
+                unsched_rrule.rrule = Some("FREQ=DAILY".to_string());
+                unsched_rrule
+            },
+        ];
+
+        for bad in bad_creates {
+            let err = engine
+                .apply(Command::CreateItem { item: bad }, 1000)
+                .unwrap_err();
+            assert!(!matches!(err, CoreError::ItemNotFound(_)));
+            assert_eq!(engine.list_items().len(), 3);
+            assert!(!engine.can_undo());
+            assert_eq!(engine.pending_sync_count(), 0);
+        }
+
+        // Bad UpdateItem leaves ok-1 untouched
+        let mut bad_update = valid.clone();
+        bad_update.time_mode = TimeMode::FloatingLocal {
+            start_local: "2026-04-10T15:00:00".to_string(),
+            end_local: "2026-04-10T14:00:00".to_string(),
+            origin_tz: None,
+        };
+        assert!(matches!(
+            engine
+                .apply(Command::UpdateItem { item: bad_update }, 1100)
+                .unwrap_err(),
+            CoreError::InvalidTimeRange(_)
+        ));
+        assert_eq!(engine.get_item("ok-1").unwrap(), &valid);
+        assert!(!engine.can_undo());
+
+        // Bad ScheduleItem on tbd-1 and unscheduling active recurring item fail atomically
+        assert!(matches!(
+            engine
+                .apply(
+                    Command::ScheduleItem {
+                        item_id: "tbd-1".to_string(),
+                        time_mode: TimeMode::FixedUtc {
+                            start_utc: "2026-04-10T12:00:00Z".to_string(),
+                            end_utc: "2026-04-10T11:00:00Z".to_string(),
+                        },
+                    },
+                    1200,
+                )
+                .unwrap_err(),
+            CoreError::InvalidTimeRange(_)
+        ));
+        assert_eq!(
+            engine.get_item("tbd-1").unwrap().time_mode,
+            TimeMode::Unscheduled
+        );
+        assert!(matches!(
+            engine
+                .apply(
+                    Command::ScheduleItem {
+                        item_id: "rec-1".to_string(),
+                        time_mode: TimeMode::Unscheduled,
+                    },
+                    1300,
+                )
+                .unwrap_err(),
+            CoreError::InvalidRecurrenceRule(_)
+        ));
+        assert!(!engine.can_undo());
+        assert_eq!(engine.pending_sync_count(), 0);
+
+        // Engine remains completely healthy for projection & bulk_shift_remaining
+        let day = engine
+            .project_day("2026-04-10", "UTC", QuietHoursConfig::default())
+            .unwrap();
+        assert_eq!(day.timed_items.len(), 2);
+        let range = engine
+            .project_range("2026-04-10", "2026-04-17", "UTC", QuietHoursConfig::default())
+            .unwrap();
+        assert_eq!(range.days.len(), 8);
+        engine
+            .bulk_shift_remaining("2026-04-10", 0, 15, "UTC", 1400)
+            .unwrap();
+    }
+
+    #[test]
+    fn qa_bulk_shift_extremes_atomic_rollback_and_saturating_timestamps() {
+        let ev1 = make_item(
+            "ev-1",
+            ItemKind::Event,
+            "Fixed",
+            TimeMode::FixedUtc {
+                start_utc: "2026-04-10T10:00:00Z".to_string(),
+                end_utc: "2026-04-10T11:00:00Z".to_string(),
+            },
+            SyncState::Clean,
+        );
+        let ev2 = make_item(
+            "ev-2",
+            ItemKind::Event,
+            "Floating",
+            TimeMode::FloatingLocal {
+                start_local: "2026-04-10T15:00:00".to_string(),
+                end_local: "2026-04-10T16:00:00".to_string(),
+                origin_tz: None,
+            },
+            SyncState::LocalOnly,
+        );
+        let allday = make_item(
+            "ad-1",
+            ItemKind::Event,
+            "AllDay",
+            TimeMode::AllDay {
+                start_date: "2026-04-10".to_string(),
+                end_date: "2026-04-10".to_string(),
+            },
+            SyncState::Clean,
+        );
+        let unsched = make_item(
+            "un-1",
+            ItemKind::Task,
+            "Backlog",
+            TimeMode::Unscheduled,
+            SyncState::LocalOnly,
+        );
+
+        let initial = vec![ev1.clone(), ev2.clone(), allday, unsched];
+        let mut engine = TokizoraEngine::with_items(initial.clone());
+
+        // Atomic rollback when a later ID does not exist
+        let err_missing = engine
+            .apply(
+                Command::BulkShift {
+                    item_ids: vec!["ev-1".to_string(), "missing-id".to_string()],
+                    delta_min: 30,
+                },
+                1000,
+            )
+            .unwrap_err();
+        assert!(matches!(err_missing, CoreError::ItemNotFound(_)));
+        assert_eq!(engine.list_items(), initial.as_slice());
+        assert!(!engine.can_undo());
+
+        // Atomic rollback when a later ID is AllDay or Unscheduled
+        let err_allday = engine
+            .apply(
+                Command::BulkShift {
+                    item_ids: vec!["ev-1".to_string(), "ad-1".to_string()],
+                    delta_min: 30,
+                },
+                1000,
+            )
+            .unwrap_err();
+        assert!(matches!(err_allday, CoreError::InvalidCommand(_)));
+        assert_eq!(engine.list_items(), initial.as_slice());
+
+        let err_unsched = engine
+            .apply(
+                Command::BulkShift {
+                    item_ids: vec!["ev-1".to_string(), "un-1".to_string()],
+                    delta_min: 30,
+                },
+                1000,
+            )
+            .unwrap_err();
+        assert!(matches!(err_unsched, CoreError::InvalidCommand(_)));
+        assert_eq!(engine.list_items(), initial.as_slice());
+
+        // Duplicate IDs shift only once, and extreme now_ms (i64::MAX) saturates without panic
+        let dup_res = engine
+            .apply(
+                Command::BulkShift {
+                    item_ids: vec!["ev-1".to_string(), "ev-1".to_string()],
+                    delta_min: 30,
+                },
+                i64::MAX,
+            )
+            .unwrap();
+        assert_eq!(dup_res.affected_ids, vec!["ev-1"]);
+        assert_eq!(dup_res.pending_sync_deadline_ms, Some(i64::MAX));
+        assert_eq!(
+            engine.get_item("ev-1").unwrap().time_mode,
+            TimeMode::FixedUtc {
+                start_utc: "2026-04-10T10:30:00Z".to_string(),
+                end_utc: "2026-04-10T11:30:00Z".to_string(),
+            }
+        );
+        let undo_res = engine.undo(i64::MAX).unwrap();
+        assert_eq!(undo_res.pending_sync_deadline_ms, None);
+        let redo_res = engine.redo(i64::MAX).unwrap();
+        assert_eq!(redo_res.pending_sync_deadline_ms, Some(i64::MAX));
+        engine.undo(i64::MAX).unwrap();
+
+        // Extreme i32::MAX / i32::MIN shifts (should either succeed cleanly with valid dates or return Err without panicking/poisoning)
+        for delta in [i32::MAX, i32::MIN] {
+            let mut probe = TokizoraEngine::with_items(vec![ev1.clone(), ev2.clone()]);
+            match probe.apply(
+                Command::BulkShift {
+                    item_ids: vec!["ev-1".to_string(), "ev-2".to_string()],
+                    delta_min: delta,
+                },
+                1000,
+            ) {
+                Ok(_) => {
+                    // If it succeeded, resulting timestamps/datetimes must remain valid & projectable
+                    let shifted_ev1 = probe.get_item("ev-1").unwrap().clone();
+                    let shifted_ev2 = probe.get_item("ev-2").unwrap().clone();
+                    validate_item(&shifted_ev1).unwrap();
+                    validate_item(&shifted_ev2).unwrap();
+                }
+                Err(e) => {
+                    assert!(
+                        matches!(e, CoreError::InvalidTimestamp(_) | CoreError::InvalidDateTime(_)),
+                        "unexpected error for extreme delta {delta}: {e:?}"
+                    );
+                    assert_eq!(probe.get_item("ev-1").unwrap(), &ev1);
+                    assert_eq!(probe.get_item("ev-2").unwrap(), &ev2);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn qa_sync_debounce_multi_edit_partial_undo_flush_and_post_flush_undo() {
+        let base_a = make_item(
+            "a",
+            ItemKind::Event,
+            "Design v0",
+            TimeMode::FixedUtc {
+                start_utc: "2026-04-10T10:00:00Z".to_string(),
+                end_utc: "2026-04-10T11:00:00Z".to_string(),
+            },
+            SyncState::Clean,
+        );
+        let base_b = make_item(
+            "b",
+            ItemKind::Event,
+            "Peer v0",
+            TimeMode::FixedUtc {
+                start_utc: "2026-04-10T12:00:00Z".to_string(),
+                end_utc: "2026-04-10T13:00:00Z".to_string(),
+            },
+            SyncState::Clean,
+        );
+        let mut engine = TokizoraEngine::with_items(vec![base_a.clone(), base_b.clone()]);
+
+        // Edit #1 on A at t=1000 -> PendingPush, deadline 6000
+        let mut edit1_a = base_a.clone();
+        edit1_a.title = "Design v1".to_string();
+        let r1 = engine
+            .apply(Command::UpdateItem { item: edit1_a.clone() }, 1000)
+            .unwrap();
+        assert_eq!(r1.pending_sync_count, 1);
+        assert_eq!(r1.pending_sync_deadline_ms, Some(6000));
+        assert_eq!(engine.get_item("a").unwrap().sync_state, SyncState::PendingPush);
+
+        // Edit #2 on A at t=3000 -> PendingPush, deadline 8000
+        let mut edit2_a = edit1_a.clone();
+        edit2_a.title = "Design v2".to_string();
+        let r2 = engine
+            .apply(Command::UpdateItem { item: edit2_a }, 3000)
+            .unwrap();
+        assert_eq!(r2.pending_sync_count, 1);
+        assert_eq!(r2.pending_sync_deadline_ms, Some(8000));
+
+        // Single undo(4000) -> back to Edit #1 (NOT baseline v0!), still PendingPush in pending_sync!
+        let u1 = engine.undo(4000).unwrap();
+        assert_eq!(engine.get_item("a").unwrap().title, "Design v1");
+        assert_eq!(engine.get_item("a").unwrap().sync_state, SyncState::PendingPush);
+        assert_eq!(u1.pending_sync_count, 1);
+        assert_eq!(u1.pending_sync_deadline_ms, Some(9000));
+
+        // Second undo(4500) -> back to baseline v0, pending_sync cancelled and Clean!
+        let u2 = engine.undo(4500).unwrap();
+        assert_eq!(engine.get_item("a").unwrap(), &base_a);
+        assert_eq!(u2.pending_sync_count, 0);
+        assert_eq!(u2.pending_sync_deadline_ms, None);
+
+        // Redo(5000) -> Edit #1, then flush at 10000 -> Clean and pending_sync empty
+        let redo_res = engine.redo(5000).unwrap();
+        assert_eq!(redo_res.pending_sync_count, 1);
+        assert_eq!(redo_res.pending_sync_deadline_ms, Some(10000));
+        let flushed = engine.flush_due_sync(10000);
+        assert_eq!(flushed.len(), 1);
+        assert_eq!(flushed[0].item.as_ref().unwrap().title, "Design v1");
+        assert_eq!(engine.get_item("a").unwrap().sync_state, SyncState::Clean);
+        assert_eq!(engine.pending_sync_count(), 0);
+
+        // Undo(12000) AFTER flush -> reverting already-flushed Edit #1 MUST mark A as PendingPush!
+        let post_flush_undo = engine.undo(12000).unwrap();
+        assert_eq!(engine.get_item("a").unwrap().title, "Design v0");
+        assert_eq!(
+            engine.get_item("a").unwrap().sync_state,
+            SyncState::PendingPush
+        );
+        assert_eq!(post_flush_undo.pending_sync_count, 1);
+        assert_eq!(post_flush_undo.pending_sync_deadline_ms, Some(17000));
+
+        // Redo(12500) within 5s grace window -> returns to server state v1, cancels pending sync and restores Clean!
+        let post_undo_redo = engine.redo(12500).unwrap();
+        assert_eq!(engine.get_item("a").unwrap().title, "Design v1");
+        assert_eq!(engine.get_item("a").unwrap().sync_state, SyncState::Clean);
+        assert_eq!(post_undo_redo.pending_sync_count, 0);
+        assert_eq!(post_undo_redo.pending_sync_deadline_ms, None);
+
+        // Cross-item test: edit B at t=13000, edit A at t=14000, flush both at t=20000, then undo A at t=21000:
+        // B must remain Clean (not clobbered by A's before_items snapshot)!
+        let mut edit_b = base_b.clone();
+        edit_b.title = "Peer v1".to_string();
+        engine
+            .apply(Command::UpdateItem { item: edit_b }, 13000)
+            .unwrap();
+        let mut edit3_a = engine.get_item("a").unwrap().clone();
+        edit3_a.title = "Design v3".to_string();
+        engine
+            .apply(Command::UpdateItem { item: edit3_a }, 14000)
+            .unwrap();
+        let flushed2 = engine.flush_due_sync(20000);
+        assert_eq!(flushed2.len(), 2);
+        assert_eq!(engine.get_item("b").unwrap().sync_state, SyncState::Clean);
+
+        let undo_a = engine.undo(21000).unwrap();
+        assert_eq!(undo_a.affected_ids, vec!["a"]);
+        assert_eq!(engine.get_item("a").unwrap().title, "Design v1");
+        assert_eq!(
+            engine.get_item("a").unwrap().sync_state,
+            SyncState::PendingPush
+        );
+        assert_eq!(engine.get_item("b").unwrap().title, "Peer v1");
+        assert_eq!(engine.get_item("b").unwrap().sync_state, SyncState::Clean);
     }
 }

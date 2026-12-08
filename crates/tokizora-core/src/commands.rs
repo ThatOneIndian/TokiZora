@@ -178,8 +178,8 @@ pub(crate) fn shift_time_mode(time_mode: &TimeMode, delta_min: i32) -> Result<Ti
                 .checked_add(delta)
                 .map_err(|e| CoreError::InvalidDateTime(format!("shift overflow: {e}")))?;
             Ok(TimeMode::FloatingLocal {
-                start_local: format_civil_datetime(new_start),
-                end_local: format_civil_datetime(new_end),
+                start_local: new_start.to_string(),
+                end_local: new_end.to_string(),
                 origin_tz: origin_tz.clone(),
             })
         }
@@ -187,16 +187,4 @@ pub(crate) fn shift_time_mode(time_mode: &TimeMode, delta_min: i32) -> Result<Ti
             "cannot shift all-day or unscheduled time mode by minutes".to_string(),
         )),
     }
-}
-
-fn format_civil_datetime(dt: DateTime) -> String {
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
-        dt.year(),
-        dt.month(),
-        dt.day(),
-        dt.hour(),
-        dt.minute(),
-        dt.second()
-    )
 }

@@ -11,7 +11,7 @@ use crate::model::ProjectedTimedItem;
 fn effective_occupancy(item: &ProjectedTimedItem) -> (u16, u16) {
     let start = item.effective_start_min;
     let end = if item.effective_start_min == item.effective_end_min {
-        (item.effective_start_min + 1).min(1440)
+        item.effective_start_min.saturating_add(1)
     } else {
         item.effective_end_min
     };
@@ -358,5 +358,125 @@ mod tests {
         let mut empty = Vec::new();
         pack_day_timed_items(&mut empty);
         assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn qa_chained_buffer_collisions_reuse_column_and_boundary_zero_duration() {
+        // 3-event chain:
+        // A: 09:00..10:00 (540..600) + 30m recovery -> eff 540..630
+        // B: 10:30..11:30 (630..690) + 15m travel (615..630) + 30m recovery (690..720) -> eff 615..720
+        //    (A's recovery overlaps B's travel)
+        // C: 11:50..12:30 (710..750) + 15m prep (695..710) -> eff 695..750
+        //    (B's recovery overlaps C's prep; A and C do NOT overlap -> C reuses col 0!)
+        let ev_a = make_event(
+            "chain-a",
+            "Event A",
+            "09:00:00",
+            "10:00:00",
+            Buffers {
+                prep_min: 0,
+                travel_min: 0,
+                recovery_min: 30,
+            },
+        );
+        let ev_b = make_event(
+            "chain-b",
+            "Event B",
+            "10:30:00",
+            "11:30:00",
+            Buffers {
+                prep_min: 0,
+                travel_min: 15,
+                recovery_min: 30,
+            },
+        );
+        let ev_c = make_event(
+            "chain-c",
+            "Event C",
+            "11:50:00",
+            "12:30:00",
+            Buffers {
+                prep_min: 15,
+                travel_min: 0,
+                recovery_min: 0,
+            },
+        );
+
+        let day = project_day_items(
+            &[ev_c, ev_a.clone(), ev_b],
+            "2026-04-10",
+            "UTC",
+            QuietHoursConfig::default(),
+        )
+        .unwrap();
+        assert_eq!(day.timed_items.len(), 3);
+        assert_eq!(day.timed_items[0].item.id, "chain-a");
+        assert_eq!(day.timed_items[0].column_index, 0);
+        assert_eq!(day.timed_items[0].column_count, 2);
+        assert!(day.timed_items[0].has_buffer_conflict);
+        assert!(!day.timed_items[0].has_core_conflict);
+
+        assert_eq!(day.timed_items[1].item.id, "chain-b");
+        assert_eq!(day.timed_items[1].column_index, 1);
+        assert_eq!(day.timed_items[1].column_count, 2);
+        assert!(day.timed_items[1].has_buffer_conflict);
+        assert!(!day.timed_items[1].has_core_conflict);
+
+        assert_eq!(day.timed_items[2].item.id, "chain-c");
+        assert_eq!(day.timed_items[2].column_index, 0);
+        assert_eq!(day.timed_items[2].column_count, 2);
+        assert!(day.timed_items[2].has_buffer_conflict);
+        assert!(!day.timed_items[2].has_core_conflict);
+
+        // Simultaneous zero-duration items at 00:00 (0) and 23:59 (1439) via project_day_items
+        let z0_a = make_event("z0-a", "Midnight A", "00:00:00", "00:00:00", Buffers::default());
+        let z0_b = make_event("z0-b", "Midnight B", "00:00:00", "00:00:00", Buffers::default());
+        let z2359_a = make_event("z2359-a", "End A", "23:59:00", "23:59:00", Buffers::default());
+        let z2359_b = make_event("z2359-b", "End B", "23:59:00", "23:59:00", Buffers::default());
+
+        let boundary_day = project_day_items(
+            &[z2359_b, z0_b, z0_a, z2359_a],
+            "2026-04-10",
+            "UTC",
+            QuietHoursConfig::default(),
+        )
+        .unwrap();
+        assert_eq!(boundary_day.timed_items.len(), 4);
+        assert_eq!(boundary_day.timed_items[0].start_min, 0);
+        assert_eq!(boundary_day.timed_items[0].column_index, 0);
+        assert_eq!(boundary_day.timed_items[0].column_count, 2);
+        assert!(boundary_day.timed_items[0].has_core_conflict);
+        assert_eq!(boundary_day.timed_items[1].start_min, 0);
+        assert_eq!(boundary_day.timed_items[1].column_index, 1);
+        assert_eq!(boundary_day.timed_items[1].column_count, 2);
+        assert!(boundary_day.timed_items[1].has_core_conflict);
+
+        assert_eq!(boundary_day.timed_items[2].start_min, 1439);
+        assert_eq!(boundary_day.timed_items[2].column_index, 0);
+        assert_eq!(boundary_day.timed_items[2].column_count, 2);
+        assert!(boundary_day.timed_items[2].has_core_conflict);
+        assert_eq!(boundary_day.timed_items[3].start_min, 1439);
+        assert_eq!(boundary_day.timed_items[3].column_index, 1);
+        assert_eq!(boundary_day.timed_items[3].column_count, 2);
+        assert!(boundary_day.timed_items[3].has_core_conflict);
+
+        // Simultaneous zero-duration items directly at 24:00 (1440) via pack_day_timed_items
+        let mut at_1440 = vec![
+            boundary_day.timed_items[2].clone(),
+            boundary_day.timed_items[3].clone(),
+        ];
+        for item in &mut at_1440 {
+            item.start_min = 1440;
+            item.end_min = 1440;
+            item.effective_start_min = 1440;
+            item.effective_end_min = 1440;
+        }
+        pack_day_timed_items(&mut at_1440);
+        assert_eq!(at_1440[0].column_index, 0);
+        assert_eq!(at_1440[0].column_count, 2);
+        assert!(at_1440[0].has_core_conflict);
+        assert_eq!(at_1440[1].column_index, 1);
+        assert_eq!(at_1440[1].column_count, 2);
+        assert!(at_1440[1].has_core_conflict);
     }
 }

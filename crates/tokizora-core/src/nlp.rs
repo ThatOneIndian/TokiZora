@@ -440,10 +440,7 @@ fn resolve_time_mode(
                     let start_dt = base_hour
                         .checked_add(SignedDuration::from_hours(1))
                         .map_err(|e| CoreError::InvalidDateTime(format!("next hour overflow: {e}")))?;
-                    let end_dt = start_dt
-                        .checked_add(SignedDuration::from_mins(dur as i64))
-                        .map_err(|e| CoreError::InvalidDateTime(format!("duration overflow: {e}")))?;
-                    materialize_timed_pair(start_dt, end_dt, time_mode_choice, tz, view_tz)
+                    materialize_start_and_duration(start_dt, dur, time_mode_choice, tz, view_tz)
                 }
             }
         }
@@ -458,28 +455,58 @@ fn build_timed_mode(
     tz: &TimeZone,
     view_tz: &str,
 ) -> Result<TimeMode, CoreError> {
-    let (start_dt, end_dt) = match time_choice {
+    match time_choice {
         TimeChoice::Single(t) => {
-            let start = date.to_datetime(t);
-            let end = start
-                .checked_add(SignedDuration::from_mins(duration_min as i64))
-                .map_err(|e| CoreError::InvalidDateTime(format!("duration overflow: {e}")))?;
-            (start, end)
+            let start_dt = date.to_datetime(t);
+            materialize_start_and_duration(start_dt, duration_min, mode_choice, tz, view_tz)
         }
         TimeChoice::Range(start_t, end_t) => {
-            let start = date.to_datetime(start_t);
+            let start_dt = date.to_datetime(start_t);
             let mut end_date = date;
             if end_t <= start_t {
                 end_date = date
                     .tomorrow()
                     .map_err(|e| CoreError::InvalidDate(format!("date overflow: {e}")))?;
             }
-            let end = end_date.to_datetime(end_t);
-            (start, end)
+            let end_dt = end_date.to_datetime(end_t);
+            materialize_timed_pair(start_dt, end_dt, mode_choice, tz, view_tz)
         }
-    };
+    }
+}
 
-    materialize_timed_pair(start_dt, end_dt, mode_choice, tz, view_tz)
+fn materialize_start_and_duration(
+    start_dt: DateTime,
+    duration_min: u32,
+    mode_choice: Option<TimeModeChoice>,
+    tz: &TimeZone,
+    view_tz: &str,
+) -> Result<TimeMode, CoreError> {
+    let dur = SignedDuration::from_mins(duration_min as i64);
+    match mode_choice.unwrap_or(TimeModeChoice::Fixed) {
+        TimeModeChoice::Floating => {
+            let end_dt = start_dt
+                .checked_add(dur)
+                .map_err(|e| CoreError::InvalidDateTime(format!("duration overflow: {e}")))?;
+            Ok(TimeMode::FloatingLocal {
+                start_local: format_local_dt(start_dt),
+                end_local: format_local_dt(end_dt),
+                origin_tz: Some(view_tz.to_string()),
+            })
+        }
+        TimeModeChoice::Fixed => {
+            let start_z = start_dt
+                .to_zoned(tz.clone())
+                .map_err(|e| CoreError::InvalidDateTime(format!("{start_dt} in {view_tz}: {e}")))?;
+            let end_ts = start_z
+                .timestamp()
+                .checked_add(dur)
+                .map_err(|e| CoreError::InvalidTimestamp(format!("duration overflow: {e}")))?;
+            Ok(TimeMode::FixedUtc {
+                start_utc: start_z.timestamp().to_string(),
+                end_utc: end_ts.to_string(),
+            })
+        }
+    }
 }
 
 fn materialize_timed_pair(
@@ -502,9 +529,11 @@ fn materialize_timed_pair(
             let end_z = end_dt
                 .to_zoned(tz.clone())
                 .map_err(|e| CoreError::InvalidDateTime(format!("{end_dt} in {view_tz}: {e}")))?;
+            let start_ts = start_z.timestamp();
+            let end_ts = end_z.timestamp().max(start_ts);
             Ok(TimeMode::FixedUtc {
-                start_utc: start_z.timestamp().to_string(),
-                end_utc: end_z.timestamp().to_string(),
+                start_utc: start_ts.to_string(),
+                end_utc: end_ts.to_string(),
             })
         }
     }
@@ -735,11 +764,12 @@ fn match_metadata_at(words: &[Word<'_>], idx: usize, ref_date: Date) -> Option<M
 
 fn parse_kind_token(lower: &str, at_start: bool) -> Option<(ItemKind, String)> {
     match lower {
-        "tbd:" | "draft:" => Some((ItemKind::TbdDraft, "TBD Draft".to_string())),
+        "tbd" | "tbd:" | "draft:" => Some((ItemKind::TbdDraft, "TBD Draft".to_string())),
         "task:" | "todo:" => Some((ItemKind::Task, "Task".to_string())),
         "trip:" | "context:" => Some((ItemKind::Context, "Context".to_string())),
-        "tbd" | "draft" if at_start => Some((ItemKind::TbdDraft, "TBD Draft".to_string())),
+        "draft" if at_start => Some((ItemKind::TbdDraft, "TBD Draft".to_string())),
         "task" | "todo" if at_start => Some((ItemKind::Task, "Task".to_string())),
+        "trip" | "context" if at_start => Some((ItemKind::Context, "Context".to_string())),
         _ => None,
     }
 }
@@ -757,21 +787,25 @@ fn parse_buffer_pair(raw_dur: &str, raw_kw: &str) -> Option<MetadataMatch> {
 
     let kw = raw_kw.to_ascii_lowercase();
     match (first, kw.as_str()) {
-        ('+', "drive" | "travel" | "commute" | "transit" | "walk") => Some(MetadataMatch::Buffer {
-            consumed: 2,
-            slot: BufferSlot::Travel(clamped),
-            label: format!("+{clamped}m {kw}"),
-        }),
+        ('+', "drive" | "travel" | "commute" | "transit" | "walk" | "train" | "bike") => {
+            Some(MetadataMatch::Buffer {
+                consumed: 2,
+                slot: BufferSlot::Travel(clamped),
+                label: format!("+{clamped}m {kw}"),
+            })
+        }
         ('+', "prep" | "prepare") => Some(MetadataMatch::Buffer {
             consumed: 2,
             slot: BufferSlot::Prep(clamped),
             label: format!("+{clamped}m prep"),
         }),
-        ('+' | '-', "recovery" | "decompress" | "after") => Some(MetadataMatch::Buffer {
-            consumed: 2,
-            slot: BufferSlot::Recovery(clamped),
-            label: format!("{first}{clamped}m recovery"),
-        }),
+        ('+' | '-', "recovery" | "decompress" | "after" | "buffer") => {
+            Some(MetadataMatch::Buffer {
+                consumed: 2,
+                slot: BufferSlot::Recovery(clamped),
+                label: format!("{first}{clamped}m recovery"),
+            })
+        }
         _ => None,
     }
 }
@@ -1352,5 +1386,126 @@ mod tests {
         assert_eq!(val["tokens"][0]["kind"], "title");
         let roundtrip: ParsedQuickAdd = serde_json::from_value(val).unwrap();
         assert_eq!(roundtrip, p1);
+    }
+
+    #[test]
+    fn qa_nlp_adversarial_edge_cases_and_e2e_engine_projection() {
+        use crate::commands::Command;
+        use crate::engine::TokizoraEngine;
+        use crate::model::QuietHoursConfig;
+
+        // 1. Trailing `tbd` keyword
+        let trailing_tbd =
+            parse_quick_add("Dinner with Sam tbd", "2026-04-06T09:00", "America/Los_Angeles")
+                .unwrap();
+        assert_eq!(trailing_tbd.draft.kind, ItemKind::TbdDraft);
+        assert_eq!(trailing_tbd.draft.title, "Dinner with Sam");
+        assert_eq!(trailing_tbd.draft.time_mode, TimeMode::Unscheduled);
+
+        // 2. `trip` / `context` at start without colon vs `trip` in middle of title
+        let trip_no_colon =
+            parse_quick_add("trip Kyoto Sprint May 10-14", "2026-04-06T09:00", "UTC").unwrap();
+        assert_eq!(trip_no_colon.draft.kind, ItemKind::Context);
+        assert_eq!(trip_no_colon.draft.title, "Kyoto Sprint");
+        assert_eq!(
+            trip_no_colon.draft.time_mode,
+            TimeMode::AllDay {
+                start_date: "2026-05-10".to_string(),
+                end_date: "2026-05-14".to_string(),
+            }
+        );
+
+        let ctx_no_colon =
+            parse_quick_add("context Q2 Launch", "2026-04-06T09:00", "UTC").unwrap();
+        assert_eq!(ctx_no_colon.draft.kind, ItemKind::Context);
+        assert_eq!(ctx_no_colon.draft.title, "Q2 Launch");
+
+        let mid_trip =
+            parse_quick_add("Road trip tomorrow 2pm", "2026-04-06T09:00", "UTC").unwrap();
+        assert_eq!(mid_trip.draft.kind, ItemKind::Event);
+        assert_eq!(mid_trip.draft.title, "Road trip");
+
+        // 3. Buffer synonyms: -15m buffer, +20m train, +15m bike
+        let bufs = parse_quick_add(
+            "Summit tomorrow 10am +20m train +15m bike -15m buffer",
+            "2026-04-06T09:00",
+            "UTC",
+        )
+        .unwrap();
+        assert_eq!(bufs.draft.title, "Summit");
+        assert_eq!(bufs.draft.buffers.travel_min, 35);
+        assert_eq!(bufs.draft.buffers.recovery_min, 15);
+
+        // 4. DST spring-forward gap in America/Los_Angeles (2026-03-08 02:00 -> 03:00)
+        for input in [
+            "Flight 2026-03-08 2:30am",
+            "Flight 2026-03-08 2:30am 30m",
+            "Flight 2026-03-08 2:30am-3:00am",
+        ] {
+            let parsed = parse_quick_add(input, "2026-03-01T09:00", "America/Los_Angeles")
+                .expect("DST gap should not error");
+            let mut engine = TokizoraEngine::new();
+            engine
+                .apply(
+                    Command::CreateItem {
+                        item: parsed.draft.clone(),
+                    },
+                    1000,
+                )
+                .expect("DST gap draft must pass engine validation");
+        }
+        let gap_30m = parse_quick_add(
+            "Flight 2026-03-08 2:30am 30m",
+            "2026-03-01T09:00",
+            "America/Los_Angeles",
+        )
+        .unwrap();
+        // 02:30 -> 03:30 PDT (10:30Z), +30m -> 04:00 PDT (11:00Z)
+        assert_eq!(
+            gap_30m.draft.time_mode,
+            TimeMode::FixedUtc {
+                start_utc: "2026-03-08T10:30:00Z".to_string(),
+                end_utc: "2026-03-08T11:00:00Z".to_string(),
+            }
+        );
+
+        // 5. Invalid time/date tokens stay gracefully as title words
+        let invalid_toks = parse_quick_add(
+            "Meet 13pm 25:00 Feb 30 13/45 2026-02-30",
+            "2026-04-06T09:00",
+            "UTC",
+        )
+        .unwrap();
+        assert_eq!(invalid_toks.draft.title, "Meet 13pm 25:00 Feb 30 13/45 2026-02-30");
+        assert!(invalid_toks
+            .tokens
+            .iter()
+            .all(|t| t.kind == ParsedTokenKind::Title));
+
+        // 6. End-to-end: parse_quick_add -> engine.apply(CreateItem) -> engine.project_day -> layout & buffer wings
+        let parsed = parse_quick_add(
+            "Dentist 2026-04-09 2pm 1h +25m drive +10m prep -15m buffer floating",
+            "2026-04-06T09:00",
+            "America/Los_Angeles",
+        )
+        .unwrap();
+        let mut engine = TokizoraEngine::new();
+        engine
+            .apply(Command::CreateItem { item: parsed.draft }, 1000)
+            .unwrap();
+        let day = engine
+            .project_day("2026-04-09", "Asia/Tokyo", QuietHoursConfig::default())
+            .unwrap();
+        assert_eq!(day.timed_items.len(), 1);
+        let item = &day.timed_items[0];
+        assert_eq!(item.item.title, "Dentist");
+        assert!(item.is_floating);
+        assert_eq!(item.start_min, 840); // 14:00 pinned in Tokyo
+        assert_eq!(item.end_min, 900); // 15:00
+        assert_eq!(item.effective_start_min, 805); // 14:00 - 35m
+        assert_eq!(item.effective_end_min, 915); // 15:00 + 15m
+        assert_eq!(item.prep_wing.unwrap().duration_min, 10);
+        assert_eq!(item.travel_wing.unwrap().duration_min, 25);
+        assert_eq!(item.recovery_wing.unwrap().duration_min, 15);
     }
 }
