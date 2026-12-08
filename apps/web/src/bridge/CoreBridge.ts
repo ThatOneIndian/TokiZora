@@ -143,6 +143,8 @@ export function createMemoryStorage(
 
 function createSafeBrowserStorage(): StorageAdapter {
   const fallback = createMemoryStorage();
+  const dirtyFallbackKeys = new Set<string>();
+  const deletedKeys = new Set<string>();
 
   const getBrowserStorage = (): Storage | null => {
     try {
@@ -157,6 +159,12 @@ function createSafeBrowserStorage(): StorageAdapter {
 
   return {
     getItem(key: string): string | null {
+      if (deletedKeys.has(key)) {
+        return null;
+      }
+      if (dirtyFallbackKeys.has(key)) {
+        return fallback.getItem(key);
+      }
       const browser = getBrowserStorage();
       if (browser) {
         try {
@@ -168,38 +176,71 @@ function createSafeBrowserStorage(): StorageAdapter {
       return fallback.getItem(key);
     },
     setItem(key: string, value: string): void {
+      deletedKeys.delete(key);
       const browser = getBrowserStorage();
       if (browser) {
         try {
           browser.setItem(key, value);
+          dirtyFallbackKeys.delete(key);
+          fallback.removeItem(key);
           return;
         } catch {
           // Fall through to in-memory fallback when storage quota or private mode blocks writes.
         }
       }
+      dirtyFallbackKeys.add(key);
       fallback.setItem(key, value);
     },
     removeItem(key: string): void {
+      dirtyFallbackKeys.delete(key);
+      fallback.removeItem(key);
       const browser = getBrowserStorage();
       if (browser) {
         try {
           browser.removeItem(key);
+          deletedKeys.delete(key);
           return;
         } catch {
-          // Fall through to in-memory fallback.
+          // Track deletion locally when browser storage blocks removeItem.
+          deletedKeys.add(key);
+          return;
         }
       }
-      fallback.removeItem(key);
     },
   };
+}
+
+function isValidTimeZone(tz: string): boolean {
+  const trimmed = tz.trim();
+  if (trimmed.length === 0) {
+    return false;
+  }
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: trimmed });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function resolveValidTimeZone(candidate: unknown, fallback: string): string {
+  if (typeof candidate === 'string') {
+    const trimmed = candidate.trim();
+    if (isValidTimeZone(trimmed)) {
+      return trimmed;
+    }
+  }
+  const trimmedFallback = fallback.trim();
+  return isValidTimeZone(trimmedFallback) ? trimmedFallback : DEFAULT_VIEW_TZ;
 }
 
 function sanitizePreferences(
   raw: unknown,
   base: UserPreferences,
 ): UserPreferences {
-  if (!raw || typeof raw !== 'object') {
-    return { ...base };
+  const safeBaseTz = resolveValidTimeZone(base.viewTz, DEFAULT_VIEW_TZ);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...base, viewTz: safeBaseTz };
   }
 
   const candidate = raw as Record<string, unknown>;
@@ -213,10 +254,7 @@ function sanitizePreferences(
     candidate.viewMode === 'rolling4w'
       ? candidate.viewMode
       : base.viewMode;
-  const viewTz =
-    typeof candidate.viewTz === 'string' && candidate.viewTz.trim().length > 0
-      ? candidate.viewTz
-      : base.viewTz;
+  const viewTz = resolveValidTimeZone(candidate.viewTz, safeBaseTz);
   const quietHoursCollapsed =
     typeof candidate.quietHoursCollapsed === 'boolean'
       ? candidate.quietHoursCollapsed
@@ -233,6 +271,38 @@ function sanitizePreferences(
     quietHoursCollapsed,
     tbdDrawerOpen,
   };
+}
+
+function safeReadStorage(storage: StorageAdapter, key: string): string | null {
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeWriteStorage(
+  storage: StorageAdapter,
+  key: string,
+  value: string,
+): void {
+  try {
+    storage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or private-mode write errors so in-memory mutations remain responsive.
+  }
+}
+
+function isEngineSupportedTimeZone(engine: WasmEngine, tz: string): boolean {
+  if (!isValidTimeZone(tz)) {
+    return false;
+  }
+  try {
+    engine.projectDay('2026-01-01', tz, null);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export class CoreBridge {
@@ -260,10 +330,18 @@ export class CoreBridge {
     const storage = options?.storage ?? createSafeBrowserStorage();
 
     let engine: WasmEngine | null = null;
-    const rawSnapshot = storage.getItem(SNAPSHOT_STORAGE_KEY);
+    const rawSnapshot = safeReadStorage(storage, SNAPSHOT_STORAGE_KEY);
     if (rawSnapshot) {
       try {
-        engine = WasmEngine.fromSnapshot(rawSnapshot);
+        const parsedSnapshot = JSON.parse(rawSnapshot) as unknown;
+        if (
+          parsedSnapshot &&
+          typeof parsedSnapshot === 'object' &&
+          !Array.isArray(parsedSnapshot) &&
+          Array.isArray((parsedSnapshot as Record<string, unknown>).items)
+        ) {
+          engine = WasmEngine.fromSnapshot(rawSnapshot);
+        }
       } catch {
         engine = null;
       }
@@ -272,21 +350,30 @@ export class CoreBridge {
     if (!engine) {
       const initialItems = options?.seedItems ?? createDemoSeed();
       engine = new WasmEngine(initialItems);
-      storage.setItem(SNAPSHOT_STORAGE_KEY, engine.exportSnapshotJson());
+      safeWriteStorage(storage, SNAPSHOT_STORAGE_KEY, engine.exportSnapshotJson());
     }
 
-    const basePreferences: UserPreferences = {
-      ...DEFAULT_PREFERENCES,
-      ...options?.defaultPreferences,
-    };
+    const basePreferences = sanitizePreferences(
+      options?.defaultPreferences,
+      DEFAULT_PREFERENCES,
+    );
     let preferences: UserPreferences = { ...basePreferences };
-    const rawPrefs = storage.getItem(PREFERENCES_STORAGE_KEY);
+    const rawPrefs = safeReadStorage(storage, PREFERENCES_STORAGE_KEY);
     if (rawPrefs) {
       try {
         preferences = sanitizePreferences(JSON.parse(rawPrefs), basePreferences);
       } catch {
         preferences = { ...basePreferences };
       }
+    }
+
+    if (!isEngineSupportedTimeZone(engine, preferences.viewTz)) {
+      preferences = {
+        ...preferences,
+        viewTz: isEngineSupportedTimeZone(engine, basePreferences.viewTz)
+          ? basePreferences.viewTz
+          : DEFAULT_VIEW_TZ,
+      };
     }
 
     return new CoreBridge(engine, storage, preferences);
@@ -299,7 +386,11 @@ export class CoreBridge {
   }
 
   private persistSnapshot(): void {
-    this.storage.setItem(SNAPSHOT_STORAGE_KEY, this.engine.exportSnapshotJson());
+    safeWriteStorage(
+      this.storage,
+      SNAPSHOT_STORAGE_KEY,
+      this.engine.exportSnapshotJson(),
+    );
   }
 
   getVersion(): string {
@@ -439,15 +530,25 @@ export class CoreBridge {
   }
 
   getPreferences(): UserPreferences {
+    this.assertActive();
     return { ...this.preferences };
   }
 
   updatePreferences(patch: Partial<UserPreferences>): UserPreferences {
-    this.preferences = sanitizePreferences(
+    this.assertActive();
+    const nextPreferences = sanitizePreferences(
       { ...this.preferences, ...patch },
       this.preferences,
     );
-    this.storage.setItem(
+    if (
+      nextPreferences.viewTz !== this.preferences.viewTz &&
+      !isEngineSupportedTimeZone(this.engine, nextPreferences.viewTz)
+    ) {
+      nextPreferences.viewTz = this.preferences.viewTz;
+    }
+    this.preferences = nextPreferences;
+    safeWriteStorage(
+      this.storage,
       PREFERENCES_STORAGE_KEY,
       JSON.stringify(this.preferences),
     );
