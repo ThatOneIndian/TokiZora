@@ -1,7 +1,21 @@
 #![forbid(unsafe_code)]
 
-//! Tokizora Core — Pure Rust calendar engine (`時空`).
-//! Phase 0 workspace bootstrap stub; full modules implemented by `rust-core`.
+//! Tokizora Core — Pure Rust dual-time, buffer-aware calendar engine (`時空`).
+
+pub mod commands;
+pub mod engine;
+pub mod layout;
+pub mod model;
+pub mod nlp;
+pub mod recurrence;
+pub mod time;
+
+pub use commands::*;
+pub use engine::*;
+pub use layout::pack_day_timed_items;
+pub use model::*;
+pub use nlp::*;
+pub use time::{project_day_items, project_range};
 
 pub fn core_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
