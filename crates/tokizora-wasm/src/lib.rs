@@ -224,6 +224,27 @@ pub fn resolve_now_ms(now_ms: Option<f64>) -> Result<i64, CoreError> {
     }
 }
 
+/// Validates a JS number argument as an integer within `[min, max]`, preventing silent JS wraparound.
+fn validate_js_int_range(value: f64, min: f64, max: f64, label: &str) -> Result<f64, JsValue> {
+    if !value.is_finite() || value.fract() != 0.0 || !(min..=max).contains(&value) {
+        return Err(make_js_error(
+            "invalidArgument",
+            &format!("{label} must be an integer between {min} and {max}, got {value}"),
+        ));
+    }
+    Ok(value)
+}
+
+/// Validates `after_minute` from JS (`0..=65535`) before converting to `u16`.
+pub fn resolve_after_minute(after_minute: f64) -> Result<u16, JsValue> {
+    validate_js_int_range(after_minute, 0.0, u16::MAX as f64, "afterMinute").map(|v| v as u16)
+}
+
+/// Validates `delta_min` from JS (`i32::MIN..=i32::MAX`) before converting to `i32`.
+pub fn resolve_delta_min(delta_min: f64) -> Result<i32, JsValue> {
+    validate_js_int_range(delta_min, i32::MIN as f64, i32::MAX as f64, "deltaMin").map(|v| v as i32)
+}
+
 fn default_now_ms() -> i64 {
     #[cfg(target_arch = "wasm32")]
     {
@@ -266,6 +287,40 @@ fn to_js_value<T: Serialize + ?Sized>(value: &T) -> Result<JsValue, JsValue> {
         .map_err(|e| core_error_to_js(CoreError::SerializationError(e.to_string())))
 }
 
+fn require_js_object(value: &JsValue, label: &str) -> Result<(), JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if !value.is_object() || js_sys::Array::is_array(value) {
+            return Err(make_js_error(
+                "invalidArgument",
+                &format!("{label} must be a plain object"),
+            ));
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (value, label);
+    }
+    Ok(())
+}
+
+fn require_js_array(value: &JsValue, label: &str) -> Result<(), JsValue> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        if !js_sys::Array::is_array(value) {
+            return Err(make_js_error(
+                "invalidArgument",
+                &format!("{label} must be an array"),
+            ));
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (value, label);
+    }
+    Ok(())
+}
+
 fn from_js_value<T: DeserializeOwned>(value: JsValue, label: &str) -> Result<T, JsValue> {
     serde_wasm_bindgen::from_value(value)
         .map_err(|e| make_js_error("invalidArgument", &format!("invalid {label}: {e}")))
@@ -275,6 +330,7 @@ fn parse_quiet_hours(quiet_hours: JsValue) -> Result<QuietHoursConfig, JsValue> 
     if quiet_hours.is_undefined() || quiet_hours.is_null() {
         Ok(QuietHoursConfig::default())
     } else {
+        require_js_object(&quiet_hours, "quietHours")?;
         from_js_value(quiet_hours, "quietHours")
     }
 }
@@ -309,6 +365,7 @@ impl WasmEngine {
         let inner = if initial_items.is_undefined() || initial_items.is_null() {
             TokizoraEngine::new()
         } else {
+            require_js_array(&initial_items, "initialItems")?;
             let items: Vec<CalendarItem> = from_js_value(initial_items, "initialItems")?;
             TokizoraEngine::with_items(items)
         };
@@ -329,6 +386,7 @@ impl WasmEngine {
         let inner = if let Some(json) = snapshot.as_string() {
             TokizoraEngine::from_snapshot_json(&json).map_err(core_error_to_js)?
         } else {
+            require_js_object(&snapshot, "snapshot")?;
             let parsed: EngineSnapshot = from_js_value(snapshot, "snapshot")?;
             TokizoraEngine::from_snapshot(parsed)
         };
@@ -417,6 +475,7 @@ impl WasmEngine {
         #[wasm_bindgen(unchecked_param_type = "Command")] command: JsValue,
         now_ms: Option<f64>,
     ) -> Result<JsValue, JsValue> {
+        require_js_object(&command, "command")?;
         let cmd: Command = from_js_value(command, "command")?;
         let ts = resolve_now_ms(now_ms).map_err(core_error_to_js)?;
         let res = self.inner.apply(cmd, ts).map_err(core_error_to_js)?;
@@ -427,15 +486,17 @@ impl WasmEngine {
     pub fn bulk_shift_remaining(
         &mut self,
         date_str: &str,
-        after_minute: u16,
-        delta_min: i32,
+        after_minute: f64,
+        delta_min: f64,
         view_tz: &str,
         now_ms: Option<f64>,
     ) -> Result<JsValue, JsValue> {
+        let after_min = resolve_after_minute(after_minute)?;
+        let delta = resolve_delta_min(delta_min)?;
         let ts = resolve_now_ms(now_ms).map_err(core_error_to_js)?;
         let res = self
             .inner
-            .bulk_shift_remaining(date_str, after_minute, delta_min, view_tz, ts)
+            .bulk_shift_remaining(date_str, after_min, delta, view_tz, ts)
             .map_err(core_error_to_js)?;
         to_js_value(&res)
     }
@@ -535,6 +596,27 @@ mod tests {
             resolve_now_ms(Some(-MAX_SAFE_JS_INTEGER - 1.0)),
             Err(CoreError::InvalidCommand(_))
         ));
+    }
+
+    #[test]
+    fn resolve_bulk_shift_numeric_args_bounds() {
+        assert_eq!(resolve_after_minute(0.0).unwrap(), 0);
+        assert_eq!(resolve_after_minute(1440.0).unwrap(), 1440);
+        assert_eq!(resolve_after_minute(u16::MAX as f64).unwrap(), u16::MAX);
+        assert!(resolve_after_minute(-1.0).is_err());
+        assert!(resolve_after_minute(65536.0).is_err());
+        assert!(resolve_after_minute(10.5).is_err());
+        assert!(resolve_after_minute(f64::NAN).is_err());
+        assert!(resolve_after_minute(f64::INFINITY).is_err());
+
+        assert_eq!(resolve_delta_min(-30.0).unwrap(), -30);
+        assert_eq!(resolve_delta_min(i32::MAX as f64).unwrap(), i32::MAX);
+        assert_eq!(resolve_delta_min(i32::MIN as f64).unwrap(), i32::MIN);
+        assert!(resolve_delta_min(1.5).is_err());
+        assert!(resolve_delta_min((i32::MAX as f64) + 1.0).is_err());
+        assert!(resolve_delta_min((i32::MIN as f64) - 1.0).is_err());
+        assert!(resolve_delta_min(f64::NAN).is_err());
+        assert!(resolve_delta_min(f64::NEG_INFINITY).is_err());
     }
 
     #[test]
