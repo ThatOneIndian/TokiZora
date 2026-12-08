@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -19,6 +19,8 @@ import { useTheme } from '../theme/ThemeContext';
 import {
   convertItemTimeMode,
   createItemId,
+  formatFixedUtcInTimezone,
+  getTimezoneOption,
 } from '../utils/dates';
 import {
   buildTimeModeFromInspectorFields,
@@ -35,6 +37,7 @@ export interface ItemInspectorProps {
   isNew: boolean;
   initialItem: CalendarItem | null;
   viewTz: string;
+  secondaryTimeZones?: string[];
   defaultDateStr: string;
   onSave: (item: CalendarItem, isNew: boolean) => void;
   onDelete: (item: CalendarItem) => void;
@@ -61,6 +64,7 @@ export function ItemInspector({
   isNew,
   initialItem,
   viewTz,
+  secondaryTimeZones = [],
   defaultDateStr,
   onSave,
   onDelete,
@@ -71,16 +75,40 @@ export function ItemInspector({
   const [draft, setDraft] = useState<CalendarItem | null>(null);
   const [scheduleKind, setScheduleKind] =
     useState<InspectorScheduleKind>('fixedUtc');
+  const [entryTz, setEntryTz] = useState(viewTz);
   const [dateStr, setDateStr] = useState(defaultDateStr);
   const [endDateStr, setEndDateStr] = useState(defaultDateStr);
   const [startTimeStr, setStartTimeStr] = useState('09:00');
   const [endTimeStr, setEndTimeStr] = useState('10:00');
   const [newChecklistText, setNewChecklistText] = useState('');
 
+  const entryTzOptions = useMemo(() => {
+    const unique: string[] = [viewTz];
+    for (const sec of secondaryTimeZones) {
+      if (!unique.includes(sec)) {
+        unique.push(sec);
+      }
+    }
+    if (
+      initialItem?.timeMode.kind === 'floatingLocal' &&
+      initialItem.timeMode.originTz &&
+      !unique.includes(initialItem.timeMode.originTz)
+    ) {
+      unique.push(initialItem.timeMode.originTz);
+    }
+    return unique;
+  }, [viewTz, secondaryTimeZones, initialItem]);
+
   useEffect(() => {
     if (!visible || !initialItem) {
       return;
     }
+    const initialEntryTz =
+      initialItem.timeMode.kind === 'floatingLocal' &&
+      initialItem.timeMode.originTz
+        ? initialItem.timeMode.originTz
+        : viewTz;
+    setEntryTz(initialEntryTz);
     setDraft({
       ...initialItem,
       buffers: { ...initialItem.buffers },
@@ -88,7 +116,7 @@ export function ItemInspector({
     });
     const extracted = extractEditableDates(
       initialItem.timeMode,
-      viewTz,
+      initialEntryTz,
       defaultDateStr,
     );
     setScheduleKind(extracted.scheduleKind);
@@ -105,6 +133,7 @@ export function ItemInspector({
 
   const buildCurrentTimeMode = (
     targetKind: InspectorScheduleKind,
+    targetTz: string = entryTz,
   ): TimeMode =>
     buildTimeModeFromInspectorFields({
       scheduleKind: targetKind,
@@ -112,9 +141,31 @@ export function ItemInspector({
       endDateStr,
       startTimeStr,
       endTimeStr,
-      viewTz,
+      viewTz: targetTz,
       fallbackDate: defaultDateStr,
     });
+
+  const handleSelectEntryTz = (nextTz: string): void => {
+    if (nextTz === entryTz) {
+      return;
+    }
+    // When editing an existing FixedUtc item, re-project its instant into `nextTz`
+    // so you see and edit its exact wall-clock date/time in that timezone.
+    // When creating a brand-new item, preserve the typed wall-clock time and interpret it in `nextTz`.
+    if (scheduleKind === 'fixedUtc' && !isNew) {
+      const currentMode = buildCurrentTimeMode('fixedUtc', entryTz);
+      const reprojected = extractEditableDates(
+        currentMode,
+        nextTz,
+        defaultDateStr,
+      );
+      setDateStr(reprojected.dateStr);
+      setEndDateStr(reprojected.endDateStr);
+      setStartTimeStr(reprojected.startTimeStr);
+      setEndTimeStr(reprojected.endTimeStr);
+    }
+    setEntryTz(nextTz);
+  };
 
   const validationHint = validateInspectorFields({
     scheduleKind,
@@ -129,8 +180,9 @@ export function ItemInspector({
       scheduleKind === 'unscheduled' || scheduleKind === 'allDay'
         ? 'fixedUtc'
         : scheduleKind,
+      entryTz,
     );
-    const converted = convertItemTimeMode(currentMode, target, viewTz);
+    const converted = convertItemTimeMode(currentMode, target, entryTz);
     setDraft((prev) => (prev ? { ...prev, timeMode: converted } : prev));
     setScheduleKind(target);
   };
@@ -215,7 +267,7 @@ export function ItemInspector({
       endDateStr,
       startTimeStr,
       endTimeStr,
-      viewTz,
+      viewTz: entryTz,
       fallbackDate: defaultDateStr,
     });
     onSave(finalItem, isNew);
@@ -662,6 +714,145 @@ export function ItemInspector({
                   ) : null}
                 </View>
               )}
+
+              {showTimedFields && entryTzOptions.length > 1 && (
+                <View style={styles.tzPickerBlock}>
+                  <Text
+                    style={[
+                      styles.subLabel,
+                      {
+                        fontFamily: typography.uiFont,
+                        color: tokens.textMuted,
+                      },
+                    ]}
+                  >
+                    {scheduleKind === 'floatingLocal'
+                      ? 'Origin Timezone (Pinned wall-clock)'
+                      : 'Enter Time In Timezone'}
+                  </Text>
+                  <View style={styles.tzPickerRow}>
+                    {entryTzOptions.map((tz) => {
+                      const opt = getTimezoneOption(tz);
+                      const active = tz === entryTz;
+                      return (
+                        <Pressable
+                          key={tz}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Use ${opt.label} for event time`}
+                          onPress={() => handleSelectEntryTz(tz)}
+                          style={[
+                            styles.tzChipBtn,
+                            webViewStyle({ cursor: 'pointer' }),
+                            {
+                              backgroundColor: active
+                                ? tz === viewTz
+                                  ? tokens.goldSoft
+                                  : tokens.tealSoft
+                                : tokens.surface,
+                              borderColor: active
+                                ? tz === viewTz
+                                  ? tokens.gold
+                                  : tokens.teal
+                                : tokens.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.tzChipText,
+                              {
+                                fontFamily: typography.uiFont,
+                                color: active
+                                  ? tz === viewTz
+                                    ? tokens.gold
+                                    : tokens.teal
+                                  : tokens.textSecondary,
+                                fontWeight: active ? '600' : '500',
+                              },
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+
+              {showTimedFields &&
+                entryTzOptions.length > 1 &&
+                !validationHint &&
+                (() => {
+                  const previewMode = buildCurrentTimeMode(scheduleKind, entryTz);
+                  if (previewMode.kind === 'floatingLocal') {
+                    return (
+                      <View
+                        style={[
+                          styles.tzPreviewBox,
+                          {
+                            backgroundColor: tokens.tealSoft,
+                            borderColor: tokens.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.tzPreviewText,
+                            typography.tabularNumsStyle,
+                            {
+                              fontFamily: typography.uiFont,
+                              color: tokens.teal,
+                            },
+                          ]}
+                        >
+                          Floating Local · stays pinned at {startTimeStr}–
+                          {endTimeStr} in all timezones (
+                          {entryTzOptions
+                            .map((tz) => getTimezoneOption(tz).shortLabel)
+                            .join(', ')}
+                          )
+                        </Text>
+                      </View>
+                    );
+                  }
+                  if (previewMode.kind === 'fixedUtc') {
+                    const otherLines = entryTzOptions
+                      .filter((tz) => tz !== entryTz)
+                      .map((tz) =>
+                        formatFixedUtcInTimezone(previewMode, tz, dateStr),
+                      )
+                      .filter((v): v is string => Boolean(v));
+                    if (otherLines.length === 0) {
+                      return null;
+                    }
+                    return (
+                      <View
+                        style={[
+                          styles.tzPreviewBox,
+                          {
+                            backgroundColor: tokens.surface,
+                            borderColor: tokens.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.tzPreviewText,
+                            typography.tabularNumsStyle,
+                            {
+                              fontFamily: typography.uiFont,
+                              color: tokens.teal,
+                            },
+                          ]}
+                        >
+                          Also shows as: {otherLines.join('  ·  ')}
+                        </Text>
+                      </View>
+                    );
+                  }
+                  return null;
+                })()}
 
               {validationHint && (
                 <Text
@@ -1445,5 +1636,34 @@ const styles = StyleSheet.create({
   saveBtnText: {
     fontSize: 13,
     fontWeight: '700',
+  },
+  tzPickerBlock: {
+    marginTop: 8,
+    gap: 6,
+  },
+  tzPickerRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  tzChipBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  tzChipText: {
+    fontSize: 11.5,
+  },
+  tzPreviewBox: {
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  tzPreviewText: {
+    fontSize: 11.5,
+    fontWeight: '500',
   },
 });

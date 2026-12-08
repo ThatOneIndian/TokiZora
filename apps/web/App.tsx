@@ -275,6 +275,7 @@ function TokizoraBoundView({
         anchorDate={engine.anchorDate}
         viewMode={engine.preferences.viewMode}
         viewTz={engine.preferences.viewTz}
+        secondaryTimeZones={engine.preferences.secondaryTimeZones}
         tbdDrawerOpen={engine.preferences.tbdDrawerOpen}
         unscheduledCount={engine.unscheduledItems.length}
         canUndo={engine.canUndo}
@@ -286,6 +287,8 @@ function TokizoraBoundView({
         onToday={engine.goToday}
         onSelectViewMode={engine.setViewMode}
         onSelectViewTz={engine.setViewTz}
+        onToggleSecondaryTz={engine.toggleSecondaryTimeZone}
+        onSwapPrimaryWithSecondary={engine.swapPrimaryWithSecondary}
         onOpenQuickAdd={() => setQuickAddOpen(true)}
         onUndo={engine.undo}
         onRedo={engine.redo}
@@ -306,11 +309,13 @@ function TokizoraBoundView({
         ) : (
           <TimeGrid
             projectedRange={engine.projectedRange}
+            secondaryTimeZones={engine.preferences.secondaryTimeZones}
             pxPerHour={PX_PER_HOUR}
             todayDateStr={engine.todayDateStr}
             nowMinuteOfDay={engine.nowMinuteOfDay}
             selectedItemId={inspector?.item.id ?? null}
             onSelectDate={engine.selectDate}
+            onPromoteTimeZone={engine.swapPrimaryWithSecondary}
             onToggleQuietHours={engine.toggleQuietHours}
             onSelectItem={handleSelectItem}
             onNudgeItem={handleNudgeProjected}
@@ -366,6 +371,7 @@ function TokizoraBoundView({
       <QuickAddModal
         visible={quickAddOpen}
         viewTz={engine.preferences.viewTz}
+        secondaryTimeZones={engine.preferences.secondaryTimeZones}
         parseQuickAdd={engine.parseQuickAdd}
         onCommit={(item) => {
           engine.createItem(item);
@@ -378,6 +384,7 @@ function TokizoraBoundView({
         isNew={inspector?.isNew ?? false}
         initialItem={inspector?.item ?? null}
         viewTz={engine.preferences.viewTz}
+        secondaryTimeZones={engine.preferences.secondaryTimeZones}
         defaultDateStr={engine.anchorDate}
         onSave={(savedItem, isNew) => {
           if (isNew) {

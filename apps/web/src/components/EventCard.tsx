@@ -8,11 +8,13 @@ import {
 } from 'react-native';
 import type { CalendarItem, LayoutSpan, ProjectedTimedItem } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
+import { formatFixedUtcStartShortInTimezone } from '../utils/dates';
 import { computeEventCardGeometry } from '../utils/eventLayout';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 
 export interface EventCardProps {
   projected: ProjectedTimedItem;
+  secondaryTimeZones?: string[];
   isSelected?: boolean;
   onPress: (item: CalendarItem) => void;
   onNudge: (projected: ProjectedTimedItem, deltaMin: number) => void;
@@ -100,6 +102,7 @@ function WingBlock({
 
 export function EventCard({
   projected,
+  secondaryTimeZones = [],
   isSelected = false,
   onPress,
   onNudge,
@@ -257,6 +260,36 @@ export function EventCard({
             >
               {startLabel}–{endLabel}
             </Text>
+
+            {!isFloating &&
+              !isCompact &&
+              secondaryTimeZones.length > 0 &&
+              (() => {
+                const secLabel = formatFixedUtcStartShortInTimezone(
+                  item.timeMode,
+                  secondaryTimeZones[0],
+                  projected.date,
+                );
+                if (!secLabel) {
+                  return null;
+                }
+                return (
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.timeLabel,
+                      typography.tabularNumsStyle,
+                      {
+                        fontFamily: typography.uiFont,
+                        color: tokens.teal,
+                        opacity: 0.85,
+                      },
+                    ]}
+                  >
+                    · {secLabel}
+                  </Text>
+                );
+              })()}
 
             {isFloating && (
               <View

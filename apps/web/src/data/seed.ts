@@ -2,10 +2,17 @@ import type { Buffers, CalendarItem, TimeMode } from '../bridge';
 
 export const DEFAULT_VIEW_TZ = 'America/Los_Angeles';
 
+export const DEFAULT_SECONDARY_TZS: readonly string[] = ['Asia/Tokyo'];
+
 export const PREVIEW_TIMEZONES = [
   'America/Los_Angeles',
   'Asia/Tokyo',
   'America/New_York',
+  'America/Chicago',
+  'Europe/London',
+  'Europe/Paris',
+  'Asia/Seoul',
+  'Australia/Sydney',
   'UTC',
 ] as const;
 

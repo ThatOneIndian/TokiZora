@@ -4,10 +4,13 @@ import type { ViewMode } from '../bridge';
 import { PREVIEW_TIMEZONES } from '../data/seed';
 import { useTheme } from '../theme/ThemeContext';
 import {
+  diffDateDays,
+  formatDayDeltaBadge,
   formatMinutes,
   formatMonthYear,
   getNowInTimeZone,
   getTimezoneOption,
+  getUtcOffsetShort,
 } from '../utils/dates';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 import { TokizoraIcon } from './TokizoraIcon';
@@ -16,6 +19,7 @@ export interface TopBarProps {
   anchorDate: string;
   viewMode: ViewMode;
   viewTz: string;
+  secondaryTimeZones: string[];
   tbdDrawerOpen: boolean;
   unscheduledCount: number;
   canUndo: boolean;
@@ -27,6 +31,8 @@ export interface TopBarProps {
   onToday: () => void;
   onSelectViewMode: (mode: ViewMode) => void;
   onSelectViewTz: (tz: string) => void;
+  onToggleSecondaryTz: (tz: string) => void;
+  onSwapPrimaryWithSecondary: (tz: string) => void;
   onOpenQuickAdd: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -45,6 +51,7 @@ export function TopBar({
   anchorDate,
   viewMode,
   viewTz,
+  secondaryTimeZones,
   tbdDrawerOpen,
   unscheduledCount,
   canUndo,
@@ -56,6 +63,8 @@ export function TopBar({
   onToday,
   onSelectViewMode,
   onSelectViewTz,
+  onToggleSecondaryTz,
+  onSwapPrimaryWithSecondary,
   onOpenQuickAdd,
   onUndo,
   onRedo,
@@ -242,33 +251,86 @@ export function TopBar({
           })}
         </View>
 
-        {/* Time-Zone Preview Selector */}
+        {/* Multi-Timezone Selector + One-Click Primary/Companion Swap */}
         <View style={styles.tzAnchor}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Select preview timezone"
-            onPress={() => setTzMenuOpen((prev) => !prev)}
-            style={({ pressed }) => [
-              styles.pillButton,
-              webViewStyle({ cursor: 'pointer' }),
-              {
-                backgroundColor: tzMenuOpen ? tokens.goldSoft : tokens.surface,
-                borderColor: tzMenuOpen ? tokens.gold : tokens.border,
-              },
-              pressed && { opacity: 0.8 },
-            ]}
-          >
-            <Text style={[styles.tzGlobe, { color: tokens.teal }]}>◎</Text>
-            <Text
-              style={[
-                styles.pillLabel,
-                { fontFamily: typography.uiFont, color: tokens.textPrimary },
+          <View style={styles.tzControlGroup}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Select primary and companion timezones"
+              onPress={() => setTzMenuOpen((prev) => !prev)}
+              style={({ pressed }) => [
+                styles.pillButton,
+                webViewStyle({ cursor: 'pointer' }),
+                {
+                  backgroundColor: tzMenuOpen ? tokens.goldSoft : tokens.surface,
+                  borderColor: tzMenuOpen ? tokens.gold : tokens.border,
+                },
+                pressed && { opacity: 0.8 },
               ]}
             >
-              {activeTzOpt.label}
-            </Text>
-            <Text style={[styles.caret, { color: tokens.textMuted }]}>▾</Text>
-          </Pressable>
+              <Text style={[styles.tzGlobe, { color: tokens.teal }]}>◎</Text>
+              <Text
+                style={[
+                  styles.pillLabel,
+                  { fontFamily: typography.uiFont, color: tokens.textPrimary },
+                ]}
+              >
+                {activeTzOpt.shortLabel}
+              </Text>
+              {secondaryTimeZones.length > 0 && (
+                <View style={styles.tzCompanionBadges}>
+                  {secondaryTimeZones.map((secTz) => (
+                    <View
+                      key={secTz}
+                      style={[
+                        styles.tzCompanionChip,
+                        {
+                          backgroundColor: tokens.tealSoft,
+                          borderColor: tokens.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.tzCompanionChipText,
+                          { fontFamily: typography.uiFont, color: tokens.teal },
+                        ]}
+                      >
+                        +{getTimezoneOption(secTz).shortLabel}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+              <Text style={[styles.caret, { color: tokens.textMuted }]}>▾</Text>
+            </Pressable>
+
+            {secondaryTimeZones.length > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Swap primary timezone with ${getTimezoneOption(secondaryTimeZones[0]).label}`}
+                onPress={() => onSwapPrimaryWithSecondary(secondaryTimeZones[0])}
+                style={({ pressed }) => [
+                  styles.tzSwapButton,
+                  webViewStyle({ cursor: 'pointer' }),
+                  {
+                    backgroundColor: tokens.surface,
+                    borderColor: tokens.border,
+                  },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.tzSwapText,
+                    { fontFamily: typography.uiFont, color: tokens.gold },
+                  ]}
+                >
+                  ⇄
+                </Text>
+              </Pressable>
+            )}
+          </View>
 
           {tzMenuOpen && (
             <View
@@ -286,69 +348,168 @@ export function TopBar({
                 },
               ]}
             >
-              <Text
-                style={[
-                  styles.tzMenuHeading,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
-                ]}
-              >
-                PREVIEW TIMEZONE
-              </Text>
-              {PREVIEW_TIMEZONES.map((tz) => {
-                const opt = getTimezoneOption(tz);
-                const selected = tz === viewTz;
-                const tzNow = getNowInTimeZone(tz);
-                return (
-                  <Pressable
-                    key={tz}
-                    accessibilityRole="button"
-                    onPress={() => {
-                      onSelectViewTz(tz);
-                      setTzMenuOpen(false);
-                    }}
-                    style={[
-                      styles.tzMenuItem,
-                      webViewStyle({ cursor: 'pointer' }),
-                      selected && { backgroundColor: tokens.goldSoft },
-                    ]}
-                  >
-                    <View>
-                      <Text
-                        style={[
-                          styles.tzMenuLabel,
-                          {
-                            fontFamily: typography.uiFont,
-                            color: selected ? tokens.gold : tokens.textPrimary,
-                            fontWeight: selected ? '600' : '500',
-                          },
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.tzMenuSub,
-                          { fontFamily: typography.uiFont, color: tokens.textMuted },
-                        ]}
-                      >
-                        {tz}
-                      </Text>
-                    </View>
-                    <Text
+              <View style={styles.tzMenuHeaderRow}>
+                <Text
+                  style={[
+                    styles.tzMenuHeading,
+                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  ]}
+                >
+                  CALENDAR TIMEZONES
+                </Text>
+                <Text
+                  style={[
+                    styles.tzMenuHint,
+                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  ]}
+                >
+                  Click to view · Pin alongside
+                </Text>
+              </View>
+
+              {(() => {
+                const primaryNow = getNowInTimeZone(viewTz);
+                return PREVIEW_TIMEZONES.map((tz) => {
+                  const opt = getTimezoneOption(tz);
+                  const isPrimary = tz === viewTz;
+                  const isPinned = secondaryTimeZones.includes(tz);
+                  const tzNow = getNowInTimeZone(tz);
+                  const dayDelta = diffDateDays(
+                    primaryNow.dateStr,
+                    tzNow.dateStr,
+                  );
+                  const dayDeltaBadge = formatDayDeltaBadge(dayDelta);
+                  const utcOff = getUtcOffsetShort(tz);
+
+                  return (
+                    <View
+                      key={tz}
                       style={[
-                        styles.tzNowText,
-                        typography.tabularNumsStyle,
-                        {
-                          fontFamily: typography.uiFont,
-                          color: selected ? tokens.gold : tokens.textSecondary,
-                        },
+                        styles.tzMenuRow,
+                        isPrimary && { backgroundColor: tokens.goldSoft },
+                        isPinned && !isPrimary && { backgroundColor: tokens.tealSoft },
                       ]}
                     >
-                      {formatMinutes(tzNow.minuteOfDay)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Set ${opt.label} as primary calendar timezone`}
+                        onPress={() => {
+                          onSelectViewTz(tz);
+                          setTzMenuOpen(false);
+                        }}
+                        style={[
+                          styles.tzMenuMainBtn,
+                          webViewStyle({ cursor: 'pointer' }),
+                        ]}
+                      >
+                        <View style={styles.tzMenuTitleCol}>
+                          <View style={styles.tzMenuNameLine}>
+                            <Text
+                              style={[
+                                styles.tzMenuLabel,
+                                {
+                                  fontFamily: typography.uiFont,
+                                  color: isPrimary
+                                    ? tokens.gold
+                                    : isPinned
+                                      ? tokens.teal
+                                      : tokens.textPrimary,
+                                  fontWeight: isPrimary || isPinned ? '600' : '500',
+                                },
+                              ]}
+                            >
+                              {opt.label}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.tzOffsetTag,
+                                typography.tabularNumsStyle,
+                                {
+                                  fontFamily: typography.uiFont,
+                                  color: tokens.textMuted,
+                                },
+                              ]}
+                            >
+                              UTC{utcOff}
+                            </Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.tzMenuSub,
+                              typography.tabularNumsStyle,
+                              {
+                                fontFamily: typography.uiFont,
+                                color: tokens.textSecondary,
+                              },
+                            ]}
+                          >
+                            {formatMinutes(tzNow.minuteOfDay)}
+                            {dayDeltaBadge ? ` (${dayDeltaBadge})` : ''} · {tz}
+                          </Text>
+                        </View>
+                      </Pressable>
+
+                      {isPrimary ? (
+                        <View
+                          style={[
+                            styles.tzRolePill,
+                            {
+                              backgroundColor: tokens.surface,
+                              borderColor: tokens.gold,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.tzRolePillText,
+                              { fontFamily: typography.uiFont, color: tokens.gold },
+                            ]}
+                          >
+                            Primary
+                          </Text>
+                        </View>
+                      ) : (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            isPinned
+                              ? `Unpin ${opt.label} from grid`
+                              : `Pin ${opt.label} alongside grid`
+                          }
+                          onPress={() => onToggleSecondaryTz(tz)}
+                          style={({ pressed }) => [
+                            styles.tzPinBtn,
+                            webViewStyle({ cursor: 'pointer' }),
+                            {
+                              backgroundColor: isPinned
+                                ? tokens.teal
+                                : tokens.surface,
+                              borderColor: isPinned
+                                ? tokens.teal
+                                : tokens.border,
+                            },
+                            pressed && { opacity: 0.75 },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.tzPinBtnText,
+                              {
+                                fontFamily: typography.uiFont,
+                                color: isPinned
+                                  ? '#0B0C1A'
+                                  : tokens.textSecondary,
+                              },
+                            ]}
+                          >
+                            {isPinned ? '✓ Alongside' : '+ Alongside'}
+                          </Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  );
+                });
+              })()}
             </View>
           )}
         </View>
@@ -677,6 +838,39 @@ const styles = StyleSheet.create({
     position: 'relative',
     zIndex: 50,
   },
+  tzControlGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  tzCompanionBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  tzCompanionChip: {
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  tzCompanionChipText: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
+  tzSwapButton: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tzSwapText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
   tzGlobe: {
     fontSize: 12,
   },
@@ -687,36 +881,77 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 38,
     right: 0,
-    width: 248,
+    width: 332,
     borderRadius: 12,
     borderWidth: 1,
     padding: 8,
     gap: 4,
     zIndex: 60,
   },
-  tzMenuHeading: {
-    fontSize: 10,
-    fontWeight: '600',
-    letterSpacing: 0.8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  tzMenuItem: {
+  tzMenuHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  tzMenuHeading: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+  },
+  tzMenuHint: {
+    fontSize: 10,
+  },
+  tzMenuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
     borderRadius: 8,
   },
+  tzMenuMainBtn: {
+    flex: 1,
+    minWidth: 0,
+  },
+  tzMenuTitleCol: {
+    gap: 2,
+  },
+  tzMenuNameLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   tzMenuLabel: {
-    fontSize: 13,
+    fontSize: 12.5,
+  },
+  tzOffsetTag: {
+    fontSize: 10,
+    fontWeight: '600',
   },
   tzMenuSub: {
-    fontSize: 11,
+    fontSize: 10.5,
   },
-  tzNowText: {
-    fontSize: 12,
+  tzRolePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  tzRolePillText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  tzPinBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  tzPinBtnText: {
+    fontSize: 10.5,
     fontWeight: '600',
   },
   quickAddButton: {

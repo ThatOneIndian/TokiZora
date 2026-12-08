@@ -127,6 +127,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
         theme: 'asazora',
         viewMode: 'day',
         viewTz: DEFAULT_VIEW_TZ,
+        secondaryTimeZones: ['Asia/Tokyo'],
         quietHoursCollapsed: false,
         tbdDrawerOpen: false,
       });

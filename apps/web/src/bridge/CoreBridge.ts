@@ -24,7 +24,11 @@ import init, {
   type TimeMode,
   type TokizoraWasmError,
 } from '../wasm/tokizora_wasm';
-import { createDemoSeed, DEFAULT_VIEW_TZ } from '../data/seed';
+import {
+  createDemoSeed,
+  DEFAULT_SECONDARY_TZS,
+  DEFAULT_VIEW_TZ,
+} from '../data/seed';
 import type { ThemeMode } from '../theme/tokens';
 
 export type {
@@ -58,6 +62,7 @@ export type ViewMode = 'day' | 'week' | 'rolling4w';
 export interface UserPreferences {
   theme: ThemeMode;
   viewTz: string;
+  secondaryTimeZones: string[];
   viewMode: ViewMode;
   quietHoursCollapsed: boolean;
   tbdDrawerOpen: boolean;
@@ -85,9 +90,12 @@ export interface CoreBridgeOptions {
 export const SNAPSHOT_STORAGE_KEY = 'tokizora.v1.snapshot';
 export const PREFERENCES_STORAGE_KEY = 'tokizora.v1.preferences';
 
+export const MAX_SECONDARY_TIMEZONES = 3;
+
 export const DEFAULT_PREFERENCES: UserPreferences = {
   theme: 'yozora',
   viewTz: DEFAULT_VIEW_TZ,
+  secondaryTimeZones: [...DEFAULT_SECONDARY_TZS],
   viewMode: 'week',
   quietHoursCollapsed: true,
   tbdDrawerOpen: true,
@@ -234,13 +242,50 @@ function resolveValidTimeZone(candidate: unknown, fallback: string): string {
   return isValidTimeZone(trimmedFallback) ? trimmedFallback : DEFAULT_VIEW_TZ;
 }
 
+function sanitizeSecondaryTimeZones(
+  candidate: unknown,
+  fallback: string[],
+  primaryTz: string,
+): string[] {
+  const source = Array.isArray(candidate) ? candidate : fallback;
+  const result: string[] = [];
+  for (const item of source) {
+    if (typeof item !== 'string') {
+      continue;
+    }
+    const trimmed = item.trim();
+    if (
+      trimmed.length === 0 ||
+      trimmed === primaryTz ||
+      result.includes(trimmed) ||
+      !isValidTimeZone(trimmed)
+    ) {
+      continue;
+    }
+    result.push(trimmed);
+    if (result.length >= MAX_SECONDARY_TIMEZONES) {
+      break;
+    }
+  }
+  return result;
+}
+
 function sanitizePreferences(
   raw: unknown,
   base: UserPreferences,
 ): UserPreferences {
   const safeBaseTz = resolveValidTimeZone(base.viewTz, DEFAULT_VIEW_TZ);
+  const safeBaseSecondary = sanitizeSecondaryTimeZones(
+    base.secondaryTimeZones,
+    [],
+    safeBaseTz,
+  );
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ...base, viewTz: safeBaseTz };
+    return {
+      ...base,
+      viewTz: safeBaseTz,
+      secondaryTimeZones: safeBaseSecondary,
+    };
   }
 
   const candidate = raw as Record<string, unknown>;
@@ -255,6 +300,11 @@ function sanitizePreferences(
       ? candidate.viewMode
       : base.viewMode;
   const viewTz = resolveValidTimeZone(candidate.viewTz, safeBaseTz);
+  const secondaryTimeZones = sanitizeSecondaryTimeZones(
+    candidate.secondaryTimeZones,
+    safeBaseSecondary,
+    viewTz,
+  );
   const quietHoursCollapsed =
     typeof candidate.quietHoursCollapsed === 'boolean'
       ? candidate.quietHoursCollapsed
@@ -267,6 +317,7 @@ function sanitizePreferences(
   return {
     theme,
     viewTz,
+    secondaryTimeZones,
     viewMode,
     quietHoursCollapsed,
     tbdDrawerOpen,
@@ -368,13 +419,29 @@ export class CoreBridge {
     }
 
     if (!isEngineSupportedTimeZone(engine, preferences.viewTz)) {
+      const fallbackViewTz = isEngineSupportedTimeZone(
+        engine,
+        basePreferences.viewTz,
+      )
+        ? basePreferences.viewTz
+        : DEFAULT_VIEW_TZ;
       preferences = {
         ...preferences,
-        viewTz: isEngineSupportedTimeZone(engine, basePreferences.viewTz)
-          ? basePreferences.viewTz
-          : DEFAULT_VIEW_TZ,
+        viewTz: fallbackViewTz,
+        secondaryTimeZones: sanitizeSecondaryTimeZones(
+          preferences.secondaryTimeZones,
+          [],
+          fallbackViewTz,
+        ),
       };
     }
+
+    preferences = {
+      ...preferences,
+      secondaryTimeZones: preferences.secondaryTimeZones.filter((tz) =>
+        isEngineSupportedTimeZone(engine, tz),
+      ),
+    };
 
     return new CoreBridge(engine, storage, preferences);
   }
@@ -531,13 +598,33 @@ export class CoreBridge {
 
   getPreferences(): UserPreferences {
     this.assertActive();
-    return { ...this.preferences };
+    return {
+      ...this.preferences,
+      secondaryTimeZones: [...this.preferences.secondaryTimeZones],
+    };
   }
 
   updatePreferences(patch: Partial<UserPreferences>): UserPreferences {
     this.assertActive();
+    let effectivePatch: Partial<UserPreferences> = patch;
+    // If switching primary `viewTz` to a timezone that was pinned as a companion
+    // without explicitly overwriting `secondaryTimeZones`, swap the previous primary
+    // into its slot so the user keeps seeing their home timezone alongside.
+    if (
+      typeof patch.viewTz === 'string' &&
+      patch.secondaryTimeZones === undefined
+    ) {
+      const trimmedNext = patch.viewTz.trim();
+      const idx = this.preferences.secondaryTimeZones.indexOf(trimmedNext);
+      if (idx >= 0 && trimmedNext !== this.preferences.viewTz) {
+        const swapped = [...this.preferences.secondaryTimeZones];
+        swapped[idx] = this.preferences.viewTz;
+        effectivePatch = { ...patch, secondaryTimeZones: swapped };
+      }
+    }
+
     const nextPreferences = sanitizePreferences(
-      { ...this.preferences, ...patch },
+      { ...this.preferences, ...effectivePatch },
       this.preferences,
     );
     if (
@@ -545,14 +632,26 @@ export class CoreBridge {
       !isEngineSupportedTimeZone(this.engine, nextPreferences.viewTz)
     ) {
       nextPreferences.viewTz = this.preferences.viewTz;
+      nextPreferences.secondaryTimeZones = sanitizeSecondaryTimeZones(
+        this.preferences.secondaryTimeZones,
+        [],
+        this.preferences.viewTz,
+      );
     }
+    nextPreferences.secondaryTimeZones =
+      nextPreferences.secondaryTimeZones.filter((tz) =>
+        isEngineSupportedTimeZone(this.engine, tz),
+      );
     this.preferences = nextPreferences;
     safeWriteStorage(
       this.storage,
       PREFERENCES_STORAGE_KEY,
       JSON.stringify(this.preferences),
     );
-    return { ...this.preferences };
+    return {
+      ...this.preferences,
+      secondaryTimeZones: [...this.preferences.secondaryTimeZones],
+    };
   }
 
   resetDemoData(seedItems?: CalendarItem[]): CalendarItem[] {

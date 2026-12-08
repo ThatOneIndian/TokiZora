@@ -10,6 +10,11 @@ export const TIMEZONE_OPTIONS: readonly TimezoneOption[] = [
   { tz: 'America/Los_Angeles', label: 'Los Angeles (LA)', shortLabel: 'LA' },
   { tz: 'Asia/Tokyo', label: 'Tokyo (JST)', shortLabel: 'JST' },
   { tz: 'America/New_York', label: 'New York (ET)', shortLabel: 'ET' },
+  { tz: 'America/Chicago', label: 'Chicago (CT)', shortLabel: 'CT' },
+  { tz: 'Europe/London', label: 'London (UK)', shortLabel: 'LON' },
+  { tz: 'Europe/Paris', label: 'Paris (CET)', shortLabel: 'PAR' },
+  { tz: 'Asia/Seoul', label: 'Seoul (KST)', shortLabel: 'KST' },
+  { tz: 'Australia/Sydney', label: 'Sydney (AET)', shortLabel: 'SYD' },
   { tz: 'UTC', label: 'UTC', shortLabel: 'UTC' },
 ] as const;
 
@@ -525,4 +530,150 @@ export function createItemId(prefix: string = 'item'): string {
   const countPart = idCounter.toString(36);
   const randPart = Math.floor(Math.random() * 0xffff).toString(36);
   return `${prefix}-${timePart}-${countPart}-${randPart}`;
+}
+
+export function diffDateDays(fromDateStr: string, toDateStr: string): number {
+  const [fy, fm, fd] = parseDateParts(fromDateStr);
+  const [ty, tm, td] = parseDateParts(toDateStr);
+  const fromMs = Date.UTC(fy, fm - 1, fd);
+  const toMs = Date.UTC(ty, tm - 1, td);
+  return Math.round((toMs - fromMs) / 86_400_000);
+}
+
+export function formatDayDeltaShort(dayDelta: number): string {
+  if (dayDelta > 0) {
+    return `+${dayDelta}`;
+  }
+  if (dayDelta < 0) {
+    return `${dayDelta}`;
+  }
+  return '';
+}
+
+export function formatDayDeltaBadge(dayDelta: number): string {
+  if (dayDelta > 0) {
+    return `+${dayDelta}d`;
+  }
+  if (dayDelta < 0) {
+    return `${dayDelta}d`;
+  }
+  return '';
+}
+
+export function getUtcOffsetShort(tz: string, refDate: Date = new Date()): string {
+  try {
+    const z = getZonedWallClockParts(refDate.getTime(), tz);
+    const asUtcMs = Date.UTC(
+      z.year,
+      z.month - 1,
+      z.day,
+      z.hour,
+      z.minute,
+      z.second,
+    );
+    const offsetMin = Math.round((asUtcMs - refDate.getTime()) / 60_000);
+    if (offsetMin === 0) {
+      return '±0';
+    }
+    const sign = offsetMin > 0 ? '+' : '-';
+    const absMin = Math.abs(offsetMin);
+    const hh = Math.floor(absMin / 60);
+    const mm = absMin % 60;
+    return mm === 0 ? `${sign}${hh}` : `${sign}${hh}:${pad2(mm)}`;
+  } catch {
+    return '';
+  }
+}
+
+export interface ConvertedGutterHour {
+  timeLabel: string;
+  dateStr: string;
+  dayDelta: number;
+  isMidnight: boolean;
+}
+
+export function convertZonedHourToTimezone(
+  dateStr: string,
+  hour: number,
+  fromTz: string,
+  toTz: string,
+): ConvertedGutterHour {
+  const safeHour = Math.max(0, Math.min(23, Math.trunc(hour)));
+  if (fromTz === toTz) {
+    return {
+      timeLabel: `${pad2(safeHour)}:00`,
+      dateStr,
+      dayDelta: 0,
+      isMidnight: safeHour === 0,
+    };
+  }
+  const utcIso = zonedLocalToUtcIso(dateStr, `${pad2(safeHour)}:00:00`, fromTz);
+  const target = utcIsoToZonedParts(utcIso, toTz);
+  const dayDelta = diffDateDays(dateStr, target.dateStr);
+  return {
+    timeLabel: target.timeStr,
+    dateStr: target.dateStr,
+    dayDelta,
+    isMidnight: target.minuteOfDay < 60,
+  };
+}
+
+export function getCompanionDayLabel(
+  dateStr: string,
+  fromTz: string,
+  toTz: string,
+): string {
+  // Use 12:00 noon in `fromTz` to show the corresponding calendar date in `toTz`
+  const utcIso = zonedLocalToUtcIso(dateStr, '12:00:00', fromTz);
+  const target = utcIsoToZonedParts(utcIso, toTz);
+  const parts = formatDayHeaderParts(target.dateStr);
+  const opt = getTimezoneOption(toTz);
+  return `${opt.shortLabel} ${parts.weekdayShort} ${parts.dayNumber}`;
+}
+
+export function formatFixedUtcInTimezone(
+  timeMode: TimeMode,
+  targetTz: string,
+  referenceDateStr?: string,
+): string | null {
+  if (timeMode.kind !== 'fixedUtc') {
+    return null;
+  }
+  try {
+    const start = utcIsoToZonedParts(timeMode.startUtc, targetTz);
+    const end = utcIsoToZonedParts(timeMode.endUtc, targetTz);
+    const opt = getTimezoneOption(targetTz);
+    const refDelta =
+      referenceDateStr && referenceDateStr.length === 10
+        ? diffDateDays(referenceDateStr, start.dateStr)
+        : 0;
+    const endDelta = diffDateDays(start.dateStr, end.dateStr);
+    const deltaText = formatDayDeltaBadge(refDelta);
+    const endSuffix = endDelta > 0 ? ` (+${endDelta}d)` : '';
+    return `${start.timeStr}–${end.timeStr}${endSuffix} ${opt.shortLabel}${deltaText ? ` (${deltaText})` : ''}`;
+  } catch {
+    return null;
+  }
+}
+
+export function formatFixedUtcStartShortInTimezone(
+  timeMode: TimeMode,
+  targetTz: string,
+  referenceDateStr?: string,
+): string | null {
+  if (timeMode.kind !== 'fixedUtc') {
+    return null;
+  }
+  try {
+    const start = utcIsoToZonedParts(timeMode.startUtc, targetTz);
+    const opt = getTimezoneOption(targetTz);
+    const refDelta =
+      referenceDateStr && referenceDateStr.length === 10
+        ? diffDateDays(referenceDateStr, start.dateStr)
+        : 0;
+    const deltaShort = formatDayDeltaShort(refDelta);
+    return `${start.timeStr}${deltaShort ? `${deltaShort}` : ''} ${opt.shortLabel}`;
+  } catch {
+    return null;
+  }
 }

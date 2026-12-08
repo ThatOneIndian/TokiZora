@@ -250,6 +250,7 @@ describe('CoreBridge + tokizora-wasm integration', () => {
     expect(bridge2.getPreferences()).toEqual({
       theme: 'asazora',
       viewTz: 'Asia/Tokyo',
+      secondaryTimeZones: ['America/Los_Angeles'],
       viewMode: 'rolling4w',
       quietHoursCollapsed: false,
       tbdDrawerOpen: false,

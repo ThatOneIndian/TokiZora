@@ -9,9 +9,14 @@ import type {
 } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import {
+  convertZonedHourToTimezone,
+  formatDayDeltaShort,
   formatDayHeaderParts,
   formatMinutes,
+  getCompanionDayLabel,
+  getNowInTimeZone,
   getTimezoneOption,
+  getUtcOffsetShort,
   gridYToMinute,
   minuteToGridY,
 } from '../utils/dates';
@@ -21,11 +26,13 @@ import { EventCard } from './EventCard';
 
 export interface TimeGridProps {
   projectedRange: ProjectedRange;
+  secondaryTimeZones?: string[];
   pxPerHour: number;
   todayDateStr: string;
   nowMinuteOfDay: number;
   selectedItemId: string | null;
   onSelectDate: (dateStr: string) => void;
+  onPromoteTimeZone?: (tz: string) => void;
   onToggleQuietHours: () => void;
   onSelectItem: (item: CalendarItem) => void;
   onNudgeItem: (projected: ProjectedTimedItem, deltaMin: number) => void;
@@ -43,11 +50,13 @@ const ALL_HOURS = Array.from({ length: 24 }, (_, i) => i);
 
 export function TimeGrid({
   projectedRange,
+  secondaryTimeZones = [],
   pxPerHour,
   todayDateStr,
   nowMinuteOfDay,
   selectedItemId,
   onSelectDate,
+  onPromoteTimeZone,
   onToggleQuietHours,
   onSelectItem,
   onNudgeItem,
@@ -91,7 +100,22 @@ export function TimeGrid({
     [days],
   );
 
-  const tzOption = getTimezoneOption(projectedRange.viewTz);
+  const activeSecondaries = useMemo(
+    () =>
+      secondaryTimeZones.filter(
+        (tz, idx, arr) =>
+          tz !== projectedRange.viewTz && arr.indexOf(tz) === idx,
+      ),
+    [secondaryTimeZones, projectedRange.viewTz],
+  );
+  const gutterTimeZones = useMemo(
+    () => [...activeSecondaries, projectedRange.viewTz],
+    [activeSecondaries, projectedRange.viewTz],
+  );
+  const gutterColWidth = gutterTimeZones.length > 1 ? 58 : 64;
+  const totalGutterWidth = gutterColWidth * gutterTimeZones.length;
+  const referenceDateStr = days[0]?.date ?? todayDateStr;
+
   const seamTopPx = minuteToGridY(quietHours.startMin, quietHours, pxPerHour);
   const nowTopPx = minuteToGridY(nowMinuteOfDay, quietHours, pxPerHour);
   const showNowInGutter = days.some((d) => d.date === todayDateStr);
@@ -118,25 +142,91 @@ export function TimeGrid({
         <View style={styles.dayHeaderRow}>
           <View
             style={[
-              styles.gutterHeaderCell,
-              { borderRightColor: tokens.border },
+              styles.gutterHeaderGroup,
+              {
+                width: totalGutterWidth,
+                borderRightColor: tokens.border,
+              },
             ]}
           >
-            <Text
-              style={[
-                styles.tzBadgeText,
-                typography.tabularNumsStyle,
-                { fontFamily: typography.uiFont, color: tokens.teal },
-              ]}
-            >
-              {tzOption.shortLabel}
-            </Text>
+            {gutterTimeZones.map((tz, tzIdx) => {
+              const opt = getTimezoneOption(tz);
+              const isPrimary = tz === projectedRange.viewTz;
+              const utcOff = getUtcOffsetShort(tz);
+              return (
+                <Pressable
+                  key={tz}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isPrimary
+                      ? `Primary timezone ${opt.label}`
+                      : `Switch primary calendar timezone to ${opt.label}`
+                  }
+                  disabled={isPrimary || !onPromoteTimeZone}
+                  onPress={() => {
+                    if (!isPrimary && onPromoteTimeZone) {
+                      onPromoteTimeZone(tz);
+                    }
+                  }}
+                  style={[
+                    styles.gutterHeaderCell,
+                    !isPrimary &&
+                      onPromoteTimeZone &&
+                      webViewStyle({ cursor: 'pointer' }),
+                    {
+                      width: gutterColWidth,
+                      borderRightWidth:
+                        tzIdx < gutterTimeZones.length - 1 ? 1 : 0,
+                      borderRightColor: tokens.border,
+                      backgroundColor: isPrimary
+                        ? 'transparent'
+                        : isDark
+                          ? 'rgba(100, 210, 197, 0.04)'
+                          : 'rgba(30, 143, 133, 0.04)',
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.tzBadgeText,
+                      typography.tabularNumsStyle,
+                      {
+                        fontFamily: typography.uiFont,
+                        color: isPrimary ? tokens.gold : tokens.teal,
+                      },
+                    ]}
+                  >
+                    {opt.shortLabel}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tzOffsetMini,
+                      typography.tabularNumsStyle,
+                      {
+                        fontFamily: typography.uiFont,
+                        color: tokens.textMuted,
+                      },
+                    ]}
+                  >
+                    {utcOff}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
           <View style={styles.dayHeadersColumns}>
             {days.map((day, idx) => {
               const parts = formatDayHeaderParts(day.date);
               const isToday = day.date === todayDateStr;
+              const companionDateText =
+                activeSecondaries.length > 0
+                  ? getCompanionDayLabel(
+                      day.date,
+                      projectedRange.viewTz,
+                      activeSecondaries[0],
+                    )
+                  : null;
               return (
                 <Pressable
                   key={day.date}
@@ -152,42 +242,59 @@ export function TimeGrid({
                     },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.weekdayText,
-                      {
-                        fontFamily: typography.uiFont,
-                        color: isToday ? tokens.gold : tokens.textMuted,
-                      },
-                    ]}
-                  >
-                    {parts.weekdayShort.toUpperCase()}
-                  </Text>
-                  <View
-                    style={[
-                      styles.dayNumberBadge,
-                      isToday && {
-                        backgroundColor: tokens.goldSoft,
-                        borderColor: tokens.gold,
-                      },
-                    ]}
-                  >
+                  <View style={styles.dayHeaderPrimaryLine}>
                     <Text
                       style={[
-                        styles.dayNumberText,
-                        typography.tabularNumsStyle,
+                        styles.weekdayText,
                         {
                           fontFamily: typography.uiFont,
-                          color: isToday ? tokens.gold : tokens.textPrimary,
-                          fontWeight: isToday ? '700' : '500',
+                          color: isToday ? tokens.gold : tokens.textMuted,
                         },
                       ]}
                     >
-                      {parts.isFirstOfMonth
-                        ? `${parts.monthShort} ${parts.dayNumber}`
-                        : parts.dayNumber}
+                      {parts.weekdayShort.toUpperCase()}
                     </Text>
+                    <View
+                      style={[
+                        styles.dayNumberBadge,
+                        isToday && {
+                          backgroundColor: tokens.goldSoft,
+                          borderColor: tokens.gold,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.dayNumberText,
+                          typography.tabularNumsStyle,
+                          {
+                            fontFamily: typography.uiFont,
+                            color: isToday ? tokens.gold : tokens.textPrimary,
+                            fontWeight: isToday ? '700' : '500',
+                          },
+                        ]}
+                      >
+                        {parts.isFirstOfMonth
+                          ? `${parts.monthShort} ${parts.dayNumber}`
+                          : parts.dayNumber}
+                      </Text>
+                    </View>
                   </View>
+                  {companionDateText && (
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.companionDayText,
+                        typography.tabularNumsStyle,
+                        {
+                          fontFamily: typography.uiFont,
+                          color: tokens.teal,
+                        },
+                      ]}
+                    >
+                      {companionDateText}
+                    </Text>
+                  )}
                 </Pressable>
               );
             })}
@@ -205,7 +312,7 @@ export function TimeGrid({
             <View
               style={[
                 styles.gutterRibbonSpacer,
-                { borderRightColor: tokens.border },
+                { width: totalGutterWidth, borderRightColor: tokens.border },
               ]}
             >
               <Text
@@ -238,7 +345,7 @@ export function TimeGrid({
             <View
               style={[
                 styles.gutterRibbonSpacer,
-                { borderRightColor: tokens.border },
+                { width: totalGutterWidth, borderRightColor: tokens.border },
               ]}
             >
               <Text
@@ -308,85 +415,176 @@ export function TimeGrid({
             { height: totalGridPx, backgroundColor: tokens.surface },
           ]}
         >
-          {/* Left Hour Gutter */}
+          {/* Left Multi-Timezone Hour Gutter */}
           <View
             style={[
-              styles.gutterColumn,
+              styles.gutterGroup,
               {
+                width: totalGutterWidth,
                 height: totalGridPx,
                 backgroundColor: tokens.sky,
                 borderRightColor: tokens.border,
               },
             ]}
           >
-            {visibleHours.map((hour) => {
-              const topPx = minuteToGridY(hour * 60, quietHours, pxPerHour);
+            {gutterTimeZones.map((tz, tzIdx) => {
+              const isPrimary = tz === projectedRange.viewTz;
+              const companionNow = !isPrimary ? getNowInTimeZone(tz) : null;
               return (
                 <View
-                  key={hour}
-                  style={[styles.gutterHourWrap, { top: topPx }]}
+                  key={tz}
+                  style={[
+                    styles.gutterColumn,
+                    {
+                      width: gutterColWidth,
+                      height: totalGridPx,
+                      borderRightWidth:
+                        tzIdx < gutterTimeZones.length - 1 ? 1 : 0,
+                      borderRightColor: tokens.border,
+                      backgroundColor: isPrimary
+                        ? tokens.sky
+                        : isDark
+                          ? 'rgba(100, 210, 197, 0.03)'
+                          : 'rgba(30, 143, 133, 0.03)',
+                    },
+                  ]}
                 >
-                  <Text
-                    style={[
-                      styles.gutterHourText,
-                      typography.tabularNumsStyle,
-                      {
-                        fontFamily: typography.uiFont,
-                        color: tokens.textMuted,
-                      },
-                    ]}
-                  >
-                    {formatMinutes(hour * 60)}
-                  </Text>
+                  {visibleHours.map((hour) => {
+                    const topPx = minuteToGridY(
+                      hour * 60,
+                      quietHours,
+                      pxPerHour,
+                    );
+                    const converted = isPrimary
+                      ? {
+                          timeLabel: formatMinutes(hour * 60),
+                          dayDelta: 0,
+                          isMidnight: hour === 0,
+                        }
+                      : convertZonedHourToTimezone(
+                          referenceDateStr,
+                          hour,
+                          projectedRange.viewTz,
+                          tz,
+                        );
+                    const deltaShort = formatDayDeltaShort(converted.dayDelta);
+                    return (
+                      <View
+                        key={hour}
+                        style={[styles.gutterHourWrap, { top: topPx }]}
+                      >
+                        <Text
+                          style={[
+                            styles.gutterHourText,
+                            typography.tabularNumsStyle,
+                            {
+                              fontFamily: typography.uiFont,
+                              color: isPrimary
+                                ? tokens.textMuted
+                                : converted.isMidnight
+                                  ? tokens.gold
+                                  : tokens.teal,
+                              fontWeight:
+                                !isPrimary && converted.isMidnight
+                                  ? '700'
+                                  : '500',
+                              opacity: isPrimary ? 1 : 0.85,
+                            },
+                          ]}
+                        >
+                          {converted.timeLabel}
+                        </Text>
+                        {!isPrimary && deltaShort.length > 0 && (
+                          <Text
+                            style={[
+                              styles.gutterDeltaText,
+                              typography.tabularNumsStyle,
+                              {
+                                fontFamily: typography.uiFont,
+                                color: converted.isMidnight
+                                  ? tokens.gold
+                                  : tokens.textMuted,
+                              },
+                            ]}
+                          >
+                            {deltaShort}d
+                          </Text>
+                        )}
+                      </View>
+                    );
+                  })}
+
+                  {isPrimary && !quietHours.collapsed && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Collapse quiet hours"
+                      onPress={onToggleQuietHours}
+                      style={[
+                        styles.collapseBtn,
+                        webViewStyle({ cursor: 'pointer' }),
+                        {
+                          top: 4,
+                          backgroundColor: tokens.goldSoft,
+                          borderColor: tokens.borderHover,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.collapseBtnText,
+                          { fontFamily: typography.uiFont, color: tokens.gold },
+                        ]}
+                      >
+                        ✦ Fold
+                      </Text>
+                    </Pressable>
+                  )}
+
+                  {/* Current-Time Gutter Anchor ✦ (primary) or live clock (companion) */}
+                  {showNowInGutter && isPrimary && (
+                    <View
+                      pointerEvents="none"
+                      style={[
+                        styles.nowGutterMarker,
+                        { top: Math.max(0, nowTopPx - 9) },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.nowGutterSparkle,
+                          { color: tokens.gold },
+                        ]}
+                      >
+                        ✦
+                      </Text>
+                    </View>
+                  )}
+                  {showNowInGutter && !isPrimary && companionNow && (
+                    <View
+                      pointerEvents="none"
+                      style={[
+                        styles.nowCompanionBadge,
+                        {
+                          top: Math.max(0, nowTopPx - 9),
+                          backgroundColor: tokens.tealSoft,
+                          borderColor: tokens.teal,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.nowCompanionText,
+                          typography.tabularNumsStyle,
+                          { fontFamily: typography.uiFont, color: tokens.teal },
+                        ]}
+                      >
+                        {formatMinutes(companionNow.minuteOfDay)}
+                      </Text>
+                    </View>
+                  )}
                 </View>
               );
             })}
-
-            {!quietHours.collapsed && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Collapse quiet hours"
-                onPress={onToggleQuietHours}
-                style={[
-                  styles.collapseBtn,
-                  webViewStyle({ cursor: 'pointer' }),
-                  {
-                    top: 4,
-                    backgroundColor: tokens.goldSoft,
-                    borderColor: tokens.borderHover,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.collapseBtnText,
-                    { fontFamily: typography.uiFont, color: tokens.gold },
-                  ]}
-                >
-                  ✦ Fold
-                </Text>
-              </Pressable>
-            )}
-
-            {/* Current-Time Gutter Anchor ✦ */}
-            {showNowInGutter && (
-              <View
-                pointerEvents="none"
-                style={[
-                  styles.nowGutterMarker,
-                  { top: Math.max(0, nowTopPx - 9) },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.nowGutterSparkle,
-                    { color: tokens.gold },
-                  ]}
-                >
-                  ✦
-                </Text>
-              </View>
-            )}
           </View>
 
           {/* Day Columns */}
@@ -571,6 +769,7 @@ export function TimeGrid({
                     <EventCard
                       key={projected.occurrenceId}
                       projected={projected}
+                      secondaryTimeZones={activeSecondaries}
                       isSelected={selectedItemId === projected.item.id}
                       onPress={onSelectItem}
                       onNudge={onNudgeItem}
@@ -625,17 +824,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'stretch',
   },
-  gutterHeaderCell: {
-    width: 64,
+  gutterHeaderGroup: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
     borderRightWidth: 1,
+  },
+  gutterHeaderCell: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
+    paddingVertical: 8,
+    gap: 1,
   },
   tzBadgeText: {
     fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
+  },
+  tzOffsetMini: {
+    fontSize: 9.5,
+    fontWeight: '500',
   },
   dayHeadersColumns: {
     flex: 1,
@@ -645,12 +852,24 @@ const styles = StyleSheet.create({
   dayHeaderCell: {
     flex: 1,
     minWidth: 0,
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+  },
+  dayHeaderPrimaryLine: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
+    gap: 6,
+  },
+  companionDayText: {
+    fontSize: 9.5,
+    fontWeight: '600',
+    letterSpacing: 0.2,
+    opacity: 0.85,
   },
   weekdayText: {
     fontSize: 11,
@@ -726,21 +945,44 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     position: 'relative',
   },
-  gutterColumn: {
-    width: 64,
+  gutterGroup: {
+    flexDirection: 'row',
     position: 'relative',
     borderRightWidth: 1,
+  },
+  gutterColumn: {
+    position: 'relative',
   },
   gutterHourWrap: {
     position: 'absolute',
     left: 0,
-    right: 8,
+    right: 6,
     alignItems: 'flex-end',
     paddingTop: 4,
   },
   gutterHourText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '500',
+  },
+  gutterDeltaText: {
+    fontSize: 8.5,
+    fontWeight: '600',
+    lineHeight: 10,
+  },
+  nowCompanionBadge: {
+    position: 'absolute',
+    left: 3,
+    right: 3,
+    paddingVertical: 1,
+    borderRadius: 4,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 25,
+  },
+  nowCompanionText: {
+    fontSize: 9.5,
+    fontWeight: '700',
   },
   collapseBtn: {
     position: 'absolute',

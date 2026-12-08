@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CoreBridge,
   DEFAULT_PREFERENCES,
+  MAX_SECONDARY_TIMEZONES,
   type CalendarItem,
   type EngineMutationResult,
   type ParsedQuickAdd,
@@ -63,6 +64,9 @@ export interface UseTokizoraEngineResult {
   selectDate: (dateStr: string) => void;
   setViewMode: (mode: ViewMode) => void;
   setViewTz: (tz: string) => void;
+  setSecondaryTimeZones: (tzs: string[]) => void;
+  toggleSecondaryTimeZone: (tz: string) => void;
+  swapPrimaryWithSecondary: (tz: string) => void;
   toggleTheme: () => void;
   setThemeMode: (mode: ThemeMode) => void;
   toggleQuietHours: () => void;
@@ -92,7 +96,7 @@ export interface UseTokizoraEngineResult {
   bulkShiftToday: (deltaMin: number) => EngineMutationResult | null;
   undo: () => EngineMutationResult | null;
   redo: () => EngineMutationResult | null;
-  parseQuickAdd: (input: string) => ParsedQuickAdd | null;
+  parseQuickAdd: (input: string, entryTz?: string) => ParsedQuickAdd | null;
   resetDemoData: () => void;
   dismissToast: () => void;
 }
@@ -328,8 +332,62 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   );
 
   const setViewTz = useCallback(
-    (viewTz: string) => updatePrefs({ viewTz }),
+    (viewTz: string) => {
+      const oldToday = getNowInTimeZone(preferences.viewTz).dateStr;
+      updatePrefs({ viewTz });
+      if (anchorDate === oldToday) {
+        setAnchorDate(getNowInTimeZone(viewTz).dateStr);
+      }
+    },
+    [anchorDate, preferences.viewTz, updatePrefs],
+  );
+
+  const setSecondaryTimeZones = useCallback(
+    (secondaryTimeZones: string[]) => updatePrefs({ secondaryTimeZones }),
     [updatePrefs],
+  );
+
+  const toggleSecondaryTimeZone = useCallback(
+    (tz: string) => {
+      if (tz === preferences.viewTz) {
+        return;
+      }
+      const existing = preferences.secondaryTimeZones;
+      if (existing.includes(tz)) {
+        updatePrefs({
+          secondaryTimeZones: existing.filter((item) => item !== tz),
+        });
+      } else {
+        const next = [...existing, tz].slice(-MAX_SECONDARY_TIMEZONES);
+        updatePrefs({ secondaryTimeZones: next });
+      }
+    },
+    [preferences.viewTz, preferences.secondaryTimeZones, updatePrefs],
+  );
+
+  const swapPrimaryWithSecondary = useCallback(
+    (targetTz: string) => {
+      if (targetTz === preferences.viewTz) {
+        return;
+      }
+      const oldPrimary = preferences.viewTz;
+      const oldToday = getNowInTimeZone(oldPrimary).dateStr;
+      const idx = preferences.secondaryTimeZones.indexOf(targetTz);
+      const nextSecondaries = [...preferences.secondaryTimeZones];
+      if (idx >= 0) {
+        nextSecondaries[idx] = oldPrimary;
+      } else {
+        nextSecondaries.unshift(oldPrimary);
+      }
+      updatePrefs({
+        viewTz: targetTz,
+        secondaryTimeZones: nextSecondaries.slice(0, MAX_SECONDARY_TIMEZONES),
+      });
+      if (anchorDate === oldToday) {
+        setAnchorDate(getNowInTimeZone(targetTz).dateStr);
+      }
+    },
+    [anchorDate, preferences.viewTz, preferences.secondaryTimeZones, updatePrefs],
   );
 
   const setThemeMode = useCallback(
@@ -554,13 +612,14 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   }, [pushToastFromMutation]);
 
   const parseQuickAdd = useCallback(
-    (input: string): ParsedQuickAdd | null => {
+    (input: string, entryTz?: string): ParsedQuickAdd | null => {
       const b = bridgeRef.current;
       if (!b) {
         return null;
       }
-      const nowLocal = getNowInTimeZone(preferences.viewTz).localDateTimeStr;
-      return b.parseQuickAdd(input, nowLocal, preferences.viewTz);
+      const targetTz = entryTz ?? preferences.viewTz;
+      const nowLocal = getNowInTimeZone(targetTz).localDateTimeStr;
+      return b.parseQuickAdd(input, nowLocal, targetTz);
     },
     [preferences.viewTz],
   );
@@ -603,6 +662,9 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     selectDate,
     setViewMode,
     setViewTz,
+    setSecondaryTimeZones,
+    toggleSecondaryTimeZone,
+    swapPrimaryWithSecondary,
     toggleTheme,
     setThemeMode,
     toggleQuietHours,

@@ -13,13 +13,18 @@ import type {
   ParsedTokenKind,
 } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
-import { createItemId } from '../utils/dates';
+import {
+  createItemId,
+  formatFixedUtcInTimezone,
+  getTimezoneOption,
+} from '../utils/dates';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 
 export interface QuickAddModalProps {
   visible: boolean;
   viewTz: string;
-  parseQuickAdd: (input: string) => ParsedQuickAdd | null;
+  secondaryTimeZones?: string[];
+  parseQuickAdd: (input: string, entryTz?: string) => ParsedQuickAdd | null;
   onCommit: (item: CalendarItem) => void;
   onClose: () => void;
 }
@@ -57,16 +62,29 @@ function resolveTokenColors(
 export function QuickAddModal({
   visible,
   viewTz,
+  secondaryTimeZones = [],
   parseQuickAdd,
   onCommit,
   onClose,
 }: QuickAddModalProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
   const [input, setInput] = useState('');
+  const [entryTz, setEntryTz] = useState(viewTz);
   const inputRef = useRef<TextInput | null>(null);
+
+  const entryTzOptions = useMemo(() => {
+    const unique: string[] = [viewTz];
+    for (const sec of secondaryTimeZones) {
+      if (!unique.includes(sec)) {
+        unique.push(sec);
+      }
+    }
+    return unique;
+  }, [viewTz, secondaryTimeZones]);
 
   useEffect(() => {
     if (visible) {
+      setEntryTz(viewTz);
       const timer = setTimeout(() => {
         inputRef.current?.focus();
       }, 30);
@@ -74,15 +92,15 @@ export function QuickAddModal({
     }
     setInput('');
     return undefined;
-  }, [visible]);
+  }, [visible, viewTz]);
 
   const parsed = useMemo<ParsedQuickAdd | null>(() => {
     const trimmed = input.trim();
     if (!trimmed) {
       return null;
     }
-    return parseQuickAdd(trimmed);
-  }, [input, parseQuickAdd]);
+    return parseQuickAdd(trimmed, entryTz);
+  }, [input, parseQuickAdd, entryTz]);
 
   const highlightTokens = useMemo(
     () => (parsed ? parsed.tokens.filter((t) => t.kind !== 'title') : []),
@@ -154,14 +172,71 @@ export function QuickAddModal({
               >
                 Quick Add
               </Text>
-              <Text
-                style={[
-                  styles.tzTag,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
-                ]}
-              >
-                in {viewTz}
-              </Text>
+              {entryTzOptions.length > 1 ? (
+                <View style={styles.entryTzRow}>
+                  <Text
+                    style={[
+                      styles.tzTag,
+                      { fontFamily: typography.uiFont, color: tokens.textMuted },
+                    ]}
+                  >
+                    in
+                  </Text>
+                  {entryTzOptions.map((tz) => {
+                    const opt = getTimezoneOption(tz);
+                    const active = tz === entryTz;
+                    return (
+                      <Pressable
+                        key={tz}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Parse quick add in ${opt.label}`}
+                        onPress={() => setEntryTz(tz)}
+                        style={[
+                          styles.entryTzPill,
+                          webViewStyle({ cursor: 'pointer' }),
+                          {
+                            backgroundColor: active
+                              ? tz === viewTz
+                                ? tokens.goldSoft
+                                : tokens.tealSoft
+                              : tokens.surface,
+                            borderColor: active
+                              ? tz === viewTz
+                                ? tokens.gold
+                                : tokens.teal
+                              : tokens.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.entryTzPillText,
+                            {
+                              fontFamily: typography.uiFont,
+                              color: active
+                                ? tz === viewTz
+                                  ? tokens.gold
+                                  : tokens.teal
+                                : tokens.textSecondary,
+                            },
+                          ]}
+                        >
+                          {opt.shortLabel}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : (
+                <Text
+                  style={[
+                    styles.tzTag,
+                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  ]}
+                >
+                  in {viewTz}
+                </Text>
+              )}
             </View>
             <View
               style={[
@@ -334,6 +409,38 @@ export function QuickAddModal({
               >
                 {parsed.summary}
               </Text>
+
+              {draft.timeMode.kind === 'fixedUtc' &&
+                entryTzOptions.length > 1 && (
+                  <View style={styles.crossTzRow}>
+                    {entryTzOptions
+                      .filter((tz) => tz !== entryTz)
+                      .map((otherTz) => {
+                        const converted = formatFixedUtcInTimezone(
+                          draft.timeMode,
+                          otherTz,
+                        );
+                        if (!converted) {
+                          return null;
+                        }
+                        return (
+                          <Text
+                            key={otherTz}
+                            style={[
+                              styles.crossTzText,
+                              typography.tabularNumsStyle,
+                              {
+                                fontFamily: typography.uiFont,
+                                color: tokens.teal,
+                              },
+                            ]}
+                          >
+                            → {converted}
+                          </Text>
+                        );
+                      })}
+                  </View>
+                )}
 
               {totalBuffers > 0 && (
                 <View style={styles.buffersSummaryRow}>
@@ -518,6 +625,31 @@ const styles = StyleSheet.create({
   },
   tzTag: {
     fontSize: 12,
+  },
+  entryTzRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  entryTzPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  entryTzPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
+  crossTzRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  crossTzText: {
+    fontSize: 11.5,
+    fontWeight: '600',
   },
   escBadge: {
     paddingHorizontal: 7,
