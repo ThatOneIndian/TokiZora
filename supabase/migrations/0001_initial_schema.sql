@@ -64,7 +64,9 @@ CREATE TABLE public.connected_accounts (
   updated_at timestamptz NOT NULL DEFAULT now(),
 
   CONSTRAINT connected_accounts_user_provider_account_uq
-    UNIQUE (user_id, provider, provider_account_id)
+    UNIQUE (user_id, provider, provider_account_id),
+  CONSTRAINT connected_accounts_id_user_uq
+    UNIQUE (id, user_id)
 );
 
 CREATE INDEX connected_accounts_user_id_idx
@@ -112,8 +114,7 @@ CREATE POLICY connected_accounts_delete_own
 CREATE TABLE public.calendars (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  connected_account_id uuid
-    REFERENCES public.connected_accounts(id) ON DELETE CASCADE,
+  connected_account_id uuid,
   external_calendar_id text,
   name text NOT NULL,
   description text NOT NULL DEFAULT '',
@@ -133,7 +134,14 @@ CREATE TABLE public.calendars (
   caldav_ctag text,
   last_synced_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+
+  CONSTRAINT calendars_id_user_uq
+    UNIQUE (id, user_id),
+  CONSTRAINT calendars_connected_account_user_fk
+    FOREIGN KEY (connected_account_id, user_id)
+    REFERENCES public.connected_accounts(id, user_id)
+    ON DELETE CASCADE
 );
 
 CREATE UNIQUE INDEX calendars_account_external_calendar_uidx
@@ -188,7 +196,7 @@ CREATE POLICY calendars_delete_own
 CREATE TABLE public.calendar_items (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  calendar_id uuid NOT NULL REFERENCES public.calendars(id) ON DELETE CASCADE,
+  calendar_id uuid NOT NULL,
   external_id text,
   ical_uid text,
   etag text,
@@ -221,8 +229,7 @@ CREATE TABLE public.calendar_items (
     CHECK (color_hex IS NULL OR color_hex ~ '^#[0-9A-Fa-f]{6}$'),
   -- Viewport-only recurrence master & exception override pointers
   rrule text,
-  recurrence_master_id uuid
-    REFERENCES public.calendar_items(id) ON DELETE CASCADE,
+  recurrence_master_id uuid,
   original_start_utc timestamptz,
   is_cancelled boolean NOT NULL DEFAULT false,
   -- Completion state (for tasks and checklists)
@@ -230,12 +237,26 @@ CREATE TABLE public.calendar_items (
   -- Sync & privacy-mirror loop guard state
   sync_state text NOT NULL DEFAULT 'local_only'
     CHECK (sync_state IN ('local_only', 'clean', 'pending_push', 'conflict')),
-  mirror_origin_item_id uuid
-    REFERENCES public.calendar_items(id) ON DELETE SET NULL,
+  mirror_origin_item_id uuid,
   mirror_origin_key text,
   fuzzy_dedup_hash text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
+
+  CONSTRAINT calendar_items_id_user_uq
+    UNIQUE (id, user_id),
+  CONSTRAINT calendar_items_calendar_user_fk
+    FOREIGN KEY (calendar_id, user_id)
+    REFERENCES public.calendars(id, user_id)
+    ON DELETE CASCADE,
+  CONSTRAINT calendar_items_recurrence_master_user_fk
+    FOREIGN KEY (recurrence_master_id, user_id)
+    REFERENCES public.calendar_items(id, user_id)
+    ON DELETE CASCADE,
+  CONSTRAINT calendar_items_mirror_origin_user_fk
+    FOREIGN KEY (mirror_origin_item_id, user_id)
+    REFERENCES public.calendar_items(id, user_id)
+    ON DELETE SET NULL (mirror_origin_item_id),
 
   CONSTRAINT calendar_items_time_mode_consistency_chk CHECK (
     (
@@ -245,6 +266,7 @@ CREATE TABLE public.calendar_items (
       AND end_utc > start_utc
       AND start_local IS NULL
       AND end_local IS NULL
+      AND origin_tz IS NULL
       AND start_date IS NULL
       AND end_date IS NULL
     )
@@ -267,6 +289,7 @@ CREATE TABLE public.calendar_items (
       AND end_utc IS NULL
       AND start_local IS NULL
       AND end_local IS NULL
+      AND origin_tz IS NULL
     )
     OR (
       time_mode = 'unscheduled'
@@ -274,6 +297,7 @@ CREATE TABLE public.calendar_items (
       AND end_utc IS NULL
       AND start_local IS NULL
       AND end_local IS NULL
+      AND origin_tz IS NULL
       AND start_date IS NULL
       AND end_date IS NULL
     )
@@ -282,6 +306,10 @@ CREATE TABLE public.calendar_items (
   CONSTRAINT calendar_items_recurrence_override_chk CHECK (
     (recurrence_master_id IS NULL)
     OR (recurrence_master_id <> id AND rrule IS NULL)
+  ),
+
+  CONSTRAINT calendar_items_no_self_mirror_chk CHECK (
+    mirror_origin_item_id IS NULL OR mirror_origin_item_id <> id
   )
 );
 
@@ -377,10 +405,8 @@ CREATE POLICY calendar_items_delete_own
 CREATE TABLE public.item_dedup_links (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  primary_item_id uuid NOT NULL
-    REFERENCES public.calendar_items(id) ON DELETE CASCADE,
-  duplicate_item_id uuid NOT NULL
-    REFERENCES public.calendar_items(id) ON DELETE CASCADE,
+  primary_item_id uuid NOT NULL,
+  duplicate_item_id uuid NOT NULL,
   match_reason text NOT NULL
     CHECK (match_reason IN ('ical_uid', 'fuzzy_title_time', 'manual')),
   confidence smallint NOT NULL DEFAULT 100
@@ -388,6 +414,14 @@ CREATE TABLE public.item_dedup_links (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
 
+  CONSTRAINT item_dedup_links_primary_item_user_fk
+    FOREIGN KEY (primary_item_id, user_id)
+    REFERENCES public.calendar_items(id, user_id)
+    ON DELETE CASCADE,
+  CONSTRAINT item_dedup_links_duplicate_item_user_fk
+    FOREIGN KEY (duplicate_item_id, user_id)
+    REFERENCES public.calendar_items(id, user_id)
+    ON DELETE CASCADE,
   CONSTRAINT item_dedup_links_distinct_items_chk
     CHECK (primary_item_id <> duplicate_item_id),
   CONSTRAINT item_dedup_links_user_duplicate_uq
@@ -444,10 +478,8 @@ CREATE POLICY item_dedup_links_delete_own
 CREATE TABLE public.privacy_mirror_rules (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  source_calendar_id uuid NOT NULL
-    REFERENCES public.calendars(id) ON DELETE CASCADE,
-  target_calendar_id uuid NOT NULL
-    REFERENCES public.calendars(id) ON DELETE CASCADE,
+  source_calendar_id uuid NOT NULL,
+  target_calendar_id uuid NOT NULL,
   visibility_mode text NOT NULL DEFAULT 'busy_only'
     CHECK (visibility_mode IN ('busy_only', 'masked_title', 'full')),
   masked_title_template text NOT NULL DEFAULT 'Busy',
@@ -457,6 +489,16 @@ CREATE TABLE public.privacy_mirror_rules (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
 
+  CONSTRAINT privacy_mirror_rules_id_user_uq
+    UNIQUE (id, user_id),
+  CONSTRAINT privacy_mirror_rules_source_calendar_user_fk
+    FOREIGN KEY (source_calendar_id, user_id)
+    REFERENCES public.calendars(id, user_id)
+    ON DELETE CASCADE,
+  CONSTRAINT privacy_mirror_rules_target_calendar_user_fk
+    FOREIGN KEY (target_calendar_id, user_id)
+    REFERENCES public.calendars(id, user_id)
+    ON DELETE CASCADE,
   CONSTRAINT privacy_mirror_rules_distinct_calendars_chk
     CHECK (source_calendar_id <> target_calendar_id),
   CONSTRAINT privacy_mirror_rules_user_source_target_uq
@@ -513,12 +555,9 @@ CREATE POLICY privacy_mirror_rules_delete_own
 CREATE TABLE public.mirror_instances (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  rule_id uuid NOT NULL
-    REFERENCES public.privacy_mirror_rules(id) ON DELETE CASCADE,
-  source_item_id uuid NOT NULL
-    REFERENCES public.calendar_items(id) ON DELETE CASCADE,
-  target_item_id uuid
-    REFERENCES public.calendar_items(id) ON DELETE SET NULL,
+  rule_id uuid NOT NULL,
+  source_item_id uuid NOT NULL,
+  target_item_id uuid,
   target_external_id text,
   mirror_origin_key text NOT NULL,
   last_mirrored_hash text,
@@ -526,6 +565,18 @@ CREATE TABLE public.mirror_instances (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
 
+  CONSTRAINT mirror_instances_rule_user_fk
+    FOREIGN KEY (rule_id, user_id)
+    REFERENCES public.privacy_mirror_rules(id, user_id)
+    ON DELETE CASCADE,
+  CONSTRAINT mirror_instances_source_item_user_fk
+    FOREIGN KEY (source_item_id, user_id)
+    REFERENCES public.calendar_items(id, user_id)
+    ON DELETE CASCADE,
+  CONSTRAINT mirror_instances_target_item_user_fk
+    FOREIGN KEY (target_item_id, user_id)
+    REFERENCES public.calendar_items(id, user_id)
+    ON DELETE SET NULL (target_item_id),
   CONSTRAINT mirror_instances_rule_source_uq
     UNIQUE (rule_id, source_item_id),
   CONSTRAINT mirror_instances_user_origin_key_uq
@@ -586,12 +637,13 @@ CREATE POLICY mirror_instances_delete_own
 CREATE TABLE public.sync_outbox (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  calendar_id uuid NOT NULL REFERENCES public.calendars(id) ON DELETE CASCADE,
-  item_id uuid REFERENCES public.calendar_items(id) ON DELETE SET NULL,
+  calendar_id uuid NOT NULL,
+  item_id uuid,
   target_item_id uuid NOT NULL,
   operation text NOT NULL
     CHECK (operation IN ('upsert', 'delete')),
-  payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb
+    CHECK (jsonb_typeof(payload) = 'object'),
   idempotency_key text NOT NULL,
   not_before_at timestamptz NOT NULL DEFAULT (now() + interval '5 seconds'),
   attempt_count integer NOT NULL DEFAULT 0
@@ -602,6 +654,14 @@ CREATE TABLE public.sync_outbox (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
 
+  CONSTRAINT sync_outbox_calendar_user_fk
+    FOREIGN KEY (calendar_id, user_id)
+    REFERENCES public.calendars(id, user_id)
+    ON DELETE CASCADE,
+  CONSTRAINT sync_outbox_item_user_fk
+    FOREIGN KEY (item_id, user_id)
+    REFERENCES public.calendar_items(id, user_id)
+    ON DELETE SET NULL (item_id),
   CONSTRAINT sync_outbox_terminal_state_chk
     CHECK (NOT (processed_at IS NOT NULL AND cancelled_at IS NOT NULL)),
   CONSTRAINT sync_outbox_user_idempotency_uq
@@ -619,6 +679,10 @@ CREATE INDEX sync_outbox_item_id_idx
 
 CREATE INDEX sync_outbox_active_due_idx
   ON public.sync_outbox (user_id, not_before_at)
+  WHERE processed_at IS NULL AND cancelled_at IS NULL;
+
+CREATE INDEX sync_outbox_active_target_item_idx
+  ON public.sync_outbox (user_id, target_item_id)
   WHERE processed_at IS NULL AND cancelled_at IS NULL;
 
 CREATE TRIGGER set_sync_outbox_updated_at
