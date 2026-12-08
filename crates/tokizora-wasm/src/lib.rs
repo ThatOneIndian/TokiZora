@@ -1,6 +1,640 @@
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use tokizora_core::{
+    core_version, parse_quick_add as core_parse_quick_add, CalendarItem, CoreError, Command,
+    EngineSnapshot, QuietHoursConfig, TokizoraEngine,
+};
 use wasm_bindgen::prelude::*;
+
+const MAX_SAFE_JS_INTEGER: f64 = 9_007_199_254_740_991.0;
+
+#[wasm_bindgen(typescript_custom_section)]
+const TS_TYPES: &str = r#"
+export type CoreErrorKind =
+  | 'invalidTimeZone'
+  | 'invalidTimestamp'
+  | 'invalidDateTime'
+  | 'invalidDate'
+  | 'invalidTimeRange'
+  | 'invalidRecurrenceRule'
+  | 'itemNotFound'
+  | 'invalidCommand'
+  | 'parseError'
+  | 'serializationError'
+  | 'invalidArgument';
+
+export interface TokizoraWasmError extends Error {
+  kind: CoreErrorKind;
+}
+
+export type ItemKind = 'context' | 'event' | 'task' | 'tbdDraft';
+
+export type SyncState = 'localOnly' | 'clean' | 'pendingPush' | 'conflict';
+
+export type TimeMode =
+  | { kind: 'fixedUtc'; startUtc: string; endUtc: string }
+  | { kind: 'floatingLocal'; startLocal: string; endLocal: string; originTz?: string | null }
+  | { kind: 'allDay'; startDate: string; endDate: string }
+  | { kind: 'unscheduled' };
+
+export interface Buffers {
+  prepMin: number;
+  travelMin: number;
+  recoveryMin: number;
+}
+
+export interface ChecklistItem {
+  id: string;
+  label: string;
+  done: boolean;
+}
+
+export interface CalendarItem {
+  id: string;
+  calendarId: string;
+  externalId?: string | null;
+  icalUid?: string | null;
+  kind: ItemKind;
+  title: string;
+  notes: string;
+  location: string;
+  timeMode: TimeMode;
+  buffers: Buffers;
+  rrule?: string | null;
+  recurrenceMasterId?: string | null;
+  originalStartUtc?: string | null;
+  isCancelled: boolean;
+  isCompleted: boolean;
+  checklist: ChecklistItem[];
+  colorHex?: string | null;
+  syncState: SyncState;
+}
+
+export interface QuietHoursConfig {
+  startMin?: number;
+  endMin?: number;
+  collapsed?: boolean;
+  seamPx?: number;
+  pxPerHour?: number;
+}
+
+export interface QuietHoursSummary {
+  startMin: number;
+  endMin: number;
+  collapsed: boolean;
+  seamPx: number;
+  gridStartMin: number;
+  totalGridPx: number;
+  hiddenItemCount: number;
+  label: string;
+}
+
+export interface LayoutSpan {
+  startMin: number;
+  endMin: number;
+  durationMin: number;
+  topPx: number;
+  heightPx: number;
+  topNorm: number;
+  heightNorm: number;
+}
+
+export interface ProjectedTimedItem {
+  item: CalendarItem;
+  occurrenceId: string;
+  date: string;
+  startLabel: string;
+  endLabel: string;
+  isFloating: boolean;
+  isRecurring: boolean;
+  startMin: number;
+  endMin: number;
+  effectiveStartMin: number;
+  effectiveEndMin: number;
+  columnIndex: number;
+  columnCount: number;
+  coreSpan: LayoutSpan;
+  prepWing: LayoutSpan | null;
+  travelWing: LayoutSpan | null;
+  recoveryWing: LayoutSpan | null;
+  hasBufferConflict: boolean;
+  hasCoreConflict: boolean;
+}
+
+export interface ProjectedDay {
+  date: string;
+  viewTz: string;
+  contextRibbons: CalendarItem[];
+  allDayItems: CalendarItem[];
+  timedItems: ProjectedTimedItem[];
+  quietHours: QuietHoursSummary;
+}
+
+export interface ProjectedRange {
+  startDate: string;
+  endDate: string;
+  viewTz: string;
+  days: ProjectedDay[];
+  contextRibbons: CalendarItem[];
+}
+
+export type ParsedTokenKind =
+  | 'kind'
+  | 'title'
+  | 'date'
+  | 'time'
+  | 'duration'
+  | 'buffer'
+  | 'timeMode'
+  | 'location';
+
+export interface ParsedToken {
+  kind: ParsedTokenKind;
+  raw: string;
+  label: string;
+  startIndex: number;
+  endIndex: number;
+}
+
+export interface ParsedQuickAdd {
+  draft: CalendarItem;
+  tokens: ParsedToken[];
+  summary: string;
+}
+
+export type Command =
+  | { kind: 'createItem'; item: CalendarItem }
+  | { kind: 'updateItem'; item: CalendarItem }
+  | { kind: 'deleteItem'; itemId: string }
+  | { kind: 'scheduleItem'; itemId: string; timeMode: TimeMode }
+  | { kind: 'bulkShift'; itemIds: string[]; deltaMin: number };
+
+export type SyncOperationKind = 'upsert' | 'delete';
+
+export interface PendingSyncOperation {
+  itemId: string;
+  kind: SyncOperationKind;
+  item: CalendarItem | null;
+  deadlineMs: number;
+}
+
+export interface EngineMutationResult {
+  undoLabel: string;
+  affectedIds: string[];
+  pendingSyncDeadlineMs: number | null;
+  canUndo: boolean;
+  canRedo: boolean;
+  pendingSyncCount: number;
+}
+
+export interface EngineSnapshot {
+  version?: number;
+  items: CalendarItem[];
+}
+"#;
+
+/// Maps a `CoreError` variant to its camelCase JS error `.kind` string.
+pub fn core_error_kind(err: &CoreError) -> &'static str {
+    match err {
+        CoreError::InvalidTimeZone(_) => "invalidTimeZone",
+        CoreError::InvalidTimestamp(_) => "invalidTimestamp",
+        CoreError::InvalidDateTime(_) => "invalidDateTime",
+        CoreError::InvalidDate(_) => "invalidDate",
+        CoreError::InvalidTimeRange(_) => "invalidTimeRange",
+        CoreError::InvalidRecurrenceRule(_) => "invalidRecurrenceRule",
+        CoreError::ItemNotFound(_) => "itemNotFound",
+        CoreError::InvalidCommand(_) => "invalidCommand",
+        CoreError::ParseError(_) => "parseError",
+        CoreError::SerializationError(_) => "serializationError",
+    }
+}
+
+/// Validates and converts an optional JS millisecond timestamp (`f64`) into `i64`.
+pub fn resolve_now_ms(now_ms: Option<f64>) -> Result<i64, CoreError> {
+    match now_ms {
+        Some(v) => {
+            if !v.is_finite() || !(-MAX_SAFE_JS_INTEGER..=MAX_SAFE_JS_INTEGER).contains(&v) {
+                return Err(CoreError::InvalidCommand(format!(
+                    "now_ms must be a finite safe integer millisecond timestamp, got {v}"
+                )));
+            }
+            Ok(v.trunc() as i64)
+        }
+        None => Ok(default_now_ms()),
+    }
+}
+
+fn default_now_ms() -> i64 {
+    #[cfg(target_arch = "wasm32")]
+    {
+        js_sys::Date::now().trunc() as i64
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        0
+    }
+}
+
+fn make_js_error(kind: &str, message: &str) -> JsValue {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let err = js_sys::Error::new(message);
+        let _ = js_sys::Reflect::set(
+            err.as_ref(),
+            &JsValue::from_str("kind"),
+            &JsValue::from_str(kind),
+        );
+        err.into()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (kind, message);
+        JsValue::UNDEFINED
+    }
+}
+
+fn core_error_to_js(err: CoreError) -> JsValue {
+    let kind = core_error_kind(&err);
+    let message = err.to_string();
+    make_js_error(kind, &message)
+}
+
+fn to_js_value<T: Serialize + ?Sized>(value: &T) -> Result<JsValue, JsValue> {
+    let serializer = serde_wasm_bindgen::Serializer::json_compatible();
+    value
+        .serialize(&serializer)
+        .map_err(|e| core_error_to_js(CoreError::SerializationError(e.to_string())))
+}
+
+fn from_js_value<T: DeserializeOwned>(value: JsValue, label: &str) -> Result<T, JsValue> {
+    serde_wasm_bindgen::from_value(value)
+        .map_err(|e| make_js_error("invalidArgument", &format!("invalid {label}: {e}")))
+}
+
+fn parse_quiet_hours(quiet_hours: JsValue) -> Result<QuietHoursConfig, JsValue> {
+    if quiet_hours.is_undefined() || quiet_hours.is_null() {
+        Ok(QuietHoursConfig::default())
+    } else {
+        from_js_value(quiet_hours, "quietHours")
+    }
+}
 
 #[wasm_bindgen]
 pub fn wasm_version() -> String {
-    tokizora_core::core_version().to_string()
+    core_version().to_string()
+}
+
+#[wasm_bindgen(js_name = parseQuickAdd, unchecked_return_type = "ParsedQuickAdd")]
+pub fn parse_quick_add(
+    input: &str,
+    reference_local: &str,
+    view_tz: &str,
+) -> Result<JsValue, JsValue> {
+    let parsed = core_parse_quick_add(input, reference_local, view_tz).map_err(core_error_to_js)?;
+    to_js_value(&parsed)
+}
+
+#[wasm_bindgen]
+pub struct WasmEngine {
+    inner: TokizoraEngine,
+}
+
+#[wasm_bindgen]
+impl WasmEngine {
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        #[wasm_bindgen(unchecked_optional_param_type = "CalendarItem[] | null")]
+        initial_items: JsValue,
+    ) -> Result<WasmEngine, JsValue> {
+        let inner = if initial_items.is_undefined() || initial_items.is_null() {
+            TokizoraEngine::new()
+        } else {
+            let items: Vec<CalendarItem> = from_js_value(initial_items, "initialItems")?;
+            TokizoraEngine::with_items(items)
+        };
+        Ok(Self { inner })
+    }
+
+    #[wasm_bindgen(js_name = fromSnapshot)]
+    pub fn from_snapshot(
+        #[wasm_bindgen(unchecked_param_type = "string | EngineSnapshot")] snapshot: JsValue,
+    ) -> Result<WasmEngine, JsValue> {
+        if snapshot.is_undefined() || snapshot.is_null() {
+            return Err(make_js_error(
+                "invalidArgument",
+                "snapshot must be a JSON string or EngineSnapshot object",
+            ));
+        }
+
+        let inner = if let Some(json) = snapshot.as_string() {
+            TokizoraEngine::from_snapshot_json(&json).map_err(core_error_to_js)?
+        } else {
+            let parsed: EngineSnapshot = from_js_value(snapshot, "snapshot")?;
+            TokizoraEngine::from_snapshot(parsed)
+        };
+        Ok(Self { inner })
+    }
+
+    #[wasm_bindgen(js_name = exportSnapshot, unchecked_return_type = "EngineSnapshot")]
+    pub fn export_snapshot(&self) -> Result<JsValue, JsValue> {
+        to_js_value(&self.inner.export_snapshot())
+    }
+
+    #[wasm_bindgen(js_name = exportSnapshotJson)]
+    pub fn export_snapshot_json(&self) -> Result<String, JsValue> {
+        self.inner.export_snapshot_json().map_err(core_error_to_js)
+    }
+
+    #[wasm_bindgen(js_name = getVersion)]
+    pub fn get_version(&self) -> String {
+        core_version().to_string()
+    }
+
+    #[wasm_bindgen(js_name = listItems, unchecked_return_type = "CalendarItem[]")]
+    pub fn list_items(&self) -> Result<JsValue, JsValue> {
+        to_js_value(self.inner.list_items())
+    }
+
+    #[wasm_bindgen(js_name = listUnscheduled, unchecked_return_type = "CalendarItem[]")]
+    pub fn list_unscheduled(&self) -> Result<JsValue, JsValue> {
+        to_js_value(&self.inner.list_unscheduled())
+    }
+
+    #[wasm_bindgen(js_name = getItem, unchecked_return_type = "CalendarItem | null")]
+    pub fn get_item(&self, item_id: &str) -> Result<JsValue, JsValue> {
+        match self.inner.get_item(item_id) {
+            Some(item) => to_js_value(item),
+            None => Ok(JsValue::NULL),
+        }
+    }
+
+    #[wasm_bindgen(js_name = projectDay, unchecked_return_type = "ProjectedDay")]
+    pub fn project_day(
+        &self,
+        date_str: &str,
+        view_tz: &str,
+        #[wasm_bindgen(unchecked_optional_param_type = "QuietHoursConfig | null")]
+        quiet_hours: JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let qh = parse_quiet_hours(quiet_hours)?;
+        let day = self
+            .inner
+            .project_day(date_str, view_tz, qh)
+            .map_err(core_error_to_js)?;
+        to_js_value(&day)
+    }
+
+    #[wasm_bindgen(js_name = projectRange, unchecked_return_type = "ProjectedRange")]
+    pub fn project_range(
+        &self,
+        start_date: &str,
+        end_date: &str,
+        view_tz: &str,
+        #[wasm_bindgen(unchecked_optional_param_type = "QuietHoursConfig | null")]
+        quiet_hours: JsValue,
+    ) -> Result<JsValue, JsValue> {
+        let qh = parse_quiet_hours(quiet_hours)?;
+        let range = self
+            .inner
+            .project_range(start_date, end_date, view_tz, qh)
+            .map_err(core_error_to_js)?;
+        to_js_value(&range)
+    }
+
+    #[wasm_bindgen(js_name = parseQuickAdd, unchecked_return_type = "ParsedQuickAdd")]
+    pub fn parse_quick_add(
+        &self,
+        input: &str,
+        reference_local: &str,
+        view_tz: &str,
+    ) -> Result<JsValue, JsValue> {
+        parse_quick_add(input, reference_local, view_tz)
+    }
+
+    #[wasm_bindgen(js_name = applyCommand, unchecked_return_type = "EngineMutationResult")]
+    pub fn apply_command(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Command")] command: JsValue,
+        now_ms: Option<f64>,
+    ) -> Result<JsValue, JsValue> {
+        let cmd: Command = from_js_value(command, "command")?;
+        let ts = resolve_now_ms(now_ms).map_err(core_error_to_js)?;
+        let res = self.inner.apply(cmd, ts).map_err(core_error_to_js)?;
+        to_js_value(&res)
+    }
+
+    #[wasm_bindgen(js_name = bulkShiftRemaining, unchecked_return_type = "EngineMutationResult")]
+    pub fn bulk_shift_remaining(
+        &mut self,
+        date_str: &str,
+        after_minute: u16,
+        delta_min: i32,
+        view_tz: &str,
+        now_ms: Option<f64>,
+    ) -> Result<JsValue, JsValue> {
+        let ts = resolve_now_ms(now_ms).map_err(core_error_to_js)?;
+        let res = self
+            .inner
+            .bulk_shift_remaining(date_str, after_minute, delta_min, view_tz, ts)
+            .map_err(core_error_to_js)?;
+        to_js_value(&res)
+    }
+
+    #[wasm_bindgen(js_name = undo, unchecked_return_type = "EngineMutationResult | null")]
+    pub fn undo(&mut self, now_ms: Option<f64>) -> Result<JsValue, JsValue> {
+        let ts = resolve_now_ms(now_ms).map_err(core_error_to_js)?;
+        match self.inner.undo(ts) {
+            Some(res) => to_js_value(&res),
+            None => Ok(JsValue::NULL),
+        }
+    }
+
+    #[wasm_bindgen(js_name = redo, unchecked_return_type = "EngineMutationResult | null")]
+    pub fn redo(&mut self, now_ms: Option<f64>) -> Result<JsValue, JsValue> {
+        let ts = resolve_now_ms(now_ms).map_err(core_error_to_js)?;
+        match self.inner.redo(ts) {
+            Some(res) => to_js_value(&res),
+            None => Ok(JsValue::NULL),
+        }
+    }
+
+    #[wasm_bindgen(js_name = flushDueSync, unchecked_return_type = "PendingSyncOperation[]")]
+    pub fn flush_due_sync(&mut self, now_ms: Option<f64>) -> Result<JsValue, JsValue> {
+        let ts = resolve_now_ms(now_ms).map_err(core_error_to_js)?;
+        let ops = self.inner.flush_due_sync(ts);
+        to_js_value(&ops)
+    }
+
+    #[wasm_bindgen(js_name = pendingSyncOperations, unchecked_return_type = "PendingSyncOperation[]")]
+    pub fn pending_sync_operations(&self) -> Result<JsValue, JsValue> {
+        let ops = self.inner.pending_sync_operations();
+        to_js_value(&ops)
+    }
+
+    #[wasm_bindgen(js_name = canUndo)]
+    pub fn can_undo(&self) -> bool {
+        self.inner.can_undo()
+    }
+
+    #[wasm_bindgen(js_name = canRedo)]
+    pub fn can_redo(&self) -> bool {
+        self.inner.can_redo()
+    }
+
+    #[wasm_bindgen(js_name = pendingSyncCount)]
+    pub fn pending_sync_count(&self) -> usize {
+        self.inner.pending_sync_count()
+    }
+
+    #[wasm_bindgen(js_name = nextSyncDeadlineMs)]
+    pub fn next_sync_deadline_ms(&self) -> Option<f64> {
+        self.inner.next_sync_deadline_ms().map(|ms| ms as f64)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokizora_core::{Buffers, ItemKind, SyncState, TimeMode};
+
+    #[test]
+    fn wasm_version_matches_core_version() {
+        assert_eq!(wasm_version(), core_version());
+        assert!(!wasm_version().is_empty());
+    }
+
+    #[test]
+    fn resolve_now_ms_valid_and_invalid_bounds() {
+        assert_eq!(resolve_now_ms(None).unwrap(), 0);
+        assert_eq!(resolve_now_ms(Some(0.0)).unwrap(), 0);
+        assert_eq!(resolve_now_ms(Some(-0.0)).unwrap(), 0);
+        assert_eq!(resolve_now_ms(Some(1_700_000_000_123.9)).unwrap(), 1_700_000_000_123);
+        assert_eq!(resolve_now_ms(Some(MAX_SAFE_JS_INTEGER)).unwrap(), 9_007_199_254_740_991);
+        assert_eq!(
+            resolve_now_ms(Some(-MAX_SAFE_JS_INTEGER)).unwrap(),
+            -9_007_199_254_740_991
+        );
+
+        assert!(matches!(
+            resolve_now_ms(Some(f64::NAN)),
+            Err(CoreError::InvalidCommand(_))
+        ));
+        assert!(matches!(
+            resolve_now_ms(Some(f64::INFINITY)),
+            Err(CoreError::InvalidCommand(_))
+        ));
+        assert!(matches!(
+            resolve_now_ms(Some(f64::NEG_INFINITY)),
+            Err(CoreError::InvalidCommand(_))
+        ));
+        assert!(matches!(
+            resolve_now_ms(Some(MAX_SAFE_JS_INTEGER + 1.0)),
+            Err(CoreError::InvalidCommand(_))
+        ));
+        assert!(matches!(
+            resolve_now_ms(Some(-MAX_SAFE_JS_INTEGER - 1.0)),
+            Err(CoreError::InvalidCommand(_))
+        ));
+    }
+
+    #[test]
+    fn core_error_kind_maps_all_variants() {
+        assert_eq!(
+            core_error_kind(&CoreError::InvalidTimeZone("x".into())),
+            "invalidTimeZone"
+        );
+        assert_eq!(
+            core_error_kind(&CoreError::InvalidTimestamp("x".into())),
+            "invalidTimestamp"
+        );
+        assert_eq!(
+            core_error_kind(&CoreError::InvalidDateTime("x".into())),
+            "invalidDateTime"
+        );
+        assert_eq!(
+            core_error_kind(&CoreError::InvalidDate("x".into())),
+            "invalidDate"
+        );
+        assert_eq!(
+            core_error_kind(&CoreError::InvalidTimeRange("x".into())),
+            "invalidTimeRange"
+        );
+        assert_eq!(
+            core_error_kind(&CoreError::InvalidRecurrenceRule("x".into())),
+            "invalidRecurrenceRule"
+        );
+        assert_eq!(
+            core_error_kind(&CoreError::ItemNotFound("x".into())),
+            "itemNotFound"
+        );
+        assert_eq!(
+            core_error_kind(&CoreError::InvalidCommand("x".into())),
+            "invalidCommand"
+        );
+        assert_eq!(
+            core_error_kind(&CoreError::ParseError("x".into())),
+            "parseError"
+        );
+        assert_eq!(
+            core_error_kind(&CoreError::SerializationError("x".into())),
+            "serializationError"
+        );
+    }
+
+    #[test]
+    fn engine_snapshot_and_command_json_contracts() {
+        let mut engine = TokizoraEngine::new();
+        let now_ms = resolve_now_ms(Some(1_700_000_000_000.0)).unwrap();
+
+        let create_cmd_json = r#"{
+            "kind": "createItem",
+            "item": {
+                "id": "ev-1",
+                "kind": "event",
+                "title": "Dentist",
+                "timeMode": {
+                    "kind": "floatingLocal",
+                    "startLocal": "2026-04-10T14:00:00",
+                    "endLocal": "2026-04-10T15:00:00",
+                    "originTz": "America/Los_Angeles"
+                },
+                "buffers": {
+                    "prepMin": 10,
+                    "travelMin": 25,
+                    "recoveryMin": 0
+                }
+            }
+        }"#;
+        let cmd: Command = serde_json::from_str(create_cmd_json).unwrap();
+        let res = engine.apply(cmd, now_ms).unwrap();
+        assert_eq!(res.pending_sync_deadline_ms, Some(1_700_000_005_000));
+        assert!(engine.can_undo());
+        assert!(!engine.can_redo());
+
+        let snapshot_json = engine.export_snapshot_json().unwrap();
+        let restored = TokizoraEngine::from_snapshot_json(&snapshot_json).unwrap();
+        assert_eq!(restored.list_items().len(), 1);
+        assert_eq!(restored.get_item("ev-1").unwrap().title, "Dentist");
+        assert_eq!(
+            restored.get_item("ev-1").unwrap().buffers,
+            Buffers {
+                prep_min: 10,
+                travel_min: 25,
+                recovery_min: 0,
+            }
+        );
+
+        let parsed = core_parse_quick_add(
+            "Dentist Thu 2pm 1h +25m drive floating",
+            "2026-04-06T09:00:00",
+            "America/Los_Angeles",
+        )
+        .unwrap();
+        assert_eq!(parsed.draft.kind, ItemKind::Event);
+        assert_eq!(parsed.draft.sync_state, SyncState::LocalOnly);
+        assert!(matches!(
+            parsed.draft.time_mode,
+            TimeMode::FloatingLocal { .. }
+        ));
+    }
 }
