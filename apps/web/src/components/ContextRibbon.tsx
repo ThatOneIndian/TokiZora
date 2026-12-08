@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CalendarItem, ProjectedDay } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
+import { computeContextRibbonSpans } from '../utils/ribbonLayout';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 
 export interface ContextRibbonProps {
@@ -9,13 +10,6 @@ export interface ContextRibbonProps {
   contextRibbons: CalendarItem[];
   onPressItem: (item: CalendarItem) => void;
   compact?: boolean;
-}
-
-interface RibbonSpan {
-  key: string;
-  item: CalendarItem;
-  startIndex: number;
-  spanCount: number;
 }
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -32,38 +26,6 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-function computeRibbonSpans(
-  days: ProjectedDay[],
-  contextRibbons: CalendarItem[],
-): RibbonSpan[] {
-  const spans: RibbonSpan[] = [];
-  if (days.length === 0) {
-    return spans;
-  }
-
-  for (const item of contextRibbons) {
-    let runStart = -1;
-    for (let i = 0; i <= days.length; i += 1) {
-      const activeHere =
-        i < days.length &&
-        days[i].contextRibbons.some((ctx) => ctx.id === item.id);
-      if (activeHere && runStart === -1) {
-        runStart = i;
-      } else if (!activeHere && runStart !== -1) {
-        spans.push({
-          key: `${item.id}-${runStart}`,
-          item,
-          startIndex: runStart,
-          spanCount: i - runStart,
-        });
-        runStart = -1;
-      }
-    }
-  }
-
-  return spans;
-}
-
 export function ContextRibbon({
   days,
   contextRibbons,
@@ -71,7 +33,7 @@ export function ContextRibbon({
   compact = false,
 }: ContextRibbonProps): React.ReactElement | null {
   const { tokens, typography, isDark } = useTheme();
-  const spans = computeRibbonSpans(days, contextRibbons);
+  const spans = computeContextRibbonSpans(days, contextRibbons);
 
   if (spans.length === 0 || days.length === 0) {
     return null;

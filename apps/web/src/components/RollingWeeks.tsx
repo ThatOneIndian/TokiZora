@@ -320,7 +320,7 @@ export function RollingWeeks({
                                 },
                               ]}
                             >
-                              {pill.item.title}
+                              {pill.item.title || 'Untitled item'}
                             </Text>
                             {pill.isFloating && (
                               <Text
@@ -391,6 +391,7 @@ const styles = StyleSheet.create({
   },
   weekdayHeaderCell: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: 8,
     alignItems: 'center',
   },

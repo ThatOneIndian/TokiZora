@@ -17,15 +17,17 @@ import type {
 } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import {
-  buildTimeModeForSlot,
   convertItemTimeMode,
   createItemId,
-  formatMinutes,
-  parseDateParts,
-  parseTimeToMinutes,
-  utcIsoToZonedParts,
-  zonedLocalToUtcIso,
 } from '../utils/dates';
+import {
+  buildTimeModeFromInspectorFields,
+  extractEditableDates,
+  MAX_BUFFER_MIN,
+  prepareInspectorSaveItem,
+  validateInspectorFields,
+  type InspectorScheduleKind,
+} from '../utils/inspector';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 
 export interface ItemInspectorProps {
@@ -54,76 +56,6 @@ const ACCENT_SWATCHES = [
   { hex: '#F07178', label: 'Coral' },
 ] as const;
 
-function extractEditableDates(
-  timeMode: TimeMode,
-  viewTz: string,
-  fallbackDate: string,
-): {
-  scheduleKind: 'fixedUtc' | 'floatingLocal' | 'allDay' | 'unscheduled';
-  dateStr: string;
-  endDateStr: string;
-  startTimeStr: string;
-  endTimeStr: string;
-} {
-  if (timeMode.kind === 'fixedUtc') {
-    const start = utcIsoToZonedParts(timeMode.startUtc, viewTz);
-    const end = utcIsoToZonedParts(timeMode.endUtc, viewTz);
-    return {
-      scheduleKind: 'fixedUtc',
-      dateStr: start.dateStr,
-      endDateStr: end.dateStr,
-      startTimeStr: start.timeStr,
-      endTimeStr: end.timeStr,
-    };
-  }
-  if (timeMode.kind === 'floatingLocal') {
-    const [sd, st = '09:00:00'] = timeMode.startLocal.split('T');
-    const [ed, et = '10:00:00'] = timeMode.endLocal.split('T');
-    return {
-      scheduleKind: 'floatingLocal',
-      dateStr: sd,
-      endDateStr: ed,
-      startTimeStr: st.slice(0, 5),
-      endTimeStr: et.slice(0, 5),
-    };
-  }
-  if (timeMode.kind === 'allDay') {
-    return {
-      scheduleKind: 'allDay',
-      dateStr: timeMode.startDate,
-      endDateStr: timeMode.endDate,
-      startTimeStr: '09:00',
-      endTimeStr: '10:00',
-    };
-  }
-  return {
-    scheduleKind: 'unscheduled',
-    dateStr: fallbackDate,
-    endDateStr: fallbackDate,
-    startTimeStr: '09:00',
-    endTimeStr: '10:00',
-  };
-}
-
-function normalizeHhMm(raw: string, fallback: string): string {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(raw.trim());
-  if (!m) {
-    return fallback;
-  }
-  const hh = Math.max(0, Math.min(23, Number(m[1])));
-  const mm = Math.max(0, Math.min(59, Number(m[2])));
-  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-}
-
-function isValidDateStr(raw: string): boolean {
-  try {
-    parseDateParts(raw);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function ItemInspector({
   visible,
   isNew,
@@ -137,9 +69,8 @@ export function ItemInspector({
   const { tokens, typography, isDark } = useTheme();
 
   const [draft, setDraft] = useState<CalendarItem | null>(null);
-  const [scheduleKind, setScheduleKind] = useState<
-    'fixedUtc' | 'floatingLocal' | 'allDay' | 'unscheduled'
-  >('fixedUtc');
+  const [scheduleKind, setScheduleKind] =
+    useState<InspectorScheduleKind>('fixedUtc');
   const [dateStr, setDateStr] = useState(defaultDateStr);
   const [endDateStr, setEndDateStr] = useState(defaultDateStr);
   const [startTimeStr, setStartTimeStr] = useState('09:00');
@@ -173,56 +104,25 @@ export function ItemInspector({
   }
 
   const buildCurrentTimeMode = (
-    targetKind: 'fixedUtc' | 'floatingLocal' | 'allDay' | 'unscheduled',
-  ): TimeMode => {
-    const validStartDate = isValidDateStr(dateStr) ? dateStr : defaultDateStr;
-    const validEndDate = isValidDateStr(endDateStr)
-      ? endDateStr
-      : validStartDate;
+    targetKind: InspectorScheduleKind,
+  ): TimeMode =>
+    buildTimeModeFromInspectorFields({
+      scheduleKind: targetKind,
+      dateStr,
+      endDateStr,
+      startTimeStr,
+      endTimeStr,
+      viewTz,
+      fallbackDate: defaultDateStr,
+    });
 
-    if (targetKind === 'unscheduled') {
-      return { kind: 'unscheduled' };
-    }
-    if (targetKind === 'allDay') {
-      return {
-        kind: 'allDay',
-        startDate: validStartDate,
-        endDate: validEndDate >= validStartDate ? validEndDate : validStartDate,
-      };
-    }
-
-    const startMin = parseTimeToMinutes(normalizeHhMm(startTimeStr, '09:00'));
-    const rawEndMin = parseTimeToMinutes(normalizeHhMm(endTimeStr, '10:00'));
-    const durationMin = rawEndMin > startMin ? rawEndMin - startMin : 60;
-
-    if (targetKind === 'floatingLocal') {
-      return buildTimeModeForSlot(
-        validStartDate,
-        startMin,
-        durationMin,
-        'floatingLocal',
-        viewTz,
-      );
-    }
-
-    const startSec = `${formatMinutes(startMin)}:00`;
-    const endMin = startMin + durationMin;
-    if (endMin >= 1440) {
-      return buildTimeModeForSlot(
-        validStartDate,
-        startMin,
-        durationMin,
-        'fixedUtc',
-        viewTz,
-      );
-    }
-    const endSec = `${formatMinutes(endMin)}:00`;
-    return {
-      kind: 'fixedUtc',
-      startUtc: zonedLocalToUtcIso(validStartDate, startSec, viewTz),
-      endUtc: zonedLocalToUtcIso(validStartDate, endSec, viewTz),
-    };
-  };
+  const validationHint = validateInspectorFields({
+    scheduleKind,
+    dateStr,
+    endDateStr,
+    startTimeStr,
+    endTimeStr,
+  });
 
   const handleToggleTimeMode = (target: 'fixedUtc' | 'floatingLocal'): void => {
     const currentMode = buildCurrentTimeMode(
@@ -238,7 +138,10 @@ export function ItemInspector({
   const updateBuffer = (field: keyof Buffers, delta: number): void => {
     setDraft((prev) => {
       if (!prev) return prev;
-      const nextVal = Math.max(0, Math.min(240, prev.buffers[field] + delta));
+      const nextVal = Math.max(
+        0,
+        Math.min(MAX_BUFFER_MIN, Math.round(prev.buffers[field] + delta)),
+      );
       return {
         ...prev,
         buffers: {
@@ -306,13 +209,15 @@ export function ItemInspector({
   };
 
   const handleSave = (): void => {
-    const trimmedTitle = draft.title.trim() || 'Untitled item';
-    const nextTimeMode = buildCurrentTimeMode(scheduleKind);
-    const finalItem: CalendarItem = {
-      ...draft,
-      title: trimmedTitle,
-      timeMode: nextTimeMode,
-    };
+    const finalItem = prepareInspectorSaveItem(draft, {
+      scheduleKind,
+      dateStr,
+      endDateStr,
+      startTimeStr,
+      endTimeStr,
+      viewTz,
+      fallbackDate: defaultDateStr,
+    });
     onSave(finalItem, isNew);
     onClose();
   };
@@ -756,6 +661,17 @@ export function ItemInspector({
                     </>
                   ) : null}
                 </View>
+              )}
+
+              {validationHint && (
+                <Text
+                  style={[
+                    styles.validationHint,
+                    { fontFamily: typography.uiFont, color: tokens.coral },
+                  ]}
+                >
+                  {validationHint}
+                </Text>
               )}
             </View>
 
@@ -1335,6 +1251,10 @@ const styles = StyleSheet.create({
   dateTimeGrid: {
     flexDirection: 'row',
     gap: 8,
+    marginTop: 4,
+  },
+  validationHint: {
+    fontSize: 11.5,
     marginTop: 4,
   },
   dateCol: {

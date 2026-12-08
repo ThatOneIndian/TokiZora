@@ -68,6 +68,9 @@ export function TbdDrawer({
           e.dataTransfer.setData('text/plain', item.id);
         }}
         style={{
+          display: 'flex',
+          flexDirection: 'column',
+          minWidth: 0,
           cursor: 'grab',
         }}
       >

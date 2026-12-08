@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import type { CalendarItem, LayoutSpan, ProjectedTimedItem } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
+import { computeEventCardGeometry } from '../utils/eventLayout';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 
 export interface EventCardProps {
@@ -36,24 +37,24 @@ function resolveAccentColor(
 }
 
 interface WingBlockProps {
-  span: LayoutSpan;
-  outerTop: number;
+  span: LayoutSpan & { topOffset: number };
   hatchVar: string;
   label: string;
   borderColor: string;
   textColor: string;
-  position: 'top' | 'bottom';
+  position: 'top' | 'middle' | 'bottom';
 }
 
 function WingBlock({
   span,
-  outerTop,
   hatchVar,
   label,
   borderColor,
   textColor,
   position,
 }: WingBlockProps): React.ReactElement | null {
+  const { typography } = useTheme();
+
   if (span.heightPx <= 0.5) {
     return null;
   }
@@ -66,9 +67,13 @@ function WingBlock({
         webViewStyle({
           backgroundImage: hatchVar,
         }),
-        position === 'top' ? styles.wingTop : styles.wingBottom,
+        position === 'top'
+          ? styles.wingTop
+          : position === 'middle'
+            ? styles.wingMiddle
+            : styles.wingBottom,
         {
-          top: span.topPx - outerTop,
+          top: span.topOffset,
           height: span.heightPx,
           borderColor,
         },
@@ -79,7 +84,9 @@ function WingBlock({
           numberOfLines={1}
           style={[
             styles.wingText,
+            typography.tabularNumsStyle,
             {
+              fontFamily: typography.uiFont,
               color: textColor,
             },
           ]}
@@ -109,28 +116,20 @@ export function EventCard({
     isRecurring,
     columnIndex,
     columnCount,
-    coreSpan,
-    prepWing,
-    travelWing,
-    recoveryWing,
     hasBufferConflict,
     hasCoreConflict,
   } = projected;
 
-  const minCoreHeight = 26;
-  const renderedCoreHeight = Math.max(coreSpan.heightPx, minCoreHeight);
-
-  const topCandidates = [coreSpan.topPx];
-  if (prepWing) topCandidates.push(prepWing.topPx);
-  if (travelWing) topCandidates.push(travelWing.topPx);
-  const outerTop = Math.min(...topCandidates);
-
-  const bottomCandidates = [coreSpan.topPx + renderedCoreHeight];
-  if (recoveryWing) {
-    bottomCandidates.push(recoveryWing.topPx + recoveryWing.heightPx);
-  }
-  const outerBottom = Math.max(...bottomCandidates);
-  const outerHeight = Math.max(outerBottom - outerTop, minCoreHeight);
+  const geometry = computeEventCardGeometry(projected);
+  const {
+    outerTop,
+    outerHeight,
+    coreTopOffset,
+    coreHeight: renderedCoreHeight,
+    prepSpan,
+    travelSpan,
+    recoverySpan,
+  } = geometry;
 
   const safeCols = Math.max(1, columnCount);
   const leftPct = `${(columnIndex / safeCols) * 100}%` as const;
@@ -172,27 +171,25 @@ export function EventCard({
         },
       ]}
     >
-      {prepWing && (
+      {prepSpan && (
         <WingBlock
-          span={prepWing}
-          outerTop={outerTop}
+          span={prepSpan}
           hatchVar="var(--tz-hatch-prep)"
-          label={`${prepWing.durationMin}m prep`}
+          label={`${prepSpan.durationMin}m prep`}
           borderColor={hasBufferConflict ? tokens.coral : tokens.goldSoft}
           textColor={hasBufferConflict ? tokens.coral : tokens.gold}
           position="top"
         />
       )}
 
-      {travelWing && (
+      {travelSpan && (
         <WingBlock
-          span={travelWing}
-          outerTop={outerTop}
+          span={travelSpan}
           hatchVar="var(--tz-hatch-travel)"
-          label={`${travelWing.durationMin}m travel`}
+          label={`${travelSpan.durationMin}m travel`}
           borderColor={hasBufferConflict ? tokens.coral : tokens.tealSoft}
           textColor={hasBufferConflict ? tokens.coral : tokens.teal}
-          position="top"
+          position={prepSpan ? 'middle' : 'top'}
         />
       )}
 
@@ -210,7 +207,7 @@ export function EventCard({
             transition: 'border-color 140ms ease, box-shadow 140ms ease',
           }),
           {
-            top: coreSpan.topPx - outerTop,
+            top: coreTopOffset,
             height: renderedCoreHeight,
             backgroundColor: tokens.glass,
             borderColor: coreBorderColor,
@@ -420,12 +417,11 @@ export function EventCard({
         )}
       </Pressable>
 
-      {recoveryWing && (
+      {recoverySpan && (
         <WingBlock
-          span={recoveryWing}
-          outerTop={outerTop}
+          span={recoverySpan}
           hatchVar="var(--tz-hatch-recovery)"
-          label={`${recoveryWing.durationMin}m recovery`}
+          label={`${recoverySpan.durationMin}m recovery`}
           borderColor={hasBufferConflict ? tokens.coral : tokens.blueSoft}
           textColor={hasBufferConflict ? tokens.coral : tokens.blue}
           position="bottom"
@@ -452,6 +448,10 @@ const styles = StyleSheet.create({
   wingTop: {
     borderTopLeftRadius: 6,
     borderTopRightRadius: 6,
+    borderBottomWidth: 0,
+  },
+  wingMiddle: {
+    borderRadius: 0,
     borderBottomWidth: 0,
   },
   wingBottom: {

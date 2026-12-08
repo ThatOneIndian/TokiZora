@@ -323,10 +323,20 @@ export function buildTimeModeForSlot(
     };
   }
 
+  const startUtc = zonedLocalToUtcIso(dateStr, startTimeSec, viewTz);
+  let endUtc = zonedLocalToUtcIso(endDateStr, endTimeSec, viewTz);
+  const startMs = Date.parse(startUtc);
+  const endMs = Date.parse(endUtc);
+  if (Number.isFinite(startMs) && (!Number.isFinite(endMs) || endMs <= startMs)) {
+    endUtc = new Date(startMs + safeDuration * 60_000)
+      .toISOString()
+      .replace('.000Z', 'Z');
+  }
+
   return {
     kind: 'fixedUtc',
-    startUtc: zonedLocalToUtcIso(dateStr, startTimeSec, viewTz),
-    endUtc: zonedLocalToUtcIso(endDateStr, endTimeSec, viewTz),
+    startUtc,
+    endUtc,
   };
 }
 
@@ -362,10 +372,25 @@ export function convertItemTimeMode(
   if (timeMode.kind === 'floatingLocal' && targetKind === 'fixedUtc') {
     const start = splitCivilDateTime(timeMode.startLocal);
     const end = splitCivilDateTime(timeMode.endLocal);
+    const startUtc = zonedLocalToUtcIso(start.dateStr, start.timeWithSeconds, viewTz);
+    let endUtc = zonedLocalToUtcIso(end.dateStr, end.timeWithSeconds, viewTz);
+    const startMs = Date.parse(startUtc);
+    const endMs = Date.parse(endUtc);
+    if (Number.isFinite(startMs) && (!Number.isFinite(endMs) || endMs < startMs)) {
+      const civilStartMs = Date.parse(`${start.dateStr}T${start.timeWithSeconds}Z`);
+      const civilEndMs = Date.parse(`${end.dateStr}T${end.timeWithSeconds}Z`);
+      const civilDurationMs =
+        Number.isFinite(civilStartMs) && Number.isFinite(civilEndMs) && civilEndMs >= civilStartMs
+          ? civilEndMs - civilStartMs
+          : 60 * 60_000;
+      endUtc = new Date(startMs + civilDurationMs)
+        .toISOString()
+        .replace('.000Z', 'Z');
+    }
     return {
       kind: 'fixedUtc',
-      startUtc: zonedLocalToUtcIso(start.dateStr, start.timeWithSeconds, viewTz),
-      endUtc: zonedLocalToUtcIso(end.dateStr, end.timeWithSeconds, viewTz),
+      startUtc,
+      endUtc,
     };
   }
 
@@ -433,16 +458,18 @@ export function minuteToGridY(
   quietHours: QuietHoursSummary,
   pxPerHour: number,
 ): number {
-  const clamped = Math.max(0, Math.min(1440, minute));
+  const finiteMin = Number.isFinite(minute) ? minute : 0;
+  const safePxPerHour = Number.isFinite(pxPerHour) && pxPerHour > 0 ? pxPerHour : 64;
+  const clamped = Math.max(0, Math.min(1440, finiteMin));
   if (!quietHours.collapsed) {
-    return (clamped / 60) * pxPerHour;
+    return (clamped / 60) * safePxPerHour;
   }
   const qhStart = quietHours.startMin;
   const qhEnd = quietHours.endMin;
   if (clamped <= qhStart) {
-    return (clamped / 60) * pxPerHour;
+    return (clamped / 60) * safePxPerHour;
   }
-  const prePx = (qhStart / 60) * pxPerHour;
+  const prePx = (qhStart / 60) * safePxPerHour;
   if (clamped <= qhEnd) {
     const span = qhEnd - qhStart;
     if (span <= 0) {
@@ -450,7 +477,7 @@ export function minuteToGridY(
     }
     return prePx + ((clamped - qhStart) / span) * quietHours.seamPx;
   }
-  return prePx + quietHours.seamPx + ((clamped - qhEnd) / 60) * pxPerHour;
+  return prePx + quietHours.seamPx + ((clamped - qhEnd) / 60) * safePxPerHour;
 }
 
 export function gridYToMinute(
@@ -459,19 +486,21 @@ export function gridYToMinute(
   pxPerHour: number,
   snapMin: number = 15,
 ): number {
-  const safeY = Math.max(0, y);
+  const safeY = Number.isFinite(y) ? Math.max(0, y) : 0;
+  const safePxPerHour = Number.isFinite(pxPerHour) && pxPerHour > 0 ? pxPerHour : 64;
+  const safeSnap = Number.isFinite(snapMin) && snapMin > 0 ? snapMin : 15;
   let rawMin: number;
 
   if (!quietHours.collapsed) {
-    rawMin = (safeY / pxPerHour) * 60;
+    rawMin = (safeY / safePxPerHour) * 60;
   } else {
     const qhStart = quietHours.startMin;
     const qhEnd = quietHours.endMin;
-    const prePx = (qhStart / 60) * pxPerHour;
+    const prePx = (qhStart / 60) * safePxPerHour;
     const seamEndPx = prePx + quietHours.seamPx;
 
     if (safeY <= prePx) {
-      rawMin = (safeY / pxPerHour) * 60;
+      rawMin = (safeY / safePxPerHour) * 60;
     } else if (safeY <= seamEndPx) {
       const span = qhEnd - qhStart;
       rawMin =
@@ -479,12 +508,12 @@ export function gridYToMinute(
           ? qhStart + ((safeY - prePx) / quietHours.seamPx) * span
           : qhStart;
     } else {
-      rawMin = qhEnd + ((safeY - seamEndPx) / pxPerHour) * 60;
+      rawMin = qhEnd + ((safeY - seamEndPx) / safePxPerHour) * 60;
     }
   }
 
   const clamped = Math.max(0, Math.min(1425, rawMin));
-  const snapped = Math.round(clamped / snapMin) * snapMin;
+  const snapped = Math.round(clamped / safeSnap) * safeSnap;
   return Math.max(0, Math.min(1425, snapped));
 }
 

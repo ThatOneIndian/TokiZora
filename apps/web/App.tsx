@@ -13,6 +13,7 @@ import { useKeyboardShortcuts } from './src/hooks/useKeyboardShortcuts';
 import { PX_PER_HOUR, useTokizoraEngine } from './src/hooks/useTokizoraEngine';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { buildTimeModeForSlot, createItemId } from './src/utils/dates';
+import { resolveSelectedItem } from './src/utils/occurrenceOps';
 import { webViewStyle } from './src/utils/webStyle';
 
 interface InspectorSession {
@@ -140,7 +141,7 @@ function TokizoraBoundView({
 
   const handleSelectItem = useCallback(
     (item: CalendarItem) => {
-      const canonical = engine.bridge?.getItem(item.id) ?? item;
+      const canonical = resolveSelectedItem(engine.bridge, item);
       setInspector({ item: canonical, isNew: false });
     },
     [engine.bridge, setInspector],

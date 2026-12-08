@@ -19,8 +19,13 @@ import {
   getNowInTimeZone,
   getRolling4WeekDates,
   getWeekDates,
-  shiftTimeModeByMinutes,
 } from '../utils/dates';
+import {
+  applyDeleteItemOp,
+  applyNudgeItemOp,
+  applyToggleCompleteOp,
+  applyUpdateItemOp,
+} from '../utils/occurrenceOps';
 
 export const PX_PER_HOUR = 64;
 export const QUIET_SEAM_PX = 28;
@@ -366,28 +371,12 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       if (!b) {
         return null;
       }
-      const existing = b.getItem(item.id);
-      if (existing) {
-        const res = b.applyCommand({ kind: 'updateItem', item }, Date.now());
+      const res = applyUpdateItemOp(b, item, Date.now());
+      if (res) {
         setRevision((r) => r + 1);
         pushToastFromMutation(res);
-        return res;
       }
-      if (item.recurrenceMasterId) {
-        const overrideItem: CalendarItem = {
-          ...item,
-          id: createItemId('override'),
-          rrule: null,
-        };
-        const res = b.applyCommand(
-          { kind: 'createItem', item: overrideItem },
-          Date.now(),
-        );
-        setRevision((r) => r + 1);
-        pushToastFromMutation(res);
-        return res;
-      }
-      return null;
+      return res;
     },
     [pushToastFromMutation],
   );
@@ -401,29 +390,12 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       if (!b) {
         return null;
       }
-      const existing = b.getItem(itemId);
-      if (existing) {
-        const res = b.applyCommand({ kind: 'deleteItem', itemId }, Date.now());
+      const res = applyDeleteItemOp(b, itemId, occurrenceFallback, Date.now());
+      if (res) {
         setRevision((r) => r + 1);
         pushToastFromMutation(res);
-        return res;
       }
-      if (occurrenceFallback?.recurrenceMasterId) {
-        const cancelledOverride: CalendarItem = {
-          ...occurrenceFallback,
-          id: createItemId('cancel'),
-          rrule: null,
-          isCancelled: true,
-        };
-        const res = b.applyCommand(
-          { kind: 'createItem', item: cancelledOverride },
-          Date.now(),
-        );
-        setRevision((r) => r + 1);
-        pushToastFromMutation(res);
-        return res;
-      }
-      return null;
+      return res;
     },
     [pushToastFromMutation],
   );
@@ -468,15 +440,20 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       if (!b) {
         return null;
       }
-      const existing = b.getItem(itemId);
-      const source = existing ?? occurrenceFallback;
-      if (!source) {
-        return null;
+      const res = applyNudgeItemOp(
+        b,
+        itemId,
+        deltaMin,
+        occurrenceFallback,
+        Date.now(),
+      );
+      if (res) {
+        setRevision((r) => r + 1);
+        pushToastFromMutation(res);
       }
-      const shiftedMode = shiftTimeModeByMinutes(source.timeMode, deltaMin);
-      return updateItem({ ...source, timeMode: shiftedMode });
+      return res;
     },
-    [updateItem],
+    [pushToastFromMutation],
   );
 
   const toggleComplete = useCallback(
@@ -488,14 +465,19 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       if (!b) {
         return null;
       }
-      const existing = b.getItem(itemId);
-      const source = existing ?? occurrenceFallback;
-      if (!source) {
-        return null;
+      const res = applyToggleCompleteOp(
+        b,
+        itemId,
+        occurrenceFallback,
+        Date.now(),
+      );
+      if (res) {
+        setRevision((r) => r + 1);
+        pushToastFromMutation(res);
       }
-      return updateItem({ ...source, isCompleted: !source.isCompleted });
+      return res;
     },
-    [updateItem],
+    [pushToastFromMutation],
   );
 
   const bulkShiftToday = useCallback(

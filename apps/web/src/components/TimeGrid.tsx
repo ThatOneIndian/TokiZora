@@ -455,7 +455,12 @@ export function TimeGrid({
                       setDragPreview({ dateStr: day.date, startMin });
                     }
                   }}
-                  onDragLeave={() => {
+                  onDragLeave={(e) => {
+                    if (
+                      e.currentTarget.contains(e.relatedTarget as Node | null)
+                    ) {
+                      return;
+                    }
                     if (dragPreview?.dateStr === day.date) {
                       setDragPreview(null);
                     }
@@ -472,8 +477,11 @@ export function TimeGrid({
                     }
                   }}
                   style={{
+                    display: 'flex',
+                    flexDirection: 'column',
                     position: 'relative',
                     flex: 1,
+                    minWidth: 0,
                     height: totalGridPx,
                     borderRight:
                       colIdx < days.length - 1
@@ -632,9 +640,11 @@ const styles = StyleSheet.create({
   dayHeadersColumns: {
     flex: 1,
     flexDirection: 'row',
+    minWidth: 0,
   },
   dayHeaderCell: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -687,9 +697,11 @@ const styles = StyleSheet.create({
   allDayColumns: {
     flex: 1,
     flexDirection: 'row',
+    minWidth: 0,
   },
   allDayCell: {
     flex: 1,
+    minWidth: 0,
     gap: 3,
     paddingHorizontal: 4,
   },
@@ -757,6 +769,7 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     position: 'relative',
+    minWidth: 0,
   },
   quietSeam: {
     position: 'absolute',
