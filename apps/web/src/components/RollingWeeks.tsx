@@ -1,0 +1,499 @@
+import React, { useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type {
+  CalendarItem,
+  ProjectedDay,
+  ProjectedRange,
+  ProjectedTimedItem,
+} from '../bridge';
+import { useTheme } from '../theme/ThemeContext';
+import { formatDayHeaderParts } from '../utils/dates';
+import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
+import { ContextRibbon } from './ContextRibbon';
+
+export interface RollingWeeksProps {
+  projectedRange: ProjectedRange;
+  todayDateStr: string;
+  onSelectItem: (item: CalendarItem) => void;
+  onZoomToDay: (dateStr: string) => void;
+  onEmptySlotClick: (dateStr: string, startMin: number) => void;
+}
+
+const WEEKDAY_HEADERS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+const MAX_VISIBLE_PILLS = 4;
+
+interface CellPillEntry {
+  key: string;
+  item: CalendarItem;
+  timeLabel: string;
+  accentColor: string;
+  bgTint: string;
+  isFloating: boolean;
+}
+
+function resolvePillColors(
+  item: CalendarItem,
+  isFloating: boolean,
+  tokens: ReturnType<typeof useTheme>['tokens'],
+): { accentColor: string; bgTint: string } {
+  if (item.colorHex) {
+    if (item.colorHex.toUpperCase() === '#E684A7') {
+      return { accentColor: tokens.rose, bgTint: tokens.roseSoft };
+    }
+    if (item.colorHex.toUpperCase() === '#E8C87A') {
+      return { accentColor: tokens.gold, bgTint: tokens.goldSoft };
+    }
+    if (item.colorHex.toUpperCase() === '#64D2C5') {
+      return { accentColor: tokens.teal, bgTint: tokens.tealSoft };
+    }
+    if (item.colorHex.toUpperCase() === '#7C9EF8') {
+      return { accentColor: tokens.blue, bgTint: tokens.blueSoft };
+    }
+  }
+  if (isFloating) {
+    return { accentColor: tokens.teal, bgTint: tokens.tealSoft };
+  }
+  if (item.kind === 'task') {
+    return { accentColor: tokens.gold, bgTint: tokens.goldSoft };
+  }
+  return { accentColor: tokens.blue, bgTint: tokens.blueSoft };
+}
+
+function buildCellPills(
+  day: ProjectedDay,
+  tokens: ReturnType<typeof useTheme>['tokens'],
+): CellPillEntry[] {
+  const entries: CellPillEntry[] = [];
+
+  for (const allDay of day.allDayItems) {
+    const colors = resolvePillColors(allDay, false, tokens);
+    entries.push({
+      key: `allday-${allDay.id}`,
+      item: allDay,
+      timeLabel: 'ALL DAY',
+      accentColor: colors.accentColor,
+      bgTint: colors.bgTint,
+      isFloating: false,
+    });
+  }
+
+  for (const timed of day.timedItems as ProjectedTimedItem[]) {
+    const colors = resolvePillColors(timed.item, timed.isFloating, tokens);
+    entries.push({
+      key: timed.occurrenceId,
+      item: timed.item,
+      timeLabel: timed.startLabel,
+      accentColor: colors.accentColor,
+      bgTint: colors.bgTint,
+      isFloating: timed.isFloating,
+    });
+  }
+
+  return entries;
+}
+
+export function RollingWeeks({
+  projectedRange,
+  todayDateStr,
+  onSelectItem,
+  onZoomToDay,
+  onEmptySlotClick,
+}: RollingWeeksProps): React.ReactElement {
+  const { tokens, typography, isDark } = useTheme();
+
+  const weeks = useMemo(() => {
+    const rows: ProjectedDay[][] = [];
+    for (let i = 0; i < projectedRange.days.length; i += 7) {
+      rows.push(projectedRange.days.slice(i, i + 7));
+    }
+    return rows;
+  }, [projectedRange.days]);
+
+  return (
+    <View style={[styles.container, { backgroundColor: tokens.sky }]}>
+      {/* Sticky Weekday Column Header */}
+      <View
+        style={[
+          styles.weekdayHeaderRow,
+          glassBlurStyle(14),
+          {
+            backgroundColor: tokens.glassStrong,
+            borderBottomColor: tokens.border,
+          },
+        ]}
+      >
+        {WEEKDAY_HEADERS.map((label, idx) => (
+          <View
+            key={label}
+            style={[
+              styles.weekdayHeaderCell,
+              idx < WEEKDAY_HEADERS.length - 1 && {
+                borderRightWidth: 1,
+                borderRightColor: tokens.border,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.weekdayHeaderText,
+                { fontFamily: typography.uiFont, color: tokens.textMuted },
+              ]}
+            >
+              {label}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {weeks.map((weekDays, weekIdx) => {
+          const weekContexts: CalendarItem[] = [];
+          const seenCtxIds = new Set<string>();
+          for (const d of weekDays) {
+            for (const ctx of d.contextRibbons) {
+              if (!seenCtxIds.has(ctx.id)) {
+                seenCtxIds.add(ctx.id);
+                weekContexts.push(ctx);
+              }
+            }
+          }
+
+          return (
+            <View
+              key={weekDays[0]?.date ?? `week-${weekIdx}`}
+              style={[
+                styles.weekRow,
+                {
+                  borderBottomColor: tokens.border,
+                  backgroundColor: tokens.surface,
+                },
+              ]}
+            >
+              {/* Multi-day Context Ribbon strip for this week */}
+              {weekContexts.length > 0 && (
+                <View
+                  style={[
+                    styles.weekRibbonBand,
+                    { borderBottomColor: tokens.border },
+                  ]}
+                >
+                  <ContextRibbon
+                    days={weekDays}
+                    contextRibbons={weekContexts}
+                    onPressItem={onSelectItem}
+                    compact
+                  />
+                </View>
+              )}
+
+              {/* 7 Day Cells */}
+              <View style={styles.weekCellsRow}>
+                {weekDays.map((day, colIdx) => {
+                  const parts = formatDayHeaderParts(day.date);
+                  const isToday = day.date === todayDateStr;
+                  const pills = buildCellPills(day, tokens);
+                  const visiblePills = pills.slice(0, MAX_VISIBLE_PILLS);
+                  const overflowCount = Math.max(
+                    0,
+                    pills.length - MAX_VISIBLE_PILLS,
+                  );
+
+                  return (
+                    <View
+                      key={day.date}
+                      style={[
+                        styles.dayCell,
+                        colIdx < weekDays.length - 1 && {
+                          borderRightWidth: 1,
+                          borderRightColor: tokens.border,
+                        },
+                        isToday && {
+                          backgroundColor: isDark
+                            ? 'rgba(232, 200, 122, 0.045)'
+                            : 'rgba(181, 139, 46, 0.055)',
+                        },
+                      ]}
+                    >
+                      {/* Cell Top Row: Date number + quick add trigger */}
+                      <View style={styles.cellTopRow}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Open day view for ${day.date}`}
+                          onPress={() => onZoomToDay(day.date)}
+                          style={[
+                            styles.cellDateBadge,
+                            webViewStyle({ cursor: 'pointer' }),
+                            isToday && {
+                              backgroundColor: tokens.goldSoft,
+                              borderColor: tokens.gold,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.cellDateText,
+                              typography.tabularNumsStyle,
+                              {
+                                fontFamily: typography.uiFont,
+                                color: isToday
+                                  ? tokens.gold
+                                  : tokens.textPrimary,
+                                fontWeight: isToday ? '700' : '600',
+                              },
+                            ]}
+                          >
+                            {parts.isFirstOfMonth
+                              ? `${parts.monthShort} ${parts.dayNumber}`
+                              : parts.dayNumber}
+                          </Text>
+                        </Pressable>
+
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Add event on ${day.date}`}
+                          onPress={() => onEmptySlotClick(day.date, 9 * 60)}
+                          style={({ pressed }) => [
+                            styles.cellAddBtn,
+                            webViewStyle({ cursor: 'pointer' }),
+                            { borderColor: tokens.border },
+                            pressed && { opacity: 0.7 },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.cellAddText,
+                              { color: tokens.textMuted },
+                            ]}
+                          >
+                            +
+                          </Text>
+                        </Pressable>
+                      </View>
+
+                      {/* Scannable Event Title Pills (Zero Mystery Dots) */}
+                      <View style={styles.pillsStack}>
+                        {visiblePills.map((pill) => (
+                          <Pressable
+                            key={pill.key}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${pill.timeLabel} ${pill.item.title}`}
+                            onPress={() => onSelectItem(pill.item)}
+                            style={({ pressed }) => [
+                              styles.eventPill,
+                              webViewStyle({ cursor: 'pointer' }),
+                              {
+                                backgroundColor: pill.bgTint,
+                                borderColor: tokens.border,
+                                borderLeftColor: pill.accentColor,
+                                opacity: pill.item.isCompleted ? 0.58 : 1,
+                              },
+                              pressed && { opacity: 0.75 },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.pillTime,
+                                typography.tabularNumsStyle,
+                                {
+                                  fontFamily: typography.uiFont,
+                                  color: tokens.textSecondary,
+                                },
+                              ]}
+                            >
+                              {pill.timeLabel}
+                            </Text>
+                            <Text
+                              numberOfLines={1}
+                              style={[
+                                styles.pillTitle,
+                                webTextStyle({
+                                  whiteSpace: 'nowrap',
+                                  textOverflow: 'ellipsis',
+                                }),
+                                pill.item.isCompleted && styles.completedText,
+                                {
+                                  fontFamily: typography.uiFont,
+                                  color: tokens.textPrimary,
+                                },
+                              ]}
+                            >
+                              {pill.item.title || 'Untitled item'}
+                            </Text>
+                            {pill.isFloating && (
+                              <Text
+                                style={[
+                                  styles.pillLocalTag,
+                                  {
+                                    fontFamily: typography.uiFont,
+                                    color: tokens.teal,
+                                  },
+                                ]}
+                              >
+                                L
+                              </Text>
+                            )}
+                          </Pressable>
+                        ))}
+
+                        {overflowCount > 0 && (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Show ${overflowCount} more items on ${day.date}`}
+                            onPress={() => onZoomToDay(day.date)}
+                            style={[
+                              styles.morePill,
+                              webViewStyle({ cursor: 'pointer' }),
+                              {
+                                backgroundColor: tokens.elevated,
+                                borderColor: tokens.borderHover,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.moreText,
+                                typography.tabularNumsStyle,
+                                {
+                                  fontFamily: typography.uiFont,
+                                  color: tokens.gold,
+                                },
+                              ]}
+                            >
+                              +{overflowCount} more
+                            </Text>
+                          </Pressable>
+                        )}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 0,
+  },
+  weekdayHeaderRow: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+  },
+  weekdayHeaderCell: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  weekdayHeaderText: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.8,
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 96,
+  },
+  weekRow: {
+    borderBottomWidth: 1,
+  },
+  weekRibbonBand: {
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+    borderBottomWidth: 1,
+  },
+  weekCellsRow: {
+    flexDirection: 'row',
+    minHeight: 146,
+  },
+  dayCell: {
+    flex: 1,
+    minWidth: 0,
+    padding: 6,
+    gap: 6,
+  },
+  cellTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  cellDateBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  cellDateText: {
+    fontSize: 12,
+  },
+  cellAddBtn: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cellAddText: {
+    fontSize: 13,
+    fontWeight: '500',
+    lineHeight: 15,
+  },
+  pillsStack: {
+    gap: 4,
+  },
+  eventPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 3.5,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderLeftWidth: 3,
+    overflow: 'hidden',
+  },
+  pillTime: {
+    fontSize: 10,
+    fontWeight: '600',
+    flexShrink: 0,
+  },
+  pillTitle: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    flex: 1,
+    minWidth: 0,
+  },
+  completedText: {
+    textDecorationLine: 'line-through',
+  },
+  pillLocalTag: {
+    fontSize: 9,
+    fontWeight: '700',
+    flexShrink: 0,
+  },
+  morePill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 5,
+    borderWidth: 1,
+  },
+  moreText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+});
