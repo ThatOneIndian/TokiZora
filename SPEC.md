@@ -1,0 +1,183 @@
+# Tokizora Calendar — Master Architecture & Implementation Spec
+
+## 1. Target Multi-Platform Architecture
+
+| Layer / Platform | Tech Stack | Status in Current Milestone |
+| :--- | :--- | :--- |
+| **Shared Engine** | **Rust** (`crates/tokizora-core`, `jiff`, `serde`) | **Implement now** |
+| **Web Bridge** | **Rust → WASM** (`crates/tokizora-wasm`, `wasm-bindgen`) | **Implement now** |
+| **Website** (`tokizora.hoshizora.app`) | **React Native (Expo Web / `react-native-web`)** | **Implement now** |
+| **Desktop App** (macOS/Win/Linux) | **Rust Desktop** (Tauri v2 / native Rust core + local SQLite) | **Document in `docs/DESKTOP.md` only** |
+| **iOS / iPadOS App** | **Native Swift + SwiftUI** + UniFFI + EventKit + WidgetKit | **Document in `docs/IOS.md` only** |
+| **Android App** | **Native Kotlin + Jetpack Compose** + UniFFI + CalendarContract + Glance | **Document in `docs/ANDROID.md` only** |
+| **Sync & Cloud Backend** | **Rust (`tokizora-sync`)** + Supabase + Google/MS/CalDAV | **Document in `docs/SYNC.md` + SQL schema only** |
+
+---
+
+## 2. Repository Layout (Current Milestone)
+
+```text
+tokizora/
+├── CLAUDE.md
+├── SPEC.md
+├── Cargo.toml                         # Rust workspace: crates/tokizora-core, crates/tokizora-wasm
+├── package.json                       # Root scripts (build:wasm, dev:web, test:all)
+├── crates/
+│   ├── tokizora-core/                 # Pure Rust, #![forbid(unsafe_code)], zero I/O
+│   │   ├── Cargo.toml
+│   │   └── src/
+│   │       ├── lib.rs                 # Public facade (designed to mirror future UniFFI surface)
+│   │       ├── model.rs               # CalendarItem, ItemKind, TimeMode, Buffers, ViewProjection
+│   │       ├── time.rs                # jiff FixedUtc vs FloatingLocal projection + quiet hours
+│   │       ├── recurrence.rs          # Viewport-bounded RFC 5545 RRULE expansion + overrides
+│   │       ├── layout.rs              # Overlap collision packing including attached buffer spans
+│   │       ├── nlp.rs                 # Deterministic quick-add parser + live highlight tokens
+│   │       ├── commands.rs            # Command enum, CommandHistory (Undo/Redo), BulkShift
+│   │       └── engine.rs              # Stateful TokizoraEngine holding items + history + pending sync queue
+│   └── tokizora-wasm/                 # Thin wasm-bindgen adapter
+│       ├── Cargo.toml
+│       └── src/lib.rs                 # WasmEngine wrapper using serde-wasm-bindgen
+├── apps/
+│   └── web/                           # React Native (Expo Web / react-native-web + TypeScript)
+│       ├── app/ or src/
+│       │   ├── bridge/                # CoreBridge TS interface + WASM loader + localStorage persistence
+│       │   ├── theme/                 # Yozora (dark) + Asazora (light) tokens & typography
+│       │   ├── components/
+│       │   │   ├── TopBar.tsx         # Month hero, view switch, TZ switcher, Sync pill, Theme toggle
+│       │   │   ├── ContextRibbon.tsx  # Multi-day trips/sprints above day columns
+│       │   │   ├── TimeGrid.tsx       # Day/Week layered grid + quiet hours seam + gold ✦ now-line
+│       │   │   ├── RollingWeeks.tsx   # Continuous 4-week scrollable grid (scannable text pills)
+│       │   │   ├── EventCard.tsx      # Glass card + hatched buffer wings + floating/fixed indicator
+│       │   │   ├── TbdDrawer.tsx      # Collapsible TBD drafts & tasks drawer (schedule onto grid)
+│       │   │   ├── QuickAddModal.tsx  # Cmd+K NLP bar with live parsed token chips
+│       │   │   ├── BulkShiftBar.tsx   # "Running Late" (+15m/+30m/+60m) + Undo toast w/ 5s bar
+│       │   │   ├── ItemInspector.tsx  # Edit buffers, floating toggle, checklist, delete
+│       │   │   └── TokizoraIcon.tsx   # Vector SVG matching Hoshizora icon spec
+│       │   └── data/seed.ts           # Rich demo dataset proving all 4 layers + TZ behavior
+├── supabase/
+│   └── migrations/
+│       └── 0001_initial_schema.sql    # Reference Postgres DDL + RLS
+└── docs/                              # Architecture docs ONLY (no code implementation yet)
+    ├── DESKTOP.md
+    ├── IOS.md
+    ├── ANDROID.md
+    └── SYNC.md
+```
+
+---
+
+## 3. Rust Core Specification (`crates/tokizora-core`)
+
+### Core Domain Types (`model.rs`)
+All public types derive `Debug, Clone, PartialEq, Serialize, Deserialize` with `#[serde(rename_all = "camelCase")]` for clean JS/Swift/Kotlin ergonomics.
+
+- `ItemKind`: `Context | Event | Task | TbdDraft`
+- `TimeMode`:
+  - `FixedUtc { start_utc: String, end_utc: String }` — RFC 3339 UTC strings parsed via `jiff::Timestamp`.
+  - `FloatingLocal { start_local: String, end_local: String, origin_tz: Option<String> }` — Strict `YYYY-MM-DDTHH:mm:ss` (no offset) parsed via `jiff::civil::DateTime`.
+  - `AllDay { start_date: String, end_date: String }` — `YYYY-MM-DD` (inclusive or half-open—document consistently).
+  - `Unscheduled` — For backlog tasks and `TbdDraft` items.
+- `Buffers`: `{ prep_min: u16, travel_min: u16, recovery_min: u16 }`
+- `ChecklistItem`: `{ id: String, label: String, done: bool }`
+- `CalendarItem`:
+  - `id`, `calendar_id`, `external_id: Option<String>`, `ical_uid: Option<String>`
+  - `kind: ItemKind`, `title`, `notes`, `location`
+  - `time_mode: TimeMode`, `buffers: Buffers`
+  - `rrule: Option<String>`, `recurrence_master_id: Option<String>`, `original_start_utc: Option<String>`
+  - `is_completed: bool`, `checklist: Vec<ChecklistItem>`
+  - `color_hex: Option<String>`, `sync_state: SyncState`
+
+### Dual-Time Projection (`time.rs`)
+- Function: `project_day_items(items: &[CalendarItem], date: CivilDate, view_tz: &str, quiet_hours: QuietHoursConfig) -> ProjectedDay`
+- Rules:
+  - `FixedUtc`: Convert `Timestamp` into `jiff::tz::TimeZone::get(view_tz)`. Switching `America/Los_Angeles` → `Asia/Tokyo` shifts the block's rendered date/hour accordingly.
+  - `FloatingLocal`: Interpret `civil::DateTime` directly as wall-clock time in `view_tz`. Switching `America/Los_Angeles` → `Asia/Tokyo` keeps a `19:00` dinner pinned at `19:00`.
+  - **Quiet Hours Mapping:** Default quiet range `00:00–06:00` (360 min). If collapsed and no items fall inside it (or user keeps it collapsed), map `00:00–06:00` into a single `28px` horizon seam (`✦ 6 quiet hours`) and start linear hour-pixel coordinates cleanly at `06:00`.
+
+### Collision Layout with Attached Buffers (`layout.rs`)
+- For each projected `Event`/`Task` on a day:
+  - Effective top minute = `start_min - (prep_min + travel_min)` (clamped at `0`).
+  - Effective bottom minute = `end_min + recovery_min` (clamped at `1440`).
+- Pack overlapping items into non-overlapping columns (`column_index`, `column_count`) using the **effective span (including buffers)** so a commute wing never collides invisibly with an earlier meeting.
+- Return exact normalized coordinates for the core card AND separate top/bottom buffer wings (`prep_wing`, `travel_wing`, `recovery_wing`).
+
+### Deterministic NLP Quick-Add (`nlp.rs`)
+- Function: `parse_quick_add(input: &str, reference_local: &str, view_tz: &str) -> ParsedQuickAdd`
+- Returns:
+  - `draft: CalendarItem` (ready to commit)
+  - `tokens: Vec<ParsedToken>` (for rendering live colored chips in the `Cmd+K` UI)
+- Grammar support:
+  - **Dates:** `today`, `tomorrow`, `mon`–`sun`, `next mon`, `Dec 18`, `12/18`.
+  - **Times & Durations:** `2pm`, `14:30`, `2pm-3:30pm`, `90m`, `1.5h`, `2h`.
+  - **Buffers:** `+25m drive`, `+30m travel`, `+15m prep`, `-15m recovery` (trailing).
+  - **Time Mode:** `floating` or `local` → `FloatingLocal`; default → `FixedUtc`.
+  - **Kind:** prefix/keyword `tbd`/`draft` → `TbdDraft`; `task`/`todo` → `Task`; `trip:`/`context:` → `Context`.
+- Required test case: `"Dentist Thu 2pm 1h +25m drive floating"` → title `"Dentist"`, `Event`, `FloatingLocal`, 60 min duration, `travel_min: 25`.
+
+### Command Stack, Bulk Shift & Sync Grace Hook (`commands.rs` & `engine.rs`)
+- `Command`: `CreateItem`, `UpdateItem`, `DeleteItem`, `ScheduleItem` (promote `TbdDraft`/`Task` onto grid), `BulkShift { item_ids, delta_min }`.
+- `TokizoraEngine`:
+  - `apply(cmd) -> EngineMutationResult` (returns `undo_label`, `affected_ids`, `pending_sync_deadline_ms` set to `now + 5000`).
+  - `undo() -> Option<EngineMutationResult>` (restores exact prior snapshot; cancels any un-flushed pending sync jobs for those items).
+  - `redo() -> Option<EngineMutationResult>`.
+  - `bulk_shift_remaining(date, after_minute, delta_min, view_tz)`: finds all non-completed `Event`/`Task` items starting at or after `after_minute` on `date` and executes a single atomic `BulkShift` command.
+
+### Required Rust Unit Tests (`cargo test --workspace`)
+1. **Timezone Switch Test:** A `FixedUtc` call + a `FloatingLocal` 19:00 Tokyo dinner viewed in `America/Los_Angeles` vs `Asia/Tokyo`—assert `FixedUtc` shifts by exact offset while `FloatingLocal` remains at `19:00`.
+2. **DST Transition Test:** Verify US spring-forward / fall-back dates project accurately with `jiff`.
+3. **Buffer Collision Test:** Event A ends at 14:00 with 15m recovery; Event B starts at 14:30 with 30m travel (effective start 14:00) → assert overlap/adjacency handled accurately and no overlap false-positives when buffers don't collide.
+4. **RRULE Window Test:** Weekly repeating event expanded only inside a 14-day window with one cancelled instance and one time-shifted override instance.
+5. **NLP Parser Test:** Multiple inputs including `"Dentist Thu 2pm 1h +25m drive floating"`, `"tbd Dinner with Sam next week"`, `"task Finish lab report 45m tomorrow 10am"`.
+6. **Bulk Shift + Undo Test:** Shift 3 afternoon events by +30m (mixing `FixedUtc` and `FloatingLocal`), verify new times, call `undo()`, verify byte-identical original state and cancelled pending-sync entry.
+
+---
+
+## 4. Visual Identity & React Native Web UI (`apps/web`)
+
+### Hoshizora Suite Theme Tokens (`apps/web/src/theme/tokens.ts`)
+- **Yozora (Default Dark):**
+  - `sky: '#0B0C1A'`, `surface: '#101224'`, `elevated: '#171A33'`, `glass: 'rgba(21, 24, 48, 0.72)'`
+  - `border: 'rgba(255, 255, 255, 0.08)'`, `borderHover: 'rgba(232, 200, 122, 0.32)'`
+  - `textPrimary: '#F3F4FA'`, `textSecondary: '#9CA3C4'`, `textMuted: '#5B6282'`
+  - `gold: '#E8C87A'`, `blue: '#7C9EF8'`, `teal: '#64D2C5'`, `rose: '#E684A7'`, `coral: '#F07178'`
+- **Asazora (Optional Light):**
+  - `sky: '#F6F5F0'`, `surface: '#EFEDE6'`, `elevated: '#FFFFFF'`, `glass: 'rgba(255, 255, 255, 0.85)'`
+  - `textPrimary: '#14162B'`, `textSecondary: '#525874'`, `textMuted: '#8A90AB'`
+  - `gold: '#B58B2E'`, `blue: '#4A6FE0'`, `teal: '#1E8F85'`, `rose: '#C7537F'`, `coral: '#D94B54'`
+- **Tokizora Icon SVG (`TokizoraIcon.tsx`):** `#0B0C1A` rounded square, `#E8C87A` calendar frame with solid top bar + two top pill binding cutouts, `#151830` interior with 3 staggered horizontal bars (slate `#686C8E`, periwinkle `#7C9EF8`, gold `#E8C87A`), and a pure white 4-pointed `✦` sparkle at the upper-right corner.
+
+### Required Phase 1 UI Features
+1. **TopBar:** Month/Year in `Cormorant Garamond`, `TokizoraIcon` + `時空`, View switcher (`Day` | `Week` | `Rolling 4-Week`), **Time-Zone Preview Selector** (`America/Los_Angeles`, `Asia/Tokyo`, `America/New_York`, `UTC`), subtle Sync Status pill (`Local-first · Ready`), and `Yozora / Asazora` toggle.
+2. **Layered Day/Week Grid:**
+   - Top **Context Ribbons** (`#E8C87A` frosted pills for multi-day trips/sprints).
+   - Collapsible **Quiet Hours Seam** (`✦ 6 quiet hours`).
+   - **Event Cards** with solid `3px` left accent bar (periwinkle for `FixedUtc`, teal for `FloatingLocal` with subtle `LOCAL` badge, rose for personal) + flush diagonally hatched **Buffer Wings** above/below.
+   - Gold `1.5px` **Current-Time Horizon** with `✦` gutter anchor.
+   - Interactive time adjustment (click-to-inspect/move/resize or quick +/-15m nudge controls + click empty slot to create).
+3. **Continuous Rolling 4-Week View:** Scrollable multi-week calendar grid with **scannable event title pills** (no mystery dots), showing context ribbons and floating/fixed color coding.
+4. **Collapsible TBD & Tasks Drawer:** Right-hand glass drawer showing dashed-border `TbdDraft` items and checkable `Task` items with one-click or drag-to-schedule onto the grid.
+5. **`Cmd/Ctrl+K` Quick-Add Modal:** Live calls `tokizora-wasm`'s `parse_quick_add` on every keystroke, rendering parsed badges (time, duration, buffer, `Floating` vs `Fixed`) before hitting Enter.
+6. **"Running Late" Bulk Shift + Undo Toast:** Quick toolbar action (`+15m` / `+30m` / `+60m` remaining today) that triggers Rust `bulk_shift_remaining`, popping a glass Undo toast (`Cmd/Ctrl+Z`) with an animated **5-second sync grace countdown bar**.
+7. **Local Persistence:** Persist serialized engine state (`items` + preferences) to `localStorage` so edits survive page reload, plus a "Reset Demo Data" button.
+
+---
+
+## 5. Deferred Documentation Deliverables (`docs/`)
+
+Create concise, engineering-ready markdown guides in `docs/` (do **NOT** implement their code yet):
+
+1. **`docs/DESKTOP.md` (Rust Desktop App):**
+   - Recommended Tauri v2 architecture linking `crates/tokizora-core` directly (zero WASM/FFI overhead) + `rusqlite` local SQLite storage + native OS features (global `Cmd+K` capture shortcut, macOS menu bar agenda popover, native notifications).
+   - Alternative note on pure Rust GUI (`GPUI`/`Slint`/`Iced`) if ever decoupling from web UI.
+2. **`docs/IOS.md` (Native Swift / SwiftUI):**
+   - `crates/tokizora-uniffi` setup generating Swift bindings + `XCFramework` (`aarch64-apple-ios`, `aarch64-apple-ios-sim`).
+   - App Group shared SQLite container so **WidgetKit** (scannable text month & agenda widgets) reads directly from local storage without network calls.
+   - **EventKit** two-way bridge guidelines (preserving sidecar metadata without polluting Apple Calendar notes).
+3. **`docs/ANDROID.md` (Native Kotlin / Jetpack Compose):**
+   - `crates/tokizora-uniffi` + `cargo-ndk` JNI build pipeline (`arm64-v8a`, `x86_64`) generating idiomatic Kotlin bindings.
+   - **CalendarContract** local sync bridge + **Jetpack Glance** scannable home-screen widgets + WorkManager background sync.
+4. **`docs/SYNC.md` (Multi-Provider Sync & Privacy Mirroring):**
+   - Full `crates/tokizora-sync` architecture: local SQLite outbox, 5-second command debounce flush, Sidecar Metadata pattern.
+   - Google Calendar (`syncToken`, ETag, webhooks), Microsoft Graph (`deltaLink`), and CalDAV/iCloud adapters.
+   - Cross-account deduplication (`ical_uid` + fuzzy title/time hash) and Privacy Mirroring (`x-tokizora-mirror-origin` extended property loop guard).
+   - Reference to `supabase/migrations/0001_initial_schema.sql` (include full DDL + RLS in that migration file).

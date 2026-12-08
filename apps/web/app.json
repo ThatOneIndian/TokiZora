@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Tokizora · 時空",
+    "slug": "tokizora",
+    "version": "0.1.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["web"],
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "Tokizora (時空) — Time with room to breathe",
+      "shortName": "Tokizora",
+      "lang": "en",
+      "themeColor": "#0B0C1A",
+      "backgroundColor": "#0B0C1A"
+    }
+  }
+}

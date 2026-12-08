@@ -1,0 +1,16 @@
+[package]
+name = "tokizora-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Pure Rust dual-time, buffer-aware calendar engine for Tokizora"
+
+[dependencies]
+jiff = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+jiff = { version = "0.2", features = ["serde", "tzdb-bundle-always", "js"] }

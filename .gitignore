@@ -1,0 +1,17 @@
+# Rust / Cargo
+/target/
+
+# WASM build outputs
+/crates/tokizora-wasm/pkg/
+
+# Node / Expo Web
+node_modules/
+apps/web/node_modules/
+apps/web/.expo/
+apps/web/dist/
+apps/web/web-build/
+npm-debug.log*
+
+# OS / Editor
+.DS_Store
+*.swp

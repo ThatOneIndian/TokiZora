@@ -1,0 +1,57 @@
+# CLAUDE.md — Tokizora Calendar (Hoshizora Stack)
+
+## Project Identity
+- **App Name:** Tokizora (`tokizora.hoshizora.app`, kanji: `時空`)
+- **Suite:** Part of the Hoshizora studio stack (`hoshizora.app`) alongside Xpenzes and Kotonoha.
+- **Tagline:** "Time with room to breathe."
+- **Mission:** A calm, local-first, layered calendar app built on a shared Rust engine that solves travel time zones, attached commute buffers, task/TBD integration, bulk rescheduling, and multi-provider sync.
+
+## Active Scope Boundary (CRITICAL)
+- **BUILD NOW:**
+  1. `crates/tokizora-core` — Pure Rust calendar engine with full `cargo test` coverage.
+  2. `crates/tokizora-wasm` — Thin `wasm-bindgen` bridge compiling `tokizora-core` to WebAssembly.
+  3. `apps/web` — React Native (Expo Web / `react-native-web`) local-first web application consuming `tokizora-wasm`.
+  4. `supabase/migrations/0001_initial_schema.sql` — Reference Postgres schema (do NOT wire live Supabase/OAuth yet).
+  5. `docs/` — Thorough implementation blueprints for deferred platforms (`DESKTOP.md`, `IOS.md`, `ANDROID.md`, `SYNC.md`).
+- **DO NOT IMPLEMENT YET (Docs Only):**
+  - Do NOT scaffold Tauri / Rust desktop GUI crates, Xcode/SwiftUI projects, Android/Kotlin/Gradle projects, UniFFI bindings, SQLite sync crates, or Google/Outlook/iCloud OAuth flows.
+
+## Non-Negotiable Architectural Invariants
+1. **Pure Rust Core (`tokizora-core`):**
+   - `#![forbid(unsafe_code)]`, zero network/filesystem/SQLite/DOM dependencies so it compiles cleanly to `wasm32-unknown-unknown`, `aarch64-apple-ios`, `aarch64-linux-android`, and native desktop targets.
+   - Use the `jiff` crate for all date/time math (`jiff::Timestamp` for `FixedUtc`, `jiff::civil::DateTime` for `FloatingLocal`). Enable WASM-compatible IANA timezone support (`tzdb-bundle-always` + `js` on `wasm32`) so timezone projection works in browsers without panicking.
+2. **Coarse-Grained FFI / WASM Boundary:**
+   - Expose clean, serializable request/response structs and command enums across `tokizora-wasm` (mirroring the exact API surface `tokizora-uniffi` will later expose to Swift and Kotlin). Avoid chatty per-field boundary calls.
+3. **Dual-Time Storage:**
+   - Every item declares `time_mode`: `FixedUtc` (shifts when `view_tz` changes), `FloatingLocal` (wall-clock `YYYY-MM-DDTHH:mm:ss` pinned regardless of `view_tz`), `AllDay`, or `Unscheduled`.
+4. **Sidecar Metadata Pattern:**
+   - Rich Tokizora fields (buffers, layers, checklists, `FloatingLocal` flags) live in Tokizora's own model/sidecar store—never stuffed into external calendar `description` fields.
+5. **Local-First UI + Debounced Command Pattern:**
+   - Every mutation runs through a reversible `Command` in Rust (`CommandHistory` supporting Undo/Redo + atomic `BulkShift`). Include a 5-second sync-debounce grace window metadata hook so undone edits never fire external provider updates.
+6. **Viewport-Only Recurrence Expansion:**
+   - Store only master RFC 5545 `rrule` + modified exception overrides. Expand occurrences strictly within the active viewport window (`visible_range ± 14 days`).
+7. **React Native Web Discipline:**
+   - Target Web (`react-native-web` via Expo Web) so `tokizora-wasm` loads natively via browser WebAssembly without Hermes polyfill hacks.
+   - Isolate all WASM calls behind a clean `CoreBridge` TypeScript interface in `apps/web/src/bridge/`.
+
+## Visual & Design System Rules (Hoshizora Stack)
+- **Default Theme ("Yozora" / Dark):** Deep midnight ink `#0B0C1A` canvas, `#101224` grid well, glassmorphic cards `rgba(21, 24, 48, 0.72)` with `1px` `rgba(255, 255, 255, 0.08)` hairlines (and `backdropFilter: blur(14px)` on web).
+- **Optional Daylight Theme ("Asazora" / Light):** Warm alabaster `#F6F5F0` canvas, `#FFFFFF` cards, `#14162B` ink text.
+- **Accents:**
+  - `#E8C87A` (Celestial Gold) — Primary Tokizora accent, Today, current-time horizon + `✦`, context ribbons.
+  - `#7C9EF8` (Starlight Periwinkle) — `FixedUtc` / synced work meetings.
+  - `#64D2C5` (Moonlit Teal) — `FloatingLocal` / travel events.
+  - `#E684A7` (Sakura Rose) — Personal / milestones.
+  - `#F07178` (Warm Coral) — Conflicts / sync warnings.
+- **Typography:**
+  - `Cormorant Garamond` strictly for editorial anchors (Month/Year hero, `時空` mark, empty states). Never inside dense time slots.
+  - `Outfit`, `'Noto Sans JP'`, sans-serif for UI and event cards.
+  - **Mandatory:** `fontVariant: ['tabular-nums']` on all hour gutters, timestamps, durations, and buffer badges.
+- **No Mystery Dots:** Rolling multi-week cells must display scannable event title pills, never untitled colored dots. Collapse overnight dead hours (`00:00–06:00`) into a single expandable horizon seam (`✦ 6 quiet hours`).
+
+## Verification Requirements
+- Before finishing, run and confirm passing:
+  1. `cargo test --workspace`
+  2. `wasm-pack build crates/tokizora-wasm --target web` (or the repo's configured build script)
+  3. Web production build/typecheck for `apps/web`
+- Reference `SPEC.md` for full data structures, design tokens, NLP grammar, and `docs/` blueprints.
