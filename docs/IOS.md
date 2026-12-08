@@ -23,11 +23,12 @@ uniffi = { version = "0.28" }
 serde_json = { workspace = true }
 ```
 
-### Exposed UniFFI Types & `TokizoraEngine` Object
-All domain structs and enums mirror `tokizora_core::model` and `tokizora_core::commands` 1:1 via `#[derive(uniffi::Record)]` and `#[derive(uniffi::Enum)]` (with `From` conversions to/from `tokizora_core` types):
+### Exposed UniFFI Types & `TokizoraFfiEngine` Object
+All domain structs and enums mirror `tokizora_core::model` and `tokizora_core::commands` 1:1 via `#[derive(uniffi::Record)]` and `#[derive(uniffi::Enum)]` (with `From` conversions to/from `tokizora_core` types; prefixed `Ffi*` in the Rust adapter below to disambiguate from `tokizora_core::*`, and mapped cleanly to Swift domain names via UniFFI type configuration):
 - **Enums:** `ItemKind` (`Context`, `Event`, `Task`, `TbdDraft`), `SyncState` (`LocalOnly`, `Clean`, `PendingPush`, `Conflict`), `TimeMode` (`FixedUtc`, `FloatingLocal`, `AllDay`, `Unscheduled`), `Command` (`CreateItem`, `UpdateItem`, `DeleteItem`, `ScheduleItem`, `BulkShift`), `SyncOperationKind` (`Upsert`, `Delete`), `ParsedTokenKind` (`Kind`, `Title`, `Date`, `Time`, `Duration`, `Buffer`, `TimeMode`, `Location`).
 - **Records:** `Buffers`, `ChecklistItem`, `CalendarItem`, `QuietHoursConfig`, `QuietHoursSummary`, `LayoutSpan`, `ProjectedTimedItem`, `ProjectedDay`, `ProjectedRange`, `ParsedToken`, `ParsedQuickAdd`, `PendingSyncOperation`, `EngineMutationResult`, `EngineSnapshot`.
-- **Error Mapping (`CoreError` → Swift `Error`):**
+- **Error Mapping (`tokizora_core::CoreError` [10 variants] + FFI `InvalidArgument` → Swift `Error`):**
+  The first 10 variants map 1:1 from `tokizora_core::CoreError`, while `InvalidArgument` is added at the FFI boundary (mirroring `tokizora-wasm`'s `'invalidArgument'` `CoreErrorKind`) for malformed inputs or lock poisoning:
 
 ```rust
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -57,7 +58,7 @@ pub enum FfiCoreError {
 }
 ```
 
-- **Thread-Safe Engine Wrapper (`#[derive(uniffi::Object)]`):** `UniFfiEngine` wraps `std::sync::RwLock<tokizora_core::TokizoraEngine>` so Swift actors and background WidgetKit timeline providers can share an instance safely (`Send + Sync`):
+- **Thread-Safe Engine Wrapper (`#[derive(uniffi::Object)]`):** `TokizoraFfiEngine` wraps `std::sync::RwLock<tokizora_core::TokizoraEngine>` so Swift actors and background WidgetKit timeline providers can share an instance safely (`Send + Sync`):
 
 ```rust
 #[derive(uniffi::Object)]

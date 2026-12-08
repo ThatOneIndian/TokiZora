@@ -28,11 +28,11 @@ Tokizora Desktop targets **macOS, Windows, and Linux** using **Tauri v2** (`apps
 ```
 
 ### Swapping `WasmEngine` Behind `CoreBridge`
-In `apps/web/src/bridge/CoreBridge.ts`, `CoreBridge` currently wraps `WasmEngine` and `StorageAdapter` (`localStorage`). To share the entire UI codebase without conditional rendering in components:
+In `apps/web/src/bridge/CoreBridge.ts`, `CoreBridge` currently wraps `WasmEngine` and `StorageAdapter` (`localStorage` under `SNAPSHOT_STORAGE_KEY = 'tokizora.v1.snapshot'` and `PREFERENCES_STORAGE_KEY = 'tokizora.v1.preferences'`). To share the entire UI codebase without conditional rendering in components:
 
-1. Extract an async-capable `CoreEnginePort` interface in `apps/web/src/bridge/` matching the coarse-grained surface of `WasmEngine` (`getVersion`, `projectDay`, `projectRange`, `listItems`, `listUnscheduled`, `getItem`, `parseQuickAdd`, `applyCommand`, `bulkShiftRemaining`, `undo`, `redo`, `flushDueSync`, `pendingSyncOperations`, `canUndo`, `canRedo`, `pendingSyncCount`, `nextSyncDeadlineMs`, `exportSnapshot`, `exportSnapshotJson`).
-2. Keep `WasmEngine` as the browser implementation (`tokizora.hoshizora.app`) and add `TauriCoreTransport` calling `invoke('tokizora_...', args)` when `isTauri()` is detected.
-3. On desktop, `CoreBridge.create()` skips `initWasm()` and `localStorage` snapshot hydration—state is hydrated directly from SQLite into `TokizoraEngine` at Rust startup.
+1. Extract an async-capable `CoreBridgeTransport` interface in `apps/web/src/bridge/` covering the coarse-grained engine surface (`getVersion`, `projectDay`, `projectRange`, `listItems`, `listUnscheduled`, `getItem`, `parseQuickAdd`, `applyCommand`, `bulkShiftRemaining`, `undo`, `redo`, `flushDueSync`, `pendingSyncOperations`, `canUndo`, `canRedo`, `pendingSyncCount`, `nextSyncDeadlineMs`, `exportSnapshot`, `exportSnapshotJson`), plus lifecycle/preferences hooks (`resetDemoData`, `getPreferences`, `updatePreferences`, `dispose`).
+2. Keep `WasmEngine` + `localStorage` as the browser transport (`tokizora.hoshizora.app`) and add `TauriCoreTransport` calling `invoke('tokizora_...', args)` when `isTauri()` is detected (`getPreferences` / `updatePreferences` read/write the SQLite `preferences` table instead of `PREFERENCES_STORAGE_KEY`, `resetDemoData` re-seeds `TokizoraEngine` and SQLite, and `dispose` releases IPC listeners rather than calling `WasmEngine.free()`).
+3. On desktop, `CoreBridge.create()` skips `initWasm()` and `localStorage` snapshot hydration (`SNAPSHOT_STORAGE_KEY`)—state is hydrated directly from SQLite into `TokizoraEngine` at Rust startup.
 
 ### In-Process `TokizoraEngine` State Management
 Hold `TokizoraEngine` in Tauri managed state alongside the SQLite handle:
@@ -71,7 +71,7 @@ pub fn tokizora_parse_quick_add(
 }
 ```
 
-> **Error serialization:** `tokizora_core::CoreError` already implements `Serialize` with `#[serde(tag = "kind", content = "message", rename_all = "camelCase")]`, producing the exact `CoreErrorKind` discriminants (`invalidTimeZone`, `invalidTimestamp`, `invalidDateTime`, `invalidDate`, `invalidTimeRange`, `invalidRecurrenceRule`, `itemNotFound`, `invalidCommand`, `parseError`, `serializationError`) expected by `CoreBridge.ts` and `TokizoraWasmError`.
+> **Error serialization:** `tokizora_core::CoreError` already implements `Serialize` with `#[serde(tag = "kind", content = "message", rename_all = "camelCase")]`, producing the 10 core `CoreErrorKind` discriminants (`invalidTimeZone`, `invalidTimestamp`, `invalidDateTime`, `invalidDate`, `invalidTimeRange`, `invalidRecurrenceRule`, `itemNotFound`, `invalidCommand`, `parseError`, `serializationError`) expected by `CoreBridge.ts` and `TokizoraWasmError` (with `invalidArgument` reserved as the 11th `CoreErrorKind` discriminant for boundary validation in `WasmEngine` / `TauriCoreTransport`).
 
 ---
 
@@ -103,7 +103,7 @@ Every mutating Tauri command (`apply_command`, `bulk_shift_remaining`, `undo`, `
    - Upsert or delete affected `calendar_items` rows identified by `EngineMutationResult.affected_ids`.
    - For items still in `engine.pending_sync_operations()`, upsert `sync_outbox` rows with `not_before_at = deadline_ms` (where `deadline_ms = now_ms + SYNC_GRACE_WINDOW_MS` = `+5000ms`).
    - For items **removed** from `pending_sync_operations()` due to `undo(now_ms)` within the 5-second grace window, set `cancelled_at = now_ms` on any un-processed `sync_outbox` rows for those `item_id`s.
-3. Commit the SQLite transaction; if SQLite commit fails, roll back the in-memory engine state (via `engine.undo()` or restoring `export_snapshot()`) and return `CoreError::SerializationError`.
+3. Commit the SQLite transaction; if SQLite commit fails, roll back the in-memory `TokizoraEngine` by restoring a pre-mutation `engine.clone()` (preserving `CommandHistory` and `pending_sync` without polluting the redo stack) and return `CoreError::SerializationError`.
 4. Schedule a Rust timer (`tokio::time::sleep_until`) at `next_sync_deadline_ms()` to call `engine.flush_due_sync(now_ms)` and wake `SyncCoordinator`.
 
 ---

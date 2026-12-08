@@ -35,8 +35,8 @@
 
 ### 5-Second Debounce & Outbox Alignment
 1. When the user mutates an item in `TokizoraEngine`, `apply()` transitions synced items from `SyncState::Clean` (or `SyncState::Conflict`) to `SyncState::PendingPush` (leaving `SyncState::LocalOnly` items untouched) and sets `pending_sync_deadline_ms = now_ms + SYNC_GRACE_WINDOW_MS` (`5_000` ms).
-2. The host persists the affected `calendar_items` row and writes a staged `public.sync_outbox` record (`operation`: `'upsert'` | `'delete'`, `not_before_at = now_ms + 5000`, `idempotency_key`).
-3. **Undo Cancellation:** If `engine.undo(now_ms)` restores the item to its exact pre-queue baseline within 5 seconds, `TokizoraEngine` removes the item from its internal `pending_sync` map and restores its baseline `SyncState` (`Clean` or `LocalOnly`). The host marks the matching `sync_outbox` row with `cancelled_at = NOW()`—so **zero external API calls ever fire for undone edits**.
+2. The host persists the affected `calendar_items` row and writes a staged `public.sync_outbox` record (`target_item_id`, nullable `item_id`, `operation`: `'upsert'` | `'delete'`, `not_before_at = now_ms + 5000`, `idempotency_key`).
+3. **Undo Cancellation:** If `engine.undo(now_ms)` restores the item to its exact pre-queue baseline within 5 seconds, `TokizoraEngine` removes the item from its internal `pending_sync` map and restores its baseline `SyncState` (`Clean` or `LocalOnly`). The host marks matching active `sync_outbox` rows (looked up via `(user_id, target_item_id)` on `sync_outbox_active_target_item_idx`, even if `item_id` was nulled on delete) with `cancelled_at = NOW()`—so **zero external API calls ever fire for undone edits**.
 4. Once `now_ms >= next_sync_deadline_ms()`, the host calls `engine.flush_due_sync(now_ms)`, receives `Vec<PendingSyncOperation>` (`SyncOperationKind::Upsert` | `SyncOperationKind::Delete`), and hands them to `OutboxDispatcher`, which updates `sync_outbox.processed_at` upon remote `2xx` confirmation (or increments `attempt_count` and sets `last_error` on failure).
 
 ---
@@ -69,6 +69,10 @@ All multi-device cloud state and server-side sync metadata live in 7 Postgres ta
 5. **`public.privacy_mirror_rules`**: `id`, `user_id`, `source_calendar_id`, `target_calendar_id`, `visibility_mode` (`'busy_only'` | `'masked_title'` | `'full'`), `masked_title_template`, `sync_buffers`, `include_tentative`, `enabled`.
 6. **`public.mirror_instances`**: `id`, `user_id`, `rule_id`, `source_item_id`, `target_item_id`, `target_external_id`, `mirror_origin_key`, `last_mirrored_hash`, `last_mirrored_at`.
 7. **`public.sync_outbox`**: `id`, `user_id`, `calendar_id`, `item_id`, `target_item_id`, `operation` (`'upsert'` | `'delete'`), `payload`, `idempotency_key`, `not_before_at`, `attempt_count`, `last_error`, `processed_at`, `cancelled_at`.
+
+**Relational Integrity & Indexing Guarantees:**
+- **Tenant-Scoped Composite FKs:** Child and self-referential foreign keys pair `(col, user_id)` against `(id, user_id)` unique keys (`calendars_connected_account_user_fk`, `calendar_items_calendar_user_fk`, `calendar_items_recurrence_master_user_fk`, `item_dedup_links_*_user_fk`, `privacy_mirror_rules_*_user_fk`, `mirror_instances_*_user_fk`, `sync_outbox_calendar_user_fk`), preventing cross-tenant references. Nullable back-pointers use PostgreSQL 15+ column-scoped `ON DELETE SET NULL (mirror_origin_item_id)` on `calendar_items`, `ON DELETE SET NULL (target_item_id)` on `mirror_instances`, and `ON DELETE SET NULL (item_id)` on `sync_outbox` so `user_id` stays `NOT NULL`.
+- **Viewport, Outbox & Dedup Indexes:** Every FK and `user_id` column has an explicit B-tree index, alongside partial viewport indexes (`calendar_items_viewport_{fixed_utc,floating_local,all_day,unscheduled}_idx`, `calendar_items_recurrence_masters_idx`), dedup/mirror partial indexes, `sync_outbox_active_due_idx` (`(user_id, not_before_at)`), and `sync_outbox_active_target_item_idx` (`(user_id, target_item_id)`) for O(1) Undo cancellation (`WHERE processed_at IS NULL AND cancelled_at IS NULL`).
 
 ---
 

@@ -32,7 +32,7 @@ cargo run -p uniffi-bindgen -- generate \
 ```
 
 ### Kotlin Coroutine & State Repository Wrapper
-UniFFI exports `TokizoraFfiEngine` (mirroring `WasmEngine` + `CoreError` variants: `InvalidTimeZone`, `InvalidTimestamp`, `InvalidDateTime`, `InvalidDate`, `InvalidTimeRange`, `InvalidRecurrenceRule`, `ItemNotFound`, `InvalidCommand`, `ParseError`, `SerializationError`, `InvalidArgument`). Wrap it in a Hilt-injected `@Singleton` `TokizoraRepository`:
+UniFFI exports `TokizoraFfiEngine` (mirroring `WasmEngine` and `FfiCoreError`, which maps the 10 `tokizora_core::CoreError` variants—`InvalidTimeZone`, `InvalidTimestamp`, `InvalidDateTime`, `InvalidDate`, `InvalidTimeRange`, `InvalidRecurrenceRule`, `ItemNotFound`, `InvalidCommand`, `ParseError`, `SerializationError`—plus the FFI-boundary `InvalidArgument` variant matching `tokizora-wasm`'s `'invalidArgument'`). Wrap it in a Hilt-injected `@Singleton` `TokizoraRepository`:
 - Dispatches blocking Room/SQLite + `TokizoraFfiEngine` calls on `Dispatchers.IO` (or a dedicated single-writer `Mutex` for mutations).
 - Exposes `StateFlow<ProjectedDay>` / `StateFlow<ProjectedRange>` and `StateFlow<List<CalendarItem>>` (unscheduled backlog) to Compose `ViewModel`s.
 - Mirrors `CoreBridge.ts`'s `applyCommand`, `bulkShiftRemaining`, `undo`, `redo`, and `flushDueSync` semantics, scheduling a 5-second `SYNC_GRACE_WINDOW_MS` coroutine timer before enqueuing `WorkManager`.
