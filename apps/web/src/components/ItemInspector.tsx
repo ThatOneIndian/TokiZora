@@ -1,0 +1,1529 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import type {
+  Buffers,
+  CalendarItem,
+  ChecklistItem,
+  ItemKind,
+  TimeMode,
+} from '../bridge';
+import { useTheme } from '../theme/ThemeContext';
+import {
+  buildTimeModeForSlot,
+  convertItemTimeMode,
+  createItemId,
+  formatMinutes,
+  parseDateParts,
+  parseTimeToMinutes,
+  utcIsoToZonedParts,
+  zonedLocalToUtcIso,
+} from '../utils/dates';
+import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
+
+export interface ItemInspectorProps {
+  visible: boolean;
+  isNew: boolean;
+  initialItem: CalendarItem | null;
+  viewTz: string;
+  defaultDateStr: string;
+  onSave: (item: CalendarItem, isNew: boolean) => void;
+  onDelete: (item: CalendarItem) => void;
+  onClose: () => void;
+}
+
+const KIND_OPTIONS: { kind: ItemKind; label: string }[] = [
+  { kind: 'event', label: 'Event' },
+  { kind: 'task', label: 'Task' },
+  { kind: 'tbdDraft', label: 'TBD Draft' },
+  { kind: 'context', label: 'Context' },
+];
+
+const ACCENT_SWATCHES = [
+  { hex: '#7C9EF8', label: 'Periwinkle' },
+  { hex: '#64D2C5', label: 'Teal' },
+  { hex: '#E8C87A', label: 'Gold' },
+  { hex: '#E684A7', label: 'Sakura' },
+  { hex: '#F07178', label: 'Coral' },
+] as const;
+
+function extractEditableDates(
+  timeMode: TimeMode,
+  viewTz: string,
+  fallbackDate: string,
+): {
+  scheduleKind: 'fixedUtc' | 'floatingLocal' | 'allDay' | 'unscheduled';
+  dateStr: string;
+  endDateStr: string;
+  startTimeStr: string;
+  endTimeStr: string;
+} {
+  if (timeMode.kind === 'fixedUtc') {
+    const start = utcIsoToZonedParts(timeMode.startUtc, viewTz);
+    const end = utcIsoToZonedParts(timeMode.endUtc, viewTz);
+    return {
+      scheduleKind: 'fixedUtc',
+      dateStr: start.dateStr,
+      endDateStr: end.dateStr,
+      startTimeStr: start.timeStr,
+      endTimeStr: end.timeStr,
+    };
+  }
+  if (timeMode.kind === 'floatingLocal') {
+    const [sd, st = '09:00:00'] = timeMode.startLocal.split('T');
+    const [ed, et = '10:00:00'] = timeMode.endLocal.split('T');
+    return {
+      scheduleKind: 'floatingLocal',
+      dateStr: sd,
+      endDateStr: ed,
+      startTimeStr: st.slice(0, 5),
+      endTimeStr: et.slice(0, 5),
+    };
+  }
+  if (timeMode.kind === 'allDay') {
+    return {
+      scheduleKind: 'allDay',
+      dateStr: timeMode.startDate,
+      endDateStr: timeMode.endDate,
+      startTimeStr: '09:00',
+      endTimeStr: '10:00',
+    };
+  }
+  return {
+    scheduleKind: 'unscheduled',
+    dateStr: fallbackDate,
+    endDateStr: fallbackDate,
+    startTimeStr: '09:00',
+    endTimeStr: '10:00',
+  };
+}
+
+function normalizeHhMm(raw: string, fallback: string): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(raw.trim());
+  if (!m) {
+    return fallback;
+  }
+  const hh = Math.max(0, Math.min(23, Number(m[1])));
+  const mm = Math.max(0, Math.min(59, Number(m[2])));
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+function isValidDateStr(raw: string): boolean {
+  try {
+    parseDateParts(raw);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function ItemInspector({
+  visible,
+  isNew,
+  initialItem,
+  viewTz,
+  defaultDateStr,
+  onSave,
+  onDelete,
+  onClose,
+}: ItemInspectorProps): React.ReactElement {
+  const { tokens, typography, isDark } = useTheme();
+
+  const [draft, setDraft] = useState<CalendarItem | null>(null);
+  const [scheduleKind, setScheduleKind] = useState<
+    'fixedUtc' | 'floatingLocal' | 'allDay' | 'unscheduled'
+  >('fixedUtc');
+  const [dateStr, setDateStr] = useState(defaultDateStr);
+  const [endDateStr, setEndDateStr] = useState(defaultDateStr);
+  const [startTimeStr, setStartTimeStr] = useState('09:00');
+  const [endTimeStr, setEndTimeStr] = useState('10:00');
+  const [newChecklistText, setNewChecklistText] = useState('');
+
+  useEffect(() => {
+    if (!visible || !initialItem) {
+      return;
+    }
+    setDraft({
+      ...initialItem,
+      buffers: { ...initialItem.buffers },
+      checklist: initialItem.checklist.map((c) => ({ ...c })),
+    });
+    const extracted = extractEditableDates(
+      initialItem.timeMode,
+      viewTz,
+      defaultDateStr,
+    );
+    setScheduleKind(extracted.scheduleKind);
+    setDateStr(extracted.dateStr);
+    setEndDateStr(extracted.endDateStr);
+    setStartTimeStr(extracted.startTimeStr);
+    setEndTimeStr(extracted.endTimeStr);
+    setNewChecklistText('');
+  }, [visible, initialItem, viewTz, defaultDateStr]);
+
+  if (!visible || !draft) {
+    return <></>;
+  }
+
+  const buildCurrentTimeMode = (
+    targetKind: 'fixedUtc' | 'floatingLocal' | 'allDay' | 'unscheduled',
+  ): TimeMode => {
+    const validStartDate = isValidDateStr(dateStr) ? dateStr : defaultDateStr;
+    const validEndDate = isValidDateStr(endDateStr)
+      ? endDateStr
+      : validStartDate;
+
+    if (targetKind === 'unscheduled') {
+      return { kind: 'unscheduled' };
+    }
+    if (targetKind === 'allDay') {
+      return {
+        kind: 'allDay',
+        startDate: validStartDate,
+        endDate: validEndDate >= validStartDate ? validEndDate : validStartDate,
+      };
+    }
+
+    const startMin = parseTimeToMinutes(normalizeHhMm(startTimeStr, '09:00'));
+    const rawEndMin = parseTimeToMinutes(normalizeHhMm(endTimeStr, '10:00'));
+    const durationMin = rawEndMin > startMin ? rawEndMin - startMin : 60;
+
+    if (targetKind === 'floatingLocal') {
+      return buildTimeModeForSlot(
+        validStartDate,
+        startMin,
+        durationMin,
+        'floatingLocal',
+        viewTz,
+      );
+    }
+
+    const startSec = `${formatMinutes(startMin)}:00`;
+    const endMin = startMin + durationMin;
+    if (endMin >= 1440) {
+      return buildTimeModeForSlot(
+        validStartDate,
+        startMin,
+        durationMin,
+        'fixedUtc',
+        viewTz,
+      );
+    }
+    const endSec = `${formatMinutes(endMin)}:00`;
+    return {
+      kind: 'fixedUtc',
+      startUtc: zonedLocalToUtcIso(validStartDate, startSec, viewTz),
+      endUtc: zonedLocalToUtcIso(validStartDate, endSec, viewTz),
+    };
+  };
+
+  const handleToggleTimeMode = (target: 'fixedUtc' | 'floatingLocal'): void => {
+    const currentMode = buildCurrentTimeMode(
+      scheduleKind === 'unscheduled' || scheduleKind === 'allDay'
+        ? 'fixedUtc'
+        : scheduleKind,
+    );
+    const converted = convertItemTimeMode(currentMode, target, viewTz);
+    setDraft((prev) => (prev ? { ...prev, timeMode: converted } : prev));
+    setScheduleKind(target);
+  };
+
+  const updateBuffer = (field: keyof Buffers, delta: number): void => {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const nextVal = Math.max(0, Math.min(240, prev.buffers[field] + delta));
+      return {
+        ...prev,
+        buffers: {
+          ...prev.buffers,
+          [field]: nextVal,
+        },
+      };
+    });
+  };
+
+  const handleToggleChecklistItem = (checkId: string): void => {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        checklist: prev.checklist.map((item) =>
+          item.id === checkId ? { ...item, done: !item.done } : item,
+        ),
+      };
+    });
+  };
+
+  const handleAddChecklistItem = (): void => {
+    const label = newChecklistText.trim();
+    if (!label) {
+      return;
+    }
+    const newItem: ChecklistItem = {
+      id: createItemId('chk'),
+      label,
+      done: false,
+    };
+    setDraft((prev) =>
+      prev ? { ...prev, checklist: [...prev.checklist, newItem] } : prev,
+    );
+    setNewChecklistText('');
+  };
+
+  const handleRemoveChecklistItem = (checkId: string): void => {
+    setDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            checklist: prev.checklist.filter((c) => c.id !== checkId),
+          }
+        : prev,
+    );
+  };
+
+  const handleKindChange = (nextKind: ItemKind): void => {
+    setDraft((prev) => (prev ? { ...prev, kind: nextKind } : prev));
+    if (nextKind === 'tbdDraft') {
+      setScheduleKind('unscheduled');
+    } else if (nextKind === 'context' && scheduleKind === 'unscheduled') {
+      setScheduleKind('allDay');
+    } else if (
+      (nextKind === 'event' || nextKind === 'task') &&
+      scheduleKind === 'unscheduled'
+    ) {
+      // Keep unscheduled for tasks if user wants, or default to fixedUtc for events
+      if (nextKind === 'event') {
+        setScheduleKind('fixedUtc');
+      }
+    }
+  };
+
+  const handleSave = (): void => {
+    const trimmedTitle = draft.title.trim() || 'Untitled item';
+    const nextTimeMode = buildCurrentTimeMode(scheduleKind);
+    const finalItem: CalendarItem = {
+      ...draft,
+      title: trimmedTitle,
+      timeMode: nextTimeMode,
+    };
+    onSave(finalItem, isNew);
+    onClose();
+  };
+
+  const showTimedFields =
+    scheduleKind === 'fixedUtc' || scheduleKind === 'floatingLocal';
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View style={styles.backdrop}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close inspector"
+          onPress={onClose}
+          style={StyleSheet.absoluteFill}
+        />
+
+        <View
+          style={[
+            styles.panel,
+            glassBlurStyle(20),
+            webViewStyle({
+              boxShadow: isDark
+                ? '-16px 0 48px rgba(0, 0, 0, 0.55)'
+                : '-12px 0 36px rgba(20, 22, 43, 0.16)',
+            }),
+            {
+              backgroundColor: tokens.glassStrong,
+              borderLeftColor: tokens.borderHover,
+            },
+          ]}
+        >
+          {/* Header */}
+          <View style={[styles.header, { borderBottomColor: tokens.border }]}>
+            <View style={styles.headerLeft}>
+              <Text style={[styles.sparkle, { color: tokens.gold }]}>✦</Text>
+              <Text
+                style={[
+                  styles.headerTitle,
+                  { fontFamily: typography.uiFont, color: tokens.textPrimary },
+                ]}
+              >
+                {isNew ? 'New Calendar Item' : 'Inspect & Edit'}
+              </Text>
+              {draft.recurrenceMasterId && (
+                <View
+                  style={[
+                    styles.recurringTag,
+                    { backgroundColor: tokens.blueSoft },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.recurringTagText,
+                      { fontFamily: typography.uiFont, color: tokens.blue },
+                    ]}
+                  >
+                    ↻ Occurrence
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={onClose}
+              style={[
+                styles.closeBtn,
+                webViewStyle({ cursor: 'pointer' }),
+                { borderColor: tokens.border },
+              ]}
+            >
+              <Text style={[styles.closeGlyph, { color: tokens.textSecondary }]}>
+                ✕
+              </Text>
+            </Pressable>
+          </View>
+
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.scrollContent}
+          >
+            {/* Kind Switcher */}
+            <View style={styles.fieldGroup}>
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                ]}
+              >
+                LAYER / KIND
+              </Text>
+              <View style={styles.segmentRow}>
+                {KIND_OPTIONS.map((opt) => {
+                  const active = draft.kind === opt.kind;
+                  return (
+                    <Pressable
+                      key={opt.kind}
+                      accessibilityRole="button"
+                      onPress={() => handleKindChange(opt.kind)}
+                      style={[
+                        styles.segmentBtn,
+                        webViewStyle({ cursor: 'pointer' }),
+                        {
+                          backgroundColor: active
+                            ? tokens.goldSoft
+                            : tokens.surface,
+                          borderColor: active ? tokens.gold : tokens.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.segmentText,
+                          {
+                            fontFamily: typography.uiFont,
+                            color: active ? tokens.gold : tokens.textSecondary,
+                            fontWeight: active ? '600' : '500',
+                          },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Title */}
+            <View style={styles.fieldGroup}>
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                ]}
+              >
+                TITLE
+              </Text>
+              <TextInput
+                value={draft.title}
+                onChangeText={(title) =>
+                  setDraft((prev) => (prev ? { ...prev, title } : prev))
+                }
+                placeholder="Event or task title"
+                placeholderTextColor={tokens.textMuted}
+                style={[
+                  styles.textInput,
+                  webViewStyle({ outlineStyle: 'none' }),
+                  {
+                    backgroundColor: tokens.surface,
+                    borderColor: tokens.border,
+                    color: tokens.textPrimary,
+                    fontFamily: typography.uiFont,
+                  },
+                ]}
+              />
+            </View>
+
+            {/* Time Mode (FixedUtc vs FloatingLocal vs AllDay vs Unscheduled) */}
+            <View style={styles.fieldGroup}>
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                ]}
+              >
+                TIME MODE
+              </Text>
+
+              <View style={styles.segmentRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => handleToggleTimeMode('fixedUtc')}
+                  style={[
+                    styles.segmentBtn,
+                    webViewStyle({ cursor: 'pointer' }),
+                    {
+                      backgroundColor:
+                        scheduleKind === 'fixedUtc'
+                          ? tokens.blueSoft
+                          : tokens.surface,
+                      borderColor:
+                        scheduleKind === 'fixedUtc'
+                          ? tokens.blue
+                          : tokens.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.segmentText,
+                      {
+                        fontFamily: typography.uiFont,
+                        color:
+                          scheduleKind === 'fixedUtc'
+                            ? tokens.blue
+                            : tokens.textSecondary,
+                        fontWeight: scheduleKind === 'fixedUtc' ? '600' : '500',
+                      },
+                    ]}
+                  >
+                    Fixed UTC
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => handleToggleTimeMode('floatingLocal')}
+                  style={[
+                    styles.segmentBtn,
+                    webViewStyle({ cursor: 'pointer' }),
+                    {
+                      backgroundColor:
+                        scheduleKind === 'floatingLocal'
+                          ? tokens.tealSoft
+                          : tokens.surface,
+                      borderColor:
+                        scheduleKind === 'floatingLocal'
+                          ? tokens.teal
+                          : tokens.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.segmentText,
+                      {
+                        fontFamily: typography.uiFont,
+                        color:
+                          scheduleKind === 'floatingLocal'
+                            ? tokens.teal
+                            : tokens.textSecondary,
+                        fontWeight:
+                          scheduleKind === 'floatingLocal' ? '600' : '500',
+                      },
+                    ]}
+                  >
+                    Floating Local
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setScheduleKind('allDay')}
+                  style={[
+                    styles.segmentBtn,
+                    webViewStyle({ cursor: 'pointer' }),
+                    {
+                      backgroundColor:
+                        scheduleKind === 'allDay'
+                          ? tokens.goldSoft
+                          : tokens.surface,
+                      borderColor:
+                        scheduleKind === 'allDay' ? tokens.gold : tokens.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.segmentText,
+                      {
+                        fontFamily: typography.uiFont,
+                        color:
+                          scheduleKind === 'allDay'
+                            ? tokens.gold
+                            : tokens.textSecondary,
+                      },
+                    ]}
+                  >
+                    All Day
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setScheduleKind('unscheduled')}
+                  style={[
+                    styles.segmentBtn,
+                    webViewStyle({ cursor: 'pointer' }),
+                    {
+                      backgroundColor:
+                        scheduleKind === 'unscheduled'
+                          ? tokens.roseSoft
+                          : tokens.surface,
+                      borderColor:
+                        scheduleKind === 'unscheduled'
+                          ? tokens.rose
+                          : tokens.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.segmentText,
+                      {
+                        fontFamily: typography.uiFont,
+                        color:
+                          scheduleKind === 'unscheduled'
+                            ? tokens.rose
+                            : tokens.textSecondary,
+                      },
+                    ]}
+                  >
+                    TBD
+                  </Text>
+                </Pressable>
+              </View>
+
+              {scheduleKind !== 'unscheduled' && (
+                <View style={styles.dateTimeGrid}>
+                  <View style={styles.dateCol}>
+                    <Text
+                      style={[
+                        styles.subLabel,
+                        {
+                          fontFamily: typography.uiFont,
+                          color: tokens.textMuted,
+                        },
+                      ]}
+                    >
+                      {scheduleKind === 'allDay' ? 'Start Date' : 'Date'}
+                    </Text>
+                    <TextInput
+                      value={dateStr}
+                      onChangeText={setDateStr}
+                      placeholder="YYYY-MM-DD"
+                      placeholderTextColor={tokens.textMuted}
+                      style={[
+                        styles.textInput,
+                        typography.tabularNumsStyle,
+                        webViewStyle({ outlineStyle: 'none' }),
+                        {
+                          backgroundColor: tokens.surface,
+                          borderColor: tokens.border,
+                          color: tokens.textPrimary,
+                          fontFamily: typography.uiFont,
+                        },
+                      ]}
+                    />
+                  </View>
+
+                  {scheduleKind === 'allDay' ? (
+                    <View style={styles.dateCol}>
+                      <Text
+                        style={[
+                          styles.subLabel,
+                          {
+                            fontFamily: typography.uiFont,
+                            color: tokens.textMuted,
+                          },
+                        ]}
+                      >
+                        End Date
+                      </Text>
+                      <TextInput
+                        value={endDateStr}
+                        onChangeText={setEndDateStr}
+                        placeholder="YYYY-MM-DD"
+                        placeholderTextColor={tokens.textMuted}
+                        style={[
+                          styles.textInput,
+                          typography.tabularNumsStyle,
+                          webViewStyle({ outlineStyle: 'none' }),
+                          {
+                            backgroundColor: tokens.surface,
+                            borderColor: tokens.border,
+                            color: tokens.textPrimary,
+                            fontFamily: typography.uiFont,
+                          },
+                        ]}
+                      />
+                    </View>
+                  ) : showTimedFields ? (
+                    <>
+                      <View style={styles.timeCol}>
+                        <Text
+                          style={[
+                            styles.subLabel,
+                            {
+                              fontFamily: typography.uiFont,
+                              color: tokens.textMuted,
+                            },
+                          ]}
+                        >
+                          Start
+                        </Text>
+                        <TextInput
+                          value={startTimeStr}
+                          onChangeText={setStartTimeStr}
+                          placeholder="09:00"
+                          placeholderTextColor={tokens.textMuted}
+                          style={[
+                            styles.textInput,
+                            typography.tabularNumsStyle,
+                            webViewStyle({ outlineStyle: 'none' }),
+                            {
+                              backgroundColor: tokens.surface,
+                              borderColor: tokens.border,
+                              color: tokens.textPrimary,
+                              fontFamily: typography.uiFont,
+                            },
+                          ]}
+                        />
+                      </View>
+                      <View style={styles.timeCol}>
+                        <Text
+                          style={[
+                            styles.subLabel,
+                            {
+                              fontFamily: typography.uiFont,
+                              color: tokens.textMuted,
+                            },
+                          ]}
+                        >
+                          End
+                        </Text>
+                        <TextInput
+                          value={endTimeStr}
+                          onChangeText={setEndTimeStr}
+                          placeholder="10:00"
+                          placeholderTextColor={tokens.textMuted}
+                          style={[
+                            styles.textInput,
+                            typography.tabularNumsStyle,
+                            webViewStyle({ outlineStyle: 'none' }),
+                            {
+                              backgroundColor: tokens.surface,
+                              borderColor: tokens.border,
+                              color: tokens.textPrimary,
+                              fontFamily: typography.uiFont,
+                            },
+                          ]}
+                        />
+                      </View>
+                    </>
+                  ) : null}
+                </View>
+              )}
+            </View>
+
+            {/* Attached Commute & Prep Buffers */}
+            <View style={styles.fieldGroup}>
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                ]}
+              >
+                BUFFERS (ATTACHED WINGS)
+              </Text>
+              <View style={styles.buffersCard}>
+                {(
+                  [
+                    { key: 'prepMin', label: 'Prep', accent: tokens.gold },
+                    { key: 'travelMin', label: 'Travel', accent: tokens.teal },
+                    {
+                      key: 'recoveryMin',
+                      label: 'Recovery',
+                      accent: tokens.blue,
+                    },
+                  ] as const
+                ).map((buf) => (
+                  <View
+                    key={buf.key}
+                    style={[
+                      styles.bufferRow,
+                      {
+                        backgroundColor: tokens.surface,
+                        borderColor: tokens.border,
+                      },
+                    ]}
+                  >
+                    <View style={styles.bufferLabelGroup}>
+                      <View
+                        style={[
+                          styles.bufferDot,
+                          { backgroundColor: buf.accent },
+                        ]}
+                      />
+                      <Text
+                        style={[
+                          styles.bufferLabel,
+                          {
+                            fontFamily: typography.uiFont,
+                            color: tokens.textPrimary,
+                          },
+                        ]}
+                      >
+                        {buf.label}
+                      </Text>
+                    </View>
+
+                    <View style={styles.stepperGroup}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Decrease ${buf.label} buffer`}
+                        onPress={() => updateBuffer(buf.key, -5)}
+                        style={[
+                          styles.stepBtn,
+                          webViewStyle({ cursor: 'pointer' }),
+                          { borderColor: tokens.border },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.stepText,
+                            { color: tokens.textSecondary },
+                          ]}
+                        >
+                          −5
+                        </Text>
+                      </Pressable>
+
+                      <Text
+                        style={[
+                          styles.bufferValue,
+                          typography.tabularNumsStyle,
+                          {
+                            fontFamily: typography.uiFont,
+                            color:
+                              draft.buffers[buf.key] > 0
+                                ? buf.accent
+                                : tokens.textMuted,
+                          },
+                        ]}
+                      >
+                        {draft.buffers[buf.key]}m
+                      </Text>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Increase ${buf.label} buffer`}
+                        onPress={() => updateBuffer(buf.key, 5)}
+                        style={[
+                          styles.stepBtn,
+                          webViewStyle({ cursor: 'pointer' }),
+                          { borderColor: tokens.border },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.stepText,
+                            { color: tokens.textSecondary },
+                          ]}
+                        >
+                          +5
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            {/* Location & Notes */}
+            <View style={styles.fieldGroup}>
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                ]}
+              >
+                LOCATION
+              </Text>
+              <TextInput
+                value={draft.location}
+                onChangeText={(location) =>
+                  setDraft((prev) => (prev ? { ...prev, location } : prev))
+                }
+                placeholder="Room, address, or video link"
+                placeholderTextColor={tokens.textMuted}
+                style={[
+                  styles.textInput,
+                  webViewStyle({ outlineStyle: 'none' }),
+                  {
+                    backgroundColor: tokens.surface,
+                    borderColor: tokens.border,
+                    color: tokens.textPrimary,
+                    fontFamily: typography.uiFont,
+                  },
+                ]}
+              />
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                ]}
+              >
+                NOTES
+              </Text>
+              <TextInput
+                value={draft.notes}
+                onChangeText={(notes) =>
+                  setDraft((prev) => (prev ? { ...prev, notes } : prev))
+                }
+                placeholder="Context, agenda, or travel notes..."
+                placeholderTextColor={tokens.textMuted}
+                multiline
+                numberOfLines={3}
+                style={[
+                  styles.textArea,
+                  webViewStyle({ outlineStyle: 'none' }),
+                  {
+                    backgroundColor: tokens.surface,
+                    borderColor: tokens.border,
+                    color: tokens.textPrimary,
+                    fontFamily: typography.uiFont,
+                  },
+                ]}
+              />
+            </View>
+
+            {/* Interactive Checklist */}
+            <View style={styles.fieldGroup}>
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                ]}
+              >
+                CHECKLIST ({draft.checklist.filter((c) => c.done).length}/
+                {draft.checklist.length})
+              </Text>
+
+              <View style={styles.checklistBox}>
+                {draft.checklist.map((chk) => (
+                  <View
+                    key={chk.id}
+                    style={[
+                      styles.checkRow,
+                      {
+                        backgroundColor: tokens.surface,
+                        borderColor: tokens.border,
+                      },
+                    ]}
+                  >
+                    <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: chk.done }}
+                      onPress={() => handleToggleChecklistItem(chk.id)}
+                      style={[
+                        styles.checkHit,
+                        webViewStyle({ cursor: 'pointer' }),
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.checkbox,
+                          {
+                            borderColor: chk.done
+                              ? tokens.gold
+                              : tokens.textMuted,
+                            backgroundColor: chk.done
+                              ? tokens.gold
+                              : 'transparent',
+                          },
+                        ]}
+                      >
+                        {chk.done && (
+                          <Text
+                            style={[styles.checkmark, { color: tokens.sky }]}
+                          >
+                            ✓
+                          </Text>
+                        )}
+                      </View>
+                      <Text
+                        style={[
+                          styles.checkLabel,
+                          chk.done && styles.completedText,
+                          {
+                            fontFamily: typography.uiFont,
+                            color: chk.done
+                              ? tokens.textMuted
+                              : tokens.textPrimary,
+                          },
+                        ]}
+                      >
+                        {chk.label}
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${chk.label}`}
+                      onPress={() => handleRemoveChecklistItem(chk.id)}
+                      style={[
+                        styles.removeCheckBtn,
+                        webViewStyle({ cursor: 'pointer' }),
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.removeCheckText,
+                          { color: tokens.textMuted },
+                        ]}
+                      >
+                        ✕
+                      </Text>
+                    </Pressable>
+                  </View>
+                ))}
+
+                <View style={styles.addCheckRow}>
+                  <TextInput
+                    value={newChecklistText}
+                    onChangeText={setNewChecklistText}
+                    onSubmitEditing={handleAddChecklistItem}
+                    placeholder="Add checklist step..."
+                    placeholderTextColor={tokens.textMuted}
+                    style={[
+                      styles.textInput,
+                      styles.addCheckInput,
+                      webViewStyle({ outlineStyle: 'none' }),
+                      {
+                        backgroundColor: tokens.surface,
+                        borderColor: tokens.border,
+                        color: tokens.textPrimary,
+                        fontFamily: typography.uiFont,
+                      },
+                    ]}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={handleAddChecklistItem}
+                    style={[
+                      styles.addCheckBtn,
+                      webViewStyle({ cursor: 'pointer' }),
+                      {
+                        backgroundColor: tokens.goldSoft,
+                        borderColor: tokens.borderHover,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.addCheckBtnText,
+                        { fontFamily: typography.uiFont, color: tokens.gold },
+                      ]}
+                    >
+                      Add
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+
+            {/* Accent Color Swatches & Completion */}
+            <View style={styles.metaFooterRow}>
+              <View style={styles.swatchGroup}>
+                <Text
+                  style={[
+                    styles.fieldLabel,
+                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  ]}
+                >
+                  ACCENT
+                </Text>
+                <View style={styles.swatchRow}>
+                  {ACCENT_SWATCHES.map((sw) => {
+                    const active =
+                      (draft.colorHex ?? '').toUpperCase() === sw.hex;
+                    return (
+                      <Pressable
+                        key={sw.hex}
+                        accessibilityRole="button"
+                        accessibilityLabel={sw.label}
+                        onPress={() =>
+                          setDraft((prev) =>
+                            prev ? { ...prev, colorHex: sw.hex } : prev,
+                          )
+                        }
+                        style={[
+                          styles.swatch,
+                          webViewStyle({ cursor: 'pointer' }),
+                          {
+                            backgroundColor: sw.hex,
+                            borderColor: active
+                              ? tokens.textPrimary
+                              : 'transparent',
+                          },
+                        ]}
+                      />
+                    );
+                  })}
+                </View>
+              </View>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  setDraft((prev) =>
+                    prev ? { ...prev, isCompleted: !prev.isCompleted } : prev,
+                  )
+                }
+                style={[
+                  styles.completeToggle,
+                  webViewStyle({ cursor: 'pointer' }),
+                  {
+                    backgroundColor: draft.isCompleted
+                      ? tokens.goldSoft
+                      : tokens.surface,
+                    borderColor: draft.isCompleted
+                      ? tokens.gold
+                      : tokens.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.completeToggleText,
+                    {
+                      fontFamily: typography.uiFont,
+                      color: draft.isCompleted
+                        ? tokens.gold
+                        : tokens.textSecondary,
+                    },
+                  ]}
+                >
+                  {draft.isCompleted ? '✓ Completed' : 'Mark Complete'}
+                </Text>
+              </Pressable>
+            </View>
+          </ScrollView>
+
+          {/* Footer Actions */}
+          <View style={[styles.footer, { borderTopColor: tokens.border }]}>
+            {!isNew ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  onDelete(draft);
+                  onClose();
+                }}
+                style={[
+                  styles.deleteBtn,
+                  webViewStyle({ cursor: 'pointer' }),
+                  {
+                    backgroundColor: tokens.coralSoft,
+                    borderColor: tokens.coral,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.deleteBtnText,
+                    { fontFamily: typography.uiFont, color: tokens.coral },
+                  ]}
+                >
+                  Delete
+                </Text>
+              </Pressable>
+            ) : (
+              <View />
+            )}
+
+            <View style={styles.footerRight}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={onClose}
+                style={[
+                  styles.cancelBtn,
+                  webViewStyle({ cursor: 'pointer' }),
+                  { borderColor: tokens.border },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.cancelBtnText,
+                    {
+                      fontFamily: typography.uiFont,
+                      color: tokens.textSecondary,
+                    },
+                  ]}
+                >
+                  Cancel
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={handleSave}
+                style={({ pressed }) => [
+                  styles.saveBtn,
+                  webViewStyle({ cursor: 'pointer' }),
+                  { backgroundColor: tokens.gold },
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.saveBtnText,
+                    { fontFamily: typography.uiFont, color: tokens.sky },
+                  ]}
+                >
+                  {isNew ? 'Create Item' : 'Save Changes'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(6, 7, 16, 0.56)',
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+  },
+  panel: {
+    width: '100%',
+    maxWidth: 430,
+    height: '100%',
+    borderLeftWidth: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sparkle: {
+    fontSize: 15,
+  },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  recurringTag: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  recurringTagText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+  closeBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeGlyph: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 18,
+    gap: 16,
+    paddingBottom: 32,
+  },
+  fieldGroup: {
+    gap: 7,
+  },
+  fieldLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+  },
+  subLabel: {
+    fontSize: 11,
+    marginBottom: 4,
+  },
+  segmentRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  segmentBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  segmentText: {
+    fontSize: 12,
+  },
+  textInput: {
+    borderRadius: 9,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    fontSize: 13.5,
+  },
+  textArea: {
+    borderRadius: 9,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    fontSize: 13,
+    minHeight: 72,
+    textAlignVertical: 'top',
+  },
+  dateTimeGrid: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4,
+  },
+  dateCol: {
+    flex: 1.4,
+  },
+  timeCol: {
+    flex: 1,
+  },
+  buffersCard: {
+    gap: 6,
+  },
+  bufferRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 9,
+    borderWidth: 1,
+  },
+  bufferLabelGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  bufferDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  bufferLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  stepperGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  stepBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  stepText: {
+    fontSize: 12,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  bufferValue: {
+    width: 40,
+    textAlign: 'center',
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  checklistBox: {
+    gap: 6,
+  },
+  checkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    gap: 8,
+  },
+  checkHit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  checkbox: {
+    width: 15,
+    height: 15,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkmark: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  checkLabel: {
+    fontSize: 13,
+    flex: 1,
+  },
+  completedText: {
+    textDecorationLine: 'line-through',
+  },
+  removeCheckBtn: {
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
+  removeCheckText: {
+    fontSize: 11,
+  },
+  addCheckRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 2,
+  },
+  addCheckInput: {
+    flex: 1,
+  },
+  addCheckBtn: {
+    paddingHorizontal: 12,
+    borderRadius: 9,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addCheckBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  metaFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  swatchGroup: {
+    gap: 6,
+  },
+  swatchRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  swatch: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+  },
+  completeToggle: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  completeToggleText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+  },
+  deleteBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 9,
+    borderWidth: 1,
+  },
+  deleteBtnText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  footerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cancelBtn: {
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 9,
+    borderWidth: 1,
+  },
+  cancelBtnText: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  saveBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 9,
+  },
+  saveBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+});
