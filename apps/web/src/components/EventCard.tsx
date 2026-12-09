@@ -232,7 +232,7 @@ export function EventCard({
                   styles.checkbox,
                   webViewStyle({ cursor: 'pointer' }),
                   {
-                    borderColor: item.isCompleted ? tokens.gold : tokens.textMuted,
+                    borderColor: item.isCompleted ? tokens.gold : tokens.textTertiary,
                     backgroundColor: item.isCompleted
                       ? tokens.gold
                       : 'transparent',
@@ -441,7 +441,7 @@ export function EventCard({
               webTextStyle({ whiteSpace: 'nowrap', textOverflow: 'ellipsis' }),
               {
                 fontFamily: typography.uiFont,
-                color: tokens.textMuted,
+                color: tokens.textTertiary,
               },
             ]}
           >

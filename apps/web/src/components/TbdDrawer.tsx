@@ -108,7 +108,7 @@ export function TbdDrawer({
                     {
                       borderColor: item.isCompleted
                         ? tokens.gold
-                        : tokens.textMuted,
+                        : tokens.textTertiary,
                       backgroundColor: item.isCompleted
                         ? tokens.gold
                         : 'transparent',
@@ -220,7 +220,7 @@ export function TbdDrawer({
                 style={[
                   styles.checklistLabel,
                   typography.tabularNumsStyle,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 Checklist {doneChecks}/{totalChecks}
@@ -337,7 +337,7 @@ export function TbdDrawer({
       <Text
         style={[
           styles.dragHint,
-          { fontFamily: typography.uiFont, color: tokens.textMuted },
+          { fontFamily: typography.uiFont, color: tokens.textTertiary },
         ]}
       >
         Drag onto the grid or click Schedule
@@ -364,7 +364,7 @@ export function TbdDrawer({
             <Text
               style={[
                 styles.emptySub,
-                { fontFamily: typography.uiFont, color: tokens.textMuted },
+                { fontFamily: typography.uiFont, color: tokens.textTertiary },
               ]}
             >
               No unscheduled drafts or backlog tasks right now.
@@ -377,7 +377,7 @@ export function TbdDrawer({
                 <Text
                   style={[
                     styles.sectionLabel,
-                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
                   ]}
                 >
                   TBD DRAFTS ({drafts.length})
@@ -391,7 +391,7 @@ export function TbdDrawer({
                 <Text
                   style={[
                     styles.sectionLabel,
-                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
                   ]}
                 >
                   TASKS ({tasks.length})

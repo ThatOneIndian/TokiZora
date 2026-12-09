@@ -177,7 +177,7 @@ export function QuickAddModal({
                   <Text
                     style={[
                       styles.tzTag,
-                      { fontFamily: typography.uiFont, color: tokens.textMuted },
+                      { fontFamily: typography.uiFont, color: tokens.textTertiary },
                     ]}
                   >
                     in
@@ -231,7 +231,7 @@ export function QuickAddModal({
                 <Text
                   style={[
                     styles.tzTag,
-                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
                   ]}
                 >
                   in {viewTz}
@@ -247,7 +247,7 @@ export function QuickAddModal({
               <Text
                 style={[
                   styles.escText,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 ESC
@@ -271,7 +271,7 @@ export function QuickAddModal({
               onChangeText={setInput}
               onSubmitEditing={handleCommit}
               placeholder="Dentist Thu 2pm 1h +25m drive floating"
-              placeholderTextColor={tokens.textMuted}
+              placeholderTextColor={tokens.textTertiary}
               autoFocus
               style={[
                 styles.input,
@@ -488,7 +488,7 @@ export function QuickAddModal({
               <Text
                 style={[
                   styles.examplesLabel,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 TRY AN EXAMPLE

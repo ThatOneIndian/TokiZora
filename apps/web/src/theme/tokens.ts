@@ -14,6 +14,8 @@ export interface ThemeTokens {
   textPrimary: string;
   textSecondary: string;
   textMuted: string;
+  /** AA-safe (>= 4.5:1 on canvas, surface and glass) muted text for meaningful labels. */
+  textTertiary: string;
   gold: string;
   goldSoft: string;
   blue: string;
@@ -40,6 +42,7 @@ export const YOZORA_TOKENS: ThemeTokens = {
   textPrimary: '#F3F4FA',
   textSecondary: '#9CA3C4',
   textMuted: '#5B6282',
+  textTertiary: '#8189B0',
   gold: '#E8C87A',
   goldSoft: 'rgba(232, 200, 122, 0.14)',
   blue: '#7C9EF8',
@@ -66,6 +69,7 @@ export const ASAZORA_TOKENS: ThemeTokens = {
   textPrimary: '#14162B',
   textSecondary: '#525874',
   textMuted: '#8A90AB',
+  textTertiary: '#5F6684',
   gold: '#B58B2E',
   goldSoft: 'rgba(181, 139, 46, 0.14)',
   blue: '#4A6FE0',

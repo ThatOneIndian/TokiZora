@@ -58,6 +58,11 @@ export function ThemeProvider({
       document.head.appendChild(link);
     }
 
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute('content', tokens.sky);
+    }
+
     document.body.style.backgroundColor = tokens.sky;
     document.body.style.color = tokens.textPrimary;
     document.body.style.fontFamily = uiFont;
@@ -101,6 +106,21 @@ export function ThemeProvider({
         font-family: ${uiFont};
         margin: 0;
         padding: 0;
+      }
+      /* Visible keyboard focus ring (Celestial Gold) on every interactive element. */
+      :focus-visible {
+        outline: 2px solid ${tokens.gold} !important;
+        outline-offset: 2px !important;
+      }
+      input:focus-visible, textarea:focus-visible {
+        outline-offset: 0 !important;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
       }
       * {
         scrollbar-width: thin;

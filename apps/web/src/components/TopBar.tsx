@@ -209,6 +209,8 @@ export function TopBar({
       <View style={styles.rightCluster}>
         {/* View Mode Segmented Switcher */}
         <View
+          accessibilityRole="tablist"
+          accessibilityLabel="Calendar view"
           style={[
             styles.segmentGroup,
             {
@@ -222,7 +224,8 @@ export function TopBar({
             return (
               <Pressable
                 key={item.mode}
-                accessibilityRole="button"
+                accessibilityRole="tab"
+                accessibilityLabel={`${item.label} view`}
                 accessibilityState={{ selected: active }}
                 onPress={() => onSelectViewMode(item.mode)}
                 style={[
@@ -302,7 +305,7 @@ export function TopBar({
                   ))}
                 </View>
               )}
-              <Text style={[styles.caret, { color: tokens.textMuted }]}>▾</Text>
+              <Text style={[styles.caret, { color: tokens.textTertiary }]}>▾</Text>
             </Pressable>
 
             {secondaryTimeZones.length > 0 && (
@@ -352,7 +355,7 @@ export function TopBar({
                 <Text
                   style={[
                     styles.tzMenuHeading,
-                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
                   ]}
                 >
                   CALENDAR TIMEZONES
@@ -360,7 +363,7 @@ export function TopBar({
                 <Text
                   style={[
                     styles.tzMenuHint,
-                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
                   ]}
                 >
                   Click to view · Pin alongside
@@ -426,7 +429,7 @@ export function TopBar({
                                 typography.tabularNumsStyle,
                                 {
                                   fontFamily: typography.uiFont,
-                                  color: tokens.textMuted,
+                                  color: tokens.textTertiary,
                                 },
                               ]}
                             >
@@ -734,7 +737,7 @@ export function TopBar({
           <Text
             style={[
               styles.resetLabel,
-              { fontFamily: typography.uiFont, color: tokens.textMuted },
+              { fontFamily: typography.uiFont, color: tokens.textTertiary },
             ]}
           >
             Reset Demo

@@ -12,6 +12,7 @@ import {
   type UserPreferences,
   type ViewMode,
 } from '../bridge';
+import { computeToastExpiryMs } from '../utils/toast';
 import { getAnchorDateString } from '../data/seed';
 import {
   addDays,
@@ -281,6 +282,18 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
 
     return () => clearTimeout(timer);
   }, [loading, pendingSyncCount, nextSyncDeadlineMs, revision]);
+
+  // Auto-dismiss every toast; the sync flush timer above only covers pending-sync toasts.
+  useEffect(() => {
+    if (!activeToast) {
+      return;
+    }
+    const delay = Math.max(0, computeToastExpiryMs(activeToast) - Date.now());
+    const timer = setTimeout(() => {
+      setActiveToast((prev) => (prev && prev.id === activeToast.id ? null : prev));
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [activeToast]);
 
   const nowInfo = useMemo(
     () => getNowInTimeZone(preferences.viewTz, new Date(nowTick)),

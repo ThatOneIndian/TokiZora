@@ -204,7 +204,7 @@ export function TimeGrid({
                       typography.tabularNumsStyle,
                       {
                         fontFamily: typography.uiFont,
-                        color: tokens.textMuted,
+                        color: tokens.textTertiary,
                       },
                     ]}
                   >
@@ -248,7 +248,7 @@ export function TimeGrid({
                         styles.weekdayText,
                         {
                           fontFamily: typography.uiFont,
-                          color: isToday ? tokens.gold : tokens.textMuted,
+                          color: isToday ? tokens.gold : tokens.textTertiary,
                         },
                       ]}
                     >
@@ -318,7 +318,7 @@ export function TimeGrid({
               <Text
                 style={[
                   styles.gutterMiniLabel,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 CTX
@@ -351,7 +351,7 @@ export function TimeGrid({
               <Text
                 style={[
                   styles.gutterMiniLabel,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 DAY
@@ -480,7 +480,7 @@ export function TimeGrid({
                             {
                               fontFamily: typography.uiFont,
                               color: isPrimary
-                                ? tokens.textMuted
+                                ? tokens.textTertiary
                                 : converted.isMidnight
                                   ? tokens.gold
                                   : tokens.teal,
@@ -503,7 +503,7 @@ export function TimeGrid({
                                 fontFamily: typography.uiFont,
                                 color: converted.isMidnight
                                   ? tokens.gold
-                                  : tokens.textMuted,
+                                  : tokens.textTertiary,
                               },
                             ]}
                           >
@@ -566,7 +566,8 @@ export function TimeGrid({
                         styles.nowCompanionBadge,
                         {
                           top: Math.max(0, nowTopPx - 9),
-                          backgroundColor: tokens.tealSoft,
+                          // Opaque so the live clock never overprints the hour labels beneath it.
+                          backgroundColor: isDark ? '#12302F' : '#DDF1EE',
                           borderColor: tokens.teal,
                         },
                       ]}

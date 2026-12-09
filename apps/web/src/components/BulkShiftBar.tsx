@@ -116,7 +116,7 @@ export function BulkShiftBar({
                   style={[
                     styles.toastSub,
                     typography.tabularNumsStyle,
-                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
                   ]}
                 >
                   {hasCountdown
@@ -162,7 +162,7 @@ export function BulkShiftBar({
                   webViewStyle({ cursor: 'pointer' }),
                 ]}
               >
-                <Text style={[styles.dismissText, { color: tokens.textMuted }]}>
+                <Text style={[styles.dismissText, { color: tokens.textTertiary }]}>
                   ✕
                 </Text>
               </Pressable>

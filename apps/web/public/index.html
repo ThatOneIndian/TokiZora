@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
+    <title>Tokizora · 時空 — Time with room to breathe.</title>
+    <meta name="description" content="Tokizora (時空): a calm, local-first, layered calendar. Time with room to breathe." />
+    <meta name="theme-color" content="#0B0C1A" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      id="tokizora-google-fonts"
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&family=Outfit:wght@300;400;500;600;700&display=swap"
+    />
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      html,
+      body {
+        height: 100%;
+      }
+      /* Body scrolling is disabled because the app uses <ScrollView> regions. */
+      body {
+        overflow: hidden;
+        margin: 0;
+        /* Yozora midnight ink first paint, so there is no white flash before the theme mounts. */
+        background-color: #0b0c1a;
+        color: #f3f4fa;
+        font-family: 'Outfit', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+  </head>
+
+  <body>
+    <noscript>
+      <p style="padding: 24px; font-family: sans-serif">
+        ✦ Tokizora needs JavaScript and WebAssembly to run. Time with room to breathe.
+      </p>
+    </noscript>
+    <div id="root"></div>
+  </body>
+</html>

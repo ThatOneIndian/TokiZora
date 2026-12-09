@@ -8,7 +8,7 @@ import type {
 } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import { formatDayHeaderParts } from '../utils/dates';
-import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
+import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
 
 export interface RollingWeeksProps {
@@ -136,7 +136,7 @@ export function RollingWeeks({
             <Text
               style={[
                 styles.weekdayHeaderText,
-                { fontFamily: typography.uiFont, color: tokens.textMuted },
+                { fontFamily: typography.uiFont, color: tokens.textTertiary },
               ]}
             >
               {label}
@@ -265,7 +265,7 @@ export function RollingWeeks({
                           <Text
                             style={[
                               styles.cellAddText,
-                              { color: tokens.textMuted },
+                              { color: tokens.textTertiary },
                             ]}
                           >
                             +
@@ -306,13 +306,9 @@ export function RollingWeeks({
                               {pill.timeLabel}
                             </Text>
                             <Text
-                              numberOfLines={1}
+                              numberOfLines={2}
                               style={[
                                 styles.pillTitle,
-                                webTextStyle({
-                                  whiteSpace: 'nowrap',
-                                  textOverflow: 'ellipsis',
-                                }),
                                 pill.item.isCompleted && styles.completedText,
                                 {
                                   fontFamily: typography.uiFont,
@@ -457,7 +453,7 @@ const styles = StyleSheet.create({
   },
   eventPill: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 5,
     paddingHorizontal: 6,
     paddingVertical: 3.5,
@@ -469,11 +465,13 @@ const styles = StyleSheet.create({
   pillTime: {
     fontSize: 10,
     fontWeight: '600',
+    lineHeight: 14,
     flexShrink: 0,
   },
   pillTitle: {
     fontSize: 11.5,
     fontWeight: '500',
+    lineHeight: 14,
     flex: 1,
     minWidth: 0,
   },
