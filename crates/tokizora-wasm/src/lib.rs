@@ -191,6 +191,21 @@ export interface EngineSnapshot {
   version?: number;
   items: CalendarItem[];
 }
+
+export type EngineRequest =
+  | { method: 'listItems' }
+  | { method: 'listUnscheduled' }
+  | { method: 'getItem'; itemId: string }
+  | { method: 'projectDay'; date: string; viewTz: string; quietHours?: QuietHoursConfig | null }
+  | { method: 'projectRange'; startDate: string; endDate: string; viewTz: string; quietHours?: QuietHoursConfig | null }
+  | { method: 'parseQuickAdd'; input: string; referenceLocal: string; viewTz: string }
+  | { method: 'applyCommand'; command: Command }
+  | { method: 'bulkShiftRemaining'; date: string; afterMinute: number; deltaMin: number; viewTz: string }
+  | { method: 'undo' }
+  | { method: 'redo' }
+  | { method: 'flushDueSync' }
+  | { method: 'pendingSyncOperations' }
+  | { method: 'exportSnapshot' };
 "#;
 
 /// Maps a `CoreError` variant to its camelCase JS error `.kind` string.
@@ -243,6 +258,16 @@ pub fn resolve_after_minute(after_minute: f64) -> Result<u16, JsValue> {
 /// Validates `delta_min` from JS (`i32::MIN..=i32::MAX`) before converting to `i32`.
 pub fn resolve_delta_min(delta_min: f64) -> Result<i32, JsValue> {
     validate_js_int_range(delta_min, i32::MIN as f64, i32::MAX as f64, "deltaMin").map(|v| v as i32)
+}
+
+/// Thin JSON shim over `TokizoraEngine::dispatch_json` (shared with in-process hosts).
+pub fn dispatch_json_with_now(
+    engine: &mut TokizoraEngine,
+    request_json: &str,
+    now_ms: Option<f64>,
+) -> Result<String, CoreError> {
+    let ts = resolve_now_ms(now_ms)?;
+    engine.dispatch_json(request_json, ts)
 }
 
 fn default_now_ms() -> i64 {
@@ -532,6 +557,17 @@ impl WasmEngine {
         to_js_value(&ops)
     }
 
+    /// Additive coarse-grained entry point: takes an `EngineRequest` JSON string and returns the
+    /// JSON string of the corresponding result (same shapes as the per-method exports).
+    #[wasm_bindgen(js_name = dispatchJson)]
+    pub fn dispatch_json(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "string")] request_json: &str,
+        now_ms: Option<f64>,
+    ) -> Result<String, JsValue> {
+        dispatch_json_with_now(&mut self.inner, request_json, now_ms).map_err(core_error_to_js)
+    }
+
     #[wasm_bindgen(js_name = canUndo)]
     pub fn can_undo(&self) -> bool {
         self.inner.can_undo()
@@ -557,6 +593,28 @@ impl WasmEngine {
 mod tests {
     use super::*;
     use tokizora_core::{Buffers, ItemKind, SyncState, TimeMode};
+
+    #[test]
+    fn dispatch_json_shim_roundtrips_and_validates_now_ms() {
+        let mut engine = TokizoraEngine::new();
+        let req = r#"{"method":"applyCommand","command":{"kind":"createItem","item":{"id":"a","kind":"task","title":"A"}}}"#;
+        let out = dispatch_json_with_now(&mut engine, req, Some(10_000.0)).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["pendingSyncDeadlineMs"], 15_000);
+        assert_eq!(
+            dispatch_json_with_now(&mut engine, r#"{"method":"getItem","itemId":"zzz"}"#, None)
+                .unwrap(),
+            "null"
+        );
+        assert!(matches!(
+            dispatch_json_with_now(&mut engine, r#"{"method":"undo"}"#, Some(f64::NAN)),
+            Err(CoreError::InvalidCommand(_))
+        ));
+        assert!(matches!(
+            dispatch_json_with_now(&mut engine, "{", None),
+            Err(CoreError::SerializationError(_))
+        ));
+    }
 
     #[test]
     fn wasm_version_matches_core_version() {

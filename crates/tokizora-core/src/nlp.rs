@@ -844,7 +844,7 @@ fn parse_duration_minutes(raw: &str) -> Option<u32> {
                 let hours: f64 = num_str.parse().ok()?;
                 if hours.is_finite() && hours > 0.0 {
                     let mins = (hours * 60.0).round();
-                    if mins >= 1.0 && mins <= 10_080.0 {
+                    if (1.0..=10_080.0).contains(&mins) {
                         return Some(mins as u32);
                     }
                 }
@@ -1157,7 +1157,7 @@ fn format_hhmm(t: Time) -> String {
 }
 
 fn format_duration_label(mins: u32) -> String {
-    if mins % 60 == 0 {
+    if mins.is_multiple_of(60) {
         format!("{}h", mins / 60)
     } else {
         format!("{mins}m")
