@@ -21,3 +21,26 @@ export function planGridWidth(
     needsHorizontalScroll: containerWidth > 0 && containerWidth < minContentWidth,
   };
 }
+
+/** Viewports narrower than this overlay the TBD drawer instead of squeezing the calendar. */
+export const DRAWER_OVERLAY_BREAKPOINT_PX = 720;
+export const DRAWER_DOCKED_WIDTH_PX = 300;
+const DRAWER_OVERLAY_GUTTER_PX = 40;
+
+export interface DrawerLayoutPlan {
+  overlay: boolean;
+  width: number;
+}
+
+export function planDrawerLayout(viewportWidth: number): DrawerLayoutPlan {
+  if (viewportWidth > 0 && viewportWidth < DRAWER_OVERLAY_BREAKPOINT_PX) {
+    return {
+      overlay: true,
+      width: Math.min(
+        DRAWER_DOCKED_WIDTH_PX,
+        Math.max(240, viewportWidth - DRAWER_OVERLAY_GUTTER_PX),
+      ),
+    };
+  }
+  return { overlay: false, width: DRAWER_DOCKED_WIDTH_PX };
+}

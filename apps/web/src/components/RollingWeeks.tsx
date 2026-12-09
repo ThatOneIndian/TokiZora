@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type {
   CalendarItem,
@@ -8,6 +8,7 @@ import type {
 } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import { formatDayHeaderParts } from '../utils/dates';
+import { planGridWidth } from '../utils/gridWidth';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
 
@@ -100,6 +101,12 @@ export function RollingWeeks({
   onEmptySlotClick,
 }: RollingWeeksProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
+  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+  const { minContentWidth, needsHorizontalScroll } = planGridWidth(
+    containerSize.width,
+    0,
+    7,
+  );
 
   const weeks = useMemo(() => {
     const rows: ProjectedDay[][] = [];
@@ -109,8 +116,18 @@ export function RollingWeeks({
     return rows;
   }, [projectedRange.days]);
 
-  return (
-    <View style={[styles.container, { backgroundColor: tokens.sky }]}>
+  const grid = (
+    <View
+      style={[
+        needsHorizontalScroll
+          ? [
+              styles.containerFixed,
+              { width: minContentWidth, height: containerSize.height },
+            ]
+          : styles.container,
+        { backgroundColor: tokens.sky },
+      ]}
+    >
       {/* Sticky Weekday Column Header */}
       <View
         style={[
@@ -373,12 +390,48 @@ export function RollingWeeks({
       </ScrollView>
     </View>
   );
+
+  return (
+    <View
+      style={styles.outer}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setContainerSize((prev) =>
+          prev.width === width && prev.height === height ? prev : { width, height },
+        );
+      }}
+    >
+      {needsHorizontalScroll ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator
+          style={styles.outer}
+          contentContainerStyle={styles.hScrollContent}
+        >
+          {grid}
+        </ScrollView>
+      ) : (
+        grid
+      )}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
+  outer: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 0,
+  },
+  hScrollContent: {
+    flexGrow: 1,
+  },
   container: {
     flex: 1,
     minWidth: 0,
+    minHeight: 0,
+  },
+  containerFixed: {
     minHeight: 0,
   },
   weekdayHeaderRow: {

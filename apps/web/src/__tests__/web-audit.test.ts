@@ -14,7 +14,12 @@ import {
 import { createDemoSeed, DEFAULT_VIEW_TZ } from '../data/seed';
 import { ASAZORA_TOKENS, YOZORA_TOKENS } from '../theme/tokens';
 import { resolveThemeAccent, resolveThemeAccentText } from '../utils/accent';
-import { MIN_DAY_COLUMN_PX, planGridWidth } from '../utils/gridWidth';
+import {
+  DRAWER_DOCKED_WIDTH_PX,
+  MIN_DAY_COLUMN_PX,
+  planDrawerLayout,
+  planGridWidth,
+} from '../utils/gridWidth';
 import { glassBlurStyle } from '../utils/webStyle';
 import { computeToastExpiryMs, TOAST_MIN_VISIBLE_MS } from '../utils/toast';
 
@@ -350,5 +355,17 @@ describe('Narrow-viewport grid planning', () => {
 
   it('does not scroll before the container has been measured', () => {
     expect(planGridWidth(0, 116, 7).needsHorizontalScroll).toBe(false);
+  });
+});
+
+describe('TBD drawer layout on narrow viewports', () => {
+  it('docks beside the calendar on desktop and overlays it on phones', () => {
+    expect(planDrawerLayout(1440)).toEqual({ overlay: false, width: DRAWER_DOCKED_WIDTH_PX });
+    expect(planDrawerLayout(720).overlay).toBe(false);
+    const phone = planDrawerLayout(375);
+    expect(phone.overlay).toBe(true);
+    expect(phone.width).toBeLessThanOrEqual(DRAWER_DOCKED_WIDTH_PX);
+    // Always leaves a strip of calendar visible to tap away.
+    expect(375 - phone.width).toBeGreaterThanOrEqual(40);
   });
 });

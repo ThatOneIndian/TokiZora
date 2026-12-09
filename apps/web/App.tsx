@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { CalendarItem, ItemKind, ProjectedTimedItem } from './src/bridge';
 import { BulkShiftBar } from './src/components/BulkShiftBar';
 import { ItemInspector } from './src/components/ItemInspector';
@@ -13,6 +13,7 @@ import { useKeyboardShortcuts } from './src/hooks/useKeyboardShortcuts';
 import { PX_PER_HOUR, useTokizoraEngine } from './src/hooks/useTokizoraEngine';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { buildTimeModeForSlot, createItemId } from './src/utils/dates';
+import { planDrawerLayout } from './src/utils/gridWidth';
 import { resolveSelectedItem } from './src/utils/occurrenceOps';
 import { webViewStyle } from './src/utils/webStyle';
 
@@ -103,7 +104,9 @@ function TokizoraBoundView({
   inspector: InspectorSession | null;
   setInspector: React.Dispatch<React.SetStateAction<InspectorSession | null>>;
 }): React.ReactElement {
-  const { tokens, typography } = useTheme();
+  const { tokens, typography, isDark } = useTheme();
+  const { width: viewportWidth } = useWindowDimensions();
+  const drawerLayout = planDrawerLayout(viewportWidth);
 
   const handleToggleQuickAdd = useCallback(() => {
     setQuickAddOpen((prev) => !prev);
@@ -326,6 +329,21 @@ function TokizoraBoundView({
         )}
 
         {engine.preferences.tbdDrawerOpen && (
+          <View
+            style={
+              drawerLayout.overlay
+                ? [
+                    styles.drawerOverlay,
+                    { width: drawerLayout.width, backgroundColor: tokens.sky },
+                    webViewStyle({
+                      boxShadow: isDark
+                        ? '-16px 0 40px rgba(0, 0, 0, 0.5)'
+                        : '-12px 0 32px rgba(20, 22, 43, 0.16)',
+                    }),
+                  ]
+                : styles.drawerDocked
+            }
+          >
           <TbdDrawer
             items={engine.unscheduledItems}
             onClose={engine.toggleTbdDrawer}
@@ -355,6 +373,7 @@ function TokizoraBoundView({
               })
             }
           />
+          </View>
         )}
       </View>
 
@@ -412,6 +431,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     minHeight: 0,
     minWidth: 0,
+  },
+  drawerDocked: {
+    flexDirection: 'row',
+  },
+  drawerOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 35,
   },
   centerState: {
     flex: 1,
