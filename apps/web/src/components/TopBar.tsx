@@ -765,6 +765,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     flexWrap: 'wrap',
+    maxWidth: '100%',
   },
   brandGroup: {
     flexDirection: 'row',
@@ -817,6 +818,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
+    maxWidth: '100%',
     gap: 8,
   },
   segmentGroup: {

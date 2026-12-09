@@ -14,6 +14,7 @@ import {
 import { createDemoSeed, DEFAULT_VIEW_TZ } from '../data/seed';
 import { ASAZORA_TOKENS, YOZORA_TOKENS } from '../theme/tokens';
 import { resolveThemeAccent, resolveThemeAccentText } from '../utils/accent';
+import { MIN_DAY_COLUMN_PX, planGridWidth } from '../utils/gridWidth';
 import { glassBlurStyle } from '../utils/webStyle';
 import { computeToastExpiryMs, TOAST_MIN_VISIBLE_MS } from '../utils/toast';
 
@@ -333,5 +334,21 @@ describe('Theme-aware item accents', () => {
         expect(contrastRatio(YOZORA_TOKENS[key], bg), `${key} on ${bg}`).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+});
+
+describe('Narrow-viewport grid planning', () => {
+  it('keeps fluid columns on desktop widths and scrolls horizontally on phones', () => {
+    // Week view: two gutters (116px) + 7 days.
+    expect(planGridWidth(1440, 116, 7).needsHorizontalScroll).toBe(false);
+    const phone = planGridWidth(375, 116, 7);
+    expect(phone.needsHorizontalScroll).toBe(true);
+    expect(phone.minContentWidth).toBe(116 + 7 * MIN_DAY_COLUMN_PX);
+    // Day view at phone width fits without scrolling.
+    expect(planGridWidth(375, 116, 1).needsHorizontalScroll).toBe(false);
+  });
+
+  it('does not scroll before the container has been measured', () => {
+    expect(planGridWidth(0, 116, 7).needsHorizontalScroll).toBe(false);
   });
 });

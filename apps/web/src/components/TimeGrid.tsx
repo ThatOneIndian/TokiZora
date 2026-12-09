@@ -20,6 +20,7 @@ import {
   gridYToMinute,
   minuteToGridY,
 } from '../utils/dates';
+import { planGridWidth } from '../utils/gridWidth';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
 import { EventCard } from './EventCard';
@@ -66,6 +67,8 @@ export function TimeGrid({
 }: TimeGridProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
   const [dragPreview, setDragPreview] = useState<DragPreviewState | null>(null);
+  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+  const containerWidth = containerSize.width;
 
   const days: ProjectedDay[] = projectedRange.days;
   const fallbackQuiet: QuietHoursSummary = {
@@ -115,6 +118,13 @@ export function TimeGrid({
   const gutterColWidth = gutterTimeZones.length > 1 ? 58 : 64;
   const totalGutterWidth = gutterColWidth * gutterTimeZones.length;
   const referenceDateStr = days[0]?.date ?? todayDateStr;
+  // Narrow viewports: keep readable day columns and scroll horizontally instead of
+  // squashing seven columns into unreadable slivers.
+  const { minContentWidth, needsHorizontalScroll } = planGridWidth(
+    containerWidth,
+    totalGutterWidth,
+    days.length,
+  );
 
   const seamTopPx = minuteToGridY(quietHours.startMin, quietHours, pxPerHour);
   const nowTopPx = minuteToGridY(nowMinuteOfDay, quietHours, pxPerHour);
@@ -126,8 +136,18 @@ export function TimeGrid({
     return gridYToMinute(relY, quietHours, pxPerHour, 15);
   };
 
-  return (
-    <View style={[styles.container, { backgroundColor: tokens.sky }]}>
+  const grid = (
+    <View
+      style={[
+        needsHorizontalScroll
+          ? [
+              styles.containerFixed,
+              { width: minContentWidth, height: containerSize.height },
+            ]
+          : styles.container,
+        { backgroundColor: tokens.sky },
+      ]}
+    >
       {/* Sticky Day Header + Context Ribbons */}
       <View
         style={[
@@ -809,12 +829,48 @@ export function TimeGrid({
       </ScrollView>
     </View>
   );
+
+  return (
+    <View
+      style={styles.outer}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setContainerSize((prev) =>
+          prev.width === width && prev.height === height ? prev : { width, height },
+        );
+      }}
+    >
+      {needsHorizontalScroll ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator
+          style={styles.outer}
+          contentContainerStyle={styles.hScrollContent}
+        >
+          {grid}
+        </ScrollView>
+      ) : (
+        grid
+      )}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
+  outer: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 0,
+  },
+  hScrollContent: {
+    flexGrow: 1,
+  },
   container: {
     flex: 1,
     minWidth: 0,
+    minHeight: 0,
+  },
+  containerFixed: {
     minHeight: 0,
   },
   stickyHeader: {
