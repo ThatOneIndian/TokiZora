@@ -184,6 +184,11 @@ impl TokizoraEngine {
                     continue;
                 }
                 if starts_on_or_after(&occ, &tz, target_date, after_minute)? {
+                    let mut occ = occ;
+                    // The stored exception must not claim the master's provider event id (a push
+                    // would overwrite the whole series). `ical_uid` stays: iCal exceptions share
+                    // the series UID and are told apart by RECURRENCE-ID (`original_start_utc`).
+                    occ.external_id = None;
                     item_ids.push(occ.id.clone());
                     materialized.push(occ);
                 }
