@@ -1,0 +1,16 @@
+{
+  "name": "Tokizora · 時空",
+  "short_name": "Tokizora",
+  "description": "Time with room to breathe.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0B0C1A",
+  "theme_color": "#0B0C1A",
+  "categories": ["productivity", "lifestyle"],
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

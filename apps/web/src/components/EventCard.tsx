@@ -7,6 +7,7 @@ import {
   type GestureResponderEvent,
 } from 'react-native';
 import type { CalendarItem, LayoutSpan, ProjectedTimedItem } from '../bridge';
+import { resolveThemeAccent } from '../utils/accent';
 import { useTheme } from '../theme/ThemeContext';
 import { formatFixedUtcStartShortInTimezone } from '../utils/dates';
 import { computeEventCardGeometry } from '../utils/eventLayout';
@@ -27,7 +28,7 @@ function resolveAccentColor(
 ): string {
   const { item, isFloating } = projected;
   if (item.colorHex) {
-    return item.colorHex;
+    return resolveThemeAccent(item.colorHex, tokens);
   }
   if (isFloating) {
     return tokens.teal;
@@ -180,7 +181,7 @@ export function EventCard({
           hatchVar="var(--tz-hatch-prep)"
           label={`${prepSpan.durationMin}m prep`}
           borderColor={hasBufferConflict ? tokens.coral : tokens.goldSoft}
-          textColor={hasBufferConflict ? tokens.coral : tokens.gold}
+          textColor={hasBufferConflict ? tokens.coralText : tokens.goldText}
           position="top"
         />
       )}
@@ -191,7 +192,7 @@ export function EventCard({
           hatchVar="var(--tz-hatch-travel)"
           label={`${travelSpan.durationMin}m travel`}
           borderColor={hasBufferConflict ? tokens.coral : tokens.tealSoft}
-          textColor={hasBufferConflict ? tokens.coral : tokens.teal}
+          textColor={hasBufferConflict ? tokens.coralText : tokens.tealText}
           position={prepSpan ? 'middle' : 'top'}
         />
       )}
@@ -204,7 +205,7 @@ export function EventCard({
         onPress={() => onPress(item)}
         style={[
           styles.coreCard,
-          glassBlurStyle(14),
+          glassBlurStyle(),
           webViewStyle({
             cursor: 'pointer',
             transition: 'border-color 140ms ease, box-shadow 140ms ease',
@@ -232,7 +233,7 @@ export function EventCard({
                   styles.checkbox,
                   webViewStyle({ cursor: 'pointer' }),
                   {
-                    borderColor: item.isCompleted ? tokens.gold : tokens.textMuted,
+                    borderColor: item.isCompleted ? tokens.gold : tokens.textTertiary,
                     backgroundColor: item.isCompleted
                       ? tokens.gold
                       : 'transparent',
@@ -281,7 +282,7 @@ export function EventCard({
                       typography.tabularNumsStyle,
                       {
                         fontFamily: typography.uiFont,
-                        color: tokens.teal,
+                        color: tokens.tealText,
                         opacity: 0.85,
                       },
                     ]}
@@ -301,7 +302,7 @@ export function EventCard({
                 <Text
                   style={[
                     styles.localBadgeText,
-                    { fontFamily: typography.uiFont, color: tokens.teal },
+                    { fontFamily: typography.uiFont, color: tokens.tealText },
                   ]}
                 >
                   LOCAL
@@ -330,7 +331,7 @@ export function EventCard({
                 <Text
                   style={[
                     styles.conflictText,
-                    { fontFamily: typography.uiFont, color: tokens.coral },
+                    { fontFamily: typography.uiFont, color: tokens.coralText },
                   ]}
                 >
                   !
@@ -441,7 +442,7 @@ export function EventCard({
               webTextStyle({ whiteSpace: 'nowrap', textOverflow: 'ellipsis' }),
               {
                 fontFamily: typography.uiFont,
-                color: tokens.textMuted,
+                color: tokens.textTertiary,
               },
             ]}
           >
@@ -456,7 +457,7 @@ export function EventCard({
           hatchVar="var(--tz-hatch-recovery)"
           label={`${recoverySpan.durationMin}m recovery`}
           borderColor={hasBufferConflict ? tokens.coral : tokens.blueSoft}
-          textColor={hasBufferConflict ? tokens.coral : tokens.blue}
+          textColor={hasBufferConflict ? tokens.coralText : tokens.blueText}
           position="bottom"
         />
       )}

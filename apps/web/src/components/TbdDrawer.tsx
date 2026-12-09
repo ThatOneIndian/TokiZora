@@ -80,7 +80,7 @@ export function TbdDrawer({
           onPress={() => onSelectItem(item)}
           style={({ pressed }) => [
             styles.card,
-            glassBlurStyle(12),
+            glassBlurStyle(),
             webViewStyle({
               borderStyle: isDraft ? 'dashed' : 'solid',
               cursor: 'grab',
@@ -108,7 +108,7 @@ export function TbdDrawer({
                     {
                       borderColor: item.isCompleted
                         ? tokens.gold
-                        : tokens.textMuted,
+                        : tokens.textTertiary,
                       backgroundColor: item.isCompleted
                         ? tokens.gold
                         : 'transparent',
@@ -138,7 +138,7 @@ export function TbdDrawer({
                     styles.kindBadgeText,
                     {
                       fontFamily: typography.uiFont,
-                      color: isDraft ? tokens.teal : tokens.gold,
+                      color: isDraft ? tokens.tealText : tokens.goldText,
                     },
                   ]}
                 >
@@ -153,7 +153,7 @@ export function TbdDrawer({
                     typography.tabularNumsStyle,
                     {
                       fontFamily: typography.uiFont,
-                      color: tokens.teal,
+                      color: tokens.tealText,
                     },
                   ]}
                 >
@@ -179,7 +179,7 @@ export function TbdDrawer({
               <Text
                 style={[
                   styles.scheduleBtnText,
-                  { fontFamily: typography.uiFont, color: tokens.gold },
+                  { fontFamily: typography.uiFont, color: tokens.goldText },
                 ]}
               >
                 Schedule
@@ -220,7 +220,7 @@ export function TbdDrawer({
                 style={[
                   styles.checklistLabel,
                   typography.tabularNumsStyle,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 Checklist {doneChecks}/{totalChecks}
@@ -236,7 +236,7 @@ export function TbdDrawer({
     <View
       style={[
         styles.drawer,
-        glassBlurStyle(16),
+        glassBlurStyle(),
         {
           backgroundColor: tokens.glassStrong,
           borderLeftColor: tokens.border,
@@ -261,7 +261,7 @@ export function TbdDrawer({
               style={[
                 styles.countText,
                 typography.tabularNumsStyle,
-                { fontFamily: typography.uiFont, color: tokens.gold },
+                { fontFamily: typography.uiFont, color: tokens.goldText },
               ]}
             >
               {items.length}
@@ -303,7 +303,7 @@ export function TbdDrawer({
           <Text
             style={[
               styles.newBtnText,
-              { fontFamily: typography.uiFont, color: tokens.teal },
+              { fontFamily: typography.uiFont, color: tokens.tealText },
             ]}
           >
             + New TBD
@@ -326,7 +326,7 @@ export function TbdDrawer({
           <Text
             style={[
               styles.newBtnText,
-              { fontFamily: typography.uiFont, color: tokens.gold },
+              { fontFamily: typography.uiFont, color: tokens.goldText },
             ]}
           >
             + New Task
@@ -337,7 +337,7 @@ export function TbdDrawer({
       <Text
         style={[
           styles.dragHint,
-          { fontFamily: typography.uiFont, color: tokens.textMuted },
+          { fontFamily: typography.uiFont, color: tokens.textTertiary },
         ]}
       >
         Drag onto the grid or click Schedule
@@ -349,7 +349,7 @@ export function TbdDrawer({
       >
         {items.length === 0 ? (
           <View style={styles.emptyState}>
-            <Text style={[styles.emptySparkle, { color: tokens.gold }]}>✦</Text>
+            <Text style={[styles.emptySparkle, { color: tokens.goldText }]}>✦</Text>
             <Text
               style={[
                 styles.emptyTitle,
@@ -364,7 +364,7 @@ export function TbdDrawer({
             <Text
               style={[
                 styles.emptySub,
-                { fontFamily: typography.uiFont, color: tokens.textMuted },
+                { fontFamily: typography.uiFont, color: tokens.textTertiary },
               ]}
             >
               No unscheduled drafts or backlog tasks right now.
@@ -377,7 +377,8 @@ export function TbdDrawer({
                 <Text
                   style={[
                     styles.sectionLabel,
-                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                    typography.tabularNumsStyle,
+                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
                   ]}
                 >
                   TBD DRAFTS ({drafts.length})
@@ -391,7 +392,8 @@ export function TbdDrawer({
                 <Text
                   style={[
                     styles.sectionLabel,
-                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                    typography.tabularNumsStyle,
+                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
                   ]}
                 >
                   TASKS ({tasks.length})

@@ -1,4 +1,21 @@
 export {
+  CORE_BRIDGE_TRANSPORT_METHODS,
+  toAsyncTransport,
+  type AsyncCoreBridgeTransport,
+  type CoreBridgeTransport,
+  type CoreBridgeTransportShape,
+  type SyncCoreBridgeTransport,
+  type TransportResult,
+} from './CoreBridgeTransport';
+export {
+  WasmCoreTransport,
+  type WasmCoreTransportOptions,
+} from './WasmCoreTransport';
+export {
+  applyPreferencesPatch,
+  resolveInitialPreferences,
+} from './preferences';
+export {
   CoreBridge,
   DEFAULT_PREFERENCES,
   MAX_SECONDARY_TIMEZONES,

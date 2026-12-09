@@ -295,7 +295,7 @@ export function ItemInspector({
         <View
           style={[
             styles.panel,
-            glassBlurStyle(20),
+            glassBlurStyle(),
             webViewStyle({
               boxShadow: isDark
                 ? '-16px 0 48px rgba(0, 0, 0, 0.55)'
@@ -310,7 +310,7 @@ export function ItemInspector({
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: tokens.border }]}>
             <View style={styles.headerLeft}>
-              <Text style={[styles.sparkle, { color: tokens.gold }]}>✦</Text>
+              <Text style={[styles.sparkle, { color: tokens.goldText }]}>✦</Text>
               <Text
                 style={[
                   styles.headerTitle,
@@ -329,7 +329,7 @@ export function ItemInspector({
                   <Text
                     style={[
                       styles.recurringTagText,
-                      { fontFamily: typography.uiFont, color: tokens.blue },
+                      { fontFamily: typography.uiFont, color: tokens.blueText },
                     ]}
                   >
                     ↻ Occurrence
@@ -362,7 +362,7 @@ export function ItemInspector({
               <Text
                 style={[
                   styles.fieldLabel,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 LAYER / KIND
@@ -391,7 +391,7 @@ export function ItemInspector({
                           styles.segmentText,
                           {
                             fontFamily: typography.uiFont,
-                            color: active ? tokens.gold : tokens.textSecondary,
+                            color: active ? tokens.goldText : tokens.textSecondary,
                             fontWeight: active ? '600' : '500',
                           },
                         ]}
@@ -409,7 +409,7 @@ export function ItemInspector({
               <Text
                 style={[
                   styles.fieldLabel,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 TITLE
@@ -420,7 +420,7 @@ export function ItemInspector({
                   setDraft((prev) => (prev ? { ...prev, title } : prev))
                 }
                 placeholder="Event or task title"
-                placeholderTextColor={tokens.textMuted}
+                placeholderTextColor={tokens.textTertiary}
                 style={[
                   styles.textInput,
                   webViewStyle({ outlineStyle: 'none' }),
@@ -439,7 +439,7 @@ export function ItemInspector({
               <Text
                 style={[
                   styles.fieldLabel,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 TIME MODE
@@ -471,7 +471,7 @@ export function ItemInspector({
                         fontFamily: typography.uiFont,
                         color:
                           scheduleKind === 'fixedUtc'
-                            ? tokens.blue
+                            ? tokens.blueText
                             : tokens.textSecondary,
                         fontWeight: scheduleKind === 'fixedUtc' ? '600' : '500',
                       },
@@ -506,7 +506,7 @@ export function ItemInspector({
                         fontFamily: typography.uiFont,
                         color:
                           scheduleKind === 'floatingLocal'
-                            ? tokens.teal
+                            ? tokens.tealText
                             : tokens.textSecondary,
                         fontWeight:
                           scheduleKind === 'floatingLocal' ? '600' : '500',
@@ -540,7 +540,7 @@ export function ItemInspector({
                         fontFamily: typography.uiFont,
                         color:
                           scheduleKind === 'allDay'
-                            ? tokens.gold
+                            ? tokens.goldText
                             : tokens.textSecondary,
                       },
                     ]}
@@ -574,7 +574,7 @@ export function ItemInspector({
                         fontFamily: typography.uiFont,
                         color:
                           scheduleKind === 'unscheduled'
-                            ? tokens.rose
+                            ? tokens.roseText
                             : tokens.textSecondary,
                       },
                     ]}
@@ -592,7 +592,7 @@ export function ItemInspector({
                         styles.subLabel,
                         {
                           fontFamily: typography.uiFont,
-                          color: tokens.textMuted,
+                          color: tokens.textTertiary,
                         },
                       ]}
                     >
@@ -602,7 +602,7 @@ export function ItemInspector({
                       value={dateStr}
                       onChangeText={setDateStr}
                       placeholder="YYYY-MM-DD"
-                      placeholderTextColor={tokens.textMuted}
+                      placeholderTextColor={tokens.textTertiary}
                       style={[
                         styles.textInput,
                         typography.tabularNumsStyle,
@@ -624,7 +624,7 @@ export function ItemInspector({
                           styles.subLabel,
                           {
                             fontFamily: typography.uiFont,
-                            color: tokens.textMuted,
+                            color: tokens.textTertiary,
                           },
                         ]}
                       >
@@ -634,7 +634,7 @@ export function ItemInspector({
                         value={endDateStr}
                         onChangeText={setEndDateStr}
                         placeholder="YYYY-MM-DD"
-                        placeholderTextColor={tokens.textMuted}
+                        placeholderTextColor={tokens.textTertiary}
                         style={[
                           styles.textInput,
                           typography.tabularNumsStyle,
@@ -656,7 +656,7 @@ export function ItemInspector({
                             styles.subLabel,
                             {
                               fontFamily: typography.uiFont,
-                              color: tokens.textMuted,
+                              color: tokens.textTertiary,
                             },
                           ]}
                         >
@@ -666,7 +666,7 @@ export function ItemInspector({
                           value={startTimeStr}
                           onChangeText={setStartTimeStr}
                           placeholder="09:00"
-                          placeholderTextColor={tokens.textMuted}
+                          placeholderTextColor={tokens.textTertiary}
                           style={[
                             styles.textInput,
                             typography.tabularNumsStyle,
@@ -686,7 +686,7 @@ export function ItemInspector({
                             styles.subLabel,
                             {
                               fontFamily: typography.uiFont,
-                              color: tokens.textMuted,
+                              color: tokens.textTertiary,
                             },
                           ]}
                         >
@@ -696,7 +696,7 @@ export function ItemInspector({
                           value={endTimeStr}
                           onChangeText={setEndTimeStr}
                           placeholder="10:00"
-                          placeholderTextColor={tokens.textMuted}
+                          placeholderTextColor={tokens.textTertiary}
                           style={[
                             styles.textInput,
                             typography.tabularNumsStyle,
@@ -722,7 +722,7 @@ export function ItemInspector({
                       styles.subLabel,
                       {
                         fontFamily: typography.uiFont,
-                        color: tokens.textMuted,
+                        color: tokens.textTertiary,
                       },
                     ]}
                   >
@@ -764,8 +764,8 @@ export function ItemInspector({
                                 fontFamily: typography.uiFont,
                                 color: active
                                   ? tz === viewTz
-                                    ? tokens.gold
-                                    : tokens.teal
+                                    ? tokens.goldText
+                                    : tokens.tealText
                                   : tokens.textSecondary,
                                 fontWeight: active ? '600' : '500',
                               },
@@ -802,7 +802,7 @@ export function ItemInspector({
                             typography.tabularNumsStyle,
                             {
                               fontFamily: typography.uiFont,
-                              color: tokens.teal,
+                              color: tokens.tealText,
                             },
                           ]}
                         >
@@ -842,7 +842,7 @@ export function ItemInspector({
                             typography.tabularNumsStyle,
                             {
                               fontFamily: typography.uiFont,
-                              color: tokens.teal,
+                              color: tokens.tealText,
                             },
                           ]}
                         >
@@ -858,7 +858,7 @@ export function ItemInspector({
                 <Text
                   style={[
                     styles.validationHint,
-                    { fontFamily: typography.uiFont, color: tokens.coral },
+                    { fontFamily: typography.uiFont, color: tokens.coralText },
                   ]}
                 >
                   {validationHint}
@@ -871,7 +871,7 @@ export function ItemInspector({
               <Text
                 style={[
                   styles.fieldLabel,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 BUFFERS (ATTACHED WINGS)
@@ -948,7 +948,7 @@ export function ItemInspector({
                             color:
                               draft.buffers[buf.key] > 0
                                 ? buf.accent
-                                : tokens.textMuted,
+                                : tokens.textTertiary,
                           },
                         ]}
                       >
@@ -985,7 +985,7 @@ export function ItemInspector({
               <Text
                 style={[
                   styles.fieldLabel,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 LOCATION
@@ -996,7 +996,7 @@ export function ItemInspector({
                   setDraft((prev) => (prev ? { ...prev, location } : prev))
                 }
                 placeholder="Room, address, or video link"
-                placeholderTextColor={tokens.textMuted}
+                placeholderTextColor={tokens.textTertiary}
                 style={[
                   styles.textInput,
                   webViewStyle({ outlineStyle: 'none' }),
@@ -1014,7 +1014,7 @@ export function ItemInspector({
               <Text
                 style={[
                   styles.fieldLabel,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 NOTES
@@ -1025,7 +1025,7 @@ export function ItemInspector({
                   setDraft((prev) => (prev ? { ...prev, notes } : prev))
                 }
                 placeholder="Context, agenda, or travel notes..."
-                placeholderTextColor={tokens.textMuted}
+                placeholderTextColor={tokens.textTertiary}
                 multiline
                 numberOfLines={3}
                 style={[
@@ -1046,7 +1046,7 @@ export function ItemInspector({
               <Text
                 style={[
                   styles.fieldLabel,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 CHECKLIST ({draft.checklist.filter((c) => c.done).length}/
@@ -1080,7 +1080,7 @@ export function ItemInspector({
                           {
                             borderColor: chk.done
                               ? tokens.gold
-                              : tokens.textMuted,
+                              : tokens.textTertiary,
                             backgroundColor: chk.done
                               ? tokens.gold
                               : 'transparent',
@@ -1102,7 +1102,7 @@ export function ItemInspector({
                           {
                             fontFamily: typography.uiFont,
                             color: chk.done
-                              ? tokens.textMuted
+                              ? tokens.textTertiary
                               : tokens.textPrimary,
                           },
                         ]}
@@ -1123,7 +1123,7 @@ export function ItemInspector({
                       <Text
                         style={[
                           styles.removeCheckText,
-                          { color: tokens.textMuted },
+                          { color: tokens.textTertiary },
                         ]}
                       >
                         ✕
@@ -1138,7 +1138,7 @@ export function ItemInspector({
                     onChangeText={setNewChecklistText}
                     onSubmitEditing={handleAddChecklistItem}
                     placeholder="Add checklist step..."
-                    placeholderTextColor={tokens.textMuted}
+                    placeholderTextColor={tokens.textTertiary}
                     style={[
                       styles.textInput,
                       styles.addCheckInput,
@@ -1166,7 +1166,7 @@ export function ItemInspector({
                     <Text
                       style={[
                         styles.addCheckBtnText,
-                        { fontFamily: typography.uiFont, color: tokens.gold },
+                        { fontFamily: typography.uiFont, color: tokens.goldText },
                       ]}
                     >
                       Add
@@ -1182,7 +1182,7 @@ export function ItemInspector({
                 <Text
                   style={[
                     styles.fieldLabel,
-                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
                   ]}
                 >
                   ACCENT
@@ -1243,7 +1243,7 @@ export function ItemInspector({
                     {
                       fontFamily: typography.uiFont,
                       color: draft.isCompleted
-                        ? tokens.gold
+                        ? tokens.goldText
                         : tokens.textSecondary,
                     },
                   ]}
@@ -1275,7 +1275,7 @@ export function ItemInspector({
                 <Text
                   style={[
                     styles.deleteBtnText,
-                    { fontFamily: typography.uiFont, color: tokens.coral },
+                    { fontFamily: typography.uiFont, color: tokens.coralText },
                   ]}
                 >
                   Delete

@@ -20,6 +20,7 @@ import {
   gridYToMinute,
   minuteToGridY,
 } from '../utils/dates';
+import { planGridWidth } from '../utils/gridWidth';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
 import { EventCard } from './EventCard';
@@ -66,6 +67,8 @@ export function TimeGrid({
 }: TimeGridProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
   const [dragPreview, setDragPreview] = useState<DragPreviewState | null>(null);
+  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+  const containerWidth = containerSize.width;
 
   const days: ProjectedDay[] = projectedRange.days;
   const fallbackQuiet: QuietHoursSummary = {
@@ -115,6 +118,13 @@ export function TimeGrid({
   const gutterColWidth = gutterTimeZones.length > 1 ? 58 : 64;
   const totalGutterWidth = gutterColWidth * gutterTimeZones.length;
   const referenceDateStr = days[0]?.date ?? todayDateStr;
+  // Narrow viewports: keep readable day columns and scroll horizontally instead of
+  // squashing seven columns into unreadable slivers.
+  const { minContentWidth, needsHorizontalScroll } = planGridWidth(
+    containerWidth,
+    totalGutterWidth,
+    days.length,
+  );
 
   const seamTopPx = minuteToGridY(quietHours.startMin, quietHours, pxPerHour);
   const nowTopPx = minuteToGridY(nowMinuteOfDay, quietHours, pxPerHour);
@@ -126,13 +136,23 @@ export function TimeGrid({
     return gridYToMinute(relY, quietHours, pxPerHour, 15);
   };
 
-  return (
-    <View style={[styles.container, { backgroundColor: tokens.sky }]}>
+  const grid = (
+    <View
+      style={[
+        needsHorizontalScroll
+          ? [
+              styles.containerFixed,
+              { width: minContentWidth, height: containerSize.height },
+            ]
+          : styles.container,
+        { backgroundColor: tokens.sky },
+      ]}
+    >
       {/* Sticky Day Header + Context Ribbons */}
       <View
         style={[
           styles.stickyHeader,
-          glassBlurStyle(16),
+          glassBlurStyle(),
           {
             backgroundColor: tokens.glassStrong,
             borderBottomColor: tokens.border,
@@ -192,7 +212,7 @@ export function TimeGrid({
                       typography.tabularNumsStyle,
                       {
                         fontFamily: typography.uiFont,
-                        color: isPrimary ? tokens.gold : tokens.teal,
+                        color: isPrimary ? tokens.goldText : tokens.tealText,
                       },
                     ]}
                   >
@@ -204,7 +224,7 @@ export function TimeGrid({
                       typography.tabularNumsStyle,
                       {
                         fontFamily: typography.uiFont,
-                        color: tokens.textMuted,
+                        color: tokens.textTertiary,
                       },
                     ]}
                   >
@@ -248,7 +268,7 @@ export function TimeGrid({
                         styles.weekdayText,
                         {
                           fontFamily: typography.uiFont,
-                          color: isToday ? tokens.gold : tokens.textMuted,
+                          color: isToday ? tokens.goldText : tokens.textTertiary,
                         },
                       ]}
                     >
@@ -269,7 +289,7 @@ export function TimeGrid({
                           typography.tabularNumsStyle,
                           {
                             fontFamily: typography.uiFont,
-                            color: isToday ? tokens.gold : tokens.textPrimary,
+                            color: isToday ? tokens.goldText : tokens.textPrimary,
                             fontWeight: isToday ? '700' : '500',
                           },
                         ]}
@@ -288,7 +308,7 @@ export function TimeGrid({
                         typography.tabularNumsStyle,
                         {
                           fontFamily: typography.uiFont,
-                          color: tokens.teal,
+                          color: tokens.tealText,
                         },
                       ]}
                     >
@@ -318,7 +338,7 @@ export function TimeGrid({
               <Text
                 style={[
                   styles.gutterMiniLabel,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 CTX
@@ -351,7 +371,7 @@ export function TimeGrid({
               <Text
                 style={[
                   styles.gutterMiniLabel,
-                  { fontFamily: typography.uiFont, color: tokens.textMuted },
+                  { fontFamily: typography.uiFont, color: tokens.textTertiary },
                 ]}
               >
                 DAY
@@ -480,10 +500,10 @@ export function TimeGrid({
                             {
                               fontFamily: typography.uiFont,
                               color: isPrimary
-                                ? tokens.textMuted
+                                ? tokens.textTertiary
                                 : converted.isMidnight
-                                  ? tokens.gold
-                                  : tokens.teal,
+                                  ? tokens.goldText
+                                  : tokens.tealText,
                               fontWeight:
                                 !isPrimary && converted.isMidnight
                                   ? '700'
@@ -502,8 +522,8 @@ export function TimeGrid({
                               {
                                 fontFamily: typography.uiFont,
                                 color: converted.isMidnight
-                                  ? tokens.gold
-                                  : tokens.textMuted,
+                                  ? tokens.goldText
+                                  : tokens.textTertiary,
                               },
                             ]}
                           >
@@ -523,7 +543,7 @@ export function TimeGrid({
                         styles.collapseBtn,
                         webViewStyle({ cursor: 'pointer' }),
                         {
-                          top: 4,
+                          top: 22, // sits between the 00:00 and 01:00 labels instead of covering 00:00
                           backgroundColor: tokens.goldSoft,
                           borderColor: tokens.borderHover,
                         },
@@ -532,7 +552,7 @@ export function TimeGrid({
                       <Text
                         style={[
                           styles.collapseBtnText,
-                          { fontFamily: typography.uiFont, color: tokens.gold },
+                          { fontFamily: typography.uiFont, color: tokens.goldText },
                         ]}
                       >
                         ✦ Fold
@@ -552,7 +572,7 @@ export function TimeGrid({
                       <Text
                         style={[
                           styles.nowGutterSparkle,
-                          { color: tokens.gold },
+                          { color: tokens.goldText },
                         ]}
                       >
                         ✦
@@ -566,7 +586,8 @@ export function TimeGrid({
                         styles.nowCompanionBadge,
                         {
                           top: Math.max(0, nowTopPx - 9),
-                          backgroundColor: tokens.tealSoft,
+                          // Opaque so the live clock never overprints the hour labels beneath it.
+                          backgroundColor: isDark ? '#12302F' : '#DDF1EE',
                           borderColor: tokens.teal,
                         },
                       ]}
@@ -575,7 +596,7 @@ export function TimeGrid({
                         style={[
                           styles.nowCompanionText,
                           typography.tabularNumsStyle,
-                          { fontFamily: typography.uiFont, color: tokens.teal },
+                          { fontFamily: typography.uiFont, color: tokens.tealText },
                         ]}
                       >
                         {formatMinutes(companionNow.minuteOfDay)}
@@ -622,7 +643,7 @@ export function TimeGrid({
                     style={[
                       styles.quietSeamText,
                       typography.tabularNumsStyle,
-                      { fontFamily: typography.uiFont, color: tokens.gold },
+                      { fontFamily: typography.uiFont, color: tokens.goldText },
                     ]}
                   >
                     {quietHours.label}
@@ -756,7 +777,7 @@ export function TimeGrid({
                         style={[
                           styles.dropHighlightText,
                           typography.tabularNumsStyle,
-                          { fontFamily: typography.uiFont, color: tokens.gold },
+                          { fontFamily: typography.uiFont, color: tokens.goldText },
                         ]}
                       >
                         Drop at {formatMinutes(dragPreview.startMin)}
@@ -808,12 +829,48 @@ export function TimeGrid({
       </ScrollView>
     </View>
   );
+
+  return (
+    <View
+      style={styles.outer}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setContainerSize((prev) =>
+          prev.width === width && prev.height === height ? prev : { width, height },
+        );
+      }}
+    >
+      {needsHorizontalScroll ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator
+          style={styles.outer}
+          contentContainerStyle={styles.hScrollContent}
+        >
+          {grid}
+        </ScrollView>
+      ) : (
+        grid
+      )}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
+  outer: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 0,
+  },
+  hScrollContent: {
+    flexGrow: 1,
+  },
   container: {
     flex: 1,
     minWidth: 0,
+    minHeight: 0,
+  },
+  containerFixed: {
     minHeight: 0,
   },
   stickyHeader: {

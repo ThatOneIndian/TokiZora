@@ -89,7 +89,7 @@ export function BulkShiftBar({
         <View
           style={[
             styles.toastCard,
-            glassBlurStyle(16),
+            glassBlurStyle(),
             webViewStyle({ boxShadow: shadowCss }),
             {
               backgroundColor: tokens.glassStrong,
@@ -99,7 +99,7 @@ export function BulkShiftBar({
         >
           <View style={styles.toastContent}>
             <View style={styles.toastLeft}>
-              <Text style={[styles.toastSparkle, { color: tokens.gold }]}>
+              <Text style={[styles.toastSparkle, { color: tokens.goldText }]}>
                 ✦
               </Text>
               <View style={styles.toastTextWrap}>
@@ -116,7 +116,7 @@ export function BulkShiftBar({
                   style={[
                     styles.toastSub,
                     typography.tabularNumsStyle,
-                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
                   ]}
                 >
                   {hasCountdown
@@ -145,7 +145,7 @@ export function BulkShiftBar({
                   <Text
                     style={[
                       styles.undoBtnText,
-                      { fontFamily: typography.uiFont, color: tokens.gold },
+                      { fontFamily: typography.uiFont, color: tokens.goldText },
                     ]}
                   >
                     Undo ⌘Z
@@ -162,7 +162,7 @@ export function BulkShiftBar({
                   webViewStyle({ cursor: 'pointer' }),
                 ]}
               >
-                <Text style={[styles.dismissText, { color: tokens.textMuted }]}>
+                <Text style={[styles.dismissText, { color: tokens.textTertiary }]}>
                   ✕
                 </Text>
               </Pressable>
@@ -194,7 +194,7 @@ export function BulkShiftBar({
       <View
         style={[
           styles.lateBar,
-          glassBlurStyle(16),
+          glassBlurStyle(),
           webViewStyle({ boxShadow: shadowCss }),
           {
             backgroundColor: tokens.glassStrong,
@@ -203,7 +203,7 @@ export function BulkShiftBar({
         ]}
       >
         <View style={styles.lateLabelRow}>
-          <Text style={[styles.lateSparkle, { color: tokens.gold }]}>✦</Text>
+          <Text style={[styles.lateSparkle, { color: tokens.goldText }]}>✦</Text>
           <Text
             style={[
               styles.lateLabel,
@@ -235,7 +235,7 @@ export function BulkShiftBar({
                 style={[
                   styles.shiftBtnText,
                   typography.tabularNumsStyle,
-                  { fontFamily: typography.uiFont, color: tokens.gold },
+                  { fontFamily: typography.uiFont, color: tokens.goldText },
                 ]}
               >
                 +{delta}m
