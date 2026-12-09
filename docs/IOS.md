@@ -1,10 +1,11 @@
 # Tokizora (`時空`) — Native iOS & iPadOS Blueprint (`docs/IOS.md`)
 
-> **Status:** Blueprint only (deferred beyond Phase 1). Do not scaffold `crates/tokizora-uniffi` or Xcode/SwiftUI projects until `tokizora-core` and `apps/web` Phase 1 verification passes.
+> **Status:** Blueprint only (deferred beyond Phase 1; not in Round 2). Do not scaffold `crates/tokizora-uniffi` or Xcode/SwiftUI projects until the owning work item starts.
+> Visual rules: [BRAND.md](./BRAND.md) (token names, themes, no-mystery-dots, quiet-hours seam). Wire contracts mirror `crates/tokizora-wasm/src/lib.rs` (`WasmEngine`) and the IPC table in [DESKTOP.md](./DESKTOP.md) section 3; the UniFFI surface below is the same coarse-grained API rendered in Swift/Kotlin types.
 
 ## 1. `crates/tokizora-uniffi` Design & Coarse-Grained Swift API
 
-`crates/tokizora-uniffi` is a thin adapter crate mirroring `crates/tokizora-wasm/src/lib.rs` (`WasmEngine`) using **UniFFI** proc-macros (`uniffi = { version = "0.28" }`) so Swift and Kotlin receive identical coarse-grained types and never chat across FFI per field.
+`crates/tokizora-uniffi` is a thin adapter crate mirroring `crates/tokizora-wasm/src/lib.rs` (`WasmEngine`, method for method; the `tokizora_*` IPC commands in DESKTOP.md are the same surface) using **UniFFI** proc-macros (`uniffi = { version = "0.28" }`) so Swift and Kotlin receive identical coarse-grained types and never chat across FFI per field.
 
 ### Cargo & Module Structure
 ```toml
@@ -20,6 +21,7 @@ crate-type = ["staticlib", "cdylib"]
 [dependencies]
 tokizora-core = { path = "../tokizora-core" }
 uniffi = { version = "0.28" }
+thiserror = { workspace = true }   # FfiCoreError derive
 serde_json = { workspace = true }
 ```
 
@@ -58,6 +60,9 @@ pub enum FfiCoreError {
 }
 ```
 
+- **Wall-clock rule (important):** every mutating method takes `now_ms: Option<i64>`. `tokizora-wasm` defaults an omitted value to `Date.now()` only on `wasm32`; off-wasm its default is `0`. The UniFFI adapter must therefore default `None` to `SystemTime::now()` epoch milliseconds (never `0`), otherwise the 5-second sync deadline (`SYNC_GRACE_WINDOW_MS`) lands in 1970.
+- **Argument validation:** `after_minute` is `u16` and `delta_min` is `i32` in Rust, so UniFFI rejects out-of-range values at the boundary. Return `FfiCoreError::InvalidArgument` for the failures `tokizora-wasm` reports as `invalidArgument` (malformed inputs, lock poisoning).
+- **Record fidelity:** `CalendarItem` includes `is_cancelled` (needed for exception overrides, see section 4); `QuietHoursConfig` fields are optional with core defaults `start_min = 0`, `end_min = 360`, `collapsed = true`, `seam_px = 28`, `px_per_hour = 64`; `EngineSnapshot.version` defaults to `1`. Also export the free functions `parse_quick_add(input, reference_local, view_tz)` and `core_version()` (the `wasm_version()` equivalent).
 - **Thread-Safe Engine Wrapper (`#[derive(uniffi::Object)]`):** `TokizoraFfiEngine` wraps `std::sync::RwLock<tokizora_core::TokizoraEngine>` so Swift actors and background WidgetKit timeline providers can share an instance safely (`Send + Sync`):
 
 ```rust
@@ -191,13 +196,13 @@ Widgets must render **immediately with zero network calls** and stay strictly co
 ### WidgetKit Extensions (No Mystery Dots!)
 Per Hoshizora design rules, **never render untitled colored dots** in month/multi-week widgets:
 1. **Today Agenda Widget (`systemSmall`, `systemMedium`, `systemLarge`):**
-   - Reads `calendar_items` from the App Group SQLite database into `TokizoraFfiEngine`, calls `projectDay(dateStr: today, viewTz: activeTz, quietHours: nil)`, and renders `contextRibbons`, the collapsed `✦ 6 quiet hours` summary if items exist in `00:00–06:00`, and `timedItems` with buffer pills (`+25m travel`).
+   - Reads `calendar_items` from the App Group SQLite database into `TokizoraFfiEngine`, calls `projectDay(dateStr: today, viewTz: activeTz, quietHours: nil)`, and renders `contextRibbons`, the seam text from `quietHours.label` (`✦ 6 quiet hours`; `hiddenItemCount` says how many timed items sit inside the collapsed range), and `timedItems` with buffer pills (`25m travel`).
    - Interactive iOS 17+ `AppIntent` buttons for `+15m Running Late` (calling `bulkShiftRemaining`) and task completion (`UpdateItem`).
 2. **Scannable Rolling Month / Multi-Week Widget (`systemLarge`, `systemExtraLarge` on iPadOS):**
-   - Calls `projectRange(startDate, endDate, viewTz, quietHours: nil)` and renders **compact, scannable truncated event title pills** inside each day cell—colored `#7C9EF8` (Starlight Periwinkle) for `FixedUtc`, `#64D2C5` (Moonlit Teal) with a crisp `LOCAL` tag for `FloatingLocal`, `#E8C87A` (Celestial Gold) for `Context` ribbons, and `#E684A7` (Sakura Rose) for personal events.
+   - Calls `projectRange(startDate, endDate, viewTz, quietHours: nil)` and renders **compact, scannable truncated event title pills** inside each day cell—coloured `blue` (Starlight Periwinkle) for `fixedUtc`, `teal` (Moonlit Teal) with a crisp `LOCAL` tag for `floatingLocal`, `gold` (Celestial Gold) for `context` ribbons, and `rose` (Sakura Rose) for personal events, using the active theme's token values.
 3. **Typography & Theme Tokens:**
-   - Supports `Yozora` (`#0B0C1A` canvas, `#101224` surface, `rgba(21, 24, 48, 0.72)` cards) and `Asazora` (`#F6F5F0` canvas, `#FFFFFF` cards).
-   - `Cormorant Garamond` strictly on the Month/Year header and `時空` mark; `Outfit` / `Noto Sans JP` for event pills; `.monospacedDigit()` (`tabular-nums`) on all timestamps and buffer durations.
+   - Implement a `TokizoraTheme` Swift struct whose fields are exactly the `ThemeTokens` names (`sky`, `surface`, `elevated`, `glass`, `glassStrong`, `border`, `borderHover`, `gridLine`, `gridHalfLine`, `textPrimary`, `textSecondary`, `textMuted`, `gold`, `blue`, `teal`, `rose`, `coral`, plus the `*Soft` tints) with the **Yozora** and **Asazora** values from [BRAND.md](./BRAND.md) section 2 (Asazora accents are the darker set, for example `gold #B58B2E`). Widgets read the active theme from App Group `UserDefaults` (`theme = yozora | asazora`).
+   - `Cormorant Garamond` strictly on the Month/Year header and `時空` mark; `Outfit` / `Noto Sans JP` for event pills; `.monospacedDigit()` (`tabular-nums`) on all timestamps and buffer durations (BRAND.md section 3).
 
 ---
 
@@ -210,20 +215,27 @@ iOS users frequently have local iOS calendars (Exchange MDM, subscribed feeds, i
 - Observe `NotificationCenter.default.publisher(for: .EKEventStoreChanged)` on an async background actor, debouncing bursts (300ms) before diffing changed events within the rolling window (`visible_range ± 14 days`).
 
 ### Mapping `EKEvent` ↔ `CalendarItem` (Strict Sidecar Isolation)
-**Rule:** Never serialize Tokizora metadata (`Buffers`, `ItemKind`, `ChecklistItem[]`, `FloatingLocal` flag) into `EKEvent.notes` or `EKEvent.url`.
+**Rule:** Never serialize Tokizora metadata (`Buffers`, `ItemKind`, `ChecklistItem[]`, the `FloatingLocal` flag, `colorHex`) into `EKEvent.notes` or `EKEvent.url`.
 
 | `CalendarItem` Field | `EKEvent` Target | Tokizora SQLite Sidecar (`calendar_items`) |
 | :--- | :--- | :--- |
-| `id` | — | Primary UUID (`id`) |
-| `externalId` | `ekEvent.calendarItemExternalIdentifier` | `external_id` (unique per calendar) |
-| `icalUid` | `ekEvent.calendarItemIdentifier` / iCal UID | `ical_uid` |
+| `id` | — | Primary key (`id`, `TEXT`: core ids are free-form strings, not UUIDs) |
+| `externalId` | `ekEvent.eventIdentifier` (device-local; may change after a calendar resync, so re-match by `icalUid` on a miss) | `external_id` (unique per calendar) |
+| `icalUid` | `ekEvent.calendarItemExternalIdentifier` (server-side iCalendar UID for CalDAV/iCloud/Exchange) | `ical_uid` |
 | `title`, `location`, `notes` | `ekEvent.title`, `location`, `notes` (user notes only!) | Mirrored in SQLite |
-| `timeMode` (`FixedUtc`) | `startDate`, `endDate`, `timeZone = TimeZone(identifier: viewTz)` | `time_mode = 'fixed_utc'` |
-| `timeMode` (`FloatingLocal`) | `startDate`, `endDate`, **`ekEvent.timeZone = nil`** (iOS native floating representation!) | `time_mode = 'floating_local'`, `origin_tz` |
-| `timeMode` (`AllDay`) | `isAllDay = true`, `startDate`, `endDate` | `time_mode = 'all_day'` |
+| `timeMode` (`FixedUtc`) | `startDate`, `endDate`, `timeZone = TimeZone(identifier: viewTz)` | `time_mode = 'fixed_utc'`, `start_utc`, `end_utc` |
+| `timeMode` (`FloatingLocal`) | `startDate`, `endDate`, **`ekEvent.timeZone = nil`** (iOS native floating representation!) | `time_mode = 'floating_local'`, `start_local`, `end_local`, `origin_tz` |
+| `timeMode` (`AllDay`) | `isAllDay = true`, `startDate`, `endDate` (EventKit all-day `endDate` is the last day and core `AllDay.endDate` is inclusive too, so no +1 day conversion on iOS) | `time_mode = 'all_day'`, `start_date`, `end_date` |
 | `buffers` (`prepMin`, `travelMin`, `recoveryMin`) | Optional `EKAlarm(relativeOffset: -(travelMin + prepMin) * 60)` only | **`prep_min`, `travel_min`, `recovery_min`** |
 | `kind` (`Context`, `Task`, `TbdDraft`) | Only `Event` (or promoted `TbdDraft`) pushes to `EKEventStore` | **`item_kind` (`context`/`task`/`tbd_draft`)** |
 | `checklist` | Never written to `EKEvent` | **`checklist` JSON column** |
-| `rrule` | `EKRecurrenceRule` | `rrule` + `recurrence_master_id` |
+| `rrule` | `EKRecurrenceRule` | `rrule` |
+| `recurrenceMasterId`, `originalStartUtc`, `isCancelled` (exception overrides) | detached occurrence (`isDetached`, `occurrenceDate`); a cancelled occurrence is a removed instance | `recurrence_master_id`, `original_start_utc`, `is_cancelled` |
+| `syncState` | — | `sync_state` (`local_only` / `clean` / `pending_push` / `conflict`) |
+| `colorHex` | — (calendar colour only) | `color_hex` |
 
 When `EKEventStoreChanged` fires, match incoming `EKEvent`s by `(calendar_id, external_id)` first, then `ical_uid`. Merge standard calendar fields (`title`, `location`, `notes`, `start`/`end`) while **preserving** the local SQLite sidecar columns (`prep_min`, `travel_min`, `recovery_min`, `checklist`, `item_kind`, `origin_tz`).
+
+### Local Storage Note (ids)
+
+The local SQLite tables follow the schema in [DESKTOP.md](./DESKTOP.md) section 5.1 (`TEXT` ids, snake_case enums, `calendar_items` + `sync_outbox` + preferences). Core ids are free-form strings, while the reference Postgres schema uses `uuid`; read the gap list in [SYNC.md](./SYNC.md) section 3.1 before wiring cloud sync.
