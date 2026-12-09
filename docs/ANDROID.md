@@ -122,7 +122,7 @@ Tokizora stores all data in its local **Room** (SQLite WAL) database whose `cale
 | `title`, `location`, `notes` | `TITLE`, `EVENT_LOCATION`, `DESCRIPTION` (plain notes only) | Mirrored in Room |
 | `timeMode` (`FixedUtc`) | `DTSTART`, `DTEND` (epoch ms UTC), `EVENT_TIMEZONE = viewTz` | `time_mode = 'fixed_utc'`, `start_utc`, `end_utc` |
 | `timeMode` (`FloatingLocal`) | `DTSTART`, `DTEND`, `EVENT_TIMEZONE = originTz ?: viewTz` (local wall-clock preserved in sidecar) | **`time_mode = 'floating_local'`, `start_local`, `end_local`, `origin_tz`** |
-| `timeMode` (`AllDay`) | `ALL_DAY = 1`, UTC-midnight `DTSTART` / **exclusive** `DTEND` (core `AllDay.endDate` is inclusive: add one day on write, subtract on read) | `time_mode = 'all_day'`, inclusive `start_date`/`end_date` |
+| `timeMode` (`AllDay`) | `ALL_DAY = 1`, `EVENT_TIMEZONE = "UTC"`, UTC-midnight `DTSTART` / **exclusive** `DTEND` (core `AllDay.endDate` is inclusive: add one day on write, subtract on read) | `time_mode = 'all_day'`, inclusive `start_date`/`end_date` |
 | `buffers` | Never stuffed in `DESCRIPTION` (optional `Reminders` row at `prep_min + travel_min`) | **`prep_min`, `travel_min`, `recovery_min`** |
 | `kind`, `checklist` | Only `Event` syncs to `CalendarContract` | **`item_kind`, `checklist` JSON** |
 | `rrule` | `RRULE` | `rrule` |
@@ -143,9 +143,9 @@ Using `androidx.glance:glance-appwidget`:
 ## 5. `WorkManager` Background Sync & Buffer Departure Alarms
 
 ### `SyncOutboxWorker` (`CoroutineWorker`)
-- **Debounce Alignment:** When `applyCommand` runs, `TokizoraFfiEngine` sets `deadlineMs = nowMs + 5_000` (`SYNC_GRACE_WINDOW_MS`). Enqueue a `OneTimeWorkRequest` with `setInitialDelay(5, TimeUnit.SECONDS)` and `ExistingWorkPolicy.REPLACE` keyed by `"tokizora-outbox-flush"`. If the user hits `undo()` within 5 seconds, `cancelUniqueWork("tokizora-outbox-flush")` or `flushDueSync` finds 0 due ops and `sync_outbox.cancelled_at` is stamped—preventing wasted network calls.
-- **Constraints:** `NetworkType.CONNECTED`, `setRequiresBatteryNotLow(true)` (for periodic pulls; immediate user-triggered flushes skip battery constraint via `OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST`).
-- **Backoff:** `BackoffPolicy.EXPONENTIAL` starting at `30s` (`MIN_BACKOFF_MILLIS`) for transient `429` / `5xx` errors, tracking `attempt_count` and `last_error` in `sync_outbox`.
+- **Debounce Alignment:** When `applyCommand` runs, `TokizoraFfiEngine` sets `deadlineMs = nowMs + 5_000` (`SYNC_GRACE_WINDOW_MS`). Enqueue a `OneTimeWorkRequest` with `setInitialDelay(5, TimeUnit.SECONDS)` and `ExistingWorkPolicy.REPLACE` keyed by `"tokizora-outbox-flush"`. If the user hits `undo()` within 5 seconds, `cancelUniqueWork("tokizora-outbox-flush")` or `flushDueSync` finds 0 due ops and `sync_outbox.cancelled_at_ms` is stamped (local schema, DESKTOP.md section 5.1)—preventing wasted network calls.
+- **Constraints:** `NetworkType.CONNECTED` on both workers; `setRequiresBatteryNotLow(true)` only on the periodic pull. The debounced flush is a plain delayed request with no battery constraint (do not make it expedited: expedited work cannot have an initial delay, and `OutOfQuotaPolicy` only applies to expedited requests).
+- **Backoff:** `BackoffPolicy.EXPONENTIAL` starting at `30s` (`WorkRequest.DEFAULT_BACKOFF_DELAY_MILLIS`; `MIN_BACKOFF_MILLIS` is 10s, the lowest allowed) for transient `429` / `5xx` errors, tracking `attempt_count` and `last_error` in `sync_outbox`.
 - **Periodic Delta Sync:** `PeriodicWorkRequest` every 15 minutes (`PeriodicWorkRequest.MIN_PERIODIC_INTERVAL_MILLIS`) calling `tokizora-sync` incremental `syncToken` / `deltaLink` / `caldav_ctag` pulls.
 
 ### Buffer Departure Alerts (`AlarmManager`)

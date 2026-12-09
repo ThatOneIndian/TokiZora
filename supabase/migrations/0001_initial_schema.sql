@@ -319,9 +319,10 @@ CREATE TABLE public.calendar_items (
     )
   ),
 
-  -- Core rejects an `rrule` on an unscheduled item (`validate_item` in engine.rs).
+  -- Core rejects an active `rrule` on an unscheduled item (`validate_item` in
+  -- engine.rs); a cancelled item skips that validation, so it is allowed here too.
   CONSTRAINT calendar_items_rrule_requires_schedule_chk CHECK (
-    rrule IS NULL OR time_mode <> 'unscheduled'
+    rrule IS NULL OR is_cancelled OR time_mode <> 'unscheduled'
   ),
 
   CONSTRAINT calendar_items_recurrence_override_chk CHECK (

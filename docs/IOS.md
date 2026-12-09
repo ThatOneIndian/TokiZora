@@ -21,6 +21,7 @@ crate-type = ["staticlib", "cdylib"]
 [dependencies]
 tokizora-core = { path = "../tokizora-core" }
 uniffi = { version = "0.28" }
+thiserror = { workspace = true }   # FfiCoreError derive
 serde_json = { workspace = true }
 ```
 
@@ -218,7 +219,7 @@ iOS users frequently have local iOS calendars (Exchange MDM, subscribed feeds, i
 
 | `CalendarItem` Field | `EKEvent` Target | Tokizora SQLite Sidecar (`calendar_items`) |
 | :--- | :--- | :--- |
-| `id` | — | Primary UUID (`id`) |
+| `id` | — | Primary key (`id`, `TEXT`: core ids are free-form strings, not UUIDs) |
 | `externalId` | `ekEvent.eventIdentifier` (device-local; may change after a calendar resync, so re-match by `icalUid` on a miss) | `external_id` (unique per calendar) |
 | `icalUid` | `ekEvent.calendarItemExternalIdentifier` (server-side iCalendar UID for CalDAV/iCloud/Exchange) | `ical_uid` |
 | `title`, `location`, `notes` | `ekEvent.title`, `location`, `notes` (user notes only!) | Mirrored in SQLite |

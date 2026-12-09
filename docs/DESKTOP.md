@@ -104,7 +104,7 @@ Type names are the TS names from `tokizora_wasm.d.ts` / `bridge/CoreBridge.ts`.
 | 14 | `tokizora_can_undo` | `canUndo` | `{}` | `boolean` | |
 | 15 | `tokizora_can_redo` | `canRedo` | `{}` | `boolean` | |
 | 16 | `tokizora_pending_sync_count` | `pendingSyncCount` | `{}` | `number` | |
-| 17 | `tokizora_next_sync_deadline_ms` | `nextSyncDeadlineMs` | `{}` | `number \| null` | |
+| 17 | `tokizora_next_sync_deadline_ms` | `nextSyncDeadlineMs` | `{}` | `number \| null` | `CoreBridge.nextSyncDeadlineMs()` returns `number \| undefined`; the transport maps `null` to `undefined` |
 | 18 | `tokizora_export_snapshot` | `exportSnapshot` | `{}` | `EngineSnapshot` = `{ version?: number, items: CalendarItem[] }` | |
 | 19 | `tokizora_export_snapshot_json` | `exportSnapshotJson` | `{}` | `string` | |
 | 20 | `tokizora_load_snapshot` | `WasmEngine.fromSnapshot` | `{ snapshot: string \| EngineSnapshot }` | `void` | replaces engine + SQLite contents (import / restore) |
@@ -259,7 +259,7 @@ Cold start: read all rows ordered by `position`, then `TokizoraEngine::with_item
 
 ## 6. The 5-Second Sync-Debounce Hook (R2)
 
-Core contract: `SYNC_GRACE_WINDOW_MS = 5000`; `apply` / `undo` / `redo` / `bulk_shift_remaining` set or keep a per-item deadline `now + 5000`; an `undo` that restores an item's baseline removes it from the pending map (so it never flushes); `flush_due_sync(now)` drains ops with `deadline <= now` and flips `pendingPush` to `clean` (`localOnly` stays).
+Core contract: `SYNC_GRACE_WINDOW_MS = 5000`; `apply` / `undo` / `redo` / `bulk_shift_remaining` (re)set the per-item deadline to `now + 5000` (trailing debounce: a second edit to the same pending item pushes its deadline out again); an `undo` that restores an item's baseline removes it from the pending map (so it never flushes); `flush_due_sync(now)` drains ops with `deadline <= now` and flips `pendingPush` to `clean` (`localOnly` stays).
 
 Rust side (`debounce.rs`), mirroring `useTokizoraEngine`'s timer (`setTimeout(nextSyncDeadlineMs - Date.now() + 30`, minimum 25 ms):
 
