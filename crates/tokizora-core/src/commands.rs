@@ -7,6 +7,9 @@ use crate::model::{CalendarItem, CoreError, SyncState, TimeMode};
 /// Default sync-debounce grace window in milliseconds (5 seconds).
 pub const SYNC_GRACE_WINDOW_MS: i64 = 5_000;
 
+/// Maximum number of undoable history entries retained (oldest entries are dropped first).
+pub const MAX_HISTORY_DEPTH: usize = 200;
+
 /// Reversible state mutation command executed by `TokizoraEngine`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -97,6 +100,10 @@ impl CommandHistory {
 
     pub fn push(&mut self, entry: HistoryEntry) {
         self.undo_stack.push(entry);
+        if self.undo_stack.len() > MAX_HISTORY_DEPTH {
+            let excess = self.undo_stack.len() - MAX_HISTORY_DEPTH;
+            self.undo_stack.drain(..excess);
+        }
         self.redo_stack.clear();
     }
 

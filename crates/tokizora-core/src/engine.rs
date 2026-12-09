@@ -12,7 +12,7 @@ use crate::model::{
     CalendarItem, CoreError, ItemKind, ProjectedDay, ProjectedRange, QuietHoursConfig, SyncState,
     TimeMode,
 };
-use crate::recurrence::validate_rrule;
+use crate::recurrence::{expand_items_in_window, validate_rrule};
 use crate::time::{project_day_items, project_range};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,9 +45,18 @@ impl TokizoraEngine {
 
     /// Executes a reversible `Command` and arms the 5-second sync-debounce queue.
     pub fn apply(&mut self, cmd: Command, now_ms: i64) -> Result<EngineMutationResult, CoreError> {
+        self.apply_with(now_ms, |items| execute_command(items, cmd))
+    }
+
+    /// Runs `mutate` against a scratch copy of the items; on success commits it as one atomic,
+    /// undoable history entry and arms the sync-debounce queue. On error nothing changes.
+    fn apply_with<F>(&mut self, now_ms: i64, mutate: F) -> Result<EngineMutationResult, CoreError>
+    where
+        F: FnOnce(&mut Vec<CalendarItem>) -> Result<(String, Vec<String>), CoreError>,
+    {
         let before_items = self.items.clone();
         let mut working_items = self.items.clone();
-        let (undo_label, affected_ids) = execute_command(&mut working_items, cmd)?;
+        let (undo_label, affected_ids) = mutate(&mut working_items)?;
 
         // Capture baselines before committing the mutation for any affected IDs not yet queued.
         let mut baselines: Vec<(String, Option<CalendarItem>)> =
@@ -131,8 +140,12 @@ impl TokizoraEngine {
         Some(self.mutation_result(entry.undo_label, entry.affected_ids))
     }
 
-    /// Finds all non-completed, non-cancelled, non-master `Event`/`Task` items starting at
-    /// or after `after_minute` on `date_str` in `view_tz` and shifts them atomically.
+    /// Finds all non-completed, non-cancelled `Event`/`Task` items starting at or after
+    /// `after_minute` on `date_str` in `view_tz` and shifts them atomically as one undoable step.
+    ///
+    /// Recurring series are included: every un-overridden occurrence that falls on `date_str` is
+    /// materialized as a stored override (`id = "{master}::{originalStart}"`, `recurrenceMasterId`,
+    /// `originalStartUtc` preserved) carrying the shifted time, so the master itself is untouched.
     pub fn bulk_shift_remaining(
         &mut self,
         date_str: &str,
@@ -150,37 +163,30 @@ impl TokizoraEngine {
 
         let mut item_ids = Vec::new();
         for item in &self.items {
-            if item.is_completed
-                || item.is_cancelled
-                || item.rrule.is_some()
-                || !matches!(item.kind, ItemKind::Event | ItemKind::Task)
-            {
+            if item.rrule.is_some() || !is_shiftable_candidate(item) {
                 continue;
             }
-
-            let matches = match &item.time_mode {
-                TimeMode::FixedUtc { start_utc, .. } => {
-                    let ts: Timestamp = start_utc
-                        .trim()
-                        .parse()
-                        .map_err(|e| CoreError::InvalidTimestamp(format!("{start_utc}: {e}")))?;
-                    let zoned = ts.to_zoned(tz.clone());
-                    let start_min = (zoned.hour() as u16) * 60 + (zoned.minute() as u16);
-                    zoned.date() == target_date && start_min >= after_minute
-                }
-                TimeMode::FloatingLocal { start_local, .. } => {
-                    let dt: DateTime = start_local
-                        .trim()
-                        .parse()
-                        .map_err(|e| CoreError::InvalidDateTime(format!("{start_local}: {e}")))?;
-                    let start_min = (dt.hour() as u16) * 60 + (dt.minute() as u16);
-                    dt.date() == target_date && start_min >= after_minute
-                }
-                TimeMode::AllDay { .. } | TimeMode::Unscheduled => false,
-            };
-
-            if matches {
+            if starts_on_or_after(item, &tz, target_date, after_minute)? {
                 item_ids.push(item.id.clone());
+            }
+        }
+
+        // Un-materialized occurrences of recurring masters on the target date.
+        let mut materialized: Vec<CalendarItem> = Vec::new();
+        if self.items.iter().any(|i| i.rrule.is_some()) {
+            let expanded = expand_items_in_window(&self.items, target_date, target_date, view_tz)?;
+            for occ in expanded {
+                if occ.recurrence_master_id.is_none()
+                    || occ.rrule.is_some()
+                    || self.get_item(&occ.id).is_some()
+                    || !is_shiftable_candidate(&occ)
+                {
+                    continue;
+                }
+                if starts_on_or_after(&occ, &tz, target_date, after_minute)? {
+                    item_ids.push(occ.id.clone());
+                    materialized.push(occ);
+                }
             }
         }
 
@@ -188,13 +194,16 @@ impl TokizoraEngine {
             return Ok(self.mutation_result("Shift 0 items".to_string(), Vec::new()));
         }
 
-        self.apply(
-            Command::BulkShift {
-                item_ids,
-                delta_min,
-            },
-            now_ms,
-        )
+        self.apply_with(now_ms, move |items| {
+            items.extend(materialized);
+            execute_command(
+                items,
+                Command::BulkShift {
+                    item_ids,
+                    delta_min,
+                },
+            )
+        })
     }
 
     /// Drains all pending sync operations whose debounce deadline has expired (`<= now_ms`),
@@ -384,6 +393,42 @@ impl TokizoraEngine {
     }
 }
 
+fn is_shiftable_candidate(item: &CalendarItem) -> bool {
+    !item.is_completed
+        && !item.is_cancelled
+        && matches!(item.kind, ItemKind::Event | ItemKind::Task)
+}
+
+/// True when a timed item starts on `target_date` (as seen in `tz` for `FixedUtc`, as wall-clock
+/// for `FloatingLocal`) at or after `after_minute`.
+fn starts_on_or_after(
+    item: &CalendarItem,
+    tz: &TimeZone,
+    target_date: Date,
+    after_minute: u16,
+) -> Result<bool, CoreError> {
+    Ok(match &item.time_mode {
+        TimeMode::FixedUtc { start_utc, .. } => {
+            let ts: Timestamp = start_utc
+                .trim()
+                .parse()
+                .map_err(|e| CoreError::InvalidTimestamp(format!("{start_utc}: {e}")))?;
+            let zoned = ts.to_zoned(tz.clone());
+            let start_min = (zoned.hour() as u16) * 60 + (zoned.minute() as u16);
+            zoned.date() == target_date && start_min >= after_minute
+        }
+        TimeMode::FloatingLocal { start_local, .. } => {
+            let dt: DateTime = start_local
+                .trim()
+                .parse()
+                .map_err(|e| CoreError::InvalidDateTime(format!("{start_local}: {e}")))?;
+            let start_min = (dt.hour() as u16) * 60 + (dt.minute() as u16);
+            dt.date() == target_date && start_min >= after_minute
+        }
+        TimeMode::AllDay { .. } | TimeMode::Unscheduled => false,
+    })
+}
+
 fn items_match_ignoring_sync_state(a: &Option<CalendarItem>, b: &Option<CalendarItem>) -> bool {
     match (a, b) {
         (None, None) => true,
@@ -421,8 +466,14 @@ fn validate_time_mode(time_mode: &TimeMode) -> Result<(), CoreError> {
         TimeMode::FloatingLocal {
             start_local,
             end_local,
-            ..
+            origin_tz,
         } => {
+            validate_floating_wall_clock(start_local)?;
+            validate_floating_wall_clock(end_local)?;
+            if let Some(tz_name) = origin_tz {
+                TimeZone::get(tz_name)
+                    .map_err(|e| CoreError::InvalidTimeZone(format!("{tz_name}: {e}")))?;
+            }
             let start_dt: DateTime = start_local
                 .trim()
                 .parse()
@@ -458,6 +509,29 @@ fn validate_time_mode(time_mode: &TimeMode) -> Result<(), CoreError> {
             Ok(())
         }
         TimeMode::Unscheduled => Ok(()),
+    }
+}
+
+/// Enforces the strict `YYYY-MM-DDTHH:mm[:ss]` wall-clock format for stored `FloatingLocal` values.
+/// jiff alone would silently accept offsets (`+09:00`), zone annotations, or date-only strings and
+/// discard that information, which would corrupt a "pinned" wall-clock time.
+fn validate_floating_wall_clock(value: &str) -> Result<(), CoreError> {
+    let trimmed = value.trim();
+    let time_part = trimmed.split_once('T').map(|(_, t)| t);
+    let ok = match time_part {
+        Some(t) => {
+            !t.is_empty()
+                && t.bytes().all(|c| c.is_ascii_digit() || c == b':' || c == b'.')
+                && !trimmed.contains('[')
+        }
+        None => false,
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(CoreError::InvalidDateTime(format!(
+            "{value}: floating time must be a zone-less YYYY-MM-DDTHH:mm:ss wall-clock"
+        )))
     }
 }
 
@@ -517,7 +591,20 @@ fn execute_command(
             };
             let removed = items.remove(pos);
             let label = format!("Delete \"{}\"", removed.title);
-            Ok((label, vec![item_id]))
+            let mut affected = vec![item_id.clone()];
+            // Deleting a recurring master also removes its stored exceptions/overrides; otherwise
+            // they would linger as ghost one-off items after the series is gone.
+            if removed.recurrence_master_id.is_none() {
+                items.retain(|candidate| {
+                    if candidate.recurrence_master_id.as_deref() == Some(item_id.as_str()) {
+                        affected.push(candidate.id.clone());
+                        false
+                    } else {
+                        true
+                    }
+                });
+            }
+            Ok((label, affected))
         }
         Command::ScheduleItem { item_id, time_mode } => {
             validate_time_mode(&time_mode)?;
