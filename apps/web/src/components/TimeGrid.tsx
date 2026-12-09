@@ -543,7 +543,7 @@ export function TimeGrid({
                         styles.collapseBtn,
                         webViewStyle({ cursor: 'pointer' }),
                         {
-                          top: 4,
+                          top: 22, // sits between the 00:00 and 01:00 labels instead of covering 00:00
                           backgroundColor: tokens.goldSoft,
                           borderColor: tokens.borderHover,
                         },

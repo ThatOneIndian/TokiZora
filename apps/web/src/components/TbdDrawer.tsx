@@ -377,6 +377,7 @@ export function TbdDrawer({
                 <Text
                   style={[
                     styles.sectionLabel,
+                    typography.tabularNumsStyle,
                     { fontFamily: typography.uiFont, color: tokens.textTertiary },
                   ]}
                 >
@@ -391,6 +392,7 @@ export function TbdDrawer({
                 <Text
                   style={[
                     styles.sectionLabel,
+                    typography.tabularNumsStyle,
                     { fontFamily: typography.uiFont, color: tokens.textTertiary },
                   ]}
                 >
