@@ -1,85 +1,160 @@
-# Tokizora (`時空`) — Rust Desktop Architecture Blueprint (`docs/DESKTOP.md`)
+# Tokizora (`時空`) — Desktop (Tauri v2) Build Plan (`docs/DESKTOP.md`)
 
-> **Status:** Blueprint only (deferred beyond Phase 1). Do not scaffold `apps/desktop` until `tokizora-core` and `apps/web` Phase 1 verification passes.
+> **Status:** Plan only. Nothing under `apps/desktop` exists yet. Do not scaffold it, add Tauri/SQLite code, or touch Cargo workspace members until the Round 2 work item that owns it starts. Phase legend used below: **R2** = Round 2 (first Tauri scaffold, must ship), **LATER** = after R2 (kept here so R2 does not paint us into a corner).
+> Visual rules: see [BRAND.md](./BRAND.md). Wire contracts are derived from `crates/tokizora-wasm/src/lib.rs` and `apps/web/src/bridge/CoreBridge.ts` at the base commit. Sync: [SYNC.md](./SYNC.md).
 
-## 1. Architectural Overview & Core Integration
+## 0. Decisions (read first)
 
-Tokizora Desktop targets **macOS, Windows, and Linux** using **Tauri v2** (`apps/desktop/src-tauri`) linking `crates/tokizora-core` **directly in-process**. Because `tokizora-core` enforces `#![forbid(unsafe_code)]` with zero network, filesystem, SQLite, or DOM dependencies, the desktop host embeds `TokizoraEngine` natively with zero WASM/FFI serialization overhead while reusing the `apps/web` React Native Web UI bundle.
+| Topic | Decision | Phase |
+| :--- | :--- | :--- |
+| Shell | **Tauri v2**, crate `apps/desktop/src-tauri` (`tokizora-desktop`), depends on `crates/tokizora-core` **in-process** (no WASM, no FFI) | R2 |
+| Frontend | **Reuse `apps/web`** (Expo Web export, `react-native-web`) unchanged except the bridge layer. No second UI. | R2 |
+| Engine of record | Rust `TokizoraEngine` inside the Tauri process, hydrated from SQLite at startup | R2 |
+| Persistence | `rusqlite` (bundled SQLite), WAL, one DB file in `app_data_dir()` | R2 |
+| Workspace | `apps/desktop/src-tauri` is **excluded** from the root Cargo workspace (own `Cargo.lock`) so `cargo test --workspace` stays pure-Rust and never needs WebKitGTK. Root `Cargo.toml` gets `exclude = ["apps/desktop/src-tauri"]` | R2 |
+| Sync providers | None in R2. A `SyncSink` trait with a no-op implementation is wired to the 5s debounce hook; `tokizora-sync` plugs in later | R2 hook / LATER impl |
+| Native extras (tray agenda, global quick-add, notifications, deep links, `.ics`) | Designed here; build after the R2 core loop passes | LATER |
+| Updater, installers, signing in CI | Documented in section 8; first signed build is an R2 stretch, CI automation is LATER | R2 stretch / LATER |
+
+## 1. Target Layout
 
 ```text
-┌──────────────────────────────────────────────────────────────────────┐
-│ apps/web (React Native Web UI — Yozora / Asazora, Cormorant + Outfit)│
-│   └─ CoreBridgeTransport (interface)                                 │
-│        ├─ Web:     WasmEngine (crates/tokizora-wasm)                 │
-│        └─ Desktop: TauriCoreTransport (window.__TAURI__.core.invoke) │
-└────────────────────────────────┬─────────────────────────────────────┘
-                                 │ IPC (JSON commands, coarse-grained)
-┌────────────────────────────────▼─────────────────────────────────────┐
-│ apps/desktop/src-tauri (Rust Process)                                │
-│  ├─ DesktopState                                                     │
-│  │   ├─ engine: RwLock<TokizoraEngine>   (crates/tokizora-core)      │
-│  │   ├─ db: Mutex<rusqlite::Connection>  (WAL mode SQLite)           │
-│  │   └─ sync: Arc<SyncCoordinator>       (crates/tokizora-sync)      │
-│  ├─ tauri-plugin-global-shortcut        (Cmd+K / Ctrl+Shift+K)       │
-│  ├─ TrayIcon / NSPanel                   (Agenda popover)            │
-│  ├─ tauri-plugin-notification            (Prep & Travel alerts)      │
-│  └─ keyring                              (OS Credential Store)       │
-└──────────────────────────────────────────────────────────────────────┘
+tokizora/
+├── Cargo.toml                         # members unchanged; adds exclude = ["apps/desktop/src-tauri"]
+├── crates/tokizora-core | tokizora-wasm   # untouched
+├── apps/
+│   ├── web/                           # reused as the desktop UI
+│   │   └── src/bridge/                # R2 adds CoreTransport.ts, WasmTransport.ts, TauriTransport.ts, createBridge.ts
+│   └── desktop/                       # NEW in R2
+│       ├── package.json               # devDeps: @tauri-apps/cli; scripts: tauri, dev, build
+│       └── src-tauri/
+│           ├── Cargo.toml             # tokizora-core = { path = "../../../crates/tokizora-core" }, tauri 2, rusqlite (bundled), serde, serde_json
+│           ├── Cargo.lock
+│           ├── build.rs
+│           ├── tauri.conf.json        # frontendDist = ../../web/dist, devUrl = http://localhost:8081
+│           ├── capabilities/default.json
+│           ├── icons/                 # generated from TokizoraIcon (BRAND.md section 4)
+│           ├── migrations/0001_local.sql
+│           └── src/
+│               ├── main.rs            # calls tokizora_desktop_lib::run()
+│               ├── lib.rs             # Builder, plugin registration, state setup
+│               ├── state.rs           # DesktopState
+│               ├── error.rs           # IpcError ({kind, message})
+│               ├── commands.rs        # the IPC surface in section 3
+│               ├── db.rs              # rusqlite repo + migrations
+│               ├── debounce.rs        # 5s sync-debounce task (section 6)
+│               └── clock.rs           # now_ms() from SystemTime
+└── docs/
 ```
 
-### Swapping `WasmEngine` Behind `CoreBridge`
-In `apps/web/src/bridge/CoreBridge.ts`, `CoreBridge` currently wraps `WasmEngine` and `StorageAdapter` (`localStorage` under `SNAPSHOT_STORAGE_KEY = 'tokizora.v1.snapshot'` and `PREFERENCES_STORAGE_KEY = 'tokizora.v1.preferences'`). To share the entire UI codebase without conditional rendering in components:
+### Why reuse `apps/web` (evaluation)
 
-1. Extract an async-capable `CoreBridgeTransport` interface in `apps/web/src/bridge/` covering the coarse-grained engine surface (`getVersion`, `projectDay`, `projectRange`, `listItems`, `listUnscheduled`, `getItem`, `parseQuickAdd`, `applyCommand`, `bulkShiftRemaining`, `undo`, `redo`, `flushDueSync`, `pendingSyncOperations`, `canUndo`, `canRedo`, `pendingSyncCount`, `nextSyncDeadlineMs`, `exportSnapshot`, `exportSnapshotJson`), plus lifecycle/preferences hooks (`resetDemoData`, `getPreferences`, `updatePreferences`, `dispose`).
-2. Keep `WasmEngine` + `localStorage` as the browser transport (`tokizora.hoshizora.app`) and add `TauriCoreTransport` calling `invoke('tokizora_...', args)` when `isTauri()` is detected (`getPreferences` / `updatePreferences` read/write the SQLite `preferences` table instead of `PREFERENCES_STORAGE_KEY`, `resetDemoData` re-seeds `TokizoraEngine` and SQLite, and `dispose` releases IPC listeners rather than calling `WasmEngine.free()`).
-3. On desktop, `CoreBridge.create()` skips `initWasm()` and `localStorage` snapshot hydration (`SNAPSHOT_STORAGE_KEY`)—state is hydrated directly from SQLite into `TokizoraEngine` at Rust startup.
+- `npm --prefix apps/web run build:web` (`expo export --platform web`) emits a static `dist/` that loads the WASM from the root-relative URL `/wasm/tokizora_wasm_bg.wasm` (the `initWasm` default; `scripts/build-wasm.mjs` copies the binary to `apps/web/public/wasm/`). Tauri serves `frontendDist` from the app origin, so root-relative paths keep working unchanged. (On desktop the WASM is not loaded at all once the Tauri transport is active.)
+- `apps/web/metro.config.js` already disables Watchman (macOS `Documents` EPERM crash). Keep that when `expo start --web` is the Tauri `devUrl` server.
+- Pros: one UI, one theme (`theme/tokens.ts`), one test suite. Cons: WebView engines differ (WKWebView, WebView2, WebKitGTK). `backdrop-filter` needs the `-webkit-` prefix (already emitted by `glassBlurStyle`); WebKitGTK blur can be slow, so the documented fallback is `glassStrong` without blur (BRAND.md section 5.7).
+- Rejected for R2: a separate Rust-native GUI (GPUI/Slint/Iced). Kept as the LATER migration path (section 11).
 
-### In-Process `TokizoraEngine` State Management
-Hold `TokizoraEngine` in Tauri managed state alongside the SQLite handle:
+## 2. Transport Swap: `CoreBridge` Gets a Tauri-IPC Transport
+
+### 2.1 What exists at base
+
+`apps/web/src/bridge/CoreBridge.ts` exports a **class** `CoreBridge` (not an interface) with a private constructor and `static async create(options)`. It owns a `WasmEngine`, a synchronous `StorageAdapter` (`getItem/setItem/removeItem`, default: guarded `localStorage`), and `UserPreferences`. Persistence keys: `SNAPSHOT_STORAGE_KEY = 'tokizora.v1.snapshot'`, `PREFERENCES_STORAGE_KEY = 'tokizora.v1.preferences'`. Its public methods are **synchronous**:
+
+`getVersion, projectDay, projectRange, listItems, listUnscheduled, getItem, parseQuickAdd, applyCommand, bulkShiftRemaining, undo, redo, canUndo, canRedo, pendingSyncCount, pendingSyncOperations, nextSyncDeadlineMs, flushDueSync, exportSnapshotJson, exportSnapshot, getPreferences, updatePreferences, resetDemoData, dispose`.
+
+Tauri IPC (`invoke`) is **asynchronous**. That is the central design constraint.
+
+### 2.2 Design (R2)
+
+1. Add `apps/web/src/bridge/CoreTransport.ts`: an **async** interface covering the engine surface exactly as exported by `WasmEngine` (section 3): same method names, same argument order, `Promise<T>` returns. Types are re-used from `bridge/CoreBridge.ts` (`CalendarItem`, `Command`, `EngineMutationResult`, ...).
+2. `WasmTransport` wraps the existing `WasmEngine`. `TauriTransport` calls `invoke('tokizora_<snake_name>', args)` from `@tauri-apps/api/core` (dynamic `import()` so the browser build never bundles it).
+3. `createBridge()` picks the transport: Tauri when `isTauri()` (exported by `@tauri-apps/api/core`) is true, otherwise WASM. The WASM path must behave exactly as today (all current `apps/web/src/__tests__/bridge*.test.ts` stay green).
+4. **Keep the React-facing surface synchronous by caching.** `useTokizoraEngine` currently reads synchronously. Recommended: an async facade that, after every awaited mutation, refreshes a small cache (`listItems`, `canUndo`, `canRedo`, `pendingSyncCount`, `nextSyncDeadlineMs`) and exposes the same getter names; projections (`projectDay` / `projectRange`) become awaited calls inside the hook's effect keyed by its `revision` counter. This change lives in `apps/web` (web area) and must be coordinated; the desktop crate depends only on the IPC contract in section 3.
+5. `getPreferences` / `updatePreferences` on desktop go through `tokizora_get_preferences` / `tokizora_update_preferences` (SQLite `preferences` table). The same sanitisation rules as `sanitizePreferences` in `CoreBridge.ts` apply (valid IANA zone, at most `MAX_SECONDARY_TIMEZONES = 3` secondary zones, theme `yozora | asazora`, view mode `day | week | rolling4w`).
+6. On desktop, `CoreBridge.create()` skips `initWasm()` and `localStorage` hydration. `dispose()` is a no-op for the IPC transport. `resetDemoData(seed?)` maps to `tokizora_reset_engine` (section 3), which replaces both the engine and the SQLite contents.
+7. Errors: `WasmEngine` throws a JS `Error` with `.kind: CoreErrorKind` (`TokizoraWasmError`). `TauriTransport` converts the `{ kind, message }` rejection (section 4) into the same `Error` shape so UI code is transport-agnostic.
+
+### 2.3 Fallback if the async refactor slips
+
+Run the **existing WASM engine inside the WebView** and use Tauri only for persistence: implement a `StorageAdapter` (already injectable via `CoreBridgeOptions.storage`) that is pre-warmed asynchronously at startup (`tokizora_storage_get_all` into an in-memory map) and writes behind via `invoke('tokizora_storage_set', { key, value })`. No UI refactor, but the Rust engine would not own state, so tray/notification features (LATER) would need a second hydration. Prefer 2.2; keep this as an escape hatch only.
+
+## 3. IPC Command Table (1:1 with the WASM export surface)
+
+Naming rule: Rust `#[tauri::command] fn tokizora_<snake_case>`; JS `invoke('tokizora_<snake_case>', args)`. Tauri maps **camelCase JS argument keys to snake_case Rust parameters** by default, so request JSON uses the same camelCase keys as `WasmEngine`'s parameters. Response JSON is the same serde output as the WASM boundary: all core types use `#[serde(rename_all = "camelCase")]`, and tagged enums use `kind`.
+
+`nowMs` is optional everywhere. **On desktop an omitted `nowMs` must resolve to `SystemTime` epoch milliseconds**: the core-side default in `tokizora-wasm` (`default_now_ms`) returns `0` off `wasm32`, so the Tauri handler must not reuse it. UniFFI adapters have the same obligation ([IOS.md](./IOS.md)).
+
+Type names are the TS names from `tokizora_wasm.d.ts` / `bridge/CoreBridge.ts`.
+
+| # | IPC command | `WasmEngine` / free fn | Request JSON (`invoke` args) | Response JSON | Notes |
+| :-- | :--- | :--- | :--- | :--- | :--- |
+| 1 | `tokizora_version` | `getVersion` / `wasm_version` | `{}` | `string` (`core_version()`, `"0.1.0"` at base) | |
+| 2 | `tokizora_project_day` | `projectDay` | `{ dateStr: "YYYY-MM-DD", viewTz: string, quietHours?: QuietHoursConfig \| null }` | `ProjectedDay` | `QuietHoursConfig = { startMin?, endMin?, collapsed?, seamPx?, pxPerHour? }`, defaults `0, 360, true, 28, 64` |
+| 3 | `tokizora_project_range` | `projectRange` | `{ startDate, endDate, viewTz, quietHours? }` | `ProjectedRange` | inclusive dates; recurrence expands only inside this window |
+| 4 | `tokizora_list_items` | `listItems` | `{}` | `CalendarItem[]` | |
+| 5 | `tokizora_list_unscheduled` | `listUnscheduled` | `{}` | `CalendarItem[]` | TBD / unscheduled backlog |
+| 6 | `tokizora_get_item` | `getItem` | `{ itemId: string }` | `CalendarItem \| null` | |
+| 7 | `tokizora_parse_quick_add` | `parseQuickAdd` (engine method and free fn) | `{ input: string, referenceLocal: "YYYY-MM-DDTHH:mm:ss", viewTz: string }` | `ParsedQuickAdd` = `{ draft: CalendarItem, tokens: ParsedToken[], summary: string }` | pure, no engine state |
+| 8 | `tokizora_apply_command` | `applyCommand` | `{ command: Command, nowMs?: number \| null }` | `EngineMutationResult` | `Command`: `{kind:"createItem",item}`, `{kind:"updateItem",item}`, `{kind:"deleteItem",itemId}`, `{kind:"scheduleItem",itemId,timeMode}`, `{kind:"bulkShift",itemIds,deltaMin}` |
+| 9 | `tokizora_bulk_shift_remaining` | `bulkShiftRemaining` | `{ dateStr, afterMinute: 0..65535, deltaMin: i32, viewTz, nowMs? }` | `EngineMutationResult` | atomic single `BulkShift`; non-integer / out-of-range -> `invalidArgument` |
+| 10 | `tokizora_undo` | `undo` | `{ nowMs? }` | `EngineMutationResult \| null` | `null` when nothing to undo |
+| 11 | `tokizora_redo` | `redo` | `{ nowMs? }` | `EngineMutationResult \| null` | |
+| 12 | `tokizora_flush_due_sync` | `flushDueSync` | `{ nowMs? }` | `PendingSyncOperation[]` | drains ops with `deadlineMs <= nowMs`; flips `pendingPush` to `clean` |
+| 13 | `tokizora_pending_sync_operations` | `pendingSyncOperations` | `{}` | `PendingSyncOperation[]` | `{ itemId, kind: "upsert" \| "delete", item: CalendarItem \| null, deadlineMs }` |
+| 14 | `tokizora_can_undo` | `canUndo` | `{}` | `boolean` | |
+| 15 | `tokizora_can_redo` | `canRedo` | `{}` | `boolean` | |
+| 16 | `tokizora_pending_sync_count` | `pendingSyncCount` | `{}` | `number` | |
+| 17 | `tokizora_next_sync_deadline_ms` | `nextSyncDeadlineMs` | `{}` | `number \| null` | |
+| 18 | `tokizora_export_snapshot` | `exportSnapshot` | `{}` | `EngineSnapshot` = `{ version?: number, items: CalendarItem[] }` | |
+| 19 | `tokizora_export_snapshot_json` | `exportSnapshotJson` | `{}` | `string` | |
+| 20 | `tokizora_load_snapshot` | `WasmEngine.fromSnapshot` | `{ snapshot: string \| EngineSnapshot }` | `void` | replaces engine + SQLite contents (import / restore) |
+| 21 | `tokizora_reset_engine` | `new WasmEngine(initialItems)` (used by `resetDemoData`) | `{ initialItems?: CalendarItem[] \| null }` | `CalendarItem[]` | clears history and pending sync; rewrites SQLite |
+| 22 | `tokizora_get_preferences` | `CoreBridge.getPreferences` | `{}` | `UserPreferences` = `{ theme, viewTz, secondaryTimeZones, viewMode, quietHoursCollapsed, tbdDrawerOpen }` | bridge-level, not an engine export |
+| 23 | `tokizora_update_preferences` | `CoreBridge.updatePreferences` | `{ patch: Partial<UserPreferences> }` | `UserPreferences` | sanitised; same primary/secondary swap rule as `CoreBridge.updatePreferences` |
+
+`EngineMutationResult` = `{ undoLabel: string, affectedIds: string[], pendingSyncDeadlineMs: number | null, canUndo: boolean, canRedo: boolean, pendingSyncCount: number }`. Rows 22-23 are the only commands without a `WasmEngine` twin. LATER additions (not R2): `tokizora_list_pending_outbox`, `tokizora_ack_sync` (once `tokizora-sync` exists).
+
+### Rust handler shape (R2)
 
 ```rust
-use std::sync::{Mutex, RwLock};
-use rusqlite::Connection;
-use tokizora_core::{
-    parse_quick_add, Command, EngineMutationResult, ParsedQuickAdd,
-    ProjectedDay, ProjectedRange, QuietHoursConfig, TokizoraEngine,
-};
-
 pub struct DesktopState {
-    pub engine: RwLock<TokizoraEngine>,
-    pub db: Mutex<Connection>,
+    pub engine: std::sync::RwLock<tokizora_core::TokizoraEngine>,
+    pub db: std::sync::Mutex<rusqlite::Connection>,
+    pub debounce: DebounceHandle,           // section 6
 }
 
 #[tauri::command]
-pub fn tokizora_project_day(
+pub fn tokizora_apply_command(
     state: tauri::State<'_, DesktopState>,
-    date_str: String,
-    view_tz: String,
-    quiet_hours: Option<QuietHoursConfig>,
-) -> Result<ProjectedDay, tokizora_core::CoreError> {
-    let engine = state.engine.read().expect("engine lock poisoned");
-    engine.project_day(&date_str, &view_tz, quiet_hours.unwrap_or_default())
-}
-
-#[tauri::command]
-pub fn tokizora_parse_quick_add(
-    input: String,
-    reference_local: String,
-    view_tz: String,
-) -> Result<ParsedQuickAdd, tokizora_core::CoreError> {
-    parse_quick_add(&input, &reference_local, &view_tz)
+    app: tauri::AppHandle,
+    command: tokizora_core::Command,
+    now_ms: Option<i64>,
+) -> Result<tokizora_core::EngineMutationResult, IpcError> {
+    let now = now_ms.unwrap_or_else(clock::now_ms);   // never core's wasm-only default of 0
+    let mut engine = state.engine.write().map_err(IpcError::poisoned)?;
+    let before = engine.clone();                       // restores on DB failure
+    let res = engine.apply(command, now)?;             // CoreError -> IpcError via From
+    if let Err(e) = state.persist(&engine, &res.affected_ids, now) {
+        *engine = before;                              // keep engine and SQLite identical
+        return Err(e);
+    }
+    state.debounce.rearm(&app, engine.next_sync_deadline_ms());
+    Ok(res)
 }
 ```
 
-> **Error serialization:** `tokizora_core::CoreError` already implements `Serialize` with `#[serde(tag = "kind", content = "message", rename_all = "camelCase")]`, producing the 10 core `CoreErrorKind` discriminants (`invalidTimeZone`, `invalidTimestamp`, `invalidDateTime`, `invalidDate`, `invalidTimeRange`, `invalidRecurrenceRule`, `itemNotFound`, `invalidCommand`, `parseError`, `serializationError`) expected by `CoreBridge.ts` and `TokizoraWasmError` (with `invalidArgument` reserved as the 11th `CoreErrorKind` discriminant for boundary validation in `WasmEngine` / `TauriCoreTransport`).
+Read-only commands take `read()`. Every mutating command (`apply_command`, `bulk_shift_remaining`, `undo`, `redo`, `flush_due_sync`, `load_snapshot`, `reset_engine`) takes `write()` and uses the same persist-then-rearm sequence.
 
----
+## 4. Error Contract
 
-## 2. Local SQLite Persistence (`rusqlite` + WAL Mode)
+- `tokizora_core::CoreError` already implements `Serialize` as `{ "kind": <camelCase>, "message": <string> }` (`#[serde(tag = "kind", content = "message", rename_all = "camelCase")]`). The 10 kinds: `invalidTimeZone`, `invalidTimestamp`, `invalidDateTime`, `invalidDate`, `invalidTimeRange`, `invalidRecurrenceRule`, `itemNotFound`, `invalidCommand`, `parseError`, `serializationError`. The WASM layer adds an 11th, boundary-only kind `invalidArgument` (`CoreErrorKind` in `tokizora_wasm.d.ts`).
+- `IpcError` (new, `error.rs`) serializes as `{ kind: CoreErrorKind, message: string }` and implements `From<CoreError>`, `From<rusqlite::Error>`, and lock-poison. Argument deserialisation failures (Tauri rejects with a plain string before the handler runs) are mapped to `invalidArgument` in `TauriTransport`. SQLite failures map to `serializationError` with a `storage:` message prefix in R2; a dedicated `storageError` kind would require extending `CoreErrorKind` on every platform and is intentionally not added.
+- `TauriTransport` throws `Object.assign(new Error(message), { kind })` so `error.kind` matches `TokizoraWasmError.kind` and the existing bridge QA tests can run against both transports.
 
-Desktop storage uses **SQLite** via `rusqlite` (bundled SQLCipher optional for encrypted-at-rest local caches) stored in Tauri's `app_data_dir()` (`tokizora.db`).
+## 5. SQLite Persistence Plan (R2)
 
-### Connection Pragmas
+`rusqlite` with the `bundled` feature (no system SQLite), file `<app_data_dir>/tokizora.db`.
+
 ```sql
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
@@ -87,54 +162,181 @@ PRAGMA foreign_keys = ON;
 PRAGMA busy_timeout = 5000;
 ```
 
-### Local Schema Mirroring `supabase/migrations/0001_initial_schema.sql`
-The local SQLite schema mirrors the canonical Postgres tables verbatim so `tokizora-sync` maps rows 1:1 without lossy translation:
-- `connected_accounts` (`id`, `user_id`, `provider`, `provider_account_id`, `account_email`, `display_name`, `vault_secret_id`, `scopes`, `status`, `last_synced_at`, `last_error`)
-- `calendars` (`id`, `user_id`, `connected_account_id`, `external_calendar_id`, `name`, `description`, `color_hex`, `default_time_zone`, `is_primary`, `is_visible`, `is_read_only`, `google_sync_token`, `google_channel_id`, `google_channel_expiration`, `ms_delta_link`, `ms_subscription_id`, `ms_subscription_expiration`, `caldav_url`, `caldav_ctag`, `last_synced_at`)
-- `calendar_items` (`id`, `user_id`, `calendar_id`, `external_id`, `ical_uid`, `etag`, `item_kind`, `title`, `notes`, `location`, `time_mode`, `start_utc`, `end_utc`, `start_local`, `end_local`, `origin_tz`, `start_date`, `end_date`, `prep_min`, `travel_min`, `recovery_min`, `checklist`, `color_hex`, `rrule`, `recurrence_master_id`, `original_start_utc`, `is_cancelled`, `is_completed`, `sync_state`, `mirror_origin_item_id`, `mirror_origin_key`, `fuzzy_dedup_hash`)
-- `item_dedup_links`, `privacy_mirror_rules`, `mirror_instances`, and `sync_outbox` (`id`, `user_id`, `calendar_id`, `item_id`, `target_item_id`, `operation`, `payload`, `idempotency_key`, `not_before_at`, `attempt_count`, `last_error`, `processed_at`, `cancelled_at`).
-- Plus a desktop-only `preferences` key-value table replacing `PREFERENCES_STORAGE_KEY` (`theme`, `viewTz`, `viewMode`, `quietHoursCollapsed`, `tbdDrawerOpen`).
+Migrations: `PRAGMA user_version` + embedded `migrations/NNNN_*.sql` run in order at startup; never edit a shipped migration.
 
-### Atomic Mutation + Outbox Transaction Pattern
-Every mutating Tauri command (`apply_command`, `bulk_shift_remaining`, `undo`, `redo`) runs under a single write flow so SQLite and in-memory `TokizoraEngine` never diverge:
+### 5.1 Local schema (`migrations/0001_local.sql`)
 
-1. Acquire `engine.write()` and apply `engine.apply(cmd, now_ms)` (or `undo(now_ms)` / `redo(now_ms)` / `bulk_shift_remaining(...)`).
-2. Inside a single `rusqlite::Transaction`:
-   - Upsert or delete affected `calendar_items` rows identified by `EngineMutationResult.affected_ids`.
-   - For items still in `engine.pending_sync_operations()`, upsert `sync_outbox` rows with `not_before_at = deadline_ms` (where `deadline_ms = now_ms + SYNC_GRACE_WINDOW_MS` = `+5000ms`).
-   - For items **removed** from `pending_sync_operations()` due to `undo(now_ms)` within the 5-second grace window, set `cancelled_at = now_ms` on any un-processed `sync_outbox` rows for those `item_id`s.
-3. Commit the SQLite transaction; if SQLite commit fails, roll back the in-memory `TokizoraEngine` by restoring a pre-mutation `engine.clone()` (preserving `CommandHistory` and `pending_sync` without polluting the redo stack) and return `CoreError::SerializationError`.
-4. Schedule a Rust timer (`tokio::time::sleep_until`) at `next_sync_deadline_ms()` to call `engine.flush_due_sync(now_ms)` and wake `SyncCoordinator`.
+Local tables intentionally track `supabase/migrations/0001_initial_schema.sql` column names so a future sync layer maps rows 1:1, with these **deliberate differences**: no `user_id`/RLS (single local user); **`id` and `calendar_id` are `TEXT`** because core ids are free-form strings (seed ids look like `seed-ctx-q4-sprint`, the default calendar id is `"local"`); enums use the Postgres snake_case spelling; booleans are `INTEGER 0/1`.
 
----
+```sql
+CREATE TABLE calendar_items (
+  id                    TEXT PRIMARY KEY,
+  calendar_id           TEXT NOT NULL DEFAULT 'local',
+  external_id           TEXT,
+  ical_uid              TEXT,
+  etag                  TEXT,                       -- sync-only sidecar, not in core CalendarItem
+  item_kind             TEXT NOT NULL CHECK (item_kind IN ('context','event','task','tbd_draft')),
+  title                 TEXT NOT NULL,
+  notes                 TEXT NOT NULL DEFAULT '',
+  location              TEXT NOT NULL DEFAULT '',
+  time_mode             TEXT NOT NULL DEFAULT 'unscheduled'
+                          CHECK (time_mode IN ('fixed_utc','floating_local','all_day','unscheduled')),
+  start_utc             TEXT, end_utc TEXT,         -- RFC 3339 strings exactly as core stores them
+  start_local           TEXT, end_local TEXT,       -- YYYY-MM-DDTHH:mm:ss, no offset
+  origin_tz             TEXT,
+  start_date            TEXT, end_date TEXT,        -- YYYY-MM-DD, inclusive
+  prep_min              INTEGER NOT NULL DEFAULT 0, -- u16 in core
+  travel_min            INTEGER NOT NULL DEFAULT 0,
+  recovery_min          INTEGER NOT NULL DEFAULT 0,
+  checklist             TEXT NOT NULL DEFAULT '[]', -- JSON [{id,label,done}]
+  color_hex             TEXT,
+  rrule                 TEXT,
+  recurrence_master_id  TEXT,                       -- exception overrides point at the master
+  original_start_utc    TEXT,
+  is_cancelled          INTEGER NOT NULL DEFAULT 0,
+  is_completed          INTEGER NOT NULL DEFAULT 0,
+  sync_state            TEXT NOT NULL DEFAULT 'local_only'
+                          CHECK (sync_state IN ('local_only','clean','pending_push','conflict')),
+  position              INTEGER NOT NULL,           -- preserves Vec order of engine.list_items()
+  updated_at_ms         INTEGER NOT NULL
+);
+CREATE INDEX calendar_items_master_idx ON calendar_items (recurrence_master_id);
+CREATE INDEX calendar_items_kind_idx   ON calendar_items (item_kind, time_mode);
 
-## 3. Native OS Integrations
+CREATE TABLE sync_outbox (                         -- created in R2, consumed LATER (SYNC.md)
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id         TEXT,
+  operation       TEXT NOT NULL CHECK (operation IN ('upsert','delete')),
+  payload         TEXT NOT NULL DEFAULT '{}',       -- serialized PendingSyncOperation
+  idempotency_key TEXT NOT NULL UNIQUE,
+  not_before_ms   INTEGER NOT NULL,                 -- = PendingSyncOperation.deadlineMs
+  attempt_count   INTEGER NOT NULL DEFAULT 0,
+  last_error      TEXT,
+  processed_at_ms INTEGER,
+  cancelled_at_ms INTEGER
+);
+CREATE INDEX sync_outbox_active_idx ON sync_outbox (not_before_ms)
+  WHERE processed_at_ms IS NULL AND cancelled_at_ms IS NULL;
 
-| Capability | Crate / Plugin | Behavior & `tokizora-core` Hook |
+CREATE TABLE preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- theme, viewTz, secondaryTimeZones (JSON), viewMode, quietHoursCollapsed, tbdDrawerOpen
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);         -- snapshot_version, seeded
+```
+
+Deferred to LATER (created when `tokizora-sync` lands): `connected_accounts`, `calendars`, `item_dedup_links`, `privacy_mirror_rules`, `mirror_instances` and the provider sync-token columns, copied from the Supabase migration. In R2 a single implicit calendar `local` exists.
+
+### 5.2 Core model to columns
+
+| Core field (`CalendarItem`, camelCase JSON) | Column | Conversion |
 | :--- | :--- | :--- |
-| **Global Quick-Add** | `tauri-plugin-global-shortcut` | Registers `CmdOrCtrl+Shift+K` (or user-configured `Cmd+K` when focused / global hotkey). Opens a frameless translucent `QuickAddWindow` (`transparent: true`, macOS vibrancy) pre-focused on the NLP input, calling `tokizora_parse_quick_add` on every keystroke and committing via `Command::CreateItem`. |
-| **Menu Bar / System Tray Agenda** | Tauri `TrayIconBuilder` + `tauri-plugin-positioner` | Displays next upcoming event title + countdown (`tabular-nums`) in the macOS status bar (`22px` monochrome `時空` template icon). Clicking opens a compact `360x480` popover calling `project_day(today, view_tz, QuietHoursConfig::default())`, showing `context_ribbons`, the `✦ 6 quiet hours` seam when collapsed, and upcoming `ProjectedTimedItem` rows with buffer badges. |
-| **Buffer-Aware Departure Alerts** | `tauri-plugin-notification` + background timer | Projects the next 24 hours via `project_range`, computing departure triggers at `start_min - (prep_min + travel_min)` (`effective_start_min`). Fires OS notifications: `"Leave in 5m for Dentist (25m travel + 10m prep)"`, with an action button to invoke `bulk_shift_remaining(..., +15, ...)` directly from the notification! |
-| **OS Keychain Secrets** | `keyring` crate | Stores Supabase refresh tokens and local encryption keys in macOS Keychain, Windows Credential Manager, or Linux Secret Service (D-Bus). OAuth provider tokens live server-side in Supabase Vault (`connected_accounts.vault_secret_id`) when cloud sync is enabled, or in OS keychain for local-only CalDAV accounts. |
-| **Deep Links & `.ics` File Import** | `tauri-plugin-deep-link` + `tauri::ipc` | Handles `tokizora://` OAuth callbacks and double-clicked `.ics` files, parsing `VEVENT`s into `Command::CreateItem`. |
+| `id`, `calendarId`, `externalId`, `icalUid` | `id`, `calendar_id`, `external_id`, `ical_uid` | direct |
+| `kind` (`context \| event \| task \| tbdDraft`) | `item_kind` (`context \| event \| task \| tbd_draft`) | camelCase to snake_case |
+| `title`, `notes`, `location` | same | direct (`null` normalised to `''`, like core's `deserialize_null_string`) |
+| `timeMode.kind` (`fixedUtc \| floatingLocal \| allDay \| unscheduled`) | `time_mode` (`fixed_utc \| floating_local \| all_day \| unscheduled`) | camelCase to snake_case |
+| `timeMode.startUtc` / `endUtc` | `start_utc` / `end_utc` | strings as-is (never re-format; undo must be byte-identical) |
+| `timeMode.startLocal` / `endLocal` / `originTz` | `start_local` / `end_local` / `origin_tz` | strings as-is |
+| `timeMode.startDate` / `endDate` | `start_date` / `end_date` | inclusive dates |
+| `buffers.prepMin` / `travelMin` / `recoveryMin` | `prep_min` / `travel_min` / `recovery_min` | `u16` to INTEGER |
+| `checklist` | `checklist` | JSON text |
+| `colorHex` | `color_hex` | direct |
+| `rrule`, `recurrenceMasterId`, `originalStartUtc`, `isCancelled` | `rrule`, `recurrence_master_id`, `original_start_utc`, `is_cancelled` | master and exception overrides stored as rows; expansion stays in core, viewport-only |
+| `isCompleted` | `is_completed` | bool to 0/1 |
+| `syncState` (`localOnly \| clean \| pendingPush \| conflict`) | `sync_state` (`local_only \| clean \| pending_push \| conflict`) | camelCase to snake_case |
 
----
+Everything Tokizora-specific (`buffers`, `checklist`, `kind`, floating times, `originTz`) lives only in these first-class columns (sidecar pattern); nothing is ever written into an external `notes` / `description` field.
 
-## 4. Architectural Evaluation: Pure Rust Native GUI Alternatives
+### 5.3 Mutation + persistence transaction (R2)
 
-While Tauri v2 minimizes time-to-ship by sharing `apps/web` behind `CoreBridge`, Tokizora's strict separation between `tokizora-core` and presentation makes a future pure-Rust native GUI migration clean. Below is the engineering trade-off analysis:
+For every mutating command, under the engine write lock:
 
-| Dimension | **Tauri v2** (Recommended) | **GPUI** (Zed's GPU UI) | **Slint** | **Iced** |
+1. `before = engine.clone()`; run the core call with `now = nowMs ?? clock::now_ms()`.
+2. Open a `rusqlite::Transaction`:
+   - For each id in `EngineMutationResult.affectedIds`: `engine.get_item(id)` then upsert the row, or `DELETE` when it returns `None`. Rewrite `position` for all rows when order changed (create/delete).
+   - Reconcile `sync_outbox`: for each op in `engine.pending_sync_operations()`, upsert the active row for that `item_id` with `not_before_ms = op.deadlineMs`; for every active outbox row whose `item_id` is **no longer** in `pending_sync_operations()` (an undo returned it to baseline), set `cancelled_at_ms = now`.
+3. Commit. On any SQLite error: roll back, restore `*engine = before`, return `IpcError { kind: "serializationError", message: "storage: ..." }`.
+4. `debounce.rearm(...)` (section 6).
+
+Cold start: read all rows ordered by `position`, then `TokizoraEngine::with_items(items)`. History and the pending-sync map are intentionally **not** persisted (runtime state in core). First launch with an empty DB: the frontend calls `tokizora_reset_engine` with the demo seed (same as web's `resetDemoData`); product default for R2 is to seed demo data like web.
+
+## 6. The 5-Second Sync-Debounce Hook (R2)
+
+Core contract: `SYNC_GRACE_WINDOW_MS = 5000`; `apply` / `undo` / `redo` / `bulk_shift_remaining` set or keep a per-item deadline `now + 5000`; an `undo` that restores an item's baseline removes it from the pending map (so it never flushes); `flush_due_sync(now)` drains ops with `deadline <= now` and flips `pendingPush` to `clean` (`localOnly` stays).
+
+Rust side (`debounce.rs`), mirroring `useTokizoraEngine`'s timer (`setTimeout(nextSyncDeadlineMs - Date.now() + 30`, minimum 25 ms):
+
+1. `DebounceHandle::rearm(app, deadline: Option<i64>)` cancels the previous `tauri::async_runtime` task and, if `Some(deadline)`, sleeps `max(25, deadline - now + 30)` ms.
+2. On wake: take `engine.write()`, `ops = engine.flush_due_sync(now)`, persist the status changes (items now `clean`), mark matching outbox rows `processed_at_ms` (R2 no-op sink), emit the Tauri event `tokizora://sync-flushed` carrying `PendingSyncOperation[]`, then `rearm` again if deadlines remain.
+3. `trait SyncSink { fn dispatch(&self, ops: Vec<PendingSyncOperation>); }` with `NoopSink` in R2. LATER: `tokizora-sync`'s `OutboxDispatcher` implements it ([SYNC.md](./SYNC.md)).
+4. The frontend keeps the 5s Undo-toast countdown (`BulkShiftBar`); it may listen to `tokizora://sync-flushed` to refresh `pendingSyncCount` instead of polling.
+
+Acceptance tests (Rust, in `src-tauri`): apply, then `pending_sync_count == 1`; `undo` inside the window gives `pending_sync_count == 0` and the outbox row has `cancelled_at_ms`; apply again, advance the clock 5 s, exactly one `upsert` flushes and the item is `clean`.
+
+## 7. Native OS Integrations (LATER, after the R2 core loop)
+
+| Capability | Plugin / crate | Behaviour |
+| :--- | :--- | :--- |
+| Global quick-add | `tauri-plugin-global-shortcut` | `CmdOrCtrl+Shift+K` opens a frameless translucent quick-add window (`transparent`, macOS vibrancy): `tokizora_parse_quick_add` per keystroke, `tokizora_apply_command({ kind: "createItem" })` on Enter |
+| Menu-bar / tray agenda | Tauri `TrayIconBuilder` (+ positioner) | monochrome `時空` template icon; popover calls `tokizora_project_day` for today and renders context ribbons, the `✦ 6 quiet hours` seam, and title pills (BRAND.md) |
+| Departure alerts | `tauri-plugin-notification` + timer | project the next 24h with `tokizora_project_range`; fire at `effectiveStartMin` (`startMin - (prepMin + travelMin)`); action "Running late +15m" calls `tokizora_bulk_shift_remaining` |
+| Secrets | `keyring` | Supabase refresh token / local encryption key; provider tokens live in Supabase Vault (`connected_accounts.vault_secret_id`) |
+| Deep links, `.ics` import | `tauri-plugin-deep-link`, file association | `tokizora://` callbacks; `.ics` `VEVENT` to `createItem` commands |
+| Auto-update | `tauri-plugin-updater` | signed update manifests (section 8) |
+
+Capabilities (`capabilities/default.json`): grant `core:default` plus only the plugins in use. App commands from section 3 are allowed for the main window. No `fs`, `shell`, or `http` plugin in R2.
+
+## 8. Packaging, Signing, Notarization
+
+Verify flag names against the Tauri v2 docs of the pinned version when implementing. All credentials are CI secrets or the developer's keychain; never commit them.
+
+| Platform | Artifacts (`bundle.targets`) | Signing / notarization | Prereqs |
+| :--- | :--- | :--- | :--- |
+| macOS (arm64 + x64, `--target universal-apple-darwin`) | `.app`, `.dmg` | **Developer ID Application** certificate (`APPLE_CERTIFICATE` base64 p12, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`), hardened runtime, entitlements file (network client only once sync lands). **Notarize** with `notarytool`: either `APPLE_ID` + `APPLE_PASSWORD` (app-specific) + `APPLE_TEAM_ID`, or `APPLE_API_ISSUER` + `APPLE_API_KEY` + `APPLE_API_KEY_PATH`. Tauri signs, submits, and staples when these are set. | Xcode CLT, Apple Developer Program |
+| Windows (x64, arm64 optional) | NSIS `.exe` (default) and/or WiX `.msi` | Authenticode: `bundle.windows.certificateThumbprint` or a custom `signCommand` (Azure Trusted Signing / HSM-backed cert), with timestamp URL. WebView2: `bundle.windows.webviewInstallMode` = `downloadBootstrapper` (default) or `offlineInstaller` for air-gapped installs. | MSVC build tools, WebView2 runtime |
+| Linux (x64, arm64) | `.deb`, `.rpm`, `.AppImage` | no OS-level signing; sign update artifacts with the Tauri updater key (`TAURI_SIGNING_PRIVATE_KEY` + password) and publish checksums | `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libssl-dev`, `build-essential`, `patchelf` |
+
+- App identifier `app.hoshizora.tokizora`; product name `Tokizora`; window title `Tokizora 時空`; default size 1280x820, minimum 960x640; `transparent` only for the quick-add window (LATER).
+- Icons: export from the `TokizoraIcon` geometry (BRAND.md section 4) with `npx tauri icon <1024.png>`; the macOS tray uses a separate monochrome template asset.
+- CI (LATER): GitHub Actions matrix (`macos-latest`, `windows-latest`, `ubuntu-22.04`), `tauri-apps/tauri-action`, draft releases, updater JSON.
+
+## 9. Round 2 Step-by-Step
+
+Each step ends with a command the implementer must see pass before the next step.
+
+1. **Prereqs** (R2): Rust stable + `rustup target add wasm32-unknown-unknown`, Node 20+, `wasm-pack`, platform build deps (section 8). Baseline: `cargo test --workspace && npm run build:wasm && npm run typecheck:web && npm run test:web && npm run build:web`.
+2. **Workspace exclude** (R2): add `exclude = ["apps/desktop/src-tauri"]` to the root `[workspace]`. Re-run `cargo test --workspace`.
+3. **Scaffold** (R2): `apps/desktop/package.json` (`@tauri-apps/cli` v2) and `src-tauri` (`Cargo.toml`, `build.rs`, `tauri.conf.json` with `build.frontendDist = "../../web/dist"`, `build.devUrl = "http://localhost:8081"`, `beforeDevCommand = "npm --prefix ../web run web"`, `beforeBuildCommand = "npm --prefix ../.. run build:web"`). Check: `cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml`.
+4. **State, errors, clock** (R2): `DesktopState`, `IpcError`, `clock::now_ms()`. Unit-test that `From<CoreError>` yields `{ kind, message }` for all 10 core kinds.
+5. **SQLite repo** (R2): `migrations/0001_local.sql`, load/persist functions, transaction wrapper (section 5.3). Test: apply, persist, reload gives a byte-identical `export_snapshot_json`; undo restores byte-identical rows.
+6. **IPC commands** (R2): implement rows 1-23 of section 3. Test each against `tokizora_core` directly (no webview), using the JSON from the `engine_snapshot_and_command_json_contracts` test in `crates/tokizora-wasm/src/lib.rs` as the golden contract.
+7. **Debounce hook** (R2): section 6 including the acceptance tests.
+8. **Bridge transports** (R2, touches `apps/web/src/bridge`): `CoreTransport`, `WasmTransport`, `TauriTransport`, `createBridge`, async facade + hook refactor (section 2.2). Check: `npm run typecheck:web && npm run test:web` (WASM path unchanged).
+9. **Contract-parity test** (R2): replay one scripted sequence (create floating event, `bulkShift`, undo, redo, flush) through `WasmEngine` (vitest) and through the Rust commands (cargo test); diff the JSON.
+10. **Run** (R2): `cd apps/desktop && npx tauri dev`. Smoke: add an event with `Cmd+K` (`Dentist Thu 2pm 1h +25m drive floating`), switch `viewTz` (floating stays pinned), Running Late +30m, Undo inside 5s (outbox row cancelled), quit and relaunch (state persists), toggle Yozora/Asazora.
+11. **Debug bundle** (R2): `cd apps/desktop && npx tauri build --debug`.
+12. **Signed release build** (R2 stretch): section 8 with local keychain or CI secrets.
+13. **Native extras, updater, CI** (LATER): sections 7 and 8.
+
+## 10. Final Verification (R2 acceptance)
+
+```bash
+cargo test --workspace                                              # core + wasm (desktop excluded)
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml        # desktop crate: db, ipc, debounce
+cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml -- -D warnings
+wasm-pack build crates/tokizora-wasm --target web                   # or: npm run build:wasm
+npm --prefix apps/web run typecheck
+npm --prefix apps/web run test
+npm run build:web                                                   # expo export, produces apps/web/dist
+cd apps/desktop && npx tauri build --debug                          # unsigned debug bundle
+```
+
+## 11. Appendix: Pure-Rust GUI Alternatives (LATER, no commitment)
+
+If Tokizora ever leaves the WebView, `tokizora-core` already emits pixel-ready geometry (`LayoutSpan`: `startMin`, `endMin`, `durationMin`, `topPx`, `heightPx`, `topNorm`, `heightNorm`; `ProjectedTimedItem`: `columnIndex`, `columnCount`, `coreSpan`, `prepWing`, `travelWing`, `recoveryWing`; `QuietHoursSummary`: `gridStartMin`, `totalGridPx`, `label`), so a native canvas only paints.
+
+| Dimension | **Tauri v2** (chosen) | GPUI | Slint | Iced |
 | :--- | :--- | :--- | :--- | :--- |
-| **Rendering Backend** | OS WebView (WKWebView / WebView2 / WebKitGTK) | Custom Metal / Vulkan / DirectX GPU quads | Skia / FemtoVG / software | `wgpu` (Metal / Vulkan / DX12) |
-| **Idle RAM** | ~90–140 MB (WebView process) | **~25–45 MB** | ~20–35 MB | ~30–50 MB |
-| **Cold Startup** | ~350–600 ms | **< 120 ms** | < 100 ms | ~150 ms |
-| **Binary Size** | ~8–12 MB (uses OS WebView) | ~18–25 MB | ~10–15 MB | ~12–20 MB |
-| **Blur / Glassmorphism (`Yozora`)** | Native CSS `backdrop-filter: blur(14px)` | Requires custom shader pass / macOS `NSVisualEffectView` | Limited blur support | Experimental `wgpu` blur shader |
-| **Code Reuse w/ `apps/web`** | **100%** (`CoreBridge` + `apps/web` bundle) | 0% UI (100% `tokizora-core`) | 0% UI (100% `tokizora-core`) | 0% UI (100% `tokizora-core`) |
-| **Platform Maturity (mac/Win/Linux)** | Production-ready across all 3 | macOS & Linux strong; Windows maturing | Embedded & Desktop mature | Desktop mature; IME/a11y catching up |
+| Rendering | OS WebView (WKWebView / WebView2 / WebKitGTK) | custom GPU (Metal/Vulkan/DX) | Skia / FemtoVG / software | `wgpu` |
+| UI reuse with `apps/web` | 100% | 0% UI, 100% core | 0% UI, 100% core | 0% UI, 100% core |
+| Glass / blur (Yozora) | CSS `backdrop-filter` | custom shader / `NSVisualEffectView` | limited | experimental |
+| Maturity (mac/Win/Linux) | production-ready | macOS/Linux strong, Windows maturing | mature | mature; a11y/IME catching up |
 
-### Migration Readiness (Hoshizora Design Tokens)
-If Tokizora later migrates off WebView (e.g., to **GPUI** for sub-120ms launch and 120Hz timeline scrubbing):
-- `tokizora-core` already outputs exact normalized and pixel coordinates in `LayoutSpan` (`start_min`, `end_min`, `duration_min`, `top_px`, `height_px`, `top_norm`, `height_norm`), `ProjectedTimedItem` (`column_index`, `column_count`, `prep_wing`, `travel_wing`, `recovery_wing`), and `QuietHoursSummary` (`grid_start_min`, `total_grid_px`, `label`). A GPUI/Iced canvas simply paints `core_span` and buffer wings directly without re-implementing layout math.
-- All Hoshizora palette tokens in `apps/web/src/theme/tokens.ts` (`YOZORA_TOKENS` `#0B0C1A` / `#101224` / `#171A33`, `ASAZORA_TOKENS` `#F6F5F0` / `#EFEDE6` / `#FFFFFF`, and accents `#E8C87A`, `#7C9EF8`, `#64D2C5`, `#E684A7`, `#F07178`), editorial (`Cormorant Garamond`) vs UI (`Outfit`, `Noto Sans JP`) font roles, `tabular-nums`, and **no-mystery-dots** rolling multi-week pill rules translate 1:1 to native text shapers (`cosmic-text` / CoreText).
+Resource figures (idle RAM, startup, binary size) are deliberately omitted: any number here would be an unmeasured estimate. Measure on the R2 debug build before deciding on a migration. Tokens translate 1:1 (BRAND.md section 9).

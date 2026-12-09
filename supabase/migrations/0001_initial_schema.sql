@@ -20,6 +20,22 @@
 --      `DELETE`) on every table scoped `TO authenticated` with initPlan-cached
 --      `(select auth.uid()) = user_id`, plus explicit B-tree indexes on every
 --      foreign key and `user_id` column.
+--
+-- Known core-model gaps (reference schema vs `crates/tokizora-core/src/model.rs`).
+-- See docs/SYNC.md section 3.1 for the full list and the proposed resolution.
+--   * Identifiers: core ids / `calendarId` are free-form strings (seed data uses
+--     `seed-ctx-...`, default calendar is `"local"`); this schema uses uuid.
+--     The sync layer must map core string ids <-> uuid (e.g. UUIDv5 over the
+--     string) or the schema must switch to text ids before live wiring.
+--   * Buffers: core stores `u16` (0..65535); this schema caps each at 1440.
+--   * Zero-length items (end == start) are valid in core; the CHECKs below
+--     therefore use `>=` (not `>`).
+--   * `isCancelled` / `recurrenceMasterId` / `originalStartUtc` map 1:1 to
+--     `is_cancelled` / `recurrence_master_id` / `original_start_utc`.
+--   * Not persisted here by design: `EngineSnapshot.version`, undo/redo history,
+--     the pending-sync map (runtime-only in core) and web `UserPreferences`
+--     (theme, viewTz, secondaryTimeZones, viewMode, quietHoursCollapsed,
+--     tbdDrawerOpen) which stay device-local.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -263,7 +279,7 @@ CREATE TABLE public.calendar_items (
       time_mode = 'fixed_utc'
       AND start_utc IS NOT NULL
       AND end_utc IS NOT NULL
-      AND end_utc > start_utc
+      AND end_utc >= start_utc
       AND start_local IS NULL
       AND end_local IS NULL
       AND origin_tz IS NULL
@@ -274,7 +290,7 @@ CREATE TABLE public.calendar_items (
       time_mode = 'floating_local'
       AND start_local IS NOT NULL
       AND end_local IS NOT NULL
-      AND end_local > start_local
+      AND end_local >= start_local
       AND start_utc IS NULL
       AND end_utc IS NULL
       AND start_date IS NULL
@@ -301,6 +317,11 @@ CREATE TABLE public.calendar_items (
       AND start_date IS NULL
       AND end_date IS NULL
     )
+  ),
+
+  -- Core rejects an `rrule` on an unscheduled item (`validate_item` in engine.rs).
+  CONSTRAINT calendar_items_rrule_requires_schedule_chk CHECK (
+    rrule IS NULL OR time_mode <> 'unscheduled'
   ),
 
   CONSTRAINT calendar_items_recurrence_override_chk CHECK (
