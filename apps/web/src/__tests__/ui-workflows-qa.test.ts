@@ -991,7 +991,7 @@ describe('Adversarial QA: Date/Time, Quiet Hours, DST & Empty BulkShift', () => 
 });
 
 describe('Adversarial QA: Static Architectural & Bundle Checks', () => {
-  it('imports tokizora_wasm ONLY inside apps/web/src/bridge/CoreBridge.ts', () => {
+  it('imports tokizora_wasm ONLY inside apps/web/src/bridge/ (runtime import in WasmCoreTransport.ts)', () => {
     const files = [
       resolve(WEB_ROOT, 'App.tsx'),
       ...collectSourceFiles(SRC_ROOT),
@@ -1005,8 +1005,10 @@ describe('Adversarial QA: Static Architectural & Bundle Checks', () => {
       const importsWasm =
         /from\s+['"][^'"]*tokizora_wasm['"]/.test(content) ||
         /require\(\s*['"][^'"]*tokizora_wasm['"]\s*\)/.test(content);
-      if (rel === 'src/bridge/CoreBridge.ts') {
+      if (rel === 'src/bridge/WasmCoreTransport.ts') {
         expect(importsWasm).toBe(true);
+      } else if (rel.startsWith('src/bridge/')) {
+        continue;
       } else {
         expect(importsWasm, `Unexpected tokizora_wasm import in ${rel}`).toBe(false);
       }

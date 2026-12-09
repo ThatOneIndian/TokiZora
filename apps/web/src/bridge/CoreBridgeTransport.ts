@@ -1,0 +1,133 @@
+import type {
+  CalendarItem,
+  Command,
+  EngineMutationResult,
+  EngineSnapshot,
+  ParsedQuickAdd,
+  PendingSyncOperation,
+  ProjectedDay,
+  ProjectedRange,
+  QuietHoursConfig,
+} from '../wasm/tokizora_wasm';
+import type { UserPreferences } from './preferences';
+
+/** How a transport hands back results: sync (WASM), async (Tauri IPC), or either. */
+export type TransportResult<Mode extends 'sync' | 'async' | 'maybe', T> =
+  Mode extends 'sync' ? T : Mode extends 'async' ? Promise<T> : T | Promise<T>;
+
+/**
+ * Coarse-grained engine surface the UI depends on (docs/DESKTOP.md, "Swapping WasmEngine
+ * Behind CoreBridge"). One call per user intent, never per field.
+ *
+ * Implementations:
+ * - `WasmCoreTransport` (web): `WasmEngine` + localStorage, synchronous.
+ * - `TauriCoreTransport` (desktop, not implemented yet): `invoke('tokizora_*')`, asynchronous.
+ */
+export interface CoreBridgeTransportShape<
+  Mode extends 'sync' | 'async' | 'maybe',
+> {
+  // Reads
+  getVersion(): TransportResult<Mode, string>;
+  projectDay(
+    dateStr: string,
+    viewTz: string,
+    quietHours?: QuietHoursConfig | null,
+  ): TransportResult<Mode, ProjectedDay>;
+  projectRange(
+    startDate: string,
+    endDate: string,
+    viewTz: string,
+    quietHours?: QuietHoursConfig | null,
+  ): TransportResult<Mode, ProjectedRange>;
+  listItems(): TransportResult<Mode, CalendarItem[]>;
+  listUnscheduled(): TransportResult<Mode, CalendarItem[]>;
+  getItem(itemId: string): TransportResult<Mode, CalendarItem | null>;
+  parseQuickAdd(
+    input: string,
+    referenceLocal: string,
+    viewTz: string,
+  ): TransportResult<Mode, ParsedQuickAdd>;
+
+  // Mutations (reversible commands in Rust)
+  applyCommand(
+    command: Command,
+    nowMs?: number,
+  ): TransportResult<Mode, EngineMutationResult>;
+  bulkShiftRemaining(
+    dateStr: string,
+    afterMinute: number,
+    deltaMin: number,
+    viewTz: string,
+    nowMs?: number,
+  ): TransportResult<Mode, EngineMutationResult>;
+  undo(nowMs?: number): TransportResult<Mode, EngineMutationResult | null>;
+  redo(nowMs?: number): TransportResult<Mode, EngineMutationResult | null>;
+
+  // History + sync-debounce state
+  canUndo(): TransportResult<Mode, boolean>;
+  canRedo(): TransportResult<Mode, boolean>;
+  pendingSyncCount(): TransportResult<Mode, number>;
+  pendingSyncOperations(): TransportResult<Mode, PendingSyncOperation[]>;
+  nextSyncDeadlineMs(): TransportResult<Mode, number | undefined>;
+  flushDueSync(nowMs?: number): TransportResult<Mode, PendingSyncOperation[]>;
+
+  // Snapshots
+  exportSnapshot(): TransportResult<Mode, EngineSnapshot>;
+  exportSnapshotJson(): TransportResult<Mode, string>;
+
+  // Lifecycle + preferences (web: localStorage, desktop: SQLite `preferences` table)
+  getPreferences(): TransportResult<Mode, UserPreferences>;
+  updatePreferences(
+    patch: Partial<UserPreferences>,
+  ): TransportResult<Mode, UserPreferences>;
+  resetDemoData(seedItems?: CalendarItem[]): TransportResult<Mode, CalendarItem[]>;
+  dispose(): TransportResult<Mode, void>;
+}
+
+/** Async-capable transport: every method may return a value or a Promise. */
+export type CoreBridgeTransport = CoreBridgeTransportShape<'maybe'>;
+/** Transport whose methods all return plain values (the browser WASM transport). */
+export type SyncCoreBridgeTransport = CoreBridgeTransportShape<'sync'>;
+/** Transport whose methods all return Promises (what a Tauri IPC transport exposes). */
+export type AsyncCoreBridgeTransport = CoreBridgeTransportShape<'async'>;
+
+export const CORE_BRIDGE_TRANSPORT_METHODS = [
+  'getVersion',
+  'projectDay',
+  'projectRange',
+  'listItems',
+  'listUnscheduled',
+  'getItem',
+  'parseQuickAdd',
+  'applyCommand',
+  'bulkShiftRemaining',
+  'undo',
+  'redo',
+  'flushDueSync',
+  'pendingSyncOperations',
+  'canUndo',
+  'canRedo',
+  'pendingSyncCount',
+  'nextSyncDeadlineMs',
+  'exportSnapshot',
+  'exportSnapshotJson',
+  'resetDemoData',
+  'getPreferences',
+  'updatePreferences',
+  'dispose',
+] as const satisfies ReadonlyArray<keyof CoreBridgeTransport>;
+
+/** Lifts any transport (sync or async) to the all-Promise form; sync throws become rejections. */
+export function toAsyncTransport(
+  transport: CoreBridgeTransport,
+): AsyncCoreBridgeTransport {
+  const lifted: Record<string, unknown> = {};
+  for (const method of CORE_BRIDGE_TRANSPORT_METHODS) {
+    lifted[method] = (...args: unknown[]) =>
+      new Promise((resolve) => {
+        const fn = transport[method] as (...a: unknown[]) => unknown;
+        resolve(fn.apply(transport, args));
+      });
+  }
+  return lifted as unknown as AsyncCoreBridgeTransport;
+}
