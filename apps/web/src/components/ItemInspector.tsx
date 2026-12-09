@@ -295,7 +295,7 @@ export function ItemInspector({
         <View
           style={[
             styles.panel,
-            glassBlurStyle(20),
+            glassBlurStyle(),
             webViewStyle({
               boxShadow: isDark
                 ? '-16px 0 48px rgba(0, 0, 0, 0.55)'
@@ -310,7 +310,7 @@ export function ItemInspector({
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: tokens.border }]}>
             <View style={styles.headerLeft}>
-              <Text style={[styles.sparkle, { color: tokens.gold }]}>✦</Text>
+              <Text style={[styles.sparkle, { color: tokens.goldText }]}>✦</Text>
               <Text
                 style={[
                   styles.headerTitle,
@@ -329,7 +329,7 @@ export function ItemInspector({
                   <Text
                     style={[
                       styles.recurringTagText,
-                      { fontFamily: typography.uiFont, color: tokens.blue },
+                      { fontFamily: typography.uiFont, color: tokens.blueText },
                     ]}
                   >
                     ↻ Occurrence
@@ -391,7 +391,7 @@ export function ItemInspector({
                           styles.segmentText,
                           {
                             fontFamily: typography.uiFont,
-                            color: active ? tokens.gold : tokens.textSecondary,
+                            color: active ? tokens.goldText : tokens.textSecondary,
                             fontWeight: active ? '600' : '500',
                           },
                         ]}
@@ -471,7 +471,7 @@ export function ItemInspector({
                         fontFamily: typography.uiFont,
                         color:
                           scheduleKind === 'fixedUtc'
-                            ? tokens.blue
+                            ? tokens.blueText
                             : tokens.textSecondary,
                         fontWeight: scheduleKind === 'fixedUtc' ? '600' : '500',
                       },
@@ -506,7 +506,7 @@ export function ItemInspector({
                         fontFamily: typography.uiFont,
                         color:
                           scheduleKind === 'floatingLocal'
-                            ? tokens.teal
+                            ? tokens.tealText
                             : tokens.textSecondary,
                         fontWeight:
                           scheduleKind === 'floatingLocal' ? '600' : '500',
@@ -540,7 +540,7 @@ export function ItemInspector({
                         fontFamily: typography.uiFont,
                         color:
                           scheduleKind === 'allDay'
-                            ? tokens.gold
+                            ? tokens.goldText
                             : tokens.textSecondary,
                       },
                     ]}
@@ -574,7 +574,7 @@ export function ItemInspector({
                         fontFamily: typography.uiFont,
                         color:
                           scheduleKind === 'unscheduled'
-                            ? tokens.rose
+                            ? tokens.roseText
                             : tokens.textSecondary,
                       },
                     ]}
@@ -764,8 +764,8 @@ export function ItemInspector({
                                 fontFamily: typography.uiFont,
                                 color: active
                                   ? tz === viewTz
-                                    ? tokens.gold
-                                    : tokens.teal
+                                    ? tokens.goldText
+                                    : tokens.tealText
                                   : tokens.textSecondary,
                                 fontWeight: active ? '600' : '500',
                               },
@@ -802,7 +802,7 @@ export function ItemInspector({
                             typography.tabularNumsStyle,
                             {
                               fontFamily: typography.uiFont,
-                              color: tokens.teal,
+                              color: tokens.tealText,
                             },
                           ]}
                         >
@@ -842,7 +842,7 @@ export function ItemInspector({
                             typography.tabularNumsStyle,
                             {
                               fontFamily: typography.uiFont,
-                              color: tokens.teal,
+                              color: tokens.tealText,
                             },
                           ]}
                         >
@@ -858,7 +858,7 @@ export function ItemInspector({
                 <Text
                   style={[
                     styles.validationHint,
-                    { fontFamily: typography.uiFont, color: tokens.coral },
+                    { fontFamily: typography.uiFont, color: tokens.coralText },
                   ]}
                 >
                   {validationHint}
@@ -1166,7 +1166,7 @@ export function ItemInspector({
                     <Text
                       style={[
                         styles.addCheckBtnText,
-                        { fontFamily: typography.uiFont, color: tokens.gold },
+                        { fontFamily: typography.uiFont, color: tokens.goldText },
                       ]}
                     >
                       Add
@@ -1243,7 +1243,7 @@ export function ItemInspector({
                     {
                       fontFamily: typography.uiFont,
                       color: draft.isCompleted
-                        ? tokens.gold
+                        ? tokens.goldText
                         : tokens.textSecondary,
                     },
                   ]}
@@ -1275,7 +1275,7 @@ export function ItemInspector({
                 <Text
                   style={[
                     styles.deleteBtnText,
-                    { fontFamily: typography.uiFont, color: tokens.coral },
+                    { fontFamily: typography.uiFont, color: tokens.coralText },
                   ]}
                 >
                   Delete

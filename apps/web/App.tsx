@@ -219,7 +219,7 @@ function TokizoraBoundView({
         <Text
           style={[
             styles.loadingTitle,
-            { fontFamily: typography.editorialFont, color: tokens.gold },
+            { fontFamily: typography.editorialFont, color: tokens.goldText },
           ]}
         >
           時空 · Tokizora
@@ -243,7 +243,7 @@ function TokizoraBoundView({
         <Text
           style={[
             styles.loadingTitle,
-            { fontFamily: typography.editorialFont, color: tokens.coral },
+            { fontFamily: typography.editorialFont, color: tokens.coralText },
           ]}
         >
           Unable to initialize calendar core

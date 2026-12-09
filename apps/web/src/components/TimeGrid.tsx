@@ -132,7 +132,7 @@ export function TimeGrid({
       <View
         style={[
           styles.stickyHeader,
-          glassBlurStyle(16),
+          glassBlurStyle(),
           {
             backgroundColor: tokens.glassStrong,
             borderBottomColor: tokens.border,
@@ -192,7 +192,7 @@ export function TimeGrid({
                       typography.tabularNumsStyle,
                       {
                         fontFamily: typography.uiFont,
-                        color: isPrimary ? tokens.gold : tokens.teal,
+                        color: isPrimary ? tokens.goldText : tokens.tealText,
                       },
                     ]}
                   >
@@ -248,7 +248,7 @@ export function TimeGrid({
                         styles.weekdayText,
                         {
                           fontFamily: typography.uiFont,
-                          color: isToday ? tokens.gold : tokens.textTertiary,
+                          color: isToday ? tokens.goldText : tokens.textTertiary,
                         },
                       ]}
                     >
@@ -269,7 +269,7 @@ export function TimeGrid({
                           typography.tabularNumsStyle,
                           {
                             fontFamily: typography.uiFont,
-                            color: isToday ? tokens.gold : tokens.textPrimary,
+                            color: isToday ? tokens.goldText : tokens.textPrimary,
                             fontWeight: isToday ? '700' : '500',
                           },
                         ]}
@@ -288,7 +288,7 @@ export function TimeGrid({
                         typography.tabularNumsStyle,
                         {
                           fontFamily: typography.uiFont,
-                          color: tokens.teal,
+                          color: tokens.tealText,
                         },
                       ]}
                     >
@@ -482,8 +482,8 @@ export function TimeGrid({
                               color: isPrimary
                                 ? tokens.textTertiary
                                 : converted.isMidnight
-                                  ? tokens.gold
-                                  : tokens.teal,
+                                  ? tokens.goldText
+                                  : tokens.tealText,
                               fontWeight:
                                 !isPrimary && converted.isMidnight
                                   ? '700'
@@ -502,7 +502,7 @@ export function TimeGrid({
                               {
                                 fontFamily: typography.uiFont,
                                 color: converted.isMidnight
-                                  ? tokens.gold
+                                  ? tokens.goldText
                                   : tokens.textTertiary,
                               },
                             ]}
@@ -532,7 +532,7 @@ export function TimeGrid({
                       <Text
                         style={[
                           styles.collapseBtnText,
-                          { fontFamily: typography.uiFont, color: tokens.gold },
+                          { fontFamily: typography.uiFont, color: tokens.goldText },
                         ]}
                       >
                         ✦ Fold
@@ -552,7 +552,7 @@ export function TimeGrid({
                       <Text
                         style={[
                           styles.nowGutterSparkle,
-                          { color: tokens.gold },
+                          { color: tokens.goldText },
                         ]}
                       >
                         ✦
@@ -576,7 +576,7 @@ export function TimeGrid({
                         style={[
                           styles.nowCompanionText,
                           typography.tabularNumsStyle,
-                          { fontFamily: typography.uiFont, color: tokens.teal },
+                          { fontFamily: typography.uiFont, color: tokens.tealText },
                         ]}
                       >
                         {formatMinutes(companionNow.minuteOfDay)}
@@ -623,7 +623,7 @@ export function TimeGrid({
                     style={[
                       styles.quietSeamText,
                       typography.tabularNumsStyle,
-                      { fontFamily: typography.uiFont, color: tokens.gold },
+                      { fontFamily: typography.uiFont, color: tokens.goldText },
                     ]}
                   >
                     {quietHours.label}
@@ -757,7 +757,7 @@ export function TimeGrid({
                         style={[
                           styles.dropHighlightText,
                           typography.tabularNumsStyle,
-                          { fontFamily: typography.uiFont, color: tokens.gold },
+                          { fontFamily: typography.uiFont, color: tokens.goldText },
                         ]}
                       >
                         Drop at {formatMinutes(dragPreview.startMin)}

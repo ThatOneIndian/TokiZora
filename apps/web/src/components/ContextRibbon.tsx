@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CalendarItem, ProjectedDay } from '../bridge';
+import { resolveThemeAccent } from '../utils/accent';
 import { useTheme } from '../theme/ThemeContext';
 import { computeContextRibbonSpans } from '../utils/ribbonLayout';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
@@ -44,7 +45,7 @@ export function ContextRibbon({
   return (
     <View style={styles.container}>
       {spans.map((span) => {
-        const accent = span.item.colorHex ?? tokens.gold;
+        const accent = resolveThemeAccent(span.item.colorHex ?? tokens.gold, tokens);
         const leftPct = `${(span.startIndex / totalCols) * 100}%` as const;
         const widthPct = `${(span.spanCount / totalCols) * 100}%` as const;
 
@@ -70,7 +71,7 @@ export function ContextRibbon({
               <View
                 style={[
                   styles.pill,
-                  glassBlurStyle(10),
+                  glassBlurStyle(),
                   {
                     height: compact ? 20 : 24,
                     backgroundColor: hexToRgba(accent, isDark ? 0.16 : 0.18),

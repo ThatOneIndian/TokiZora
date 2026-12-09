@@ -13,6 +13,8 @@ import {
 } from '../bridge';
 import { createDemoSeed, DEFAULT_VIEW_TZ } from '../data/seed';
 import { ASAZORA_TOKENS, YOZORA_TOKENS } from '../theme/tokens';
+import { resolveThemeAccent, resolveThemeAccentText } from '../utils/accent';
+import { glassBlurStyle } from '../utils/webStyle';
 import { computeToastExpiryMs, TOAST_MIN_VISIBLE_MS } from '../utils/toast';
 
 const WEB_ROOT = resolve(__dirname, '../..');
@@ -27,6 +29,19 @@ function listFiles(dir: string, exts: string[]): string[] {
     }
     return exts.some((e) => full.endsWith(e)) ? [full] : [];
   });
+}
+
+function channel(v: number): number {
+  const c = v / 255;
+  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+function luminance(hex: string): number {
+  const n = parseInt(hex.slice(1), 16);
+  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+}
+function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
 }
 
 describe('CoreBridgeTransport', () => {
@@ -169,18 +184,7 @@ describe('CoreBridgeTransport', () => {
 });
 
 describe('Hoshizora design tokens: contrast and exact values', () => {
-  function channel(v: number): number {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }
-  function luminance(hex: string): number {
-    const n = parseInt(hex.slice(1), 16);
-    return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
-  }
-  function contrast(a: string, b: string): number {
-    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-    return (hi + 0.05) / (lo + 0.05);
-  }
+  const contrast = contrastRatio;
 
   it('keeps the spec-exact Asazora canvas, card and ink tokens and Yozora canvas', () => {
     expect(ASAZORA_TOKENS.sky).toBe('#F6F5F0');
@@ -292,5 +296,42 @@ describe('Web shell assets (public/)', () => {
     const svg = readFileSync(join(publicDir, 'favicon.svg'), 'utf8');
     expect(svg).toContain('#0B0C1A');
     expect(svg).toContain('#E8C87A');
+  });
+});
+
+describe('Hoshizora glass spec', () => {
+  it('uses the spec backdrop blur(14px) for every glass surface', () => {
+    const style = (glassBlurStyle() as unknown as Record<string, string>);
+    expect(style.backdropFilter).toBe('blur(14px)');
+    expect(style.WebkitBackdropFilter).toBe('blur(14px)');
+    for (const file of listFiles(join(WEB_ROOT, 'src/components'), ['.tsx'])) {
+      const source = readFileSync(file, 'utf8');
+      expect(source, file).not.toMatch(/glassBlurStyle\(\s*\d+/);
+      expect(source, file).not.toMatch(/blur\((?!14px)\d+px\)/);
+    }
+  });
+});
+
+describe('Theme-aware item accents', () => {
+  it('maps canonical Yozora accent hexes to the active theme and leaves custom colours alone', () => {
+    expect(resolveThemeAccent('#E8C87A', ASAZORA_TOKENS)).toBe(ASAZORA_TOKENS.gold);
+    expect(resolveThemeAccent('#e684a7', ASAZORA_TOKENS)).toBe(ASAZORA_TOKENS.rose);
+    expect(resolveThemeAccent('#7C9EF8', YOZORA_TOKENS)).toBe(YOZORA_TOKENS.blue);
+    expect(resolveThemeAccent('#123456', ASAZORA_TOKENS)).toBe('#123456');
+    expect(resolveThemeAccentText('#64D2C5', ASAZORA_TOKENS)).toBe(ASAZORA_TOKENS.tealText);
+  });
+
+  it('accent text variants meet AA on light and dark card surfaces', () => {
+    const light = ['#FFFFFF', '#F6F5F0', '#EFEDE6', '#E7DFCC', '#DDF1EE', '#F7E3E3', '#E2E6F8'];
+    const dark = ['#0B0C1A', '#101224', '#171A33', '#1C2040'];
+    const keys = ['goldText', 'blueText', 'tealText', 'roseText', 'coralText'] as const;
+    for (const key of keys) {
+      for (const bg of light) {
+        expect(contrastRatio(ASAZORA_TOKENS[key], bg), `${key} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      }
+      for (const bg of dark) {
+        expect(contrastRatio(YOZORA_TOKENS[key], bg), `${key} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });

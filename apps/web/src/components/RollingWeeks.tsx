@@ -115,7 +115,7 @@ export function RollingWeeks({
       <View
         style={[
           styles.weekdayHeaderRow,
-          glassBlurStyle(14),
+          glassBlurStyle(),
           {
             backgroundColor: tokens.glassStrong,
             borderBottomColor: tokens.border,
@@ -239,7 +239,7 @@ export function RollingWeeks({
                               {
                                 fontFamily: typography.uiFont,
                                 color: isToday
-                                  ? tokens.gold
+                                  ? tokens.goldText
                                   : tokens.textPrimary,
                                 fontWeight: isToday ? '700' : '600',
                               },
@@ -324,7 +324,7 @@ export function RollingWeeks({
                                   styles.pillLocalTag,
                                   {
                                     fontFamily: typography.uiFont,
-                                    color: tokens.teal,
+                                    color: tokens.tealText,
                                   },
                                 ]}
                               >
@@ -354,7 +354,7 @@ export function RollingWeeks({
                                 typography.tabularNumsStyle,
                                 {
                                   fontFamily: typography.uiFont,
-                                  color: tokens.gold,
+                                  color: tokens.goldText,
                                 },
                               ]}
                             >

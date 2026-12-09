@@ -17,14 +17,20 @@ export interface ThemeTokens {
   /** AA-safe (>= 4.5:1 on canvas, surface and glass) muted text for meaningful labels. */
   textTertiary: string;
   gold: string;
+  /** Accent variants safe for small text (>= 4.5:1). Fills/borders keep the spec accent. */
+  goldText: string;
   goldSoft: string;
   blue: string;
+  blueText: string;
   blueSoft: string;
   teal: string;
+  tealText: string;
   tealSoft: string;
   rose: string;
+  roseText: string;
   roseSoft: string;
   coral: string;
+  coralText: string;
   coralSoft: string;
 }
 
@@ -44,14 +50,19 @@ export const YOZORA_TOKENS: ThemeTokens = {
   textMuted: '#5B6282',
   textTertiary: '#8189B0',
   gold: '#E8C87A',
+  goldText: '#E8C87A',
   goldSoft: 'rgba(232, 200, 122, 0.14)',
   blue: '#7C9EF8',
+  blueText: '#7C9EF8',
   blueSoft: 'rgba(124, 158, 248, 0.14)',
   teal: '#64D2C5',
+  tealText: '#64D2C5',
   tealSoft: 'rgba(100, 210, 197, 0.14)',
   rose: '#E684A7',
+  roseText: '#E684A7',
   roseSoft: 'rgba(230, 132, 167, 0.14)',
   coral: '#F07178',
+  coralText: '#F07178',
   coralSoft: 'rgba(240, 113, 120, 0.16)',
 };
 
@@ -71,14 +82,19 @@ export const ASAZORA_TOKENS: ThemeTokens = {
   textMuted: '#8A90AB',
   textTertiary: '#5F6684',
   gold: '#B58B2E',
+  goldText: '#7A5A10',
   goldSoft: 'rgba(181, 139, 46, 0.14)',
   blue: '#4A6FE0',
+  blueText: '#2F52C4',
   blueSoft: 'rgba(74, 111, 224, 0.12)',
   teal: '#1E8F85',
+  tealText: '#116A64',
   tealSoft: 'rgba(30, 143, 133, 0.12)',
   rose: '#C7537F',
+  roseText: '#A33A64',
   roseSoft: 'rgba(199, 83, 127, 0.12)',
   coral: '#D94B54',
+  coralText: '#AE2F38',
   coralSoft: 'rgba(217, 75, 84, 0.14)',
 };
 

@@ -148,7 +148,7 @@ export function QuickAddModal({
         <View
           style={[
             styles.card,
-            glassBlurStyle(20),
+            glassBlurStyle(),
             webViewStyle({
               boxShadow: isDark
                 ? '0 24px 64px rgba(0, 0, 0, 0.65)'
@@ -163,7 +163,7 @@ export function QuickAddModal({
           {/* Top Header */}
           <View style={styles.headerRow}>
             <View style={styles.titleRow}>
-              <Text style={[styles.sparkle, { color: tokens.gold }]}>✦</Text>
+              <Text style={[styles.sparkle, { color: tokens.goldText }]}>✦</Text>
               <Text
                 style={[
                   styles.heading,
@@ -215,8 +215,8 @@ export function QuickAddModal({
                               fontFamily: typography.uiFont,
                               color: active
                                 ? tz === viewTz
-                                  ? tokens.gold
-                                  : tokens.teal
+                                  ? tokens.goldText
+                                  : tokens.tealText
                                 : tokens.textSecondary,
                             },
                           ]}
@@ -366,7 +366,7 @@ export function QuickAddModal({
                         styles.modeChipText,
                         {
                           fontFamily: typography.uiFont,
-                          color: isFloating ? tokens.teal : tokens.blue,
+                          color: isFloating ? tokens.tealText : tokens.blueText,
                         },
                       ]}
                     >
@@ -388,7 +388,7 @@ export function QuickAddModal({
                     <Text
                       style={[
                         styles.modeChipText,
-                        { fontFamily: typography.uiFont, color: tokens.gold },
+                        { fontFamily: typography.uiFont, color: tokens.goldText },
                       ]}
                     >
                       {draft.kind.toUpperCase()}
@@ -431,7 +431,7 @@ export function QuickAddModal({
                               typography.tabularNumsStyle,
                               {
                                 fontFamily: typography.uiFont,
-                                color: tokens.teal,
+                                color: tokens.tealText,
                               },
                             ]}
                           >
@@ -449,7 +449,7 @@ export function QuickAddModal({
                       style={[
                         styles.bufItem,
                         typography.tabularNumsStyle,
-                        { fontFamily: typography.uiFont, color: tokens.gold },
+                        { fontFamily: typography.uiFont, color: tokens.goldText },
                       ]}
                     >
                       +{draft.buffers.prepMin}m prep
@@ -460,7 +460,7 @@ export function QuickAddModal({
                       style={[
                         styles.bufItem,
                         typography.tabularNumsStyle,
-                        { fontFamily: typography.uiFont, color: tokens.teal },
+                        { fontFamily: typography.uiFont, color: tokens.tealText },
                       ]}
                     >
                       +{draft.buffers.travelMin}m travel
@@ -471,7 +471,7 @@ export function QuickAddModal({
                       style={[
                         styles.bufItem,
                         typography.tabularNumsStyle,
-                        { fontFamily: typography.uiFont, color: tokens.blue },
+                        { fontFamily: typography.uiFont, color: tokens.blueText },
                       ]}
                     >
                       +{draft.buffers.recoveryMin}m recovery
