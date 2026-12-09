@@ -33,12 +33,18 @@ export interface DrawerLayoutPlan {
 }
 
 export function planDrawerLayout(viewportWidth: number): DrawerLayoutPlan {
-  if (viewportWidth > 0 && viewportWidth < DRAWER_OVERLAY_BREAKPOINT_PX) {
+  if (
+    Number.isFinite(viewportWidth) &&
+    viewportWidth > 0 &&
+    viewportWidth < DRAWER_OVERLAY_BREAKPOINT_PX
+  ) {
     return {
       overlay: true,
       width: Math.min(
         DRAWER_DOCKED_WIDTH_PX,
-        Math.max(240, viewportWidth - DRAWER_OVERLAY_GUTTER_PX),
+        // Prefer leaving a tap-away gutter; on sub-280px viewports keep 15% visible instead of
+        // forcing a 240px floor that would cover the whole screen.
+        Math.max(viewportWidth - DRAWER_OVERLAY_GUTTER_PX, Math.floor(viewportWidth * 0.85)),
       ),
     };
   }
