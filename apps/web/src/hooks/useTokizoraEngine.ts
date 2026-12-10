@@ -12,6 +12,7 @@ import {
   type EngineMutationResult,
   type EnginePreferences,
   type Layer,
+  type LayerSubscription,
   type ParsedQuickAdd,
   type ProjectedRange,
   type QuietHoursConfig,
@@ -23,7 +24,7 @@ import { computeToastExpiryMs } from '../utils/toast';
 import { describeEngineError } from '../utils/engineErrors';
 import { runIcsImport, type IcsFileLike, type ImportReport } from '../utils/icsImport';
 import { stampOriginTz } from '../utils/recurrenceTz';
-import { setPreferencesCommand } from '../utils/layers';
+import { isNoopPreferencePatch, patchSubscription, setPreferencesCommand } from '../utils/layers';
 import { createDemoSeed, getAnchorDateString } from '../data/seed';
 import {
   addDays,
@@ -92,6 +93,14 @@ export interface UseTokizoraEngineResult {
   ) => Promise<EngineMutationResult | null>;
   /** Applies a layer command; engine rejections become an error toast (never thrown). */
   applyLayerCommand: (command: Command) => Promise<EngineMutationResult | null>;
+  /**
+   * Read-modify-write of one layer's local subscription against the engine's current state,
+   * so quick successive taps (mute, then colour) never overwrite each other with a stale copy.
+   */
+  patchLayerSubscription: (
+    layerId: string,
+    patch: Partial<LayerSubscription>,
+  ) => Promise<EngineMutationResult | null>;
   showError: (err: unknown) => void;
   goPrev: () => void;
   goNext: () => void;
@@ -471,6 +480,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
 
   const pushToastFromMutation = useCallback((res: EngineMutationResult) => {
     const now = Date.now();
+    setImportReport(null);
     setActiveToast({
       id: createItemId('toast'),
       undoLabel: res.undoLabel,
@@ -530,10 +540,13 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       setPreferences((prev) => ({ ...prev, ...patch }));
       return;
     }
-    void transport.updatePreferences(patch).then((next) => {
-      setPreferences(next);
-    });
-  }, []);
+    void transport
+      .updatePreferences(patch)
+      .then((next) => {
+        setPreferences(next);
+      })
+      .catch((err: unknown) => showError(err));
+  }, [showError]);
 
   const setViewMode = useCallback(
     (viewMode: ViewMode) => updatePrefs({ viewMode }),
@@ -827,6 +840,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       const res = await transport.undo(Date.now());
       if (res) {
         setRevision((r) => r + 1);
+        setImportReport(null);
         setActiveToast({
           id: createItemId('toast'),
           undoLabel: `Undid: ${res.undoLabel}`,
@@ -878,12 +892,16 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     if (!transport) {
       return;
     }
-    void transport.resetDemoData().then(() => {
-      setAnchorDate(getAnchorDateString());
-      setActiveToast(null);
-      setRevision((r) => r + 1);
-    });
-  }, []);
+    void transport
+      .resetDemoData()
+      .then(() => {
+        setAnchorDate(getAnchorDateString());
+        setActiveToast(null);
+        setImportReport(null);
+        setRevision((r) => r + 1);
+      })
+      .catch((err: unknown) => showError(err));
+  }, [showError]);
 
   const dismissToast = useCallback(() => {
     setActiveToast(null);
@@ -893,36 +911,55 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     setImportReport(null);
   }, []);
 
+  // Imports run one at a time: two quick drops must not interleave, and `importing` must stay
+  // true until the last one finishes.
+  const importChainRef = useRef<Promise<unknown>>(Promise.resolve());
+  const importsInFlightRef = useRef(0);
+
   const importIcsFile = useCallback(
-    async (file: IcsFileLike): Promise<ImportReport | null> => {
-      const transport = transportRef.current;
-      if (!transport) {
-        return null;
-      }
-      setImporting(true);
-      try {
-        const outcome = await runIcsImport(transport, file, {}, Date.now());
-        if (!outcome.ok) {
-          setActiveToast({
-            id: createItemId('toast'),
-            undoLabel: outcome.failure.title,
-            detail: outcome.failure.detail,
-            tone: 'error',
-            affectedCount: 0,
-            deadlineMs: null,
-            createdAtMs: Date.now(),
-          });
+    (file: IcsFileLike): Promise<ImportReport | null> => {
+      const run = async (): Promise<ImportReport | null> => {
+        const transport = transportRef.current;
+        if (!transport) {
           return null;
         }
-        setRevision((r) => r + 1);
-        setImportReport(outcome.report);
-        pushToastFromMutation(outcome.summary.mutation);
-        return outcome.report;
-      } finally {
-        setImporting(false);
-      }
+        try {
+          const outcome = await runIcsImport(transport, file, {}, Date.now());
+          if (!outcome.ok) {
+            setActiveToast({
+              id: createItemId('toast'),
+              undoLabel: outcome.failure.title,
+              detail: outcome.failure.detail,
+              tone: 'error',
+              affectedCount: 0,
+              deadlineMs: null,
+              createdAtMs: Date.now(),
+            });
+            return null;
+          }
+          setRevision((r) => r + 1);
+          pushToastFromMutation(outcome.summary.mutation);
+          // After the toast: any new mutation clears the report so its Undo can never revert
+          // something other than this import.
+          setImportReport(outcome.report);
+          return outcome.report;
+        } catch (err) {
+          showError(err);
+          return null;
+        }
+      };
+      importsInFlightRef.current += 1;
+      setImporting(true);
+      const next = importChainRef.current.then(run, run).finally(() => {
+        importsInFlightRef.current -= 1;
+        if (importsInFlightRef.current === 0) {
+          setImporting(false);
+        }
+      });
+      importChainRef.current = next;
+      return next;
     },
-    [pushToastFromMutation],
+    [pushToastFromMutation, showError],
   );
 
   const setEnginePreferences = useCallback(
@@ -935,6 +972,10 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       }
       return guarded(async () => {
         const current = await transport.getEnginePreferences();
+        if (isNoopPreferencePatch(current, patch)) {
+          // A double-tap must not stack an empty undo step.
+          return null;
+        }
         const res = await transport.applyCommand(
           setPreferencesCommand(current, patch),
           Date.now(),
@@ -955,6 +996,36 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       }
       return guarded(async () => {
         const res = await transport.applyCommand(command, Date.now());
+        setRevision((r) => r + 1);
+        pushToastFromMutation(res);
+        return res;
+      });
+    },
+    [guarded, pushToastFromMutation],
+  );
+
+  const patchLayerSubscription = useCallback(
+    async (
+      layerId: string,
+      patch: Partial<LayerSubscription>,
+    ): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
+        return null;
+      }
+      return guarded(async () => {
+        const current = (await transport.listLayers()).find((l) => l.id === layerId);
+        if (!current) {
+          throw { kind: 'layerNotFound', message: `layer ${layerId} not found` };
+        }
+        const res = await transport.applyCommand(
+          {
+            kind: 'setLayerSubscription',
+            layerId,
+            subscription: patchSubscription(current.subscription, patch),
+          },
+          Date.now(),
+        );
         setRevision((r) => r + 1);
         pushToastFromMutation(res);
         return res;
@@ -989,6 +1060,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     dismissImportReport,
     setEnginePreferences,
     applyLayerCommand,
+    patchLayerSubscription,
     showError,
     goPrev,
     goNext,

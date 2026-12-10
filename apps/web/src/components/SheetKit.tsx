@@ -8,7 +8,9 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useModalLayer } from '../hooks/useModalLayer';
 import { useTheme } from '../theme/ThemeContext';
+import { SheetToastDock } from './SheetToast';
 import { planSheetLayout } from '../utils/sheetLayout';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 
@@ -42,6 +44,7 @@ export function Sheet({
   const { width } = useWindowDimensions();
   const layout = planSheetLayout(width);
   const closeRef = useRef<View | null>(null);
+  const layer = useModalLayer(visible);
 
   useEffect(() => {
     if (!visible) {
@@ -62,7 +65,7 @@ export function Sheet({
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onClose}
+      onRequestClose={layer.guardClose(onClose)}
     >
       <View style={[styles.backdrop, layout.fullScreen && styles.backdropFull]}>
         {!layout.fullScreen && (
@@ -169,6 +172,7 @@ export function Sheet({
             </View>
           ) : null}
         </View>
+        {layer.isTop ? <SheetToastDock sheetWidthPx={layout.width as number} /> : null}
       </View>
     </Modal>
   );

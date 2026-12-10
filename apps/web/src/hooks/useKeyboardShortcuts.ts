@@ -4,7 +4,8 @@ export interface KeyboardShortcutHandlers {
   onToggleQuickAdd: () => void;
   onUndo: () => void;
   onRedo: () => void;
-  onEscape: () => void;
+  /** Optional: modals close themselves via the modal-layer stack, so most callers omit this. */
+  onEscape?: () => void;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -41,7 +42,7 @@ export function useKeyboardShortcuts(handlers: KeyboardShortcutHandlers): void {
       }
 
       if (event.key === 'Escape') {
-        onEscape();
+        onEscape?.();
         return;
       }
 

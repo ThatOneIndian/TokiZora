@@ -11,6 +11,8 @@ import { ItemInspector } from './src/components/ItemInspector';
 import { QuickAddModal } from './src/components/QuickAddModal';
 import { RollingWeeks } from './src/components/RollingWeeks';
 import { SettingsSheet } from './src/components/SettingsSheet';
+import { SheetToastContext } from './src/components/SheetToast';
+import type { UndoToastProps } from './src/components/UndoToast';
 import { TbdDrawer } from './src/components/TbdDrawer';
 import { TimeGrid } from './src/components/TimeGrid';
 import { TokizoraIcon } from './src/components/TokizoraIcon';
@@ -180,38 +182,10 @@ function TokizoraBoundView({
     !engine.loading,
   );
 
-  const handleEscape = useCallback(() => {
-    if (quickAddOpen) {
-      setQuickAddOpen(false);
-      return;
-    }
-    if (inspector) {
-      setInspector(null);
-      return;
-    }
-    if (calendarsOpen) {
-      setCalendarsOpen(false);
-      return;
-    }
-    if (settingsOpen) {
-      setSettingsOpen(false);
-    }
-  }, [
-    quickAddOpen,
-    inspector,
-    calendarsOpen,
-    settingsOpen,
-    setQuickAddOpen,
-    setInspector,
-    setCalendarsOpen,
-    setSettingsOpen,
-  ]);
-
   useKeyboardShortcuts({
     onToggleQuickAdd: handleToggleQuickAdd,
     onUndo: engine.undo,
     onRedo: engine.redo,
-    onEscape: handleEscape,
   });
 
   const handleEmptySlotClick = useCallback(
@@ -304,6 +278,22 @@ function TokizoraBoundView({
     [engine],
   );
 
+  const anySheetOpen =
+    settingsOpen ||
+    calendarsOpen ||
+    inspector !== null ||
+    engine.importReport !== null;
+  const sheetToast: UndoToastProps | null = engine.activeToast
+    ? {
+        activeToast: engine.activeToast,
+        canUndo: engine.canUndo,
+        pendingSyncCount: engine.pendingSyncCount,
+        nextSyncDeadlineMs: engine.nextSyncDeadlineMs,
+        onUndo: engine.undo,
+        onDismissToast: engine.dismissToast,
+      }
+    : null;
+
   if (engine.loading) {
     return (
       <View style={[styles.centerState, { backgroundColor: tokens.sky }]}>
@@ -353,6 +343,7 @@ function TokizoraBoundView({
   }
 
   return (
+    <SheetToastContext.Provider value={sheetToast}>
     <View
       style={[
         styles.shell,
@@ -491,6 +482,7 @@ function TokizoraBoundView({
         onBulkShift={engine.bulkShiftToday}
         onUndo={engine.undo}
         onDismissToast={engine.dismissToast}
+        hideToast={anySheetOpen}
       />
 
       <QuickAddModal
@@ -537,6 +529,7 @@ function TokizoraBoundView({
         layers={engine.layers}
         items={engine.allItems}
         onApplyCommand={engine.applyLayerCommand}
+        onPatchSubscription={engine.patchLayerSubscription}
         onImportFile={openImportPicker}
         onClose={() => setCalendarsOpen(false)}
       />
@@ -554,6 +547,7 @@ function TokizoraBoundView({
 
       <IcsDropOverlay visible={dragging} />
     </View>
+    </SheetToastContext.Provider>
   );
 }
 

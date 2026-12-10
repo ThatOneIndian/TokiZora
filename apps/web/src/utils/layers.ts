@@ -49,8 +49,65 @@ export function myRoleOf(layer: Layer): LayerRole {
   return layer.sharing?.myRole ?? 'owner';
 }
 
+/** Only the owner can change the roster or invite people; editors just add events. */
+export function canEditPeople(layer: Layer): boolean {
+  return isSharedLayer(layer) && myRoleOf(layer) === 'owner';
+}
+
 export function isLayerReadOnly(layer: Layer): boolean {
   return !canWriteRole(myRoleOf(layer));
+}
+
+/** Calendar id new events land in when nothing else is chosen. */
+export const DEFAULT_LOCAL_LAYER_ID = 'tokizora-local';
+const DEFAULT_LOCAL_LAYER_IDS: readonly string[] = [DEFAULT_LOCAL_LAYER_ID, 'local'];
+
+/** The built-in, on-device calendar that holds everything created without choosing a layer. */
+export function isDefaultLocalLayer(layer: Pick<Layer, 'id' | 'sharing'>): boolean {
+  return DEFAULT_LOCAL_LAYER_IDS.includes(layer.id) && !layer.sharing;
+}
+
+function titleCaseId(id: string): string {
+  const words = id.replace(/[-_]+/g, ' ').trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : id;
+}
+
+/**
+ * Friendly name for the UI. Implicit layers (no stored name) come back from the engine with
+ * their raw id as name; the default local layer reads as "Personal".
+ */
+export function layerDisplayName(layer: Pick<Layer, 'id' | 'name' | 'sharing'>): string {
+  const name = layer.name.trim();
+  if (isDefaultLocalLayer(layer) && (name === '' || name === layer.id || name === 'Local')) {
+    return 'Personal';
+  }
+  if (name === '' || name === layer.id) {
+    return titleCaseId(layer.id);
+  }
+  return layer.name;
+}
+
+/** The default local calendar cannot be removed (it would wipe everything made on this device). */
+export function canRemoveLayer(layer: Pick<Layer, 'id' | 'sharing'>): boolean {
+  return !isDefaultLocalLayer(layer);
+}
+
+/**
+ * Calendars an event can be created in: every writable layer, plus the default local calendar
+ * even when it holds no events yet (so "Personal" is always a choice).
+ */
+export function calendarChoices(layers: Layer[]): Layer[] {
+  const choices = writableLayers(layers);
+  if (!choices.some((l) => l.id === DEFAULT_LOCAL_LAYER_ID)) {
+    choices.unshift({
+      id: DEFAULT_LOCAL_LAYER_ID,
+      name: DEFAULT_LOCAL_LAYER_ID,
+      colorHex: null,
+      sharing: null,
+      subscription: { showOnHome: true, colorOverride: null, muted: false },
+    } as Layer);
+  }
+  return choices;
 }
 
 export function isSharedLayer(layer: Layer): boolean {
@@ -154,6 +211,8 @@ export interface SharedLayerDraft {
   members: MemberDraft[];
 }
 
+export const MAX_LAYER_NAME_LENGTH = 60;
+
 export interface DraftValidation {
   ok: boolean;
   nameError: string | null;
@@ -169,6 +228,8 @@ export function validateSharedLayerDraft(
   let nameError: string | null = null;
   if (!trimmed) {
     nameError = 'Give the calendar a name, for example "Japan Trip".';
+  } else if (trimmed.length > MAX_LAYER_NAME_LENGTH) {
+    nameError = `Keep the name under ${MAX_LAYER_NAME_LENGTH} characters.`;
   } else if (
     existingNames.some(
       (n) =>
@@ -259,7 +320,7 @@ export function buildSharedLayer(
     sharing: {
       ownerId: existing?.sharing?.ownerId ?? OWNER_MEMBER_ID,
       ownerDisplayName: existing?.sharing?.ownerDisplayName ?? MY_DISPLAY_NAME,
-      myRole: 'owner',
+      myRole: existing?.sharing?.myRole ?? 'owner',
       members: buildMembers(draft.members),
       remoteId: existing?.sharing?.remoteId ?? null,
     },
@@ -306,7 +367,7 @@ export function describeLayerRemoval(
       ? `${itemCount} ${itemCount === 1 ? 'event' : 'events'} from this calendar will be removed from this device.`
       : 'This calendar has no events.';
   return {
-    title: `${verb} "${layer.name}"?`,
+    title: `${verb} "${layerDisplayName(layer)}"?`,
     body: `${copy} You can undo this right after. Sync is not live yet, so nothing is removed for other people.`,
     confirmLabel: verb,
   };
@@ -332,6 +393,16 @@ export function setPreferencesCommand(
   patch: Partial<EnginePreferences>,
 ): Command {
   return { kind: 'setPreferences', preferences: { ...current, ...patch } };
+}
+
+/** True when applying `patch` would leave the preferences unchanged. */
+export function isNoopPreferencePatch(
+  current: EnginePreferences,
+  patch: Partial<EnginePreferences>,
+): boolean {
+  return (Object.keys(patch) as (keyof EnginePreferences)[]).every(
+    (k) => patch[k] === undefined || patch[k] === current[k],
+  );
 }
 
 export function recurrenceModeLabel(mode: RecurrenceTzMode): string {

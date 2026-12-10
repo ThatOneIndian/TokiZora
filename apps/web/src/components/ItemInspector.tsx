@@ -16,6 +16,7 @@ import type {
   Layer,
   TimeMode,
 } from '../bridge';
+import { useModalLayer } from '../hooks/useModalLayer';
 import { useTheme } from '../theme/ThemeContext';
 import {
   convertItemTimeMode,
@@ -35,7 +36,8 @@ import {
   isLayerReadOnly,
   myRoleOf,
   roleLabel,
-  writableLayers,
+  calendarChoices,
+  layerDisplayName,
 } from '../utils/layers';
 import {
   isFluidTimezone,
@@ -45,6 +47,7 @@ import {
 } from '../utils/recurrenceTz';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { ChipButton, Toggle } from './SheetKit';
+import { SheetToastDock } from './SheetToast';
 
 export interface ItemInspectorProps {
   visible: boolean;
@@ -88,6 +91,7 @@ export function ItemInspector({
   onClose,
 }: ItemInspectorProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
+  const layer = useModalLayer(visible);
 
   const [draft, setDraft] = useState<CalendarItem | null>(null);
   const [scheduleKind, setScheduleKind] =
@@ -324,7 +328,7 @@ export function ItemInspector({
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onClose}
+      onRequestClose={layer.guardClose(onClose)}
     >
       <View style={styles.backdrop}>
         <Pressable
@@ -415,8 +419,8 @@ export function ItemInspector({
                   ]}
                 >
                   {busyOnly
-                    ? `🔒 Busy only. ${draftLayer.name} shares just free/busy times with you (${roleLabel(myRoleOf(draftLayer))}).`
-                    : `🔒 Read-only. You are a ${roleLabel(myRoleOf(draftLayer)).toLowerCase()} on ${draftLayer.name}, so this event can't be edited.`}
+                    ? `🔒 Busy only. ${layerDisplayName(draftLayer)} shares just free/busy times with you (${roleLabel(myRoleOf(draftLayer))}).`
+                    : `🔒 Read-only. You are a ${roleLabel(myRoleOf(draftLayer)).toLowerCase()} on ${layerDisplayName(draftLayer)}, so this event can't be edited.`}
                 </Text>
               </View>
             ) : null}
@@ -433,14 +437,14 @@ export function ItemInspector({
                 </Text>
                 {isNew ? (
                   <View style={styles.segmentRow}>
-                    {writableLayers(layers).map((l) => (
+                    {calendarChoices(layers).map((l) => (
                       <ChipButton
                         key={l.id}
                         testID={`inspector-layer-${l.id}`}
-                        label={l.name}
+                        label={layerDisplayName(l)}
                         tone="neutral"
                         active={draft.calendarId === l.id}
-                        accessibilityLabel={`Add to calendar ${l.name}`}
+                        accessibilityLabel={`Add to calendar ${layerDisplayName(l)}`}
                         onPress={() =>
                           setDraft((prev) =>
                             prev ? { ...prev, calendarId: l.id } : prev,
@@ -456,7 +460,7 @@ export function ItemInspector({
                       { fontFamily: typography.uiFont, color: tokens.textPrimary },
                     ]}
                   >
-                    {draftLayer?.name}
+                    {draftLayer ? layerDisplayName(draftLayer) : ''}
                   </Text>
                 )}
               </View>
@@ -1504,6 +1508,7 @@ export function ItemInspector({
             </View>
           </View>
         </View>
+        {layer.isTop ? <SheetToastDock sheetWidthPx={430} /> : null}
       </View>
     </Modal>
   );

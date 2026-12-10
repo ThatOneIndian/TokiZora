@@ -5,6 +5,7 @@ interface DragLikeEvent {
   dataTransfer?: {
     types?: ArrayLike<string> | readonly string[];
     files?: ArrayLike<File>;
+    dropEffect?: string;
   } | null;
   preventDefault: () => void;
 }
@@ -22,17 +23,116 @@ export interface IcsDropTarget {
   dragging: boolean;
 }
 
+/** Milliseconds without a dragover heartbeat before the overlay assumes the drag was cancelled. */
+export const DRAG_STALE_MS = 1200;
+
+export interface IcsDropHandlers {
+  onFile: (file: IcsFileLike) => void;
+  onRejected: (fileName: string) => void;
+  onDragging: (dragging: boolean) => void;
+}
+
+interface ListenerTarget {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  addEventListener: (type: string, listener: (e: any) => void) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  removeEventListener: (type: string, listener: (e: any) => void) => void;
+}
+
 /**
- * Window-level drag-and-drop for `.ics` files. Only file drags are intercepted, so the existing
- * HTML5 drag of TBD items onto the grid is untouched. Non-.ics drops call `onRejected`.
+ * Wires window-level file-drag listeners. Only file drags are intercepted, so the existing
+ * HTML5 drag of TBD items onto the grid is untouched. The overlay clears on dragleave, drop,
+ * dragend, Escape, window blur, and when dragover heartbeats stop (a drag cancelled outside the
+ * window fires no event). Returns the detach function.
  */
+export function attachIcsDropListeners(
+  target: ListenerTarget,
+  handlers: IcsDropHandlers,
+): () => void {
+  let depth = 0;
+  let staleTimer: ReturnType<typeof setTimeout> | null = null;
+  const reset = (): void => {
+    depth = 0;
+    if (staleTimer !== null) {
+      clearTimeout(staleTimer);
+      staleTimer = null;
+    }
+    handlers.onDragging(false);
+  };
+  const armStale = (): void => {
+    if (staleTimer !== null) {
+      clearTimeout(staleTimer);
+    }
+    staleTimer = setTimeout(reset, DRAG_STALE_MS);
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape') {
+      reset();
+    }
+  };
+  const onEnter = (e: DragLikeEvent): void => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    depth += 1;
+    handlers.onDragging(true);
+    armStale();
+  };
+  const onOver = (e: DragLikeEvent): void => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = 'copy';
+    }
+    armStale();
+  };
+  const onLeave = (e: DragLikeEvent): void => {
+    if (!hasFiles(e)) return;
+    depth = Math.max(0, depth - 1);
+    if (depth === 0) {
+      reset();
+    }
+  };
+  const onDrop = (e: DragLikeEvent): void => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    reset();
+    const files = e.dataTransfer?.files;
+    const list = files ? Array.from(files) : [];
+    const ics = pickIcsFile(list);
+    if (ics) {
+      handlers.onFile(ics);
+    } else if (list.length > 0) {
+      handlers.onRejected(list[0].name);
+    }
+  };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const bindings: [string, (e: any) => void][] = [
+    ['dragenter', onEnter],
+    ['dragover', onOver],
+    ['dragleave', onLeave],
+    ['drop', onDrop],
+    ['dragend', reset],
+    ['keydown', onKey],
+    ['blur', reset],
+  ];
+  for (const [type, fn] of bindings) {
+    target.addEventListener(type, fn);
+  }
+  return () => {
+    for (const [type, fn] of bindings) {
+      target.removeEventListener(type, fn);
+    }
+    reset();
+  };
+}
+
+/** Window-level drag-and-drop for `.ics` files. Non-.ics drops call `onRejected`. */
 export function useIcsDropTarget(
   onFile: (file: IcsFileLike) => void,
   onRejected: (fileName: string) => void,
   enabled: boolean = true,
 ): IcsDropTarget {
   const [dragging, setDragging] = useState(false);
-  const depth = useRef(0);
   const onFileRef = useRef(onFile);
   const onRejectedRef = useRef(onRejected);
   onFileRef.current = onFile;
@@ -42,50 +142,11 @@ export function useIcsDropTarget(
     if (!enabled || typeof window === 'undefined') {
       return;
     }
-    const onEnter = (e: DragEvent): void => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      depth.current += 1;
-      setDragging(true);
-    };
-    const onOver = (e: DragEvent): void => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      if (e.dataTransfer) {
-        e.dataTransfer.dropEffect = 'copy';
-      }
-    };
-    const onLeave = (e: DragEvent): void => {
-      if (!hasFiles(e)) return;
-      depth.current = Math.max(0, depth.current - 1);
-      if (depth.current === 0) {
-        setDragging(false);
-      }
-    };
-    const onDrop = (e: DragEvent): void => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      depth.current = 0;
-      setDragging(false);
-      const files = e.dataTransfer?.files;
-      const ics = pickIcsFile(files ? Array.from(files) : []);
-      if (ics) {
-        onFileRef.current(ics);
-      } else if (files && files.length > 0) {
-        onRejectedRef.current(files[0].name);
-      }
-    };
-    window.addEventListener('dragenter', onEnter);
-    window.addEventListener('dragover', onOver);
-    window.addEventListener('dragleave', onLeave);
-    window.addEventListener('drop', onDrop);
-    return () => {
-      window.removeEventListener('dragenter', onEnter);
-      window.removeEventListener('dragover', onOver);
-      window.removeEventListener('dragleave', onLeave);
-      window.removeEventListener('drop', onDrop);
-      depth.current = 0;
-    };
+    return attachIcsDropListeners(window, {
+      onFile: (f) => onFileRef.current(f),
+      onRejected: (n) => onRejectedRef.current(n),
+      onDragging: setDragging,
+    });
   }, [enabled]);
 
   return { dragging };

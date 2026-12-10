@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { CalendarItem, Command, Layer } from '../bridge';
+import type { CalendarItem, Command, Layer, LayerSubscription } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import { resolveThemeAccent } from '../utils/accent';
 import { ICS_HELP_TEXT } from '../utils/icsImport';
@@ -9,7 +9,10 @@ import {
   buildSharedLayer,
   deleteLayerCommand,
   describeLayerRemoval,
+  canEditPeople,
+  canRemoveLayer,
   isLayerReadOnly,
+  layerDisplayName,
   isSharedLayer,
   layerEffectiveColor,
   layerItemCount,
@@ -17,7 +20,6 @@ import {
   myRoleOf,
   roleLabel,
   sortLayers,
-  subscriptionCommand,
   upsertLayerCommand,
   type SharedLayerDraft,
 } from '../utils/layers';
@@ -31,6 +33,7 @@ export interface CalendarsSheetProps {
   layers: Layer[];
   items: CalendarItem[];
   onApplyCommand: (command: Command) => Promise<unknown>;
+  onPatchSubscription: (layerId: string, patch: Partial<LayerSubscription>) => Promise<unknown>;
   onImportFile: () => void;
   onClose: () => void;
 }
@@ -46,6 +49,7 @@ export function CalendarsSheet({
   layers,
   items,
   onApplyCommand,
+  onPatchSubscription,
   onImportFile,
   onClose,
 }: CalendarsSheetProps): React.ReactElement {
@@ -68,7 +72,21 @@ export function CalendarsSheet({
 
   const goList = (): void => setView({ kind: 'list' });
 
+  const submittingRef = useRef(false);
   const handleSubmit = async (draft: SharedLayerDraft): Promise<void> => {
+    // A fast double-tap on Create must not run the command twice.
+    if (submittingRef.current) {
+      return;
+    }
+    submittingRef.current = true;
+    try {
+      await submitDraft(draft);
+    } finally {
+      submittingRef.current = false;
+    }
+  };
+
+  const submitDraft = async (draft: SharedLayerDraft): Promise<void> => {
     const layer = buildSharedLayer(
       draft,
       layers.map((l) => l.id),
@@ -93,7 +111,7 @@ export function CalendarsSheet({
     view.kind === 'list'
       ? 'Choose what shows on your home calendar.'
       : view.kind === 'invite' && target
-        ? target.name
+        ? layerDisplayName(target)
         : undefined;
 
   return (
@@ -107,7 +125,7 @@ export function CalendarsSheet({
     >
       {view.kind === 'create' && (
         <SharedCalendarForm
-          existingNames={layers.map((l) => l.name)}
+          existingNames={layers.map((l) => layerDisplayName(l))}
           onSubmit={(d) => void handleSubmit(d)}
           onCancel={goList}
         />
@@ -115,7 +133,7 @@ export function CalendarsSheet({
       {view.kind === 'edit' && target && (
         <SharedCalendarForm
           layer={target}
-          existingNames={layers.map((l) => l.name)}
+          existingNames={layers.map((l) => layerDisplayName(l))}
           onSubmit={(d) => void handleSubmit(d)}
           onCancel={goList}
         />
@@ -160,6 +178,8 @@ export function CalendarsSheet({
               ? resolveThemeAccent(effective, tokens)
               : tokens.gold;
             const removal = describeLayerRemoval(layer, count);
+            const name = layerDisplayName(layer);
+            const removable = canRemoveLayer(layer);
             return (
               <View
                 key={layer.id}
@@ -183,7 +203,7 @@ export function CalendarsSheet({
                         { fontFamily: typography.uiFont, color: tokens.textPrimary },
                       ]}
                     >
-                      {layer.name}
+                      {name}
                     </Text>
                     <View style={styles.badges}>
                       {shared ? (
@@ -207,10 +227,10 @@ export function CalendarsSheet({
                   </Text>
                   <Toggle
                     testID={`show-${layer.id}`}
-                    label={`Show ${layer.name} on home`}
+                    label={`Show ${name} on home`}
                     value={layer.subscription.showOnHome}
                     onChange={(next) =>
-                      void onApplyCommand(subscriptionCommand(layer, { showOnHome: next }))
+                      void onPatchSubscription(layer.id, { showOnHome: next })
                     }
                   />
                 </View>
@@ -220,17 +240,17 @@ export function CalendarsSheet({
                   </Text>
                   <Toggle
                     testID={`mute-${layer.id}`}
-                    label={`Mute ${layer.name}`}
+                    label={`Mute ${name}`}
                     value={layer.subscription.muted}
                     onChange={(next) =>
-                      void onApplyCommand(subscriptionCommand(layer, { muted: next }))
+                      void onPatchSubscription(layer.id, { muted: next })
                     }
                   />
                 </View>
 
                 <View style={styles.colorBlock}>
                   <SectionLabel>My colour</SectionLabel>
-                  <View style={styles.swatchRow}>
+                  <View style={styles.swatchRow} accessibilityRole="radiogroup" accessibilityLabel={`Colour for ${name}`}>
                     {LAYER_PALETTE.map((sw) => {
                       const active =
                         (layer.subscription.colorOverride ?? '').toUpperCase() === sw.hex;
@@ -238,38 +258,39 @@ export function CalendarsSheet({
                         <Pressable
                           key={sw.hex}
                           testID={`color-${layer.id}-${sw.hex.slice(1)}`}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Colour ${sw.label} for ${layer.name}`}
-                          accessibilityState={{ selected: active }}
+                          accessibilityRole="radio"
+                          accessibilityLabel={`Colour ${sw.label} for ${name}`}
+                          accessibilityState={{ checked: active, selected: active }}
                           onPress={() =>
-                            void onApplyCommand(
-                              subscriptionCommand(layer, { colorOverride: sw.hex }),
-                            )
+                            void onPatchSubscription(layer.id, { colorOverride: sw.hex })
                           }
                           style={[
                             styles.swatch,
                             webViewStyle({ cursor: 'pointer' }),
                             {
                               backgroundColor: resolveThemeAccent(sw.hex, tokens),
-                              borderColor: active ? tokens.textPrimary : 'transparent',
+                              borderColor: active ? tokens.textPrimary : tokens.border,
+                              borderWidth: active ? 3 : 1,
                             },
                           ]}
-                        />
+                        >
+                          {active ? (
+                            <Text style={[styles.swatchCheck, { color: '#0B0C1A' }]}>✓</Text>
+                          ) : null}
+                        </Pressable>
                       );
                     })}
-                    {layer.subscription.colorOverride ? (
-                      <ChipButton
-                        testID={`color-reset-${layer.id}`}
-                        label="Reset"
-                        tone="neutral"
-                        accessibilityLabel={`Reset colour for ${layer.name}`}
-                        onPress={() =>
-                          void onApplyCommand(
-                            subscriptionCommand(layer, { colorOverride: null }),
-                          )
-                        }
-                      />
-                    ) : null}
+                    <ChipButton
+                      testID={`color-reset-${layer.id}`}
+                      label="Reset"
+                      tone="neutral"
+                      active={!layer.subscription.colorOverride}
+                      disabled={!layer.subscription.colorOverride}
+                      accessibilityLabel={`Reset colour for ${name}`}
+                      onPress={() =>
+                        void onPatchSubscription(layer.id, { colorOverride: null })
+                      }
+                    />
                   </View>
                   <Text style={[styles.hint, { fontFamily: typography.uiFont, color: tokens.textTertiary }]}>
                     Only changes how it looks to you.
@@ -303,31 +324,40 @@ export function CalendarsSheet({
                   </View>
                 ) : (
                   <View style={styles.actionRow}>
-                    {shared && !readOnly ? (
+                    {canEditPeople(layer) ? (
                       <>
                         <ChipButton
                           testID={`edit-${layer.id}`}
                           label="Edit people"
                           tone="neutral"
-                          accessibilityLabel={`Edit people on ${layer.name}`}
+                          accessibilityLabel={`Edit people on ${name}`}
                           onPress={() => setView({ kind: 'edit', layerId: layer.id })}
                         />
                         <ChipButton
                           testID={`invite-${layer.id}`}
                           label="Invite"
                           tone="neutral"
-                          accessibilityLabel={`Invite friends to ${layer.name}`}
+                          accessibilityLabel={`Invite friends to ${name}`}
                           onPress={() => setView({ kind: 'invite', layerId: layer.id })}
                         />
                       </>
                     ) : null}
-                    <ChipButton
-                      testID={`remove-${layer.id}`}
-                      label={readOnly || !shared ? 'Remove' : 'Delete'}
-                      tone="coral"
-                      accessibilityLabel={`${readOnly || !shared ? 'Remove' : 'Delete'} ${layer.name}`}
-                      onPress={() => setPendingRemoval(layer.id)}
-                    />
+                    {removable ? (
+                      <ChipButton
+                        testID={`remove-${layer.id}`}
+                        label={readOnly || !shared ? 'Remove' : 'Delete'}
+                        tone="coral"
+                        accessibilityLabel={`${readOnly || !shared ? 'Remove' : 'Delete'} ${name}`}
+                        onPress={() => setPendingRemoval(layer.id)}
+                      />
+                    ) : (
+                      <Text
+                        testID={`protected-${layer.id}`}
+                        style={[styles.hint, { fontFamily: typography.uiFont, color: tokens.textTertiary }]}
+                      >
+                        Your main calendar. Delete events one by one, or turn it off above.
+                      </Text>
+                    )}
                   </View>
                 )}
               </View>
@@ -394,7 +424,8 @@ const styles = StyleSheet.create({
   toggleLabel: { fontSize: 13.5, fontWeight: '500' },
   colorBlock: { gap: 8 },
   swatchRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
-  swatch: { width: 28, height: 28, borderRadius: 14, borderWidth: 2 },
+  swatch: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  swatchCheck: { fontSize: 14, fontWeight: '800' },
   hint: { fontSize: 12, lineHeight: 17 },
   actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' },
   confirm: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },

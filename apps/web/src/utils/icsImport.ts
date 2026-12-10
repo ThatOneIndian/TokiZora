@@ -97,6 +97,11 @@ export function formatImportCounts(report: ImportReport): string {
 }
 
 export function formatImportHeadline(report: ImportReport): string {
+  if (
+    report.imported + report.updated + report.skipped + report.failed === 0
+  ) {
+    return `No events found in ${report.fileName}`;
+  }
   if (report.noChanges && report.failed === 0) {
     return `${report.layerName} is already up to date`;
   }

@@ -17,3 +17,12 @@ export function planSheetLayout(viewportWidth: number): SheetLayoutPlan {
   }
   return { fullScreen: false, width: SHEET_DESKTOP_WIDTH_PX };
 }
+
+/** Below the sheet breakpoint the TopBar folds secondary actions into a "More" menu. */
+export function shouldCollapseTopBar(viewportWidth: number): boolean {
+  return (
+    Number.isFinite(viewportWidth) &&
+    viewportWidth > 0 &&
+    viewportWidth < SHEET_FULLSCREEN_BREAKPOINT_PX
+  );
+}

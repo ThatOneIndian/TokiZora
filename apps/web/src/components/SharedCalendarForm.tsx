@@ -6,6 +6,7 @@ import {
   LAYER_PALETTE,
   ROLE_OPTIONS,
   draftFromLayer,
+  layerDisplayName,
   validateSharedLayerDraft,
   type MemberDraft,
   type SharedLayerDraft,
@@ -35,8 +36,8 @@ export function SharedCalendarForm({
   );
   const [touched, setTouched] = useState(false);
   const validation = useMemo(
-    () => validateSharedLayerDraft(draft, existingNames, layer?.name),
-    [draft, existingNames, layer?.name],
+    () => validateSharedLayerDraft(draft, existingNames, layer ? layerDisplayName(layer) : undefined),
+    [draft, existingNames, layer],
   );
 
   const inputStyle = [
@@ -76,6 +77,7 @@ export function SharedCalendarForm({
           placeholder="Japan Trip"
           placeholderTextColor={tokens.textTertiary}
           autoFocus
+          maxLength={80}
           style={inputStyle}
         />
         {touched && validation.nameError ? (
@@ -93,19 +95,22 @@ export function SharedCalendarForm({
             return (
               <Pressable
                 key={sw.hex}
-                accessibilityRole="button"
+                accessibilityRole="radio"
                 accessibilityLabel={`Calendar colour ${sw.label}`}
-                accessibilityState={{ selected: active }}
+                accessibilityState={{ checked: active, selected: active }}
                 onPress={() => setDraft((d) => ({ ...d, colorHex: sw.hex }))}
                 style={[
                   styles.swatch,
                   webViewStyle({ cursor: 'pointer' }),
                   {
                     backgroundColor: sw.hex,
-                    borderColor: active ? tokens.textPrimary : 'transparent',
+                    borderColor: active ? tokens.textPrimary : tokens.border,
+                    borderWidth: active ? 3 : 1,
                   },
                 ]}
-              />
+              >
+                {active ? <Text style={styles.swatchCheck}>✓</Text> : null}
+              </Pressable>
             );
           })}
         </View>
@@ -220,7 +225,8 @@ const styles = StyleSheet.create({
   error: { fontSize: 12, fontWeight: '600' },
   hint: { fontSize: 12.5, lineHeight: 18 },
   swatchRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  swatch: { width: 30, height: 30, borderRadius: 15, borderWidth: 2 },
+  swatch: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  swatchCheck: { fontSize: 14, fontWeight: '800', color: '#0B0C1A' },
   memberCard: { borderWidth: 1, borderRadius: 12, padding: 10, gap: 8 },
   roleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   actions: { flexDirection: 'row', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' },
