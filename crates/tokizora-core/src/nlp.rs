@@ -571,6 +571,7 @@ fn empty_draft(id: String, kind: ItemKind) -> CalendarItem {
         checklist: Vec::new(),
         color_hex: None,
         sync_state: SyncState::LocalOnly,
+        import_source: None,
     }
 }
 

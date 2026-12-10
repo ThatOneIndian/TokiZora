@@ -178,6 +178,7 @@ mod tests {
             checklist: Vec::new(),
             color_hex: None,
             sync_state: SyncState::LocalOnly,
+            import_source: None,
         }
     }
 
