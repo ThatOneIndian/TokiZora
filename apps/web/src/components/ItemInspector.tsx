@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -13,6 +13,7 @@ import type {
   CalendarItem,
   ChecklistItem,
   ItemKind,
+  Layer,
   TimeMode,
 } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
@@ -30,7 +31,20 @@ import {
   validateInspectorFields,
   type InspectorScheduleKind,
 } from '../utils/inspector';
+import {
+  isLayerReadOnly,
+  myRoleOf,
+  roleLabel,
+  writableLayers,
+} from '../utils/layers';
+import {
+  isFluidTimezone,
+  isRecurringFixedUtcMaster,
+  stampOriginTz,
+  withFluidTimezone,
+} from '../utils/recurrenceTz';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
+import { ChipButton, Toggle } from './SheetKit';
 
 export interface ItemInspectorProps {
   visible: boolean;
@@ -39,6 +53,8 @@ export interface ItemInspectorProps {
   viewTz: string;
   secondaryTimeZones?: string[];
   defaultDateStr: string;
+  /** Known layers: drives the calendar picker for new items and the read-only state. */
+  layers?: Layer[];
   onSave: (item: CalendarItem, isNew: boolean) => void;
   onDelete: (item: CalendarItem) => void;
   onClose: () => void;
@@ -66,6 +82,7 @@ export function ItemInspector({
   viewTz,
   secondaryTimeZones = [],
   defaultDateStr,
+  layers = [],
   onSave,
   onDelete,
   onClose,
@@ -81,6 +98,27 @@ export function ItemInspector({
   const [startTimeStr, setStartTimeStr] = useState('09:00');
   const [endTimeStr, setEndTimeStr] = useState('10:00');
   const [newChecklistText, setNewChecklistText] = useState('');
+  const fieldsRef = useRef<View | null>(null);
+
+  const draftLayer = layers.find((l) => l.id === draft?.calendarId);
+  const readOnly = !isNew && !!draftLayer && isLayerReadOnly(draftLayer);
+  const busyOnly = readOnly && draftLayer?.sharing?.myRole === 'free_busy';
+
+  // Keyboard users must not be able to tab into fields of a read-only item (web `inert`).
+  useEffect(() => {
+    const node = fieldsRef.current as unknown as {
+      setAttribute?: (k: string, v: string) => void;
+      removeAttribute?: (k: string) => void;
+    } | null;
+    if (!node?.setAttribute) {
+      return;
+    }
+    if (readOnly) {
+      node.setAttribute('inert', '');
+    } else {
+      node.removeAttribute?.('inert');
+    }
+  }, [readOnly, visible, draft?.id]);
 
   const entryTzOptions = useMemo(() => {
     const unique: string[] = [viewTz];
@@ -261,7 +299,10 @@ export function ItemInspector({
   };
 
   const handleSave = (): void => {
-    const finalItem = prepareInspectorSaveItem(draft, {
+    if (readOnly) {
+      return;
+    }
+    const prepared = prepareInspectorSaveItem(draft, {
       scheduleKind,
       dateStr,
       endDateStr,
@@ -270,6 +311,7 @@ export function ItemInspector({
       viewTz: entryTz,
       fallbackDate: defaultDateStr,
     });
+    const finalItem = isNew ? stampOriginTz(prepared, entryTz) : prepared;
     onSave(finalItem, isNew);
     onClose();
   };
@@ -357,6 +399,74 @@ export function ItemInspector({
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
           >
+            {readOnly && draftLayer ? (
+              <View
+                testID="inspector-readonly-banner"
+                accessibilityRole="alert"
+                style={[
+                  styles.lockBanner,
+                  { backgroundColor: tokens.tealSoft, borderColor: tokens.teal },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.lockBannerText,
+                    { fontFamily: typography.uiFont, color: tokens.textPrimary },
+                  ]}
+                >
+                  {busyOnly
+                    ? `🔒 Busy only. ${draftLayer.name} shares just free/busy times with you (${roleLabel(myRoleOf(draftLayer))}).`
+                    : `🔒 Read-only. You are a ${roleLabel(myRoleOf(draftLayer)).toLowerCase()} on ${draftLayer.name}, so this event can't be edited.`}
+                </Text>
+              </View>
+            ) : null}
+
+            {!readOnly && layers.length > 0 && (isNew || draftLayer) ? (
+              <View style={styles.fieldGroup}>
+                <Text
+                  style={[
+                    styles.fieldLabel,
+                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
+                  ]}
+                >
+                  CALENDAR
+                </Text>
+                {isNew ? (
+                  <View style={styles.segmentRow}>
+                    {writableLayers(layers).map((l) => (
+                      <ChipButton
+                        key={l.id}
+                        testID={`inspector-layer-${l.id}`}
+                        label={l.name}
+                        tone="neutral"
+                        active={draft.calendarId === l.id}
+                        accessibilityLabel={`Add to calendar ${l.name}`}
+                        onPress={() =>
+                          setDraft((prev) =>
+                            prev ? { ...prev, calendarId: l.id } : prev,
+                          )
+                        }
+                      />
+                    ))}
+                  </View>
+                ) : (
+                  <Text
+                    style={[
+                      styles.calendarName,
+                      { fontFamily: typography.uiFont, color: tokens.textPrimary },
+                    ]}
+                  >
+                    {draftLayer?.name}
+                  </Text>
+                )}
+              </View>
+            ) : null}
+
+            <View
+              ref={fieldsRef}
+              style={[styles.readOnlyFields, readOnly && { opacity: 0.7 }]}
+              pointerEvents={readOnly ? 'none' : 'auto'}
+            >
             {/* Kind Switcher */}
             <View style={styles.fieldGroup}>
               <Text
@@ -1176,6 +1286,67 @@ export function ItemInspector({
               </View>
             </View>
 
+            {/* Repeating FixedUtc series: origin timezone + per-item fluid toggle */}
+            {isRecurringFixedUtcMaster(draft) ? (
+              <View
+                testID="inspector-recurrence-tz"
+                style={[
+                  styles.tzCard,
+                  { backgroundColor: tokens.glass, borderColor: tokens.border },
+                ]}
+              >
+                <View style={styles.tzCardText}>
+                  <Text
+                    style={[
+                      styles.fieldLabel,
+                      { fontFamily: typography.uiFont, color: tokens.textTertiary },
+                    ]}
+                  >
+                    REPEATING · TIMEZONE
+                  </Text>
+                  <Text
+                    style={[
+                      styles.calendarName,
+                      { fontFamily: typography.uiFont, color: tokens.textPrimary },
+                    ]}
+                  >
+                    Fluid timezone (follow current location)
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tzHint,
+                      typography.tabularNumsStyle,
+                      { fontFamily: typography.uiFont, color: tokens.textSecondary },
+                    ]}
+                  >
+                    {isFluidTimezone(draft)
+                      ? 'Following your current location'
+                      : `Origin timezone: ${draft.originTz ?? viewTz}`}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tzHint,
+                      { fontFamily: typography.uiFont, color: tokens.textSecondary },
+                    ]}
+                  >
+                    {isFluidTimezone(draft)
+                      ? 'Each occurrence keeps its clock time in whichever timezone you are viewing.'
+                      : 'Occurrences keep their clock time in the origin timezone, wherever you view them from.'}
+                  </Text>
+                </View>
+                <Toggle
+                  testID="toggle-fluid-timezone"
+                  label="Fluid timezone (follow current location)"
+                  value={isFluidTimezone(draft)}
+                  onChange={(fluid) =>
+                    setDraft((prev) =>
+                      prev ? withFluidTimezone(prev, fluid, entryTz) : prev,
+                    )
+                  }
+                />
+              </View>
+            ) : null}
+
             {/* Accent Color Swatches & Completion */}
             <View style={styles.metaFooterRow}>
               <View style={styles.swatchGroup}>
@@ -1252,11 +1423,12 @@ export function ItemInspector({
                 </Text>
               </Pressable>
             </View>
+            </View>
           </ScrollView>
 
           {/* Footer Actions */}
           <View style={[styles.footer, { borderTopColor: tokens.border }]}>
-            {!isNew ? (
+            {!isNew && !readOnly ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
@@ -1308,6 +1480,7 @@ export function ItemInspector({
                 </Text>
               </Pressable>
 
+              {!readOnly && (
               <Pressable
                 accessibilityRole="button"
                 onPress={handleSave}
@@ -1327,6 +1500,7 @@ export function ItemInspector({
                   {isNew ? 'Create Item' : 'Save Changes'}
                 </Text>
               </Pressable>
+              )}
             </View>
           </View>
         </View>
@@ -1565,6 +1739,41 @@ const styles = StyleSheet.create({
   addCheckBtnText: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  lockBanner: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+  },
+  lockBannerText: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontWeight: '500',
+  },
+  readOnlyFields: {
+    gap: 16,
+  },
+  calendarName: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  tzCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+  },
+  tzCardText: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  tzHint: {
+    fontSize: 12,
+    lineHeight: 17,
   },
   metaFooterRow: {
     flexDirection: 'row',

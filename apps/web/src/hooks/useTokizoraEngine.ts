@@ -8,7 +8,10 @@ import {
   toAsyncTransport,
   type AsyncCoreBridgeTransport,
   type CalendarItem,
+  type Command,
   type EngineMutationResult,
+  type EnginePreferences,
+  type Layer,
   type ParsedQuickAdd,
   type ProjectedRange,
   type QuietHoursConfig,
@@ -17,6 +20,10 @@ import {
   type ViewMode,
 } from '../bridge';
 import { computeToastExpiryMs } from '../utils/toast';
+import { describeEngineError } from '../utils/engineErrors';
+import { runIcsImport, type IcsFileLike, type ImportReport } from '../utils/icsImport';
+import { stampOriginTz } from '../utils/recurrenceTz';
+import { setPreferencesCommand } from '../utils/layers';
 import { createDemoSeed, getAnchorDateString } from '../data/seed';
 import {
   addDays,
@@ -44,7 +51,15 @@ export interface ActiveToast {
   affectedCount: number;
   deadlineMs: number | null;
   createdAtMs: number;
+  /** `error` toasts (Warm Coral) carry no Undo; they explain why nothing changed. */
+  tone?: 'info' | 'error';
+  detail?: string;
 }
+
+export const DEFAULT_ENGINE_PREFERENCES: EnginePreferences = {
+  syncLocalOnlyItems: false,
+  defaultRecurrenceTzMode: 'origin',
+};
 
 export interface UseTokizoraEngineResult {
   bridge: CoreBridge | null;
@@ -64,6 +79,20 @@ export interface UseTokizoraEngineResult {
   pendingSyncCount: number;
   nextSyncDeadlineMs: number | null;
   activeToast: ActiveToast | null;
+  /** Stored plus implicit layers (always includes hidden ones, for the Calendars panel). */
+  layers: Layer[];
+  enginePreferences: EnginePreferences;
+  /** Latest finished .ics import, shown in the result sheet until dismissed. */
+  importReport: ImportReport | null;
+  importing: boolean;
+  importIcsFile: (file: IcsFileLike) => Promise<ImportReport | null>;
+  dismissImportReport: () => void;
+  setEnginePreferences: (
+    patch: Partial<EnginePreferences>,
+  ) => Promise<EngineMutationResult | null>;
+  /** Applies a layer command; engine rejections become an error toast (never thrown). */
+  applyLayerCommand: (command: Command) => Promise<EngineMutationResult | null>;
+  showError: (err: unknown) => void;
   goPrev: () => void;
   goNext: () => void;
   goToday: () => void;
@@ -118,6 +147,8 @@ interface EngineViewSnapshot {
   canRedo: boolean;
   pendingSyncCount: number;
   nextSyncDeadlineMs: number | null;
+  layers: Layer[];
+  enginePreferences: EnginePreferences;
 }
 
 const EMPTY_VIEW_SNAPSHOT: EngineViewSnapshot = {
@@ -128,6 +159,8 @@ const EMPTY_VIEW_SNAPSHOT: EngineViewSnapshot = {
   canRedo: false,
   pendingSyncCount: 0,
   nextSyncDeadlineMs: null,
+  layers: [],
+  enginePreferences: DEFAULT_ENGINE_PREFERENCES,
 };
 
 function computeRangeBounds(anchorDate: string, viewMode: ViewMode) {
@@ -167,6 +200,8 @@ async function fetchViewSnapshot(
     canRedo,
     pendingSyncCount,
     nextSyncDeadline,
+    layers,
+    enginePreferences,
   ] = await Promise.all([
     transport.projectRange(startDate, endDate, viewTz, quietHours),
     transport.listUnscheduled(),
@@ -175,6 +210,8 @@ async function fetchViewSnapshot(
     transport.canRedo(),
     transport.pendingSyncCount(),
     transport.nextSyncDeadlineMs(),
+    transport.listLayers(),
+    transport.getEnginePreferences(),
   ]);
 
   return {
@@ -185,6 +222,8 @@ async function fetchViewSnapshot(
     canRedo,
     pendingSyncCount,
     nextSyncDeadlineMs: nextSyncDeadline ?? null,
+    layers,
+    enginePreferences,
   };
 }
 
@@ -208,6 +247,8 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     EMPTY_VIEW_SNAPSHOT,
   );
   const [activeToast, setActiveToast] = useState<ActiveToast | null>(null);
+  const [importReport, setImportReport] = useState<ImportReport | null>(null);
+  const [importing, setImporting] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const initialAnchorRef = useRef(anchorDate);
 
@@ -375,6 +416,8 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     canRedo,
     pendingSyncCount,
     nextSyncDeadlineMs,
+    layers,
+    enginePreferences,
   } = viewSnapshot;
 
   // On web, flush due sync operations right after the 5-second grace deadline expires.
@@ -436,6 +479,32 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       createdAtMs: now,
     });
   }, []);
+
+  const showError = useCallback((err: unknown) => {
+    const failure = describeEngineError(err);
+    setActiveToast({
+      id: createItemId('toast'),
+      undoLabel: failure.title,
+      detail: failure.detail,
+      tone: 'error',
+      affectedCount: 0,
+      deadlineMs: null,
+      createdAtMs: Date.now(),
+    });
+  }, []);
+
+  /** Runs an engine mutation; rejections (read-only layer, invalid input) become a toast. */
+  const guarded = useCallback(
+    async <T,>(run: () => Promise<T>): Promise<T | null> => {
+      try {
+        return await run();
+      } catch (err) {
+        showError(err);
+        return null;
+      }
+    },
+    [showError],
+  );
 
   const goPrev = useCallback(() => {
     const step = preferences.viewMode === 'day' ? -1 : -7;
@@ -555,15 +624,20 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       if (!transport) {
         return null;
       }
-      const res = await transport.applyCommand(
-        { kind: 'createItem', item },
-        Date.now(),
-      );
-      setRevision((r) => r + 1);
-      pushToastFromMutation(res);
-      return res;
+      return guarded(async () => {
+        const res = await transport.applyCommand(
+          {
+            kind: 'createItem',
+            item: stampOriginTz(item, preferences.viewTz),
+          },
+          Date.now(),
+        );
+        setRevision((r) => r + 1);
+        pushToastFromMutation(res);
+        return res;
+      });
     },
-    [pushToastFromMutation],
+    [guarded, preferences.viewTz, pushToastFromMutation],
   );
 
   const updateItem = useCallback(
@@ -572,14 +646,16 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       if (!transport) {
         return null;
       }
-      const res = await applyUpdateItemOpAsync(transport, item, Date.now());
-      if (res) {
-        setRevision((r) => r + 1);
-        pushToastFromMutation(res);
-      }
-      return res;
+      return guarded(async () => {
+        const res = await applyUpdateItemOpAsync(transport, item, Date.now());
+        if (res) {
+          setRevision((r) => r + 1);
+          pushToastFromMutation(res);
+        }
+        return res;
+      });
     },
-    [pushToastFromMutation],
+    [guarded, pushToastFromMutation],
   );
 
   const deleteItem = useCallback(
@@ -591,19 +667,21 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       if (!transport) {
         return null;
       }
-      const res = await applyDeleteItemOpAsync(
-        transport,
-        itemId,
-        occurrenceFallback,
-        Date.now(),
-      );
-      if (res) {
-        setRevision((r) => r + 1);
-        pushToastFromMutation(res);
-      }
-      return res;
+      return guarded(async () => {
+        const res = await applyDeleteItemOpAsync(
+          transport,
+          itemId,
+          occurrenceFallback,
+          Date.now(),
+        );
+        if (res) {
+          setRevision((r) => r + 1);
+          pushToastFromMutation(res);
+        }
+        return res;
+      });
     },
-    [pushToastFromMutation],
+    [guarded, pushToastFromMutation],
   );
 
   const scheduleItemOnGrid = useCallback(
@@ -625,15 +703,17 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
         modeKind,
         preferences.viewTz,
       );
-      const res = await transport.applyCommand(
-        { kind: 'scheduleItem', itemId, timeMode },
-        Date.now(),
-      );
-      setRevision((r) => r + 1);
-      pushToastFromMutation(res);
-      return res;
+      return guarded(async () => {
+        const res = await transport.applyCommand(
+          { kind: 'scheduleItem', itemId, timeMode },
+          Date.now(),
+        );
+        setRevision((r) => r + 1);
+        pushToastFromMutation(res);
+        return res;
+      });
     },
-    [preferences.viewTz, pushToastFromMutation],
+    [guarded, preferences.viewTz, pushToastFromMutation],
   );
 
   const nudgeItem = useCallback(
@@ -646,20 +726,22 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       if (!transport) {
         return null;
       }
-      const res = await applyNudgeItemOpAsync(
-        transport,
-        itemId,
-        deltaMin,
-        occurrenceFallback,
-        Date.now(),
-      );
-      if (res) {
-        setRevision((r) => r + 1);
-        pushToastFromMutation(res);
-      }
-      return res;
+      return guarded(async () => {
+        const res = await applyNudgeItemOpAsync(
+          transport,
+          itemId,
+          deltaMin,
+          occurrenceFallback,
+          Date.now(),
+        );
+        if (res) {
+          setRevision((r) => r + 1);
+          pushToastFromMutation(res);
+        }
+        return res;
+      });
     },
-    [pushToastFromMutation],
+    [guarded, pushToastFromMutation],
   );
 
   const toggleComplete = useCallback(
@@ -671,19 +753,21 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       if (!transport) {
         return null;
       }
-      const res = await applyToggleCompleteOpAsync(
-        transport,
-        itemId,
-        occurrenceFallback,
-        Date.now(),
-      );
-      if (res) {
-        setRevision((r) => r + 1);
-        pushToastFromMutation(res);
-      }
-      return res;
+      return guarded(async () => {
+        const res = await applyToggleCompleteOpAsync(
+          transport,
+          itemId,
+          occurrenceFallback,
+          Date.now(),
+        );
+        if (res) {
+          setRevision((r) => r + 1);
+          pushToastFromMutation(res);
+        }
+        return res;
+      });
     },
-    [pushToastFromMutation],
+    [guarded, pushToastFromMutation],
   );
 
   const bulkShiftToday = useCallback(
@@ -692,6 +776,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       if (!transport) {
         return null;
       }
+      return guarded(async () => {
       const currentNow = getNowInTimeZone(preferences.viewTz);
       const targetDate = anchorDate;
       let afterMinute = 0;
@@ -722,8 +807,15 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       setRevision((r) => r + 1);
       pushToastFromMutation(res);
       return res;
+      });
     },
-    [anchorDate, preferences.viewTz, quietHoursConfig, pushToastFromMutation],
+    [
+      anchorDate,
+      guarded,
+      preferences.viewTz,
+      quietHoursConfig,
+      pushToastFromMutation,
+    ],
   );
 
   const undo = useCallback(async (): Promise<EngineMutationResult | null> => {
@@ -731,32 +823,36 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     if (!transport) {
       return null;
     }
-    const res = await transport.undo(Date.now());
-    if (res) {
-      setRevision((r) => r + 1);
-      setActiveToast({
-        id: createItemId('toast'),
-        undoLabel: `Undid: ${res.undoLabel}`,
-        affectedCount: res.affectedIds.length,
-        deadlineMs: res.pendingSyncDeadlineMs,
-        createdAtMs: Date.now(),
-      });
-    }
-    return res;
-  }, []);
+    return guarded(async () => {
+      const res = await transport.undo(Date.now());
+      if (res) {
+        setRevision((r) => r + 1);
+        setActiveToast({
+          id: createItemId('toast'),
+          undoLabel: `Undid: ${res.undoLabel}`,
+          affectedCount: res.affectedIds.length,
+          deadlineMs: res.pendingSyncDeadlineMs,
+          createdAtMs: Date.now(),
+        });
+      }
+      return res;
+    });
+  }, [guarded]);
 
   const redo = useCallback(async (): Promise<EngineMutationResult | null> => {
     const transport = transportRef.current;
     if (!transport) {
       return null;
     }
-    const res = await transport.redo(Date.now());
-    if (res) {
-      setRevision((r) => r + 1);
-      pushToastFromMutation(res);
-    }
-    return res;
-  }, [pushToastFromMutation]);
+    return guarded(async () => {
+      const res = await transport.redo(Date.now());
+      if (res) {
+        setRevision((r) => r + 1);
+        pushToastFromMutation(res);
+      }
+      return res;
+    });
+  }, [guarded, pushToastFromMutation]);
 
   const parseQuickAdd = useCallback(
     (
@@ -793,6 +889,80 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     setActiveToast(null);
   }, []);
 
+  const dismissImportReport = useCallback(() => {
+    setImportReport(null);
+  }, []);
+
+  const importIcsFile = useCallback(
+    async (file: IcsFileLike): Promise<ImportReport | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
+        return null;
+      }
+      setImporting(true);
+      try {
+        const outcome = await runIcsImport(transport, file, {}, Date.now());
+        if (!outcome.ok) {
+          setActiveToast({
+            id: createItemId('toast'),
+            undoLabel: outcome.failure.title,
+            detail: outcome.failure.detail,
+            tone: 'error',
+            affectedCount: 0,
+            deadlineMs: null,
+            createdAtMs: Date.now(),
+          });
+          return null;
+        }
+        setRevision((r) => r + 1);
+        setImportReport(outcome.report);
+        pushToastFromMutation(outcome.summary.mutation);
+        return outcome.report;
+      } finally {
+        setImporting(false);
+      }
+    },
+    [pushToastFromMutation],
+  );
+
+  const setEnginePreferences = useCallback(
+    async (
+      patch: Partial<EnginePreferences>,
+    ): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
+        return null;
+      }
+      return guarded(async () => {
+        const current = await transport.getEnginePreferences();
+        const res = await transport.applyCommand(
+          setPreferencesCommand(current, patch),
+          Date.now(),
+        );
+        setRevision((r) => r + 1);
+        pushToastFromMutation(res);
+        return res;
+      });
+    },
+    [guarded, pushToastFromMutation],
+  );
+
+  const applyLayerCommand = useCallback(
+    async (command: Command): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
+        return null;
+      }
+      return guarded(async () => {
+        const res = await transport.applyCommand(command, Date.now());
+        setRevision((r) => r + 1);
+        pushToastFromMutation(res);
+        return res;
+      });
+    },
+    [guarded, pushToastFromMutation],
+  );
+
   return {
     bridge: bridgeRef.current,
     runtime,
@@ -811,6 +981,15 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     pendingSyncCount,
     nextSyncDeadlineMs,
     activeToast,
+    layers,
+    enginePreferences,
+    importReport,
+    importing,
+    importIcsFile,
+    dismissImportReport,
+    setEnginePreferences,
+    applyLayerCommand,
+    showError,
     goPrev,
     goNext,
     goToday,

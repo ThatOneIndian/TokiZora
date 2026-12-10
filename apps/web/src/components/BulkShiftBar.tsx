@@ -31,7 +31,9 @@ export function BulkShiftBar({
 
   const effectiveDeadline =
     nextSyncDeadlineMs ?? activeToast?.deadlineMs ?? null;
-  const hasCountdown = pendingSyncCount > 0 && effectiveDeadline !== null;
+  const isError = activeToast?.tone === 'error';
+  const hasCountdown =
+    !isError && pendingSyncCount > 0 && effectiveDeadline !== null;
 
   useEffect(() => {
     if (!hasCountdown) {
@@ -87,47 +89,63 @@ export function BulkShiftBar({
       {/* Glass Undo Toast + 5s Sync Grace Bar */}
       {activeToast && (
         <View
+          accessibilityRole={isError ? 'alert' : undefined}
+          accessibilityLiveRegion="polite"
           style={[
             styles.toastCard,
             glassBlurStyle(),
             webViewStyle({ boxShadow: shadowCss }),
             {
               backgroundColor: tokens.glassStrong,
-              borderColor: tokens.borderHover,
+              borderColor: isError ? tokens.coral : tokens.borderHover,
             },
           ]}
         >
           <View style={styles.toastContent}>
             <View style={styles.toastLeft}>
-              <Text style={[styles.toastSparkle, { color: tokens.goldText }]}>
-                ✦
+              <Text
+                style={[
+                  styles.toastSparkle,
+                  { color: isError ? tokens.coralText : tokens.goldText },
+                ]}
+              >
+                {isError ? '!' : '✦'}
               </Text>
               <View style={styles.toastTextWrap}>
                 <Text
                   numberOfLines={1}
                   style={[
                     styles.toastTitle,
-                    { fontFamily: typography.uiFont, color: tokens.textPrimary },
+                    {
+                      fontFamily: typography.uiFont,
+                      color: isError ? tokens.coralText : tokens.textPrimary,
+                    },
                   ]}
                 >
                   {activeToast.undoLabel}
                 </Text>
                 <Text
+                  numberOfLines={isError ? 3 : 1}
                   style={[
                     styles.toastSub,
                     typography.tabularNumsStyle,
-                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
+                    {
+                      fontFamily: typography.uiFont,
+                      color: isError ? tokens.textSecondary : tokens.textTertiary,
+                    },
                   ]}
                 >
-                  {hasCountdown
-                    ? `Sync grace window · ${(remainingMs / 1000).toFixed(1)}s`
-                    : 'Local state updated'}
+                  {isError
+                    ? (activeToast.detail ?? 'Nothing was changed.')
+                    : hasCountdown
+                      ? `Sync grace window · ${(remainingMs / 1000).toFixed(1)}s`
+                      : 'Local state updated'}
                 </Text>
               </View>
             </View>
 
             <View style={styles.toastActions}>
-              {canUndo && (
+              {canUndo && !isError && (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Undo last action"

@@ -39,6 +39,10 @@ export interface TopBarProps {
   onToggleTbdDrawer: () => void;
   onToggleTheme: () => void;
   onResetDemo: () => void;
+  onOpenImport: () => void;
+  onOpenCalendars: () => void;
+  onOpenSettings: () => void;
+  importing?: boolean;
 }
 
 const VIEW_MODES: { mode: ViewMode; label: string }[] = [
@@ -71,6 +75,10 @@ export function TopBar({
   onToggleTbdDrawer,
   onToggleTheme,
   onResetDemo,
+  onOpenImport,
+  onOpenCalendars,
+  onOpenSettings,
+  importing = false,
 }: TopBarProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
   const [tzMenuOpen, setTzMenuOpen] = useState(false);
@@ -695,6 +703,73 @@ export function TopBar({
               {unscheduledCount}
             </Text>
           </View>
+        </Pressable>
+
+        {/* Import .ics */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Import .ics calendar file"
+          accessibilityState={{ busy: importing }}
+          onPress={onOpenImport}
+          style={({ pressed }) => [
+            styles.pillButton,
+            webViewStyle({ cursor: 'pointer' }),
+            { backgroundColor: tokens.surface, borderColor: tokens.border },
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Text
+            style={[
+              styles.pillLabel,
+              { fontFamily: typography.uiFont, color: tokens.textPrimary },
+            ]}
+          >
+            {importing ? 'Importing…' : 'Import .ics'}
+          </Text>
+        </Pressable>
+
+        {/* Calendars / Layers */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open calendars and layers"
+          onPress={onOpenCalendars}
+          style={({ pressed }) => [
+            styles.pillButton,
+            webViewStyle({ cursor: 'pointer' }),
+            { backgroundColor: tokens.surface, borderColor: tokens.border },
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Text
+            style={[
+              styles.pillLabel,
+              { fontFamily: typography.uiFont, color: tokens.textPrimary },
+            ]}
+          >
+            Calendars
+          </Text>
+        </Pressable>
+
+        {/* Settings */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open settings"
+          onPress={onOpenSettings}
+          style={({ pressed }) => [
+            styles.pillButton,
+            webViewStyle({ cursor: 'pointer' }),
+            { backgroundColor: tokens.surface, borderColor: tokens.border },
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Text
+            style={[
+              styles.pillLabel,
+              { fontFamily: typography.uiFont, color: tokens.textPrimary },
+            ]}
+          >
+            ⚙
+          </Text>
         </Pressable>
 
         {/* Theme Toggle */}

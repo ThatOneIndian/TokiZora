@@ -7,7 +7,9 @@ import type {
   ProjectedTimedItem,
 } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
+import { resolveThemeAccent } from '../utils/accent';
 import { formatDayHeaderParts } from '../utils/dates';
+import { resolveCardAccent, softTint } from '../utils/layerStyle';
 import { planGridWidth } from '../utils/gridWidth';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
@@ -18,6 +20,8 @@ export interface RollingWeeksProps {
   onSelectItem: (item: CalendarItem) => void;
   onZoomToDay: (dateStr: string) => void;
   onEmptySlotClick: (dateStr: string, startMin: number) => void;
+  /** calendarId -> effective layer colour, for all-day pills. */
+  layerColors?: Record<string, string>;
 }
 
 const WEEKDAY_HEADERS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
@@ -25,6 +29,8 @@ const MAX_VISIBLE_PILLS = 4;
 
 interface CellPillEntry {
   key: string;
+  readOnly: boolean;
+  busyOnly: boolean;
   item: CalendarItem;
   timeLabel: string;
   accentColor: string;
@@ -63,13 +69,22 @@ function resolvePillColors(
 function buildCellPills(
   day: ProjectedDay,
   tokens: ReturnType<typeof useTheme>['tokens'],
+  layerColors: Record<string, string> = {},
 ): CellPillEntry[] {
   const entries: CellPillEntry[] = [];
 
   for (const allDay of day.allDayItems) {
-    const colors = resolvePillColors(allDay, false, tokens);
+    const layerHex = layerColors[allDay.calendarId];
+    const colors = layerHex
+      ? {
+          accentColor: resolveThemeAccent(layerHex, tokens),
+          bgTint: softTint(layerHex, tokens.blueSoft),
+        }
+      : resolvePillColors(allDay, false, tokens);
     entries.push({
       key: `allday-${allDay.id}`,
+      readOnly: false,
+      busyOnly: false,
       item: allDay,
       timeLabel: 'ALL DAY',
       accentColor: colors.accentColor,
@@ -79,8 +94,19 @@ function buildCellPills(
   }
 
   for (const timed of day.timedItems as ProjectedTimedItem[]) {
-    const colors = resolvePillColors(timed.item, timed.isFloating, tokens);
+    const accent = resolveCardAccent(timed, tokens);
+    const colors =
+      accent.tone === 'busy'
+        ? { accentColor: accent.color, bgTint: tokens.surface }
+        : accent.tone === 'layer'
+          ? {
+              accentColor: accent.color,
+              bgTint: softTint(timed.layerColor ?? '', tokens.blueSoft),
+            }
+          : resolvePillColors(timed.item, timed.isFloating, tokens);
     entries.push({
+      readOnly: !!timed.readOnly,
+      busyOnly: !!timed.busyOnly,
       key: timed.occurrenceId,
       item: timed.item,
       timeLabel: timed.startLabel,
@@ -99,6 +125,7 @@ export function RollingWeeks({
   onSelectItem,
   onZoomToDay,
   onEmptySlotClick,
+  layerColors,
 }: RollingWeeksProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
@@ -211,7 +238,7 @@ export function RollingWeeks({
                 {weekDays.map((day, colIdx) => {
                   const parts = formatDayHeaderParts(day.date);
                   const isToday = day.date === todayDateStr;
-                  const pills = buildCellPills(day, tokens);
+                  const pills = buildCellPills(day, tokens, layerColors);
                   const visiblePills = pills.slice(0, MAX_VISIBLE_PILLS);
                   const overflowCount = Math.max(
                     0,
@@ -296,7 +323,7 @@ export function RollingWeeks({
                           <Pressable
                             key={pill.key}
                             accessibilityRole="button"
-                            accessibilityLabel={`${pill.timeLabel} ${pill.item.title}`}
+                            accessibilityLabel={`${pill.timeLabel} ${pill.busyOnly ? 'Busy' : pill.item.title}${pill.readOnly ? ', read-only' : ''}`}
                             onPress={() => onSelectItem(pill.item)}
                             style={({ pressed }) => [
                               styles.eventPill,
@@ -333,8 +360,16 @@ export function RollingWeeks({
                                 },
                               ]}
                             >
-                              {pill.item.title || 'Untitled item'}
+                              {pill.busyOnly ? 'Busy' : pill.item.title || 'Untitled item'}
                             </Text>
+                            {pill.readOnly && !pill.busyOnly && (
+                              <Text
+                                accessibilityLabel="Read-only"
+                                style={[styles.pillLocalTag, { color: tokens.textSecondary }]}
+                              >
+                                🔒
+                              </Text>
+                            )}
                             {pill.isFloating && (
                               <Text
                                 style={[
