@@ -76,6 +76,11 @@ impl TokizoraEngine {
         }
     }
 
+    /// Layers explicitly stored in the engine (no implicit ones); this is what hosts persist.
+    pub fn stored_layers(&self) -> &[Layer] {
+        &self.layers
+    }
+
     pub fn preferences(&self) -> &EnginePreferences {
         &self.prefs
     }

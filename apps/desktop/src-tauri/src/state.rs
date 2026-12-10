@@ -21,8 +21,12 @@ pub struct DesktopState {
 impl DesktopState {
     /// Hydrates a [`TokizoraEngine`] from `conn` and constructs `DesktopState`.
     pub fn from_connection(conn: Connection, sink: Arc<dyn SyncSink>) -> Result<Self, IpcError> {
-        let items = db::load_items(&conn)?;
-        let engine = TokizoraEngine::with_items(items);
+        let engine = TokizoraEngine::from_snapshot(EngineSnapshot {
+            version: 1,
+            items: db::load_items(&conn)?,
+            layers: db::load_layers(&conn)?,
+            preferences: Some(db::load_engine_preferences(&conn)?),
+        });
         Ok(Self {
             engine: RwLock::new(engine),
             db: Mutex::new(conn),

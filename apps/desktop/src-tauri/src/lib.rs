@@ -29,6 +29,8 @@ pub fn run() {
             commands::tokizora_project_range,
             commands::tokizora_list_items,
             commands::tokizora_list_unscheduled,
+            commands::tokizora_list_layers,
+            commands::tokizora_get_engine_preferences,
             commands::tokizora_get_item,
             commands::tokizora_parse_quick_add,
             commands::tokizora_apply_command,

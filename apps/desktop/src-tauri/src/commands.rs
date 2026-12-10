@@ -2,8 +2,8 @@ use serde::Deserialize;
 use tauri::{AppHandle, State};
 use tokizora_core::{
     core_version, parse_quick_add, CalendarItem, Command, EngineMutationResult, EngineSnapshot,
-    IcsImportSummary, ImportIcsOptions, ParsedQuickAdd, PendingSyncOperation, ProjectedDay,
-    ProjectedRange, QuietHoursConfig,
+    EnginePreferences, IcsImportSummary, ImportIcsOptions, Layer, ParsedQuickAdd,
+    PendingSyncOperation, ProjectedDay, ProjectedRange, ProjectionOptions, QuietHoursConfig,
 };
 
 use crate::clock;
@@ -55,9 +55,17 @@ pub fn tokizora_project_day(
     date_str: String,
     view_tz: String,
     quiet_hours: Option<QuietHoursConfig>,
+    include_hidden_layers: Option<bool>,
 ) -> Result<ProjectedDay, IpcError> {
     let engine = state.engine.read().map_err(IpcError::poisoned)?;
-    Ok(engine.project_day(&date_str, &view_tz, quiet_hours.unwrap_or_default())?)
+    Ok(engine.project_day_with(
+        &date_str,
+        &view_tz,
+        quiet_hours.unwrap_or_default(),
+        ProjectionOptions {
+            include_hidden_layers: include_hidden_layers.unwrap_or(false),
+        },
+    )?)
 }
 
 #[tauri::command]
@@ -67,13 +75,17 @@ pub fn tokizora_project_range(
     end_date: String,
     view_tz: String,
     quiet_hours: Option<QuietHoursConfig>,
+    include_hidden_layers: Option<bool>,
 ) -> Result<ProjectedRange, IpcError> {
     let engine = state.engine.read().map_err(IpcError::poisoned)?;
-    Ok(engine.project_range(
+    Ok(engine.project_range_with(
         &start_date,
         &end_date,
         &view_tz,
         quiet_hours.unwrap_or_default(),
+        ProjectionOptions {
+            include_hidden_layers: include_hidden_layers.unwrap_or(false),
+        },
     )?)
 }
 
@@ -89,6 +101,23 @@ pub fn tokizora_list_unscheduled(
 ) -> Result<Vec<CalendarItem>, IpcError> {
     let engine = state.engine.read().map_err(IpcError::poisoned)?;
     Ok(engine.list_unscheduled())
+}
+
+/// Stored plus implicit layers (see `TokizoraEngine::list_layers`).
+#[tauri::command]
+pub fn tokizora_list_layers(state: State<'_, DesktopState>) -> Result<Vec<Layer>, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.list_layers())
+}
+
+/// Engine preferences (`syncLocalOnlyItems`, `defaultRecurrenceTzMode`); changed via the
+/// reversible `setPreferences` command, distinct from host `UserPreferences`.
+#[tauri::command]
+pub fn tokizora_get_engine_preferences(
+    state: State<'_, DesktopState>,
+) -> Result<EnginePreferences, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.preferences().clone())
 }
 
 #[tauri::command]
@@ -292,8 +321,13 @@ pub fn tokizora_dispatch_json(
     let mut engine = state.engine.write().map_err(IpcError::poisoned)?;
     let before = engine.clone();
     let before_items = engine.list_items().to_vec();
+    let before_layers = engine.stored_layers().to_vec();
+    let before_prefs = engine.preferences().clone();
     let out = engine.dispatch_json(&request_json, now)?;
-    if engine.list_items() != before_items.as_slice() {
+    if engine.list_items() != before_items.as_slice()
+        || engine.stored_layers() != before_layers.as_slice()
+        || engine.preferences() != &before_prefs
+    {
         let mut db = state.db.lock().map_err(IpcError::poisoned)?;
         if let Err(err) = crate::db::replace_all_items(&mut db, &engine, now) {
             *engine = before;
