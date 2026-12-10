@@ -988,6 +988,23 @@ fn validate_item(item: &CalendarItem) -> Result<(), CoreError> {
     Ok(())
 }
 
+/// An override/exception may not be stored in a writable layer to alter a series that lives in a
+/// read-only one (it would silently change someone else's schedule on this device).
+fn require_master_writable(
+    items: &[CalendarItem],
+    layers: &[Layer],
+    item: &CalendarItem,
+) -> Result<(), CoreError> {
+    if let Some(master) = item
+        .recurrence_master_id
+        .as_deref()
+        .and_then(|id| items.iter().find(|m| m.id == id))
+    {
+        require_writable(layers, &master.calendar_id)?;
+    }
+    Ok(())
+}
+
 /// Stamps the "default for new items" recurrence mode onto a recurring `FixedUtc` master that has
 /// no explicit mode. Existing series are never re-stamped, so flipping the preference moves nothing.
 fn stamp_recurrence_mode(item: &mut CalendarItem, default: RecurrenceTzMode) {
@@ -1021,6 +1038,7 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
             }
             validate_item(&item)?;
             require_writable(layers, &item.calendar_id)?;
+            require_master_writable(items, layers, &item)?;
             stamp_recurrence_mode(&mut item, prefs.default_recurrence_tz_mode);
             item.sync_state = dirty_sync_state(item.sync_state);
             let id = item.id.clone();
@@ -1035,6 +1053,7 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
             validate_item(&item)?;
             require_writable(layers, &items[pos].calendar_id)?;
             require_writable(layers, &item.calendar_id)?;
+            require_master_writable(items, layers, &item)?;
             if items[pos].rrule.is_none() {
                 // Became a recurring series via this edit: it is "new" for the default.
                 stamp_recurrence_mode(&mut item, prefs.default_recurrence_tz_mode);

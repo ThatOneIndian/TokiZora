@@ -229,6 +229,12 @@ fn override_for_viewer_master_cannot_be_created_in_viewer_layer_but_can_via_writ
     ov.recurrence_master_id = Some("v".into());
     ov.original_start_utc = Some("2026-04-11T10:00:00Z".into());
     assert!(is_ro(&e.apply(Command::CreateItem { item: ov.clone() }, 0)));
+    // Same override placed in a WRITABLE layer must not alter the viewer's series either.
+    ov.calendar_id = "mine".into();
+    assert!(is_ro(&e.apply(Command::CreateItem { item: ov }, 0)));
+    // A viewer-layer series with an override target in a writable layer: bulk-shift of the
+    // writable layer's own items is unaffected.
+    assert!(e.apply(Command::BulkShift { item_ids: vec!["w".into()], delta_min: 5 }, 0).is_ok());
 }
 
 // ------------------------------------------------------------ free_busy leakage
@@ -392,4 +398,29 @@ fn deleting_read_only_layer_is_local_unsubscribe_and_never_queues_remote_deletes
     up(&mut e, layer("shared", Some(LayerRole::Editor)));
     let r = e.apply(Command::DeleteLayer { layer_id: "shared".into(), cascade: true }, 1_000).unwrap();
     assert_eq!(r.pending_sync_count, 1);
+}
+
+#[test]
+fn hidden_layers_filtered_everywhere_unless_requested_and_dispatch_matches_direct() {
+    let mut e = TokizoraEngine::with_items(vec![
+        fixed("h", "hid", "2026-04-10T10:00:00Z", "2026-04-10T11:00:00Z", "clean"),
+        item("hu", "hid", json!({"kind":"unscheduled"}), "clean"),
+        fixed("s", "vis", "2026-04-10T12:00:00Z", "2026-04-10T13:00:00Z", "clean"),
+    ]);
+    let hidden = LayerSubscription { show_on_home: false, ..Default::default() };
+    e.apply(Command::SetLayerSubscription { layer_id: "hid".into(), subscription: hidden }, 0).unwrap();
+    let d = e.project_day("2026-04-10", "UTC", QuietHoursConfig::default()).unwrap();
+    assert_eq!(d.timed_items.len(), 1);
+    assert!(e.list_unscheduled().is_empty());
+    let with = e.project_day_with("2026-04-10", "UTC", QuietHoursConfig::default(), ProjectionOptions { include_hidden_layers: true }).unwrap();
+    assert_eq!(with.timed_items.len(), 2);
+    let via = e.dispatch_json(r#"{"method":"projectDay","date":"2026-04-10","viewTz":"UTC","includeHiddenLayers":true}"#, 0).unwrap();
+    let parse = |t: &str| serde_json::from_str::<serde_json::Value>(t).unwrap();
+    assert_eq!(parse(&via), parse(&serde_json::to_string(&with).unwrap()));
+    // Hidden layer's items are not shifted by "shift the rest of today" either.
+    let r = e.bulk_shift_remaining("2026-04-10", 0, 10, "UTC", 0).unwrap();
+    assert_eq!(r.affected_ids, vec!["s"]);
+    // Garbage dispatch input errors, never panics.
+    assert!(e.dispatch_json(r#"{"method":"applyCommand","command":{"kind":"setPreferences","preferences":{"defaultRecurrenceTzMode":"sideways"}}}"#, 0).is_err());
+    assert!(e.dispatch_json("{", 0).is_err());
 }
