@@ -176,7 +176,7 @@ export function TopBar({
               { fontFamily: typography.uiFont, color: tokens.textPrimary },
             ]}
           >
-            ⚙
+            {compact ? '⚙ Settings' : '⚙'}
           </Text>
         </Pressable>
 
