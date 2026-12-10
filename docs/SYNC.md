@@ -155,3 +155,89 @@ Even if a user configures **bidirectional** mirror rules (`Calendar A -> Calenda
    - **Keep Local:** Fetch current remote `etag`, apply `Command::UpdateItem` (the refreshed `etag` is kept in the sync sidecar column `calendar_items.etag`, since core's `CalendarItem` has no etag field), and push via `sync_outbox`.
    - **Accept Remote:** Overwrite local fields from remote while preserving non-conflicting sidecar columns (`buffers`, `checklist`) if desired, setting `sync_state = 'clean'`.
    - **Keep Both:** Fork local changes into a new `LocalOnly` item (`id = new_uuid()`, `external_id = None`) and accept remote on the synced row.
+
+---
+
+## 8. Provider Import & Sync Matrix (Tiered Architecture)
+
+> Schema: [`supabase/migrations/0002_sync_email_social.sql`](../supabase/migrations/0002_sync_email_social.sql) (Part A). Offline `.ics` parsing is already implemented in `crates/tokizora-core/src/ics.rs` (`parse_ics` / `TokizoraEngine::import_ics` / `WasmEngine.importIcs`).
+
+Tokizora separates calendar ingestion into four clean tiers so users can bring in any calendar immediately without OAuth friction, while keeping external provider state isolated from Tokizora's Sidecar Metadata:
+
+| Tier | Mechanism | Direction | Storage & State (`0001` + `0002`) | Sidecar Safety |
+| :--- | :--- | :--- | :--- | :--- |
+| **Tier 0 — Offline `.ics` Import** | `tokizora-core::import_ics` (Google, Apple/iCloud, Outlook, Proton, Fastmail exports) | One-shot import (idempotent re-import) | `import_batches` + `item_provenance` (`UNIQUE (calendar_id, ical_uid, recurrence_id)`). `CalendarItem.import_source` in core. | One undoable command (`CommandHistory`); re-import preserves local `buffers`, `checklist`, and `color_hex`. |
+| **Tier 1 — ICS / `webcal://` Subscriptions** | Periodic conditional HTTP `GET` (`If-None-Match` / `If-Modified-Since` + `content_sha256`) | Read-only pull | `calendar_subscriptions` (`url_vault_secret_id` in Vault; only `display_host` in plain text; `poll_interval_min` 15–1440). Enforced read-only via `enforce_subscription_calendar_read_only()`. | Local-only layer; never emits `sync_outbox` pushes. |
+| **Tier 2 — Two-Way Provider Sync** | Google (`syncToken` + `google_channel_token_hash`), MS Graph (`deltaLink` + `ms_client_state_hash`), CalDAV/iCloud (`caldav_server_url`, `caldav_ctag`, RFC 6578 `caldav_sync_token`) | Bidirectional | `connected_accounts` (`vault_secret_id`, `read_only`), `calendars` (`full_resync_requested_at`), `sync_outbox` (5s grace debounce). | Sidecar columns (`buffers`, `checklist`, `floating_local`) stay in Tokizora; never written into remote descriptions. |
+| **Tier 3 — Inbound Email & Share Target** | Forwarding address + iMIP / JSON-LD / NLP extraction | Pull into draft inbox | `inbound_email_addresses` + `inbound_email_drafts` (requires explicit user confirmation). | Drafts never enter `calendar_items` or `sync_outbox` until confirmed. |
+
+### Webhook Authenticity & Resync Recovery
+- **Webhook Secrets:** Google's `X-Goog-Channel-Token` and Microsoft's `clientState` are stored strictly as 64-char SHA-256 hex hashes (`google_channel_token_hash`, `ms_client_state_hash`), verified in constant time inside the webhook Edge Function before scheduling a delta pull.
+- **Expired Cursor Recovery:** When a provider returns `HTTP 410 Gone` (Google `syncToken` / MS `deltaLink` / CalDAV `valid-sync-token`), the sync worker stamps `calendars.full_resync_requested_at = now()`, performs a windowed full pull, reconciles by `(calendar_id, external_id)` and `ical_uid`, and clears `full_resync_requested_at` on completion.
+- **Provenance & Idempotency:** Every Tier 0/1/3 import creates one `import_batches` row (`created_count`, `updated_count`, `skipped_count`, `undone_at`) and links each resulting item in `item_provenance`. Re-importing an `.ics` file or polling a feed matches on `(calendar_id, ical_uid, recurrence_id)` and updates in place while preserving user-added Tokizora buffers and checklists.
+
+---
+
+## 9. Email-to-Calendar Pipeline
+
+> Schema: [`supabase/migrations/0002_sync_email_social.sql`](../supabase/migrations/0002_sync_email_social.sql) (Part B: `inbound_email_addresses`, `inbound_email_drafts`, `purge_expired_inbound_drafts()`).
+
+Users forward flight confirmations, restaurant reservations, or `.ics` invites to a personal revocable address (`add+<token>@in.tokizora.hoshizora.app`) without granting Tokizora OAuth read access to their inbox:
+
+1. **Address & Token Hygiene (`inbound_email_addresses`):**
+   - At most one active address per user (`inbound_email_addresses_one_active_uidx`).
+   - Plaintext `<token>` is displayed once at creation; the database stores only SHA-256 `token_hash` and a short `token_hint` (`<= 6` chars). Rotation = revoke existing row (`status = 'revoked'`, `revoked_at = now()`) + mint new row.
+   - Inbound guardrails enforce `sender_policy` (`'verified_only'` or `'allow_list'` against `allowed_senders`), `max_message_bytes` (default 10 MB, max 25 MB), and `daily_limit` (default 50/day).
+2. **Layered Extraction Order (Zero Raw-Email Storage):**
+   - Raw MIME payloads are parsed **in memory only and discarded immediately**—never written to Postgres or object storage.
+   - Extraction runs deterministically in priority order, tagging `inbound_email_drafts.parser`:
+     1. `'imip'` — RFC 6047 `text/calendar` part (`imip_method`: `REQUEST` | `CANCEL` | `PUBLISH` | `REPLY`) parsed via `tokizora-core::parse_ics`.
+     2. `'json_ld'` — Schema.org `Event` / `FlightReservation` / `FoodEstablishmentReservation` JSON-LD blocks (common in airlines, OpenTable, hotels; maps local venue times to `FloatingLocal` and flight legs to `FixedUtc`).
+     3. `'nlp'` — Deterministic subject/body extraction via `tokizora-core::parse_quick_add`.
+     4. `'llm'` — Optional structured extraction **only** when `inbound_email_addresses.llm_extraction_opt_in = true` (guarded by `llm_opt_in_at IS NOT NULL`).
+3. **Human-in-the-Loop Confirmation & Retention (`inbound_email_drafts`):**
+   - Extracted events land in `inbound_email_drafts` (`status = 'pending'`, `draft` JSONB matching `tokizora-core` camelCase `CalendarItem`, `confidence` 0–100, idempotent on `(user_id, message_id_hash, draft_index)`).
+   - **Never silently added to the calendar:** Drafts surface in the TBD / Inbox review queue. Confirming runs `Command::CreateItem` in `TokizoraEngine` (respecting Undo + 5s sync debounce), links `confirmed_item_id`, and sets `status = 'confirmed'`.
+   - `public.purge_expired_inbound_drafts()` (service-role scheduled job) deletes drafts past `expires_at` (30 days default) or resolved (`confirmed`/`dismissed`/`expired`) for more than 7 days.
+
+---
+
+## 10. Friends & Shared Calendars (Hoshizora Social Layer)
+
+> Schema: [`supabase/migrations/0002_sync_email_social.sql`](../supabase/migrations/0002_sync_email_social.sql) (Part C: `hoshizora_profiles`, `friendships`, `calendar_members`, `member_calendar_settings`, `calendar_invites`, `calendar_items` authorship/visibility, `calendar_busy_blocks()`, `calendar_member_roster()`, `shared_calendars_blocking_deletion()`).
+
+### 10.1 Suite-Wide Identity (`hoshizora_profiles`)
+- One profile per `auth.users` row (`handle` `^[a-z0-9_]{3,24}$`, `display_name`, `avatar_url`, `discoverable`, `home_time_zone`) shared across **Tokizora**, **Xpenzes**, and **Kotonoha** on the same Supabase auth project.
+- RLS limits direct `SELECT` to self, accepted friends, and pending friend-request counterparts. Strangers can never enumerate users—exact handle lookup runs exclusively through `public.find_profile_by_handle(p_handle)` (`SECURITY DEFINER`, returns only `discoverable = true` rows and hides users who blocked the caller).
+
+### 10.2 Friendships (`friendships`)
+- Single row per unordered user pair enforced by `friendships_pair_uidx` on `(LEAST(requester_id, addressee_id), GREATEST(requester_id, addressee_id))`.
+- Valid transitions are enforced in `public.friendships_enforce_transition()`: `requested -> accepted | declined` (addressee only), `any -> blocked` (sets `blocked_by = auth.uid()`). Blocked rows are invisible to the blocked user and deletable (unblock) only by `blocked_by`.
+
+### 10.3 Shared Layers & Membership (`calendar_members`, `member_calendar_settings`)
+- A shared calendar is simply a local, writable Tokizora layer (`calendars.connected_account_id IS NULL AND NOT is_read_only`). `public.calendar_members_guard()` blocks sharing provider-linked or read-only layers so remote OAuth sync cursors and external IDs never leak across accounts.
+- Role hierarchy (`public.calendar_role_rank()`): `free_busy (1) < viewer (2) < editor (3) < owner (4)` (where `calendars.user_id` is the implicit owner).
+- Membership checks run through `public.is_calendar_member(p_calendar_id, p_min_role)` (`STABLE`, `SECURITY DEFINER`, `SET search_path = ''`) to prevent RLS recursion.
+- Per-member display preferences (`show_on_home`, `color_override`, `notifications`, `hide_from_busy`) live in `member_calendar_settings`, strictly readable/writable only by that member and automatically removed by `calendar_members_cleanup_settings()` when a member leaves or is removed.
+
+### 10.4 Invites (`calendar_invites`)
+- Supports three invite kinds: `'friend'` (requires an accepted friendship with `invitee_user_id`; accepted via `public.accept_calendar_invite(p_invite_id)`), `'email'`, and `'link'` (128+ bit random token stored only as SHA-256 `token_hash`; redeemed via `public.redeem_calendar_invite(p_token)` with row-level `FOR UPDATE` locking and uniform generic error on invalid/expired/revoked/exhausted tokens).
+- Plaintext tokens and invitee email addresses are never stored in Postgres (`invitee_email_hash` only).
+
+### 10.5 Per-Event Visibility & `free_busy` Isolation
+- `calendar_items.visibility` (`'default'` | `'private'` | `'busy_only'`) is enforced by a **`RESTRICTIVE`** RLS policy (`calendar_items_visibility_author_only`) that ANDs with all permissive owner/member policies: `'private'` and `'busy_only'` rows are directly selectable only by their `created_by` author.
+- `free_busy` members have zero direct `SELECT` access to `calendar_items`. Instead, they query `public.calendar_busy_blocks(p_calendar_id, p_from, p_to)` which returns **time columns only** (`time_mode`, `start_utc`/`end_utc`, `start_local`/`end_local`/`origin_tz`, `start_date`/`end_date`, `rrule`, `recurrence_master_id`, `original_start_utc`, `is_cancelled`)—never titles, notes, locations, checklists, or buffers—leaving viewport RRULE expansion in `tokizora-core`.
+- Roster display uses `public.calendar_member_roster(p_calendar_id)` so members see co-member names/handles/timezones without widening `hoshizora_profiles` RLS.
+
+### 10.6 Authorship & Conflict Ordering (`revision`)
+- `public.calendar_items_track_authorship()` sets immutable `created_by` on `INSERT`, updates `last_modified_by` from `auth.uid()`, and monotonically increments server-assigned `revision` on every `UPDATE`.
+- Shared-calendar sync uses `revision` as the authoritative last-writer-wins (LWW) ordering key: clients send their expected `revision` on optimistic updates, detect concurrent edits when `server_revision > expected_revision`, and surface conflicts through the same `SyncState::Conflict` flow (Section 7). `calendar_items.user_id` remains the calendar owner (tenant) so `0001`'s composite tenant FKs continue to hold for editor-authored rows.
+
+### 10.7 Realtime Delivery
+- `0002` guards adding `public.calendar_items` and `public.calendar_members` to `supabase_realtime` (`IF EXISTS ... pg_publication`). Clients subscribe per shared calendar using `calendar_id=eq.<uuid>` filters; Supabase Realtime evaluates each subscriber's RLS policies before dispatching changes.
+
+### 10.8 Privacy & Multi-Timezone Behavior on Shared Layers
+- Shared trip layers (e.g., a group Japan itinerary) use the exact same dual-time model: `FloatingLocal` bookings stay pinned to destination wall-clock time for all members regardless of where each friend currently lives, while `FixedUtc` calls project into each member's local timezone and companion gutters.
+
+### 10.9 Account Deletion & Ownership Transfer
+- Before deleting an `auth.users` account that owns shared calendars with active members, the client calls `public.shared_calendars_blocking_deletion()` to list `(calendar_id, name, member_count)`. The user must explicitly transfer ownership or confirm deletion (with member notice) so shared calendars are never silently orphaned or wiped without consent.
