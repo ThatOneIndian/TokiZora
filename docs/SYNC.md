@@ -41,6 +41,12 @@
 
 ---
 
+### User-Decided Sync & Timezone Defaults (configurable in Settings)
+- **Local-only stays local.** Items in `SyncState::LocalOnly` are never queued for provider push by default. A user preference `sync_local_only_items` (default `false`) opts them in; toggling it is a reversible preference change and never retro-flushes previously suppressed edits.
+- **Recurring `FixedUtc` events anchor to their origin timezone.** Masters carry `origin_tz` (the creation/import zone, e.g. the ICS `TZID`) and expand their RRULE in that zone, so "weekly 09:00 Tokyo" stays 09:00 Tokyo across DST and travel, projected into `view_tz` like any instant. Per item `recurrence_tz_mode: Origin | FollowCurrent` (default `Origin`), plus a global default-for-new-items preference, lets the user make a series "fluid" so it follows the current location/view timezone. Legacy masters without `origin_tz` keep today's behaviour.
+
+---
+
 ## 2. Sidecar Metadata Pattern
 
 External calendar protocols (Google Calendar, Microsoft Graph, CalDAV/iCalendar) have no native schema for Tokizora's layered semantics. **Tokizora MUST NEVER stuff metadata into external `description`/`notes` fields.**

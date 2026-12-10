@@ -11,10 +11,12 @@
   1. `crates/tokizora-core` — Pure Rust calendar engine with full `cargo test` coverage.
   2. `crates/tokizora-wasm` — Thin `wasm-bindgen` bridge compiling `tokizora-core` to WebAssembly.
   3. `apps/web` — React Native (Expo Web / `react-native-web`) local-first web application consuming `tokizora-wasm`.
-  4. `supabase/migrations/0001_initial_schema.sql` — Reference Postgres schema (do NOT wire live Supabase/OAuth yet).
-  5. `docs/` — Thorough implementation blueprints for deferred platforms (`DESKTOP.md`, `IOS.md`, `ANDROID.md`, `SYNC.md`).
+  4. `apps/desktop` — Tauri v2 desktop host linking `tokizora-core` in-process (local SQLite store, `TauriCoreTransport` behind `CoreBridge`), per `docs/DESKTOP.md`.
+  5. `supabase/migrations/` — Reference Postgres schema (`0001`, `0002`; do NOT wire live Supabase/OAuth yet).
+  6. `docs/` — Blueprints and brand (`DESKTOP.md`, `IOS.md`, `ANDROID.md`, `SYNC.md`, `BRAND.md`, `ROADMAP.md`).
 - **DO NOT IMPLEMENT YET (Docs Only):**
-  - Do NOT scaffold Tauri / Rust desktop GUI crates, Xcode/SwiftUI projects, Android/Kotlin/Gradle projects, UniFFI bindings, SQLite sync crates, or Google/Outlook/iCloud OAuth flows.
+  - Do NOT scaffold Xcode/SwiftUI projects, Android/Kotlin/Gradle projects, UniFFI bindings, live provider sync crates, inbound-email services, or Google/Outlook/iCloud OAuth flows. Offline `.ics` import is in scope.
+- **User-decided defaults (configurable in settings):** `LocalOnly` items never sync unless the user enables it; recurring `FixedUtc` events expand in their origin timezone unless set to "fluid" (follow current location).
 
 ## Non-Negotiable Architectural Invariants
 1. **Pure Rust Core (`tokizora-core`):**
@@ -54,4 +56,5 @@
   1. `cargo test --workspace`
   2. `wasm-pack build crates/tokizora-wasm --target web` (or the repo's configured build script)
   3. Web production build/typecheck for `apps/web`
+  4. `cargo test` + `cargo clippy --all-targets -- -D warnings` in `apps/desktop/src-tauri`
 - Reference `SPEC.md` for full data structures, design tokens, NLP grammar, and `docs/` blueprints.

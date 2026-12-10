@@ -35,7 +35,20 @@ Token names are the property names of `ThemeTokens` in `apps/web/src/theme/token
 | `gridHalfLine` | `rgba(255, 255, 255, 0.025)` | `rgba(20, 22, 43, 0.035)` | Half-hour lines |
 | `textPrimary` | `#F3F4FA` | `#14162B` | Titles, times |
 | `textSecondary` | `#9CA3C4` | `#525874` | Locations, labels |
-| `textMuted` | `#5B6282` | `#8A90AB` | Gutters, placeholders, disabled |
+| `textMuted` | `#5B6282` | `#8A90AB` | **Decorative only** (dividers, disabled glyphs) — below AA as text |
+| `textTertiary` | `#8189B0` | `#5F6684` | Gutters, placeholders, captions (AA-safe replacement for `textMuted` as text) |
+
+### 2.1a AA-safe accent text tokens
+
+Spec accents (section 2.2) are for **fills, borders and indicators**. Any *text* drawn in an accent colour uses its `*Text` token, which is >= 4.5:1 on `sky`, `surface`, `elevated` and composited `glass` in that theme.
+
+| Token | Yozora | Asazora |
+| :--- | :--- | :--- |
+| `goldText` | `#E8C87A` | `#7A5A10` |
+| `blueText` | `#7C9EF8` | `#2F52C4` |
+| `tealText` | `#64D2C5` | `#116A64` |
+| `roseText` | `#E684A7` | `#A33A64` |
+| `coralText` | `#F07178` | `#AE2F38` |
 
 ### 2.2 Accents (each has a `*Soft` tint for fills)
 
@@ -60,7 +73,7 @@ Rules:
 3. `CLAUDE.md` calls `#101224` the "grid well"; in code that is `surface`. `CLAUDE.md` calls `#0B0C1A` the "canvas"; in code that is `sky`.
 4. `tokens.ts` adds tokens not in `CLAUDE.md` / `SPEC.md`: `glassStrong`, `gridLine`, `gridHalfLine`, and all five `*Soft` tints. They are normative.
 5. `SPEC.md` shows the `sky/surface/elevated/glass/border/borderHover/text*` and five accents only; treat the table above as the superset.
-6. `CLAUDE.md` / `SPEC.md` say "`CoreBridge` TypeScript interface". At base, `CoreBridge` is a concrete **class** in `apps/web/src/bridge/CoreBridge.ts` (re-exported from `bridge/index.ts`). The transport interface proposed in [DESKTOP.md](./DESKTOP.md) is a Round 2 refactor.
+6. `CLAUDE.md` / `SPEC.md` say "`CoreBridge` TypeScript interface". At base, `CoreBridge` is a concrete **class** in `apps/web/src/bridge/CoreBridge.ts` (re-exported from `bridge/index.ts`). Resolved: `CoreBridge` is now a facade over the `CoreBridgeTransport` interface (`WasmCoreTransport` on web, `TauriCoreTransport` on desktop).
 
 (Items 1-6 are for the Lead to reconcile in `CLAUDE.md` / `SPEC.md`; this file does not edit them.)
 
