@@ -1,0 +1,128 @@
+//! Transport-agnostic request surface for hosts that embed the engine in-process (for example a
+//! future Tauri desktop shell) or behind a thin JSON shim (`tokizora-wasm`).
+//!
+//! Everything here is plain serde data. No `wasm-bindgen`, I/O or clocks are involved: the caller
+//! supplies `now_ms` explicitly, which keeps the engine deterministic and testable.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::commands::Command;
+use crate::engine::TokizoraEngine;
+use crate::ics::ImportIcsOptions;
+use crate::model::{CoreError, QuietHoursConfig};
+use crate::nlp::parse_quick_add;
+
+/// One coarse-grained engine call. Serialized as `{"method": "projectDay", ...fields}` (camelCase).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "method", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum EngineRequest {
+    ListItems,
+    ListUnscheduled,
+    GetItem {
+        item_id: String,
+    },
+    ProjectDay {
+        date: String,
+        view_tz: String,
+        #[serde(default)]
+        quiet_hours: Option<QuietHoursConfig>,
+    },
+    ProjectRange {
+        start_date: String,
+        end_date: String,
+        view_tz: String,
+        #[serde(default)]
+        quiet_hours: Option<QuietHoursConfig>,
+    },
+    ParseQuickAdd {
+        input: String,
+        reference_local: String,
+        view_tz: String,
+    },
+    ApplyCommand {
+        command: Box<Command>,
+    },
+    BulkShiftRemaining {
+        date: String,
+        after_minute: u16,
+        delta_min: i32,
+        view_tz: String,
+    },
+    ImportIcs {
+        text: String,
+        #[serde(default)]
+        options: Option<ImportIcsOptions>,
+    },
+    Undo,
+    Redo,
+    FlushDueSync,
+    PendingSyncOperations,
+    ExportSnapshot,
+}
+
+impl TokizoraEngine {
+    /// Executes one [`EngineRequest`] and returns its result as JSON (the same shapes the
+    /// individual `tokizora-wasm` methods return). `Undo`/`Redo` yield `null` when there is
+    /// nothing to undo/redo; `GetItem` yields `null` for unknown ids.
+    pub fn dispatch(&mut self, request: EngineRequest, now_ms: i64) -> Result<Value, CoreError> {
+        fn to_value<T: Serialize + ?Sized>(v: &T) -> Result<Value, CoreError> {
+            serde_json::to_value(v).map_err(|e| CoreError::SerializationError(e.to_string()))
+        }
+        match request {
+            EngineRequest::ListItems => to_value(self.list_items()),
+            EngineRequest::ListUnscheduled => to_value(&self.list_unscheduled()),
+            EngineRequest::GetItem { item_id } => to_value(&self.get_item(&item_id)),
+            EngineRequest::ProjectDay {
+                date,
+                view_tz,
+                quiet_hours,
+            } => to_value(&self.project_day(&date, &view_tz, quiet_hours.unwrap_or_default())?),
+            EngineRequest::ProjectRange {
+                start_date,
+                end_date,
+                view_tz,
+                quiet_hours,
+            } => to_value(&self.project_range(
+                &start_date,
+                &end_date,
+                &view_tz,
+                quiet_hours.unwrap_or_default(),
+            )?),
+            EngineRequest::ParseQuickAdd {
+                input,
+                reference_local,
+                view_tz,
+            } => to_value(&parse_quick_add(&input, &reference_local, &view_tz)?),
+            EngineRequest::ApplyCommand { command } => to_value(&self.apply(*command, now_ms)?),
+            EngineRequest::BulkShiftRemaining {
+                date,
+                after_minute,
+                delta_min,
+                view_tz,
+            } => to_value(&self.bulk_shift_remaining(
+                &date,
+                after_minute,
+                delta_min,
+                &view_tz,
+                now_ms,
+            )?),
+            EngineRequest::ImportIcs { text, options } => {
+                to_value(&self.import_ics(&text, &options.unwrap_or_default(), now_ms)?)
+            }
+            EngineRequest::Undo => to_value(&self.undo(now_ms)),
+            EngineRequest::Redo => to_value(&self.redo(now_ms)),
+            EngineRequest::FlushDueSync => to_value(&self.flush_due_sync(now_ms)),
+            EngineRequest::PendingSyncOperations => to_value(&self.pending_sync_operations()),
+            EngineRequest::ExportSnapshot => to_value(&self.export_snapshot()),
+        }
+    }
+
+    /// JSON-in / JSON-out convenience over [`TokizoraEngine::dispatch`].
+    pub fn dispatch_json(&mut self, request_json: &str, now_ms: i64) -> Result<String, CoreError> {
+        let request: EngineRequest = serde_json::from_str(request_json)
+            .map_err(|e| CoreError::SerializationError(format!("invalid request: {e}")))?;
+        let value = self.dispatch(request, now_ms)?;
+        serde_json::to_string(&value).map_err(|e| CoreError::SerializationError(e.to_string()))
+    }
+}

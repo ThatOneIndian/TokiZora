@@ -24,6 +24,8 @@ pub enum CoreError {
     ParseError(String),
     #[error("serialization error: {0}")]
     SerializationError(String),
+    #[error("invalid iCalendar data: {0}")]
+    InvalidIcs(String),
 }
 
 /// Semantic layer classification for a calendar item.
@@ -92,6 +94,21 @@ pub struct ChecklistItem {
     pub done: bool,
 }
 
+/// Provenance of an item created by the iCalendar (`.ics`) importer. Lives in Tokizora's sidecar
+/// model, never in the item's description/notes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportSource {
+    /// iCalendar `UID` of the source event/todo.
+    pub uid: String,
+    /// Canonical occurrence key (`RECURRENCE-ID` / `EXDATE`) for exception overrides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recurrence_id: Option<String>,
+    /// Display name of the source calendar (`X-WR-CALNAME`), which is also the layer name.
+    pub calendar_name: String,
+    pub import_id: String,
+}
+
 fn default_calendar_id() -> String {
     "local".to_string()
 }
@@ -148,6 +165,9 @@ pub struct CalendarItem {
     pub color_hex: Option<String>,
     #[serde(default)]
     pub sync_state: SyncState,
+    /// Set for items created by the `.ics` importer (sidecar provenance; omitted when absent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub import_source: Option<ImportSource>,
 }
 
 fn default_quiet_start() -> u16 {
@@ -309,6 +329,7 @@ mod tests {
             }],
             color_hex: Some("#64D2C5".to_string()),
             sync_state: SyncState::PendingPush,
+            import_source: None,
         }
     }
 

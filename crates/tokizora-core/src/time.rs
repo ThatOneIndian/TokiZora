@@ -304,7 +304,7 @@ fn project_day_expanded(
         .count();
 
     let quiet_span_min = normalized_qh.end_min.saturating_sub(normalized_qh.start_min);
-    let label = if quiet_span_min > 0 && quiet_span_min % 60 == 0 {
+    let label = if quiet_span_min > 0 && quiet_span_min.is_multiple_of(60) {
         format!("✦ {} quiet hours", quiet_span_min / 60)
     } else if quiet_span_min > 0 {
         format!("✦ {quiet_span_min}m quiet hours")
@@ -475,6 +475,7 @@ mod tests {
             checklist: Vec::new(),
             color_hex: None,
             sync_state: SyncState::LocalOnly,
+            import_source: None,
         }
     }
 
@@ -729,6 +730,7 @@ mod tests {
             checklist: Vec::new(),
             color_hex: None,
             sync_state: SyncState::LocalOnly,
+            import_source: None,
         };
         let all_day_holiday = CalendarItem {
             id: "ad-1".to_string(),

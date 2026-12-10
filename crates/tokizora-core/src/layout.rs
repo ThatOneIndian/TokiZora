@@ -57,7 +57,7 @@ fn has_buffer_overlap(left: &ProjectedTimedItem, right: &ProjectedTimedItem) -> 
 
 /// Packs overlapping timed items into non-overlapping columns using their effective spans
 /// (including prep, travel, and recovery buffers) and annotates core and buffer conflicts.
-pub fn pack_day_timed_items(timed_items: &mut Vec<ProjectedTimedItem>) {
+pub fn pack_day_timed_items(timed_items: &mut [ProjectedTimedItem]) {
     timed_items.sort_by(|a, b| {
         a.effective_start_min
             .cmp(&b.effective_start_min)
@@ -178,6 +178,7 @@ mod tests {
             checklist: Vec::new(),
             color_hex: None,
             sync_state: SyncState::LocalOnly,
+            import_source: None,
         }
     }
 
