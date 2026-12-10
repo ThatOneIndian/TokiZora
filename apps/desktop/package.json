@@ -1,0 +1,15 @@
+{
+  "name": "tokizora-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tokizora (時空) — Native Tauri v2 desktop shell linking tokizora-core in-process",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "build:debug": "tauri build --debug"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

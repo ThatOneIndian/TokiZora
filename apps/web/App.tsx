@@ -144,10 +144,12 @@ function TokizoraBoundView({
 
   const handleSelectItem = useCallback(
     (item: CalendarItem) => {
-      const canonical = resolveSelectedItem(engine.bridge, item);
+      const canonical = engine.bridge
+        ? resolveSelectedItem(engine.bridge, item)
+        : (engine.allItems.find((candidate) => candidate.id === item.id) ?? item);
       setInspector({ item: canonical, isNew: false });
     },
-    [engine.bridge, setInspector],
+    [engine.bridge, engine.allItems, setInspector],
   );
 
   const handleScheduleFromDrawer = useCallback(
@@ -183,7 +185,9 @@ function TokizoraBoundView({
 
   const handleDropScheduleItem = useCallback(
     (itemId: string, dateStr: string, startMin: number) => {
-      const existing = engine.bridge?.getItem(itemId);
+      const existing =
+        engine.bridge?.getItem(itemId) ??
+        engine.allItems.find((candidate) => candidate.id === itemId);
       const modeKind =
         existing?.colorHex?.toUpperCase() === '#64D2C5'
           ? 'floatingLocal'

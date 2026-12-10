@@ -1,0 +1,307 @@
+use serde::Deserialize;
+use tauri::{AppHandle, State};
+use tokizora_core::{
+    core_version, parse_quick_add, CalendarItem, Command, EngineMutationResult, EngineSnapshot,
+    IcsImportSummary, ImportIcsOptions, ParsedQuickAdd, PendingSyncOperation, ProjectedDay,
+    ProjectedRange, QuietHoursConfig,
+};
+
+use crate::clock;
+use crate::db::{UserPreferences, UserPreferencesPatch};
+use crate::error::IpcError;
+use crate::state::DesktopState;
+
+/// Accepts either a JSON string or a structured `EngineSnapshot` object, matching `WasmEngine.fromSnapshot`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum SnapshotInput {
+    Json(String),
+    Object(EngineSnapshot),
+}
+
+impl SnapshotInput {
+    pub fn into_snapshot(self) -> Result<EngineSnapshot, IpcError> {
+        match self {
+            SnapshotInput::Json(raw) => serde_json::from_str(&raw).map_err(IpcError::from),
+            SnapshotInput::Object(snap) => Ok(snap),
+        }
+    }
+}
+
+fn resolve_now(now_ms: Option<i64>) -> i64 {
+    now_ms.unwrap_or_else(clock::now_ms)
+}
+
+fn validate_after_minute(after_minute: i64) -> Result<u16, IpcError> {
+    u16::try_from(after_minute).map_err(|_| {
+        IpcError::invalid_argument(format!(
+            "afterMinute must be an integer in 0..=65535 (got {after_minute})"
+        ))
+    })
+}
+
+// -----------------------------------------------------------------------------
+// IPC Commands 1–23 (docs/DESKTOP.md §3) + 24–25 (ICS import & dispatch_json)
+// -----------------------------------------------------------------------------
+
+#[tauri::command]
+pub fn tokizora_version() -> String {
+    core_version().to_string()
+}
+
+#[tauri::command]
+pub fn tokizora_project_day(
+    state: State<'_, DesktopState>,
+    date_str: String,
+    view_tz: String,
+    quiet_hours: Option<QuietHoursConfig>,
+) -> Result<ProjectedDay, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.project_day(&date_str, &view_tz, quiet_hours.unwrap_or_default())?)
+}
+
+#[tauri::command]
+pub fn tokizora_project_range(
+    state: State<'_, DesktopState>,
+    start_date: String,
+    end_date: String,
+    view_tz: String,
+    quiet_hours: Option<QuietHoursConfig>,
+) -> Result<ProjectedRange, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.project_range(
+        &start_date,
+        &end_date,
+        &view_tz,
+        quiet_hours.unwrap_or_default(),
+    )?)
+}
+
+#[tauri::command]
+pub fn tokizora_list_items(state: State<'_, DesktopState>) -> Result<Vec<CalendarItem>, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.list_items().to_vec())
+}
+
+#[tauri::command]
+pub fn tokizora_list_unscheduled(
+    state: State<'_, DesktopState>,
+) -> Result<Vec<CalendarItem>, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.list_unscheduled())
+}
+
+#[tauri::command]
+pub fn tokizora_get_item(
+    state: State<'_, DesktopState>,
+    item_id: String,
+) -> Result<Option<CalendarItem>, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.get_item(&item_id).cloned())
+}
+
+#[tauri::command]
+pub fn tokizora_parse_quick_add(
+    input: String,
+    reference_local: String,
+    view_tz: String,
+) -> Result<ParsedQuickAdd, IpcError> {
+    Ok(parse_quick_add(&input, &reference_local, &view_tz)?)
+}
+
+#[tauri::command]
+pub fn tokizora_apply_command(
+    state: State<'_, DesktopState>,
+    app: AppHandle,
+    command: Command,
+    now_ms: Option<i64>,
+) -> Result<EngineMutationResult, IpcError> {
+    let (res, next_deadline) = state.apply_command_inner(command, resolve_now(now_ms))?;
+    state.debounce.rearm(&app, next_deadline);
+    Ok(res)
+}
+
+#[tauri::command]
+pub fn tokizora_bulk_shift_remaining(
+    state: State<'_, DesktopState>,
+    app: AppHandle,
+    date_str: String,
+    after_minute: i64,
+    delta_min: i32,
+    view_tz: String,
+    now_ms: Option<i64>,
+) -> Result<EngineMutationResult, IpcError> {
+    let after = validate_after_minute(after_minute)?;
+    let (res, next_deadline) = state.bulk_shift_remaining_inner(
+        &date_str,
+        after,
+        delta_min,
+        &view_tz,
+        resolve_now(now_ms),
+    )?;
+    state.debounce.rearm(&app, next_deadline);
+    Ok(res)
+}
+
+#[tauri::command]
+pub fn tokizora_undo(
+    state: State<'_, DesktopState>,
+    app: AppHandle,
+    now_ms: Option<i64>,
+) -> Result<Option<EngineMutationResult>, IpcError> {
+    let (res, next_deadline) = state.undo_inner(resolve_now(now_ms))?;
+    state.debounce.rearm(&app, next_deadline);
+    Ok(res)
+}
+
+#[tauri::command]
+pub fn tokizora_redo(
+    state: State<'_, DesktopState>,
+    app: AppHandle,
+    now_ms: Option<i64>,
+) -> Result<Option<EngineMutationResult>, IpcError> {
+    let (res, next_deadline) = state.redo_inner(resolve_now(now_ms))?;
+    state.debounce.rearm(&app, next_deadline);
+    Ok(res)
+}
+
+#[tauri::command]
+pub fn tokizora_flush_due_sync(
+    state: State<'_, DesktopState>,
+    app: AppHandle,
+    now_ms: Option<i64>,
+) -> Result<Vec<PendingSyncOperation>, IpcError> {
+    let (flushed, next_deadline) = state.flush_due_sync_inner(resolve_now(now_ms))?;
+    state.debounce.rearm(&app, next_deadline);
+    Ok(flushed)
+}
+
+#[tauri::command]
+pub fn tokizora_pending_sync_operations(
+    state: State<'_, DesktopState>,
+) -> Result<Vec<PendingSyncOperation>, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.pending_sync_operations())
+}
+
+#[tauri::command]
+pub fn tokizora_can_undo(state: State<'_, DesktopState>) -> Result<bool, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.can_undo())
+}
+
+#[tauri::command]
+pub fn tokizora_can_redo(state: State<'_, DesktopState>) -> Result<bool, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.can_redo())
+}
+
+#[tauri::command]
+pub fn tokizora_pending_sync_count(state: State<'_, DesktopState>) -> Result<usize, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.pending_sync_count())
+}
+
+#[tauri::command]
+pub fn tokizora_next_sync_deadline_ms(
+    state: State<'_, DesktopState>,
+) -> Result<Option<i64>, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.next_sync_deadline_ms())
+}
+
+#[tauri::command]
+pub fn tokizora_export_snapshot(
+    state: State<'_, DesktopState>,
+) -> Result<EngineSnapshot, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.export_snapshot())
+}
+
+#[tauri::command]
+pub fn tokizora_export_snapshot_json(state: State<'_, DesktopState>) -> Result<String, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.export_snapshot_json()?)
+}
+
+#[tauri::command]
+pub fn tokizora_load_snapshot(
+    state: State<'_, DesktopState>,
+    app: AppHandle,
+    snapshot: SnapshotInput,
+    now_ms: Option<i64>,
+) -> Result<(), IpcError> {
+    let parsed = snapshot.into_snapshot()?;
+    state.load_snapshot_inner(parsed, resolve_now(now_ms))?;
+    state.debounce.rearm(&app, None);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn tokizora_reset_engine(
+    state: State<'_, DesktopState>,
+    app: AppHandle,
+    initial_items: Option<Vec<CalendarItem>>,
+    now_ms: Option<i64>,
+) -> Result<Vec<CalendarItem>, IpcError> {
+    let items = state.reset_engine_inner(initial_items, resolve_now(now_ms))?;
+    state.debounce.rearm(&app, None);
+    Ok(items)
+}
+
+#[tauri::command]
+pub fn tokizora_get_preferences(
+    state: State<'_, DesktopState>,
+) -> Result<UserPreferences, IpcError> {
+    state.get_preferences_inner()
+}
+
+#[tauri::command]
+pub fn tokizora_update_preferences(
+    state: State<'_, DesktopState>,
+    patch: UserPreferencesPatch,
+) -> Result<UserPreferences, IpcError> {
+    state.update_preferences_inner(patch)
+}
+
+#[tauri::command]
+pub fn tokizora_import_ics(
+    state: State<'_, DesktopState>,
+    app: AppHandle,
+    ics_text: String,
+    options: Option<ImportIcsOptions>,
+    now_ms: Option<i64>,
+) -> Result<IcsImportSummary, IpcError> {
+    let (summary, next_deadline) = state.import_ics_inner(
+        &ics_text,
+        &options.unwrap_or_default(),
+        resolve_now(now_ms),
+    )?;
+    state.debounce.rearm(&app, next_deadline);
+    Ok(summary)
+}
+
+#[tauri::command]
+pub fn tokizora_dispatch_json(
+    state: State<'_, DesktopState>,
+    app: AppHandle,
+    request_json: String,
+    now_ms: Option<i64>,
+) -> Result<String, IpcError> {
+    let now = resolve_now(now_ms);
+    let mut engine = state.engine.write().map_err(IpcError::poisoned)?;
+    let before = engine.clone();
+    let before_items = engine.list_items().to_vec();
+    let out = engine.dispatch_json(&request_json, now)?;
+    if engine.list_items() != before_items.as_slice() {
+        let mut db = state.db.lock().map_err(IpcError::poisoned)?;
+        if let Err(err) = crate::db::replace_all_items(&mut db, &engine, now) {
+            *engine = before;
+            return Err(err);
+        }
+    }
+    let next_deadline = engine.next_sync_deadline_ms();
+    drop(engine);
+    state.debounce.rearm(&app, next_deadline);
+    Ok(out)
+}

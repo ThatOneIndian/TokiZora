@@ -3,6 +3,10 @@ import {
   CoreBridge,
   DEFAULT_PREFERENCES,
   MAX_SECONDARY_TIMEZONES,
+  TauriCoreTransport,
+  isTauriRuntime,
+  toAsyncTransport,
+  type AsyncCoreBridgeTransport,
   type CalendarItem,
   type EngineMutationResult,
   type ParsedQuickAdd,
@@ -13,7 +17,7 @@ import {
   type ViewMode,
 } from '../bridge';
 import { computeToastExpiryMs } from '../utils/toast';
-import { getAnchorDateString } from '../data/seed';
+import { createDemoSeed, getAnchorDateString } from '../data/seed';
 import {
   addDays,
   buildTimeModeForSlot,
@@ -23,10 +27,10 @@ import {
   getWeekDates,
 } from '../utils/dates';
 import {
-  applyDeleteItemOp,
-  applyNudgeItemOp,
-  applyToggleCompleteOp,
-  applyUpdateItemOp,
+  applyDeleteItemOpAsync,
+  applyNudgeItemOpAsync,
+  applyToggleCompleteOpAsync,
+  applyUpdateItemOpAsync,
 } from '../utils/occurrenceOps';
 
 export const PX_PER_HOUR = 64;
@@ -44,6 +48,7 @@ export interface ActiveToast {
 
 export interface UseTokizoraEngineResult {
   bridge: CoreBridge | null;
+  runtime: 'wasm' | 'tauri';
   loading: boolean;
   error: string | null;
   preferences: UserPreferences;
@@ -72,38 +77,124 @@ export interface UseTokizoraEngineResult {
   setThemeMode: (mode: ThemeMode) => void;
   toggleQuietHours: () => void;
   toggleTbdDrawer: () => void;
-  createItem: (item: CalendarItem) => EngineMutationResult | null;
-  updateItem: (item: CalendarItem) => EngineMutationResult | null;
+  createItem: (item: CalendarItem) => Promise<EngineMutationResult | null>;
+  updateItem: (item: CalendarItem) => Promise<EngineMutationResult | null>;
   deleteItem: (
     itemId: string,
     occurrenceFallback?: CalendarItem,
-  ) => EngineMutationResult | null;
+  ) => Promise<EngineMutationResult | null>;
   scheduleItemOnGrid: (
     itemId: string,
     dateStr: string,
     startMin: number,
     durationMin?: number,
     modeKind?: 'fixedUtc' | 'floatingLocal',
-  ) => EngineMutationResult | null;
+  ) => Promise<EngineMutationResult | null>;
   nudgeItem: (
     itemId: string,
     deltaMin: number,
     occurrenceFallback?: CalendarItem,
-  ) => EngineMutationResult | null;
+  ) => Promise<EngineMutationResult | null>;
   toggleComplete: (
     itemId: string,
     occurrenceFallback?: CalendarItem,
-  ) => EngineMutationResult | null;
-  bulkShiftToday: (deltaMin: number) => EngineMutationResult | null;
-  undo: () => EngineMutationResult | null;
-  redo: () => EngineMutationResult | null;
-  parseQuickAdd: (input: string, entryTz?: string) => ParsedQuickAdd | null;
+  ) => Promise<EngineMutationResult | null>;
+  bulkShiftToday: (deltaMin: number) => Promise<EngineMutationResult | null>;
+  undo: () => Promise<EngineMutationResult | null>;
+  redo: () => Promise<EngineMutationResult | null>;
+  parseQuickAdd: (
+    input: string,
+    entryTz?: string,
+  ) => ParsedQuickAdd | null | Promise<ParsedQuickAdd | null>;
   resetDemoData: () => void;
   dismissToast: () => void;
 }
 
+interface EngineViewSnapshot {
+  projectedRange: ProjectedRange | null;
+  unscheduledItems: CalendarItem[];
+  allItems: CalendarItem[];
+  canUndo: boolean;
+  canRedo: boolean;
+  pendingSyncCount: number;
+  nextSyncDeadlineMs: number | null;
+}
+
+const EMPTY_VIEW_SNAPSHOT: EngineViewSnapshot = {
+  projectedRange: null,
+  unscheduledItems: [],
+  allItems: [],
+  canUndo: false,
+  canRedo: false,
+  pendingSyncCount: 0,
+  nextSyncDeadlineMs: null,
+};
+
+function computeRangeBounds(anchorDate: string, viewMode: ViewMode) {
+  if (viewMode === 'day') {
+    return { startDate: anchorDate, endDate: anchorDate };
+  }
+  if (viewMode === 'week') {
+    const week = getWeekDates(anchorDate);
+    return { startDate: week[0], endDate: week[6] };
+  }
+  const rolling = getRolling4WeekDates(anchorDate);
+  return { startDate: rolling[0], endDate: rolling[rolling.length - 1] };
+}
+
+function buildQuietHoursConfig(collapsed: boolean): QuietHoursConfig {
+  return {
+    startMin: QUIET_START_MIN,
+    endMin: QUIET_END_MIN,
+    collapsed,
+    seamPx: QUIET_SEAM_PX,
+    pxPerHour: PX_PER_HOUR,
+  };
+}
+
+async function fetchViewSnapshot(
+  transport: AsyncCoreBridgeTransport,
+  startDate: string,
+  endDate: string,
+  viewTz: string,
+  quietHours: QuietHoursConfig,
+): Promise<EngineViewSnapshot> {
+  const [
+    projectedRange,
+    unscheduledItems,
+    allItems,
+    canUndo,
+    canRedo,
+    pendingSyncCount,
+    nextSyncDeadline,
+  ] = await Promise.all([
+    transport.projectRange(startDate, endDate, viewTz, quietHours),
+    transport.listUnscheduled(),
+    transport.listItems(),
+    transport.canUndo(),
+    transport.canRedo(),
+    transport.pendingSyncCount(),
+    transport.nextSyncDeadlineMs(),
+  ]);
+
+  return {
+    projectedRange,
+    unscheduledItems,
+    allItems,
+    canUndo,
+    canRedo,
+    pendingSyncCount,
+    nextSyncDeadlineMs: nextSyncDeadline ?? null,
+  };
+}
+
 export function useTokizoraEngine(): UseTokizoraEngineResult {
+  const runtime: 'wasm' | 'tauri' = useMemo(
+    () => (isTauriRuntime() ? 'tauri' : 'wasm'),
+    [],
+  );
   const bridgeRef = useRef<CoreBridge | null>(null);
+  const transportRef = useRef<AsyncCoreBridgeTransport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [preferences, setPreferences] = useState<UserPreferences>(
@@ -113,44 +204,109 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     getAnchorDateString(),
   );
   const [revision, setRevision] = useState(0);
+  const [viewSnapshot, setViewSnapshot] = useState<EngineViewSnapshot>(
+    EMPTY_VIEW_SNAPSHOT,
+  );
   const [activeToast, setActiveToast] = useState<ActiveToast | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const initialAnchorRef = useRef(anchorDate);
 
   useEffect(() => {
     let cancelled = false;
     let createdBridge: CoreBridge | null = null;
+    let createdTransport: AsyncCoreBridgeTransport | null = null;
 
-    CoreBridge.create()
-      .then((instance) => {
-        if (cancelled) {
-          instance.dispose();
-          return;
+    async function bootstrap(): Promise<void> {
+      let transport: AsyncCoreBridgeTransport;
+
+      if (runtime === 'tauri') {
+        const tauriTransport = new TauriCoreTransport();
+        transport = tauriTransport;
+        createdTransport = tauriTransport;
+
+        // First-launch desktop seed (DESKTOP.md §5.3): if SQLite is empty, seed demo data.
+        const existingItems = await tauriTransport.listItems();
+        if (existingItems.length === 0) {
+          await tauriTransport.resetDemoData(createDemoSeed());
         }
+
+        await tauriTransport.onSyncFlushed(async () => {
+          if (cancelled) {
+            return;
+          }
+          setRevision((r) => r + 1);
+          const remaining = await tauriTransport.pendingSyncCount().catch(() => 0);
+          if (!cancelled && remaining === 0) {
+            setActiveToast(null);
+          }
+        });
+      } else {
+        const instance = await CoreBridge.create();
         createdBridge = instance;
-        bridgeRef.current = instance;
-        const prefs = instance.getPreferences();
-        setPreferences(prefs);
-        setLoading(false);
-        setRevision((r) => r + 1);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) {
-          return;
+        transport = toAsyncTransport(instance);
+        createdTransport = transport;
+      }
+
+      if (cancelled) {
+        if (createdBridge) {
+          createdBridge.dispose();
+        } else {
+          await transport.dispose();
         }
-        const message =
-          err instanceof Error ? err.message : 'Failed to initialize Tokizora core';
-        setError(message);
-        setLoading(false);
-      });
+        return;
+      }
+
+      const prefs = await transport.getPreferences();
+      const bounds = computeRangeBounds(
+        initialAnchorRef.current,
+        prefs.viewMode,
+      );
+      const initialSnap = await fetchViewSnapshot(
+        transport,
+        bounds.startDate,
+        bounds.endDate,
+        prefs.viewTz,
+        buildQuietHoursConfig(prefs.quietHoursCollapsed),
+      );
+
+      if (cancelled) {
+        if (createdBridge) {
+          createdBridge.dispose();
+        } else {
+          await transport.dispose();
+        }
+        return;
+      }
+
+      bridgeRef.current = createdBridge;
+      transportRef.current = transport;
+      setPreferences(prefs);
+      setViewSnapshot(initialSnap);
+      setLoading(false);
+    }
+
+    bootstrap().catch((err: unknown) => {
+      if (cancelled) {
+        return;
+      }
+      const message =
+        err instanceof Error ? err.message : 'Failed to initialize Tokizora core';
+      setError(message);
+      setLoading(false);
+    });
 
     return () => {
       cancelled = true;
       if (createdBridge) {
         createdBridge.dispose();
         bridgeRef.current = null;
+        transportRef.current = null;
+      } else if (createdTransport) {
+        void createdTransport.dispose();
+        transportRef.current = null;
       }
     };
-  }, []);
+  }, [runtime]);
 
   // Keep current-time horizon accurate every 30 seconds
   useEffect(() => {
@@ -161,41 +317,47 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   }, []);
 
   const quietHoursConfig = useMemo<QuietHoursConfig>(
-    () => ({
-      startMin: QUIET_START_MIN,
-      endMin: QUIET_END_MIN,
-      collapsed: preferences.quietHoursCollapsed,
-      seamPx: QUIET_SEAM_PX,
-      pxPerHour: PX_PER_HOUR,
-    }),
+    () => buildQuietHoursConfig(preferences.quietHoursCollapsed),
     [preferences.quietHoursCollapsed],
   );
 
-  const visibleRangeBounds = useMemo(() => {
-    if (preferences.viewMode === 'day') {
-      return { startDate: anchorDate, endDate: anchorDate };
-    }
-    if (preferences.viewMode === 'week') {
-      const week = getWeekDates(anchorDate);
-      return { startDate: week[0], endDate: week[6] };
-    }
-    const rolling = getRolling4WeekDates(anchorDate);
-    return { startDate: rolling[0], endDate: rolling[rolling.length - 1] };
-  }, [anchorDate, preferences.viewMode]);
+  const visibleRangeBounds = useMemo(
+    () => computeRangeBounds(anchorDate, preferences.viewMode),
+    [anchorDate, preferences.viewMode],
+  );
 
-  const projectedRange = useMemo<ProjectedRange | null>(() => {
-    const b = bridgeRef.current;
-    if (!b || loading) {
-      return null;
+  // Refresh projection + engine state whenever revision, viewport, timezone, or quiet hours change.
+  useEffect(() => {
+    const transport = transportRef.current;
+    if (!transport || loading) {
+      return;
     }
-    // `revision` forces recomputation after engine mutations
-    void revision;
-    return b.projectRange(
+    let cancelled = false;
+    fetchViewSnapshot(
+      transport,
       visibleRangeBounds.startDate,
       visibleRangeBounds.endDate,
       preferences.viewTz,
       quietHoursConfig,
-    );
+    )
+      .then((snap) => {
+        if (!cancelled) {
+          setViewSnapshot(snap);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Failed to project calendar range',
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     loading,
     revision,
@@ -205,83 +367,47 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     quietHoursConfig,
   ]);
 
-  const unscheduledItems = useMemo<CalendarItem[]>(() => {
-    const b = bridgeRef.current;
-    if (!b || loading) {
-      return [];
-    }
-    void revision;
-    return b.listUnscheduled();
-  }, [loading, revision]);
+  const {
+    projectedRange,
+    unscheduledItems,
+    allItems,
+    canUndo,
+    canRedo,
+    pendingSyncCount,
+    nextSyncDeadlineMs,
+  } = viewSnapshot;
 
-  const allItems = useMemo<CalendarItem[]>(() => {
-    const b = bridgeRef.current;
-    if (!b || loading) {
-      return [];
-    }
-    void revision;
-    return b.listItems();
-  }, [loading, revision]);
-
-  const canUndo = useMemo(() => {
-    const b = bridgeRef.current;
-    if (!b || loading) {
-      return false;
-    }
-    void revision;
-    return b.canUndo();
-  }, [loading, revision]);
-
-  const canRedo = useMemo(() => {
-    const b = bridgeRef.current;
-    if (!b || loading) {
-      return false;
-    }
-    void revision;
-    return b.canRedo();
-  }, [loading, revision]);
-
-  const pendingSyncCount = useMemo(() => {
-    const b = bridgeRef.current;
-    if (!b || loading) {
-      return 0;
-    }
-    void revision;
-    return b.pendingSyncCount();
-  }, [loading, revision]);
-
-  const nextSyncDeadlineMs = useMemo<number | null>(() => {
-    const b = bridgeRef.current;
-    if (!b || loading) {
-      return null;
-    }
-    void revision;
-    return b.nextSyncDeadlineMs() ?? null;
-  }, [loading, revision]);
-
-  // Flush due sync operations right after the 5-second grace deadline expires
+  // On web, flush due sync operations right after the 5-second grace deadline expires.
+  // On Tauri desktop, the Rust DebounceHandle owns the timer and emits `tokizora://sync-flushed`.
   useEffect(() => {
-    const b = bridgeRef.current;
-    if (!b || loading || pendingSyncCount === 0 || nextSyncDeadlineMs === null) {
+    const transport = transportRef.current;
+    if (
+      runtime === 'tauri' ||
+      !transport ||
+      loading ||
+      pendingSyncCount === 0 ||
+      nextSyncDeadlineMs === null
+    ) {
       return;
     }
     const delayMs = Math.max(25, nextSyncDeadlineMs - Date.now() + 30);
     const timer = setTimeout(() => {
-      const current = bridgeRef.current;
+      const current = transportRef.current;
       if (!current) {
         return;
       }
-      const flushed = current.flushDueSync(Date.now());
-      if (flushed.length > 0 || current.pendingSyncCount() === 0) {
-        setRevision((r) => r + 1);
-        setActiveToast((prev) =>
-          prev && current.pendingSyncCount() === 0 ? null : prev,
-        );
-      }
+      void (async () => {
+        const flushed = await current.flushDueSync(Date.now());
+        const remaining = await current.pendingSyncCount();
+        if (flushed.length > 0 || remaining === 0) {
+          setRevision((r) => r + 1);
+          setActiveToast((prev) => (prev && remaining === 0 ? null : prev));
+        }
+      })();
     }, delayMs);
 
     return () => clearTimeout(timer);
-  }, [loading, pendingSyncCount, nextSyncDeadlineMs, revision]);
+  }, [runtime, loading, pendingSyncCount, nextSyncDeadlineMs, revision]);
 
   // Auto-dismiss every toast; the sync flush timer above only covers pending-sync toasts.
   useEffect(() => {
@@ -330,13 +456,14 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   }, []);
 
   const updatePrefs = useCallback((patch: Partial<UserPreferences>) => {
-    const b = bridgeRef.current;
-    if (!b) {
+    const transport = transportRef.current;
+    if (!transport) {
       setPreferences((prev) => ({ ...prev, ...patch }));
       return;
     }
-    const next = b.updatePreferences(patch);
-    setPreferences(next);
+    void transport.updatePreferences(patch).then((next) => {
+      setPreferences(next);
+    });
   }, []);
 
   const setViewMode = useCallback(
@@ -423,12 +550,15 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   }, [preferences.tbdDrawerOpen, updatePrefs]);
 
   const createItem = useCallback(
-    (item: CalendarItem): EngineMutationResult | null => {
-      const b = bridgeRef.current;
-      if (!b) {
+    async (item: CalendarItem): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
         return null;
       }
-      const res = b.applyCommand({ kind: 'createItem', item }, Date.now());
+      const res = await transport.applyCommand(
+        { kind: 'createItem', item },
+        Date.now(),
+      );
       setRevision((r) => r + 1);
       pushToastFromMutation(res);
       return res;
@@ -437,12 +567,12 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   );
 
   const updateItem = useCallback(
-    (item: CalendarItem): EngineMutationResult | null => {
-      const b = bridgeRef.current;
-      if (!b) {
+    async (item: CalendarItem): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
         return null;
       }
-      const res = applyUpdateItemOp(b, item, Date.now());
+      const res = await applyUpdateItemOpAsync(transport, item, Date.now());
       if (res) {
         setRevision((r) => r + 1);
         pushToastFromMutation(res);
@@ -453,15 +583,20 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   );
 
   const deleteItem = useCallback(
-    (
+    async (
       itemId: string,
       occurrenceFallback?: CalendarItem,
-    ): EngineMutationResult | null => {
-      const b = bridgeRef.current;
-      if (!b) {
+    ): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
         return null;
       }
-      const res = applyDeleteItemOp(b, itemId, occurrenceFallback, Date.now());
+      const res = await applyDeleteItemOpAsync(
+        transport,
+        itemId,
+        occurrenceFallback,
+        Date.now(),
+      );
       if (res) {
         setRevision((r) => r + 1);
         pushToastFromMutation(res);
@@ -472,15 +607,15 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   );
 
   const scheduleItemOnGrid = useCallback(
-    (
+    async (
       itemId: string,
       dateStr: string,
       startMin: number,
       durationMin: number = 60,
       modeKind: 'fixedUtc' | 'floatingLocal' = 'fixedUtc',
-    ): EngineMutationResult | null => {
-      const b = bridgeRef.current;
-      if (!b) {
+    ): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
         return null;
       }
       const timeMode = buildTimeModeForSlot(
@@ -490,7 +625,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
         modeKind,
         preferences.viewTz,
       );
-      const res = b.applyCommand(
+      const res = await transport.applyCommand(
         { kind: 'scheduleItem', itemId, timeMode },
         Date.now(),
       );
@@ -502,17 +637,17 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   );
 
   const nudgeItem = useCallback(
-    (
+    async (
       itemId: string,
       deltaMin: number,
       occurrenceFallback?: CalendarItem,
-    ): EngineMutationResult | null => {
-      const b = bridgeRef.current;
-      if (!b) {
+    ): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
         return null;
       }
-      const res = applyNudgeItemOp(
-        b,
+      const res = await applyNudgeItemOpAsync(
+        transport,
         itemId,
         deltaMin,
         occurrenceFallback,
@@ -528,16 +663,16 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   );
 
   const toggleComplete = useCallback(
-    (
+    async (
       itemId: string,
       occurrenceFallback?: CalendarItem,
-    ): EngineMutationResult | null => {
-      const b = bridgeRef.current;
-      if (!b) {
+    ): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
         return null;
       }
-      const res = applyToggleCompleteOp(
-        b,
+      const res = await applyToggleCompleteOpAsync(
+        transport,
         itemId,
         occurrenceFallback,
         Date.now(),
@@ -552,9 +687,9 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   );
 
   const bulkShiftToday = useCallback(
-    (deltaMin: number): EngineMutationResult | null => {
-      const b = bridgeRef.current;
-      if (!b) {
+    async (deltaMin: number): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
         return null;
       }
       const currentNow = getNowInTimeZone(preferences.viewTz);
@@ -562,7 +697,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       let afterMinute = 0;
 
       if (targetDate === currentNow.dateStr) {
-        const dayProj = b.projectDay(
+        const dayProj = await transport.projectDay(
           targetDate,
           preferences.viewTz,
           quietHoursConfig,
@@ -577,7 +712,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
         afterMinute = hasUpcomingAfterNow ? currentNow.minuteOfDay : 0;
       }
 
-      const res = b.bulkShiftRemaining(
+      const res = await transport.bulkShiftRemaining(
         targetDate,
         afterMinute,
         deltaMin,
@@ -591,12 +726,12 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [anchorDate, preferences.viewTz, quietHoursConfig, pushToastFromMutation],
   );
 
-  const undo = useCallback((): EngineMutationResult | null => {
-    const b = bridgeRef.current;
-    if (!b) {
+  const undo = useCallback(async (): Promise<EngineMutationResult | null> => {
+    const transport = transportRef.current;
+    if (!transport) {
       return null;
     }
-    const res = b.undo(Date.now());
+    const res = await transport.undo(Date.now());
     if (res) {
       setRevision((r) => r + 1);
       setActiveToast({
@@ -610,12 +745,12 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     return res;
   }, []);
 
-  const redo = useCallback((): EngineMutationResult | null => {
-    const b = bridgeRef.current;
-    if (!b) {
+  const redo = useCallback(async (): Promise<EngineMutationResult | null> => {
+    const transport = transportRef.current;
+    if (!transport) {
       return null;
     }
-    const res = b.redo(Date.now());
+    const res = await transport.redo(Date.now());
     if (res) {
       setRevision((r) => r + 1);
       pushToastFromMutation(res);
@@ -624,27 +759,34 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   }, [pushToastFromMutation]);
 
   const parseQuickAdd = useCallback(
-    (input: string, entryTz?: string): ParsedQuickAdd | null => {
-      const b = bridgeRef.current;
-      if (!b) {
-        return null;
-      }
+    (
+      input: string,
+      entryTz?: string,
+    ): ParsedQuickAdd | null | Promise<ParsedQuickAdd | null> => {
       const targetTz = entryTz ?? preferences.viewTz;
       const nowLocal = getNowInTimeZone(targetTz).localDateTimeStr;
-      return b.parseQuickAdd(input, nowLocal, targetTz);
+      if (bridgeRef.current) {
+        return bridgeRef.current.parseQuickAdd(input, nowLocal, targetTz);
+      }
+      const transport = transportRef.current;
+      if (!transport) {
+        return null;
+      }
+      return transport.parseQuickAdd(input, nowLocal, targetTz);
     },
     [preferences.viewTz],
   );
 
   const resetDemoData = useCallback(() => {
-    const b = bridgeRef.current;
-    if (!b) {
+    const transport = transportRef.current;
+    if (!transport) {
       return;
     }
-    b.resetDemoData();
-    setAnchorDate(getAnchorDateString());
-    setActiveToast(null);
-    setRevision((r) => r + 1);
+    void transport.resetDemoData().then(() => {
+      setAnchorDate(getAnchorDateString());
+      setActiveToast(null);
+      setRevision((r) => r + 1);
+    });
   }, []);
 
   const dismissToast = useCallback(() => {
@@ -653,6 +795,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
 
   return {
     bridge: bridgeRef.current,
+    runtime,
     loading,
     error,
     preferences,

@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for Tokizora main window (R2: core only, no fs/shell/http plugins)",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

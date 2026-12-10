@@ -10,6 +10,9 @@
     "typecheck:web": "npm --prefix apps/web run typecheck",
     "test:rust": "cargo test --workspace",
     "test:web": "npm --prefix apps/web run test",
-    "test:all": "cargo test --workspace && npm run build:wasm && npm --prefix apps/web run typecheck && npm --prefix apps/web run test && npm --prefix apps/web run build:web"
+    "dev:desktop": "npm --prefix apps/desktop run dev",
+    "build:desktop": "npm --prefix apps/desktop run build",
+    "test:desktop": "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
+    "test:all": "cargo test --workspace && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml && npm run build:wasm && npm --prefix apps/web run typecheck && npm --prefix apps/web run test && npm --prefix apps/web run build:web"
   }
 }

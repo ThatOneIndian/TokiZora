@@ -24,7 +24,10 @@ export interface QuickAddModalProps {
   visible: boolean;
   viewTz: string;
   secondaryTimeZones?: string[];
-  parseQuickAdd: (input: string, entryTz?: string) => ParsedQuickAdd | null;
+  parseQuickAdd: (
+    input: string,
+    entryTz?: string,
+  ) => ParsedQuickAdd | null | Promise<ParsedQuickAdd | null>;
   onCommit: (item: CalendarItem) => void;
   onClose: () => void;
 }
@@ -94,12 +97,34 @@ export function QuickAddModal({
     return undefined;
   }, [visible, viewTz]);
 
-  const parsed = useMemo<ParsedQuickAdd | null>(() => {
+  const [parsed, setParsed] = useState<ParsedQuickAdd | null>(null);
+
+  useEffect(() => {
     const trimmed = input.trim();
     if (!trimmed) {
-      return null;
+      setParsed(null);
+      return;
     }
-    return parseQuickAdd(trimmed, entryTz);
+    let cancelled = false;
+    const result = parseQuickAdd(trimmed, entryTz);
+    if (result && typeof (result as Promise<ParsedQuickAdd | null>).then === 'function') {
+      (result as Promise<ParsedQuickAdd | null>)
+        .then((resolved) => {
+          if (!cancelled) {
+            setParsed(resolved);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setParsed(null);
+          }
+        });
+    } else {
+      setParsed(result as ParsedQuickAdd | null);
+    }
+    return () => {
+      cancelled = true;
+    };
   }, [input, parseQuickAdd, entryTz]);
 
   const highlightTokens = useMemo(

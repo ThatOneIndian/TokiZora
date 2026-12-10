@@ -12,6 +12,16 @@ export {
   type WasmCoreTransportOptions,
 } from './WasmCoreTransport';
 export {
+  SYNC_FLUSHED_EVENT,
+  TauriCoreTransport,
+  isTauriRuntime,
+  normalizeTauriError,
+  type TauriCoreTransportOptions,
+  type TauriInvokeFn,
+  type TauriListenFn,
+  type TokizoraIpcError,
+} from './TauriCoreTransport';
+export {
   applyPreferencesPatch,
   resolveInitialPreferences,
 } from './preferences';

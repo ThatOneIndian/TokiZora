@@ -1,0 +1,345 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type {
+  CalendarItem,
+  Command,
+  CoreErrorKind,
+  EngineMutationResult,
+  EngineSnapshot,
+  ParsedQuickAdd,
+  PendingSyncOperation,
+  ProjectedDay,
+  ProjectedRange,
+  QuietHoursConfig,
+  TokizoraWasmError,
+} from '../wasm/tokizora_wasm';
+import { createDemoSeed } from '../data/seed';
+import type { AsyncCoreBridgeTransport } from './CoreBridgeTransport';
+import type { UserPreferences } from './preferences';
+
+export const SYNC_FLUSHED_EVENT = 'tokizora://sync-flushed';
+
+export type TauriInvokeFn = <T>(
+  cmd: string,
+  args?: Record<string, unknown>,
+) => Promise<T>;
+
+export type TauriListenFn = <T>(
+  event: string,
+  handler: (event: { payload: T }) => void,
+) => Promise<UnlistenFn>;
+
+export interface TauriCoreTransportOptions {
+  /** Override Tauri's `invoke` (used by unit tests). */
+  invokeFn?: TauriInvokeFn;
+  /** Override Tauri's `listen` (used by unit tests). */
+  listenFn?: TauriListenFn;
+  /** Default seed factory used when `resetDemoData()` is called without items. */
+  seedItems?: CalendarItem[];
+}
+
+export interface TokizoraIpcError extends Error {
+  kind: CoreErrorKind;
+}
+
+const VALID_ERROR_KINDS: ReadonlySet<string> = new Set<CoreErrorKind>([
+  'invalidTimeZone',
+  'invalidTimestamp',
+  'invalidDateTime',
+  'invalidDate',
+  'invalidTimeRange',
+  'invalidRecurrenceRule',
+  'itemNotFound',
+  'invalidCommand',
+  'parseError',
+  'serializationError',
+  'invalidIcs',
+  'invalidArgument',
+]);
+
+/**
+ * Returns true when running inside a Tauri v2 desktop WebView.
+ * Safe in Node/Vitest/browser environments where `window` may be undefined.
+ */
+export function isTauriRuntime(): boolean {
+  try {
+    return isTauri();
+  } catch {
+    return (
+      typeof window !== 'undefined' &&
+      '__TAURI_INTERNALS__' in (window as unknown as Record<string, unknown>)
+    );
+  }
+}
+
+/**
+ * Normalizes a Tauri IPC rejection into an `Error` carrying `.kind: CoreErrorKind`,
+ * matching the `TokizoraWasmError` contract from `crates/tokizora-wasm`.
+ */
+export function normalizeTauriError(raw: unknown): TokizoraIpcError {
+  if (raw && typeof raw === 'object' && 'kind' in raw && 'message' in raw) {
+    const candidate = raw as Partial<TokizoraWasmError>;
+    const kind: CoreErrorKind =
+      typeof candidate.kind === 'string' && VALID_ERROR_KINDS.has(candidate.kind)
+        ? (candidate.kind as CoreErrorKind)
+        : 'serializationError';
+    const message =
+      typeof candidate.message === 'string'
+        ? candidate.message
+        : 'Unknown desktop engine error';
+    const err = new Error(message) as TokizoraIpcError;
+    err.name = 'TokizoraIpcError';
+    err.kind = kind;
+    return err;
+  }
+
+  if (typeof raw === 'string') {
+    const err = new Error(raw) as TokizoraIpcError;
+    err.name = 'TokizoraIpcError';
+    err.kind = 'invalidArgument';
+    return err;
+  }
+
+  if (raw instanceof Error) {
+    const err = raw as TokizoraIpcError;
+    if (!err.kind || !VALID_ERROR_KINDS.has(err.kind)) {
+      err.kind = 'serializationError';
+    }
+    return err;
+  }
+
+  const err = new Error(String(raw)) as TokizoraIpcError;
+  err.name = 'TokizoraIpcError';
+  err.kind = 'serializationError';
+  return err;
+}
+
+/**
+ * Tauri v2 desktop transport: routes all 23 coarse-grained `CoreBridgeTransport`
+ * calls to `apps/desktop/src-tauri` IPC commands (`tokizora_*`), backed by
+ * `tokizora-core` in-process and WAL SQLite persistence.
+ */
+export class TauriCoreTransport implements AsyncCoreBridgeTransport {
+  private readonly invokeFn: TauriInvokeFn;
+  private readonly listenFn: TauriListenFn;
+  private readonly defaultSeedItems?: CalendarItem[];
+  private readonly unlisteners: UnlistenFn[] = [];
+  private disposed = false;
+
+  constructor(options?: TauriCoreTransportOptions) {
+    this.invokeFn =
+      options?.invokeFn ??
+      ((cmd, args) => invoke(cmd, args));
+    this.listenFn =
+      options?.listenFn ??
+      ((event, handler) => listen(event, handler));
+    this.defaultSeedItems = options?.seedItems;
+  }
+
+  private async call<T>(
+    cmd: string,
+    args?: Record<string, unknown>,
+  ): Promise<T> {
+    if (this.disposed) {
+      throw new Error('TauriCoreTransport has been disposed');
+    }
+    try {
+      return args === undefined
+        ? await this.invokeFn<T>(cmd)
+        : await this.invokeFn<T>(cmd, args);
+    } catch (err) {
+      throw normalizeTauriError(err);
+    }
+  }
+
+  /**
+   * Subscribes to `tokizora://sync-flushed` emitted by the Rust 5-second debounce task.
+   */
+  async onSyncFlushed(
+    listener: (ops: PendingSyncOperation[]) => void,
+  ): Promise<UnlistenFn> {
+    const unlisten = await this.listenFn<PendingSyncOperation[]>(
+      SYNC_FLUSHED_EVENT,
+      (event) => {
+        listener(event.payload);
+      },
+    );
+    this.unlisteners.push(unlisten);
+    return () => {
+      const idx = this.unlisteners.indexOf(unlisten);
+      if (idx >= 0) {
+        this.unlisteners.splice(idx, 1);
+      }
+      unlisten();
+    };
+  }
+
+  // Reads
+  getVersion(): Promise<string> {
+    return this.call<string>('tokizora_get_version');
+  }
+
+  projectDay(
+    dateStr: string,
+    viewTz: string,
+    quietHours?: QuietHoursConfig | null,
+  ): Promise<ProjectedDay> {
+    return this.call<ProjectedDay>('tokizora_project_day', {
+      dateStr,
+      viewTz,
+      quietHours: quietHours ?? null,
+    });
+  }
+
+  projectRange(
+    startDate: string,
+    endDate: string,
+    viewTz: string,
+    quietHours?: QuietHoursConfig | null,
+  ): Promise<ProjectedRange> {
+    return this.call<ProjectedRange>('tokizora_project_range', {
+      startDate,
+      endDate,
+      viewTz,
+      quietHours: quietHours ?? null,
+    });
+  }
+
+  listItems(): Promise<CalendarItem[]> {
+    return this.call<CalendarItem[]>('tokizora_list_items');
+  }
+
+  listUnscheduled(): Promise<CalendarItem[]> {
+    return this.call<CalendarItem[]>('tokizora_list_unscheduled');
+  }
+
+  getItem(itemId: string): Promise<CalendarItem | null> {
+    return this.call<CalendarItem | null>('tokizora_get_item', { itemId });
+  }
+
+  parseQuickAdd(
+    input: string,
+    referenceLocal: string,
+    viewTz: string,
+  ): Promise<ParsedQuickAdd> {
+    return this.call<ParsedQuickAdd>('tokizora_parse_quick_add', {
+      input,
+      referenceLocal,
+      viewTz,
+    });
+  }
+
+  // Mutations
+  applyCommand(
+    command: Command,
+    nowMs?: number,
+  ): Promise<EngineMutationResult> {
+    return this.call<EngineMutationResult>('tokizora_apply_command', {
+      command,
+      nowMs: nowMs ?? null,
+    });
+  }
+
+  bulkShiftRemaining(
+    dateStr: string,
+    afterMinute: number,
+    deltaMin: number,
+    viewTz: string,
+    nowMs?: number,
+  ): Promise<EngineMutationResult> {
+    return this.call<EngineMutationResult>('tokizora_bulk_shift_remaining', {
+      dateStr,
+      afterMinute,
+      deltaMin,
+      viewTz,
+      nowMs: nowMs ?? null,
+    });
+  }
+
+  undo(nowMs?: number): Promise<EngineMutationResult | null> {
+    return this.call<EngineMutationResult | null>('tokizora_undo', {
+      nowMs: nowMs ?? null,
+    });
+  }
+
+  redo(nowMs?: number): Promise<EngineMutationResult | null> {
+    return this.call<EngineMutationResult | null>('tokizora_redo', {
+      nowMs: nowMs ?? null,
+    });
+  }
+
+  // History + sync-debounce state
+  canUndo(): Promise<boolean> {
+    return this.call<boolean>('tokizora_can_undo');
+  }
+
+  canRedo(): Promise<boolean> {
+    return this.call<boolean>('tokizora_can_redo');
+  }
+
+  pendingSyncCount(): Promise<number> {
+    return this.call<number>('tokizora_pending_sync_count');
+  }
+
+  pendingSyncOperations(): Promise<PendingSyncOperation[]> {
+    return this.call<PendingSyncOperation[]>(
+      'tokizora_pending_sync_operations',
+    );
+  }
+
+  async nextSyncDeadlineMs(): Promise<number | undefined> {
+    const deadline = await this.call<number | null>(
+      'tokizora_next_sync_deadline_ms',
+    );
+    return deadline === null ? undefined : deadline;
+  }
+
+  flushDueSync(nowMs?: number): Promise<PendingSyncOperation[]> {
+    return this.call<PendingSyncOperation[]>('tokizora_flush_due_sync', {
+      nowMs: nowMs ?? null,
+    });
+  }
+
+  // Snapshots
+  exportSnapshot(): Promise<EngineSnapshot> {
+    return this.call<EngineSnapshot>('tokizora_export_snapshot');
+  }
+
+  exportSnapshotJson(): Promise<string> {
+    return this.call<string>('tokizora_export_snapshot_json');
+  }
+
+  // Lifecycle + preferences
+  getPreferences(): Promise<UserPreferences> {
+    return this.call<UserPreferences>('tokizora_get_preferences');
+  }
+
+  updatePreferences(patch: Partial<UserPreferences>): Promise<UserPreferences> {
+    return this.call<UserPreferences>('tokizora_update_preferences', {
+      patch,
+    });
+  }
+
+  resetDemoData(seedItems?: CalendarItem[]): Promise<CalendarItem[]> {
+    const initialItems = seedItems ?? this.defaultSeedItems ?? createDemoSeed();
+    return this.call<CalendarItem[]>('tokizora_reset_engine', {
+      initialItems,
+    });
+  }
+
+  dispose(): Promise<void> {
+    if (this.disposed) {
+      return Promise.resolve();
+    }
+    this.disposed = true;
+    while (this.unlisteners.length > 0) {
+      const fn = this.unlisteners.pop();
+      try {
+        fn?.();
+      } catch {
+        // Ignore unlisten cleanup failures during unmount
+      }
+    }
+    return Promise.resolve();
+  }
+}

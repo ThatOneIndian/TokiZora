@@ -4,6 +4,9 @@ members = [
     "crates/tokizora-core",
     "crates/tokizora-wasm",
 ]
+exclude = [
+    "apps/desktop/src-tauri",
+]
 
 [workspace.package]
 version = "0.1.0"

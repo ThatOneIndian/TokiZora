@@ -1,12 +1,14 @@
 # Rust / Cargo
 /target/
+/apps/desktop/src-tauri/target/
 
 # WASM build outputs
 /crates/tokizora-wasm/pkg/
 
-# Node / Expo Web
+# Node / Expo Web / Desktop
 node_modules/
 apps/web/node_modules/
+apps/desktop/node_modules/
 apps/web/.expo/
 apps/web/dist/
 apps/web/web-build/
