@@ -974,8 +974,9 @@ describe('Adversarial QA: Date/Time, Quiet Hours, DST & Empty BulkShift', () => 
     const bridge = await createTestBridge();
     bridges.push(bridge);
 
+    // Saturday 2026-12-26 has neither one-off items nor Mon/Wed/Fri recurring standups
     const res = bridge.bulkShiftRemaining(
-      '2026-12-25',
+      '2026-12-26',
       0,
       30,
       DEFAULT_VIEW_TZ,
@@ -987,6 +988,19 @@ describe('Adversarial QA: Date/Time, Quiet Hours, DST & Empty BulkShift', () => 
     expect(res.canUndo).toBe(false);
     expect(bridge.pendingSyncCount()).toBe(0);
     expect(bridge.nextSyncDeadlineMs() ?? null).toBeNull();
+
+    // Friday 2026-12-25 has the recurring standup, which bulkShiftRemaining materializes & shifts
+    const recurringShift = bridge.bulkShiftRemaining(
+      '2026-12-25',
+      0,
+      30,
+      DEFAULT_VIEW_TZ,
+      60_000,
+    );
+    expect(recurringShift.affectedIds).toEqual([
+      'seed-standup-master::2026-12-25T16:30:00Z',
+    ]);
+    expect(recurringShift.canUndo).toBe(true);
   });
 });
 

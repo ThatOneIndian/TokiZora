@@ -571,7 +571,6 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
           (t) =>
             !t.item.isCompleted &&
             !t.item.isCancelled &&
-            !t.item.rrule &&
             (t.item.kind === 'event' || t.item.kind === 'task') &&
             t.startMin >= currentNow.minuteOfDay,
         );
