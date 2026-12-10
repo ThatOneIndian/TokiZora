@@ -72,7 +72,7 @@ describe('CoreBridgeTransport', () => {
     const transport = await createTransport();
     const documented = [
       'getVersion', 'projectDay', 'projectRange', 'listItems', 'listUnscheduled', 'getItem',
-      'parseQuickAdd', 'applyCommand', 'bulkShiftRemaining', 'undo', 'redo', 'flushDueSync',
+      'listLayers', 'getEnginePreferences', 'parseQuickAdd', 'applyCommand', 'bulkShiftRemaining', 'undo', 'redo', 'flushDueSync',
       'pendingSyncOperations', 'canUndo', 'canRedo', 'pendingSyncCount', 'nextSyncDeadlineMs',
       'exportSnapshot', 'exportSnapshotJson', 'resetDemoData', 'getPreferences',
       'updatePreferences', 'dispose',
@@ -100,7 +100,8 @@ describe('CoreBridgeTransport', () => {
     );
     expect(result.canUndo).toBe(true);
     expect((await asyncTransport.listItems()).length).toBe(before + 1);
-    expect(await asyncTransport.pendingSyncCount()).toBe(1);
+    // Quick-add drafts are local-only: not queued unless the engine preference is enabled.
+    expect(await asyncTransport.pendingSyncCount()).toBe(0);
 
     // Mutation was persisted to storage by the transport itself.
     expect(storage.getItem(SNAPSHOT_STORAGE_KEY)).toContain('Dentist');

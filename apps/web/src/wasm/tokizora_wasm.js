@@ -167,6 +167,16 @@ export class WasmEngine {
         return takeFromExternrefTable0(ret[0]);
     }
     /**
+     * @returns {EnginePreferences}
+     */
+    getPreferences() {
+        const ret = wasm.wasmengine_getPreferences(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
      * @returns {string}
      */
     getVersion() {
@@ -203,6 +213,17 @@ export class WasmEngine {
      */
     listItems() {
         const ret = wasm.wasmengine_listItems(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * Stored plus implicit layers (calendar ids used by items without a stored layer).
+     * @returns {Layer[]}
+     */
+    listLayers() {
+        const ret = wasm.wasmengine_listLayers(this.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -285,9 +306,10 @@ export class WasmEngine {
      * @param {string} date_str
      * @param {string} view_tz
      * @param {QuietHoursConfig | null} [quiet_hours]
+     * @param {boolean} [include_hidden_layers]
      * @returns {ProjectedDay}
      */
-    projectDay(date_str, view_tz, quiet_hours) {
+    projectDay(date_str, view_tz, quiet_hours, include_hidden_layers) {
         let ptr0, len0, ptr1, len1;
         try {
             ptr0 = passStringToWasm0(date_str, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
@@ -299,7 +321,7 @@ export class WasmEngine {
             if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
             throw e;
         }
-        const ret = wasm.wasmengine_projectDay(this.__wbg_ptr, ptr0, len0, ptr1, len1, quiet_hours);
+        const ret = wasm.wasmengine_projectDay(this.__wbg_ptr, ptr0, len0, ptr1, len1, quiet_hours, isLikeNone(include_hidden_layers) ? 0xFFFFFF : include_hidden_layers ? 1 : 0);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -310,9 +332,10 @@ export class WasmEngine {
      * @param {string} end_date
      * @param {string} view_tz
      * @param {QuietHoursConfig | null} [quiet_hours]
+     * @param {boolean} [include_hidden_layers]
      * @returns {ProjectedRange}
      */
-    projectRange(start_date, end_date, view_tz, quiet_hours) {
+    projectRange(start_date, end_date, view_tz, quiet_hours, include_hidden_layers) {
         let ptr0, len0, ptr1, len1, ptr2, len2;
         try {
             ptr0 = passStringToWasm0(start_date, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
@@ -327,7 +350,7 @@ export class WasmEngine {
             if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
             throw e;
         }
-        const ret = wasm.wasmengine_projectRange(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, quiet_hours);
+        const ret = wasm.wasmengine_projectRange(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, quiet_hours, isLikeNone(include_hidden_layers) ? 0xFFFFFF : include_hidden_layers ? 1 : 0);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }

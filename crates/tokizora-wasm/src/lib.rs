@@ -925,6 +925,21 @@ mod tests {
             core_error_kind(&CoreError::InvalidIcs("x".into())),
             "invalidIcs"
         );
+        assert_eq!(
+            core_error_kind(&CoreError::LayerReadOnly {
+                layer_id: "trip".into(),
+                role: tokizora_core::LayerRole::FreeBusy,
+            }),
+            "layerReadOnly"
+        );
+        assert_eq!(
+            core_error_kind(&CoreError::LayerNotFound("x".into())),
+            "layerNotFound"
+        );
+        assert_eq!(
+            core_error_kind(&CoreError::InvalidLayer("x".into())),
+            "invalidLayer"
+        );
     }
 
     #[test]
