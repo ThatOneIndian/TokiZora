@@ -2,7 +2,7 @@
 //! All run against the real engine with real jiff/IANA data (no mocks).
 
 use serde_json::json;
-use tokizora_core::recurrence::expand_items_in_window_with;
+use tokizora_core::recurrence::expand_items_in_window;
 use tokizora_core::*;
 
 fn item(id: &str, calendar_id: &str, tm: serde_json::Value, sync: &str) -> CalendarItem {
@@ -235,9 +235,9 @@ fn occurrences(e: &TokizoraEngine, from: &str, to: &str, tz: &str) -> Vec<(Strin
     out
 }
 
-fn instants(items: &[CalendarItem], tz: &str, mode: RecurrenceTzMode) -> Vec<String> {
+fn instants(items: &[CalendarItem], tz: &str) -> Vec<String> {
     let d = |s: &str| s.parse().unwrap();
-    let mut v: Vec<String> = expand_items_in_window_with(items, d("2026-02-20"), d("2026-04-10"), tz, mode)
+    let mut v: Vec<String> = expand_items_in_window(items, d("2026-02-20"), d("2026-04-10"), tz)
         .unwrap()
         .into_iter()
         .filter_map(|i| match i.time_mode {
@@ -287,29 +287,39 @@ fn follow_current_mode_keeps_view_wall_clock_instead() {
 }
 
 #[test]
-fn engine_default_mode_applies_only_when_item_has_no_mode_and_item_mode_wins() {
-    // Engine default = FollowCurrent: item without its own mode follows the view tz...
+fn default_pref_is_stamped_on_new_series_only_and_never_moves_existing_ones() {
+    // An existing series with no explicit mode behaves as Origin.
     let mut e = TokizoraEngine::with_items(vec![ny_weekly(Some("America/New_York"), None)]);
+    let before = occurrences(&e, "2026-03-02", "2026-04-27", "Asia/Tokyo");
     e.apply(Command::SetPreferences { preferences: prefs(false, RecurrenceTzMode::FollowCurrent) }, 0).unwrap();
-    let follow = occurrences(&e, "2026-03-09", "2026-03-09", "Asia/Tokyo");
-    assert_eq!(follow[0].1, "23:00");
-    // ...and an explicit per-item Origin mode still wins over that default.
+    // Flipping the global default moves no existing occurrence.
+    assert_eq!(occurrences(&e, "2026-03-02", "2026-04-27", "Asia/Tokyo"), before);
+    assert_eq!(e.get_item("ny").unwrap().recurrence_tz_mode, None);
+    // A NEW series created now is stamped FollowCurrent and follows the view tz.
+    let mut fresh = ny_weekly(Some("America/New_York"), None);
+    fresh.id = "ny2".into();
+    create(&mut e, fresh, 1);
+    assert_eq!(e.get_item("ny2").unwrap().recurrence_tz_mode, Some(RecurrenceTzMode::FollowCurrent));
+    // An explicit per-item mode wins over the default at creation.
     let mut explicit = ny_weekly(Some("America/New_York"), Some(RecurrenceTzMode::Origin));
-    explicit.id = "ny2".into();
-    create(&mut e, explicit, 1);
-    let both = occurrences(&e, "2026-03-09", "2026-03-10", "Asia/Tokyo");
-    let starts: Vec<&str> = both.iter().map(|o| o.1.as_str()).collect();
-    assert!(starts.contains(&"23:00") && starts.contains(&"22:00"), "{both:?}");
-    // Undo restores Origin default; the item without a mode is anchored again.
-    e.undo(2).unwrap();
-    e.undo(3).unwrap();
-    assert_eq!(occurrences(&e, "2026-03-09", "2026-03-09", "Asia/Tokyo")[0].1, "22:00");
+    explicit.id = "ny3".into();
+    create(&mut e, explicit, 2);
+    assert_eq!(e.get_item("ny3").unwrap().recurrence_tz_mode, Some(RecurrenceTzMode::Origin));
+    // Flip back: still nothing existing moves.
+    let snapshot = occurrences(&e, "2026-03-02", "2026-04-27", "Asia/Tokyo");
+    e.apply(Command::SetPreferences { preferences: prefs(false, RecurrenceTzMode::Origin) }, 3).unwrap();
+    assert_eq!(occurrences(&e, "2026-03-02", "2026-04-27", "Asia/Tokyo"), snapshot);
+    // Non-recurring / non-FixedUtc / overrides are never stamped.
+    let mut single = fixed("one", "local", "2026-03-02T14:00:00Z", "2026-03-02T15:00:00Z", "clean");
+    single.origin_tz = Some("America/New_York".into());
+    create(&mut e, single, 4);
+    assert_eq!(e.get_item("one").unwrap().recurrence_tz_mode, None);
 }
 
 #[test]
 fn origin_instants_and_override_keys_are_invariant_across_view_tz() {
     let items = vec![ny_weekly(Some("America/New_York"), None)];
-    let tokyo = instants(&items, "Asia/Tokyo", RecurrenceTzMode::Origin);
+    let tokyo = instants(&items, "Asia/Tokyo");
     assert_eq!(
         tokyo,
         vec![
@@ -320,11 +330,11 @@ fn origin_instants_and_override_keys_are_invariant_across_view_tz() {
         ]
     );
     for tz in ["America/Los_Angeles", "Europe/London", "Pacific/Auckland", "UTC", "America/New_York"] {
-        assert_eq!(instants(&items, tz, RecurrenceTzMode::Origin), tokyo, "view tz {tz}");
+        assert_eq!(instants(&items, tz), tokyo, "view tz {tz}");
     }
     // The legacy/FollowCurrent expansion is NOT invariant (documents the difference).
     let follow = vec![ny_weekly(Some("America/New_York"), Some(RecurrenceTzMode::FollowCurrent))];
-    assert_ne!(instants(&follow, "Asia/Tokyo", RecurrenceTzMode::Origin), tokyo);
+    assert_ne!(instants(&follow, "Asia/Tokyo"), tokyo);
 }
 
 #[test]
@@ -338,7 +348,7 @@ fn override_keyed_by_origin_instant_matches_from_every_view_tz() {
     cancelled.is_cancelled = true;
     let items = vec![ny_weekly(Some("America/New_York"), None), moved, cancelled];
     for tz in ["Asia/Tokyo", "America/Los_Angeles", "Europe/London"] {
-        let got = instants(&items, tz, RecurrenceTzMode::Origin);
+        let got = instants(&items, tz);
         assert_eq!(
             got,
             vec!["2026-03-02T14:00:00Z", "2026-03-09T20:00:00Z", "2026-03-23T13:00:00Z"],
@@ -426,7 +436,8 @@ fn ics_import_captures_tzid_as_origin_tz_for_recurring_fixed_masters_only() {
     let ny = find("ny-1@x");
     assert_eq!(ny.origin_tz.as_deref(), Some("America/New_York"));
     assert!(ny.rrule.as_deref().unwrap().starts_with("TZID=America/New_York;"));
-    assert_eq!(ny.recurrence_tz_mode, None);
+    // New recurring FixedUtc masters are stamped with the default-for-new-items (Origin).
+    assert_eq!(ny.recurrence_tz_mode, Some(RecurrenceTzMode::Origin));
     // A `Z` DTSTART is anchored to UTC (the importer has always prefixed such rules with TZID=UTC).
     assert_eq!(find("utc-1@x").origin_tz.as_deref(), Some("UTC"));
     assert_eq!(find("one@x").origin_tz, None, "non-recurring events are not anchored");

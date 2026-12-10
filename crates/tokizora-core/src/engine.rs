@@ -12,10 +12,10 @@ use crate::commands::{
 use crate::ics::{parse_ics, IcsImportSummary, ImportIcsOptions, ImportWarning};
 use crate::model::{
     is_hex_color, Buffers, CalendarItem, CoreError, EnginePreferences, ItemKind, Layer, LayerRole,
-    ProjectedDay, ProjectedRange, QuietHoursConfig, SyncState, TimeMode,
+    ProjectedDay, ProjectedRange, QuietHoursConfig, RecurrenceTzMode, SyncState, TimeMode,
 };
-use crate::recurrence::{expand_items_in_window_with, validate_rrule};
-use crate::time::{project_day_items_with, project_range_with};
+use crate::recurrence::{expand_items_in_window, validate_rrule};
+use crate::time::{project_day_items, project_range};
 
 /// Title shown for items of a `free_busy` layer in projections.
 pub const BUSY_TITLE: &str = "Busy";
@@ -186,12 +186,18 @@ impl TokizoraEngine {
                 continue;
             }
             match self.get_item(&item.id) {
-                None => creates.push(item),
+                None => {
+                    stamp_recurrence_mode(&mut item, self.prefs.default_recurrence_tz_mode);
+                    creates.push(item);
+                }
                 Some(existing) => {
                     item.buffers = existing.buffers;
                     item.checklist = existing.checklist.clone();
                     item.external_id = existing.external_id.clone();
                     item.sync_state = existing.sync_state;
+                    if item.recurrence_tz_mode.is_none() {
+                        item.recurrence_tz_mode = existing.recurrence_tz_mode;
+                    }
                     if existing.color_hex.is_some() {
                         item.color_hex = existing.color_hex.clone();
                     }
@@ -318,13 +324,7 @@ impl TokizoraEngine {
         // Un-materialized occurrences of recurring masters on the target date.
         let mut materialized: Vec<CalendarItem> = Vec::new();
         if self.items.iter().any(|i| i.rrule.is_some()) {
-            let expanded = expand_items_in_window_with(
-                &self.items,
-                target_date,
-                target_date,
-                view_tz,
-                self.prefs.default_recurrence_tz_mode,
-            )?;
+            let expanded = expand_items_in_window(&self.items, target_date, target_date, view_tz)?;
             for occ in expanded {
                 if occ.recurrence_master_id.is_none()
                     || occ.rrule.is_some()
@@ -496,13 +496,7 @@ impl TokizoraEngine {
         options: ProjectionOptions,
     ) -> Result<ProjectedDay, CoreError> {
         let items = self.projection_items(options);
-        let mut day = project_day_items_with(
-            &items,
-            date_str,
-            view_tz,
-            quiet_hours,
-            self.prefs.default_recurrence_tz_mode,
-        )?;
+        let mut day = project_day_items(&items, date_str, view_tz, quiet_hours)?;
         self.annotate_day(&mut day);
         Ok(day)
     }
@@ -532,14 +526,7 @@ impl TokizoraEngine {
         options: ProjectionOptions,
     ) -> Result<ProjectedRange, CoreError> {
         let items = self.projection_items(options);
-        let mut range = project_range_with(
-            &items,
-            start_date,
-            end_date,
-            view_tz,
-            quiet_hours,
-            self.prefs.default_recurrence_tz_mode,
-        )?;
+        let mut range = project_range(&items, start_date, end_date, view_tz, quiet_hours)?;
         for day in &mut range.days {
             self.annotate_day(day);
         }
@@ -959,6 +946,18 @@ fn validate_item(item: &CalendarItem) -> Result<(), CoreError> {
     Ok(())
 }
 
+/// Stamps the "default for new items" recurrence mode onto a recurring `FixedUtc` master that has
+/// no explicit mode. Existing series are never re-stamped, so flipping the preference moves nothing.
+fn stamp_recurrence_mode(item: &mut CalendarItem, default: RecurrenceTzMode) {
+    if item.rrule.is_some()
+        && item.recurrence_master_id.is_none()
+        && item.recurrence_tz_mode.is_none()
+        && matches!(item.time_mode, TimeMode::FixedUtc { .. })
+    {
+        item.recurrence_tz_mode = Some(default);
+    }
+}
+
 fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>), CoreError> {
     let Working {
         items,
@@ -980,6 +979,7 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
             }
             validate_item(&item)?;
             require_writable(layers, &item.calendar_id)?;
+            stamp_recurrence_mode(&mut item, prefs.default_recurrence_tz_mode);
             item.sync_state = dirty_sync_state(item.sync_state);
             let id = item.id.clone();
             let label = format!("Create \"{}\"", item.title);
@@ -993,6 +993,10 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
             validate_item(&item)?;
             require_writable(layers, &items[pos].calendar_id)?;
             require_writable(layers, &item.calendar_id)?;
+            if items[pos].rrule.is_none() {
+                // Became a recurring series via this edit: it is "new" for the default.
+                stamp_recurrence_mode(&mut item, prefs.default_recurrence_tz_mode);
+            }
             item.sync_state = dirty_sync_state(item.sync_state);
             let id = item.id.clone();
             let label = format!("Update \"{}\"", item.title);

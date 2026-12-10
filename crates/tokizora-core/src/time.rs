@@ -7,9 +7,9 @@ use jiff::Timestamp;
 
 use crate::model::{
     CalendarItem, CoreError, ItemKind, LayoutSpan, ProjectedDay, ProjectedRange,
-    ProjectedTimedItem, QuietHoursConfig, QuietHoursSummary, RecurrenceTzMode, TimeMode,
+    ProjectedTimedItem, QuietHoursConfig, QuietHoursSummary, TimeMode,
 };
-use crate::recurrence::expand_for_visible_range_with;
+use crate::recurrence::expand_for_visible_range;
 
 /// Projects all items onto a single local calendar day in `view_tz`.
 pub fn project_day_items(
@@ -18,34 +18,16 @@ pub fn project_day_items(
     view_tz: &str,
     quiet_hours: QuietHoursConfig,
 ) -> Result<ProjectedDay, CoreError> {
-    project_day_items_with(
-        items,
-        date_str,
-        view_tz,
-        quiet_hours,
-        RecurrenceTzMode::default(),
-    )
-}
-
-/// [`project_day_items`] with an explicit default [`RecurrenceTzMode`] for recurring series.
-pub fn project_day_items_with(
-    items: &[CalendarItem],
-    date_str: &str,
-    view_tz: &str,
-    quiet_hours: QuietHoursConfig,
-    default_mode: RecurrenceTzMode,
-) -> Result<ProjectedDay, CoreError> {
     let tz = TimeZone::get(view_tz)
         .map_err(|e| CoreError::InvalidTimeZone(format!("{view_tz}: {e}")))?;
     let target_date = parse_date(date_str)?;
 
     let source_items: Cow<'_, [CalendarItem]> = if items.iter().any(|i| i.rrule.is_some()) {
-        Cow::Owned(expand_for_visible_range_with(
+        Cow::Owned(expand_for_visible_range(
             items,
             target_date,
             target_date,
             view_tz,
-            default_mode,
         )?)
     } else {
         Cow::Borrowed(items)
@@ -62,25 +44,6 @@ pub fn project_range(
     view_tz: &str,
     quiet_hours: QuietHoursConfig,
 ) -> Result<ProjectedRange, CoreError> {
-    project_range_with(
-        items,
-        start_date,
-        end_date,
-        view_tz,
-        quiet_hours,
-        RecurrenceTzMode::default(),
-    )
-}
-
-/// [`project_range`] with an explicit default [`RecurrenceTzMode`] for recurring series.
-pub fn project_range_with(
-    items: &[CalendarItem],
-    start_date: &str,
-    end_date: &str,
-    view_tz: &str,
-    quiet_hours: QuietHoursConfig,
-    default_mode: RecurrenceTzMode,
-) -> Result<ProjectedRange, CoreError> {
     let tz = TimeZone::get(view_tz)
         .map_err(|e| CoreError::InvalidTimeZone(format!("{view_tz}: {e}")))?;
     let start_d = parse_date(start_date)?;
@@ -92,9 +55,7 @@ pub fn project_range_with(
     }
 
     let source_items: Cow<'_, [CalendarItem]> = if items.iter().any(|i| i.rrule.is_some()) {
-        Cow::Owned(expand_for_visible_range_with(
-            items, start_d, end_d, view_tz, default_mode,
-        )?)
+        Cow::Owned(expand_for_visible_range(items, start_d, end_d, view_tz)?)
     } else {
         Cow::Borrowed(items)
     };

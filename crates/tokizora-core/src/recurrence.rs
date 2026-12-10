@@ -75,24 +75,6 @@ pub fn expand_for_visible_range(
     visible_end: Date,
     view_tz: &str,
 ) -> Result<Vec<CalendarItem>, CoreError> {
-    expand_for_visible_range_with(
-        items,
-        visible_start,
-        visible_end,
-        view_tz,
-        RecurrenceTzMode::default(),
-    )
-}
-
-/// Like [`expand_for_visible_range`] with an explicit default [`RecurrenceTzMode`] for series
-/// that do not set their own.
-pub fn expand_for_visible_range_with(
-    items: &[CalendarItem],
-    visible_start: Date,
-    visible_end: Date,
-    view_tz: &str,
-    default_mode: RecurrenceTzMode,
-) -> Result<Vec<CalendarItem>, CoreError> {
     if visible_end < visible_start {
         return Err(CoreError::InvalidTimeRange(format!(
             "visible_end ({visible_end}) precedes visible_start ({visible_start})"
@@ -100,37 +82,24 @@ pub fn expand_for_visible_range_with(
     }
     let window_start = add_days(visible_start, -14)?;
     let window_end = add_days(visible_end, 14)?;
-    expand_items_in_window_with(items, window_start, window_end, view_tz, default_mode)
+    expand_items_in_window(items, window_start, window_end, view_tz)
 }
 
 /// Expands recurring items within `[window_start, window_end]` (inclusive civil dates in `view_tz`).
+///
+/// Zone a recurring `FixedUtc` master expands in:
+/// * `origin_tz` set and effective mode `Origin` (item mode, else `Origin`): the origin zone.
+/// * `origin_tz` set and mode `FollowCurrent`: `view_tz` (an RRULE `TZID=` prefix is ignored).
+/// * `origin_tz` unset (legacy): the RRULE `TZID=` prefix if present, else `view_tz`.
+///
+/// The engine's `default_recurrence_tz_mode` preference is applied only when an item is created
+/// (stamped into `recurrence_tz_mode`), never at expansion time, so changing it never moves
+/// existing occurrences.
 pub fn expand_items_in_window(
     items: &[CalendarItem],
     window_start: Date,
     window_end: Date,
     view_tz: &str,
-) -> Result<Vec<CalendarItem>, CoreError> {
-    expand_items_in_window_with(
-        items,
-        window_start,
-        window_end,
-        view_tz,
-        RecurrenceTzMode::default(),
-    )
-}
-
-/// Like [`expand_items_in_window`] with an explicit default [`RecurrenceTzMode`].
-///
-/// Zone a recurring `FixedUtc` master expands in:
-/// * `origin_tz` set and effective mode `Origin` (item mode, else `default_mode`): the origin zone.
-/// * `origin_tz` set and mode `FollowCurrent`: `view_tz` (an RRULE `TZID=` prefix is ignored).
-/// * `origin_tz` unset (legacy): the RRULE `TZID=` prefix if present, else `view_tz`.
-pub fn expand_items_in_window_with(
-    items: &[CalendarItem],
-    window_start: Date,
-    window_end: Date,
-    view_tz: &str,
-    default_mode: RecurrenceTzMode,
 ) -> Result<Vec<CalendarItem>, CoreError> {
     if window_end < window_start {
         return Err(CoreError::InvalidTimeRange(format!(
@@ -181,7 +150,7 @@ pub fn expand_items_in_window_with(
                 .get(&item.id)
                 .map(Vec::as_slice)
                 .unwrap_or(&[]);
-            let origin_tz = master_origin_tz(item, default_mode)?;
+            let origin_tz = master_origin_tz(item)?;
             expand_master(
                 item,
                 &rule,
@@ -404,17 +373,14 @@ fn exceeds_until(occ: &GeneratedOccurrence, until: &UntilBound, tz: &TimeZone) -
 }
 
 /// The zone a `FixedUtc` master is anchored to (`Origin` mode with a valid `origin_tz`), if any.
-fn master_origin_tz(
-    master: &CalendarItem,
-    default_mode: RecurrenceTzMode,
-) -> Result<Option<TimeZone>, CoreError> {
+fn master_origin_tz(master: &CalendarItem) -> Result<Option<TimeZone>, CoreError> {
     let Some(name) = master.origin_tz.as_deref() else {
         return Ok(None);
     };
     if !matches!(master.time_mode, TimeMode::FixedUtc { .. }) {
         return Ok(None);
     }
-    let mode = master.recurrence_tz_mode.unwrap_or(default_mode);
+    let mode = master.recurrence_tz_mode.unwrap_or(RecurrenceTzMode::Origin);
     if mode != RecurrenceTzMode::Origin {
         return Ok(None);
     }

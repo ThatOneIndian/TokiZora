@@ -142,7 +142,8 @@ pub enum RecurrenceTzMode {
 pub struct EnginePreferences {
     /// When `false` (default) `LocalOnly` items are never queued for provider sync.
     pub sync_local_only_items: bool,
-    /// Mode used for recurring `FixedUtc` masters that have no explicit `recurrence_tz_mode`.
+    /// Default-for-new-items: stamped into `recurrence_tz_mode` when a recurring `FixedUtc` master is
+    /// created (or imported). Never consulted at expansion time, so changing it moves no existing series.
     pub default_recurrence_tz_mode: RecurrenceTzMode,
 }
 
