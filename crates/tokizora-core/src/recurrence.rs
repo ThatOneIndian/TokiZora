@@ -415,10 +415,12 @@ fn master_origin_tz(
         return Ok(None);
     }
     let mode = master.recurrence_tz_mode.unwrap_or(default_mode);
-    Ok(Some(
-        TimeZone::get(name).map_err(|e| CoreError::InvalidTimeZone(format!("{name}: {e}")))?,
-    )
-    .filter(|_| mode == RecurrenceTzMode::Origin))
+    if mode != RecurrenceTzMode::Origin {
+        return Ok(None);
+    }
+    TimeZone::get(name)
+        .map(Some)
+        .map_err(|e| CoreError::InvalidTimeZone(format!("{name}: {e}")))
 }
 
 /// Zone the master's series is generated in. `FollowCurrent` masters with an `origin_tz` ignore
