@@ -72,7 +72,7 @@ describe('CoreBridgeTransport', () => {
     const transport = await createTransport();
     const documented = [
       'getVersion', 'projectDay', 'projectRange', 'listItems', 'listUnscheduled', 'getItem',
-      'listLayers', 'getEnginePreferences', 'parseQuickAdd', 'applyCommand', 'bulkShiftRemaining', 'undo', 'redo', 'flushDueSync',
+      'listLayers', 'getEnginePreferences', 'parseQuickAdd', 'applyCommand', 'bulkShiftRemaining', 'importIcs', 'undo', 'redo', 'flushDueSync',
       'pendingSyncOperations', 'canUndo', 'canRedo', 'pendingSyncCount', 'nextSyncDeadlineMs',
       'exportSnapshot', 'exportSnapshotJson', 'resetDemoData', 'getPreferences',
       'updatePreferences', 'dispose',
