@@ -1,0 +1,308 @@
+import init, { initSync, WasmEngine } from '../wasm/tokizora_wasm';
+import type {
+  CalendarItem,
+  Command,
+  EngineMutationResult,
+  EngineSnapshot,
+  ParsedQuickAdd,
+  PendingSyncOperation,
+  ProjectedDay,
+  ProjectedRange,
+  QuietHoursConfig,
+} from '../wasm/tokizora_wasm';
+import { createDemoSeed } from '../data/seed';
+import type { SyncCoreBridgeTransport } from './CoreBridgeTransport';
+import {
+  applyPreferencesPatch,
+  createSafeBrowserStorage,
+  isValidTimeZone,
+  PREFERENCES_STORAGE_KEY,
+  resolveInitialPreferences,
+  safeReadStorage,
+  safeWriteStorage,
+  SNAPSHOT_STORAGE_KEY,
+  type StorageAdapter,
+  type UserPreferences,
+} from './preferences';
+
+export interface InitWasmOptions {
+  wasmUrl?: string;
+  wasmBytes?: BufferSource;
+}
+
+export interface WasmCoreTransportOptions {
+  wasmUrl?: string;
+  wasmBytes?: BufferSource;
+  storage?: StorageAdapter;
+  seedItems?: CalendarItem[];
+  defaultPreferences?: Partial<UserPreferences>;
+}
+
+let wasmInitialized = false;
+let wasmInitPromise: Promise<void> | null = null;
+
+export async function initWasm(options?: InitWasmOptions): Promise<void> {
+  if (wasmInitialized) {
+    return;
+  }
+
+  if (options?.wasmBytes) {
+    initSync({ module: options.wasmBytes });
+    wasmInitialized = true;
+    return;
+  }
+
+  if (!wasmInitPromise) {
+    const wasmUrl = options?.wasmUrl ?? '/wasm/tokizora_wasm_bg.wasm';
+    wasmInitPromise = init({ module_or_path: wasmUrl })
+      .then(() => {
+        wasmInitialized = true;
+      })
+      .catch((error) => {
+        wasmInitPromise = null;
+        throw error;
+      });
+  }
+
+  await wasmInitPromise;
+}
+
+function isEngineSupportedTimeZone(engine: WasmEngine, tz: string): boolean {
+  if (!isValidTimeZone(tz)) {
+    return false;
+  }
+  try {
+    engine.projectDay('2026-01-01', tz, null);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Browser transport: `WasmEngine` (crates/tokizora-wasm) plus localStorage persistence
+ * under SNAPSHOT_STORAGE_KEY / PREFERENCES_STORAGE_KEY. All WASM calls live here.
+ */
+export class WasmCoreTransport implements SyncCoreBridgeTransport {
+  private engine: WasmEngine;
+  private readonly storage: StorageAdapter;
+  private preferences: UserPreferences;
+
+  private constructor(
+    engine: WasmEngine,
+    storage: StorageAdapter,
+    preferences: UserPreferences,
+  ) {
+    this.engine = engine;
+    this.storage = storage;
+    this.preferences = preferences;
+  }
+
+  static async create(
+    options?: WasmCoreTransportOptions,
+  ): Promise<WasmCoreTransport> {
+    await initWasm({
+      wasmUrl: options?.wasmUrl,
+      wasmBytes: options?.wasmBytes,
+    });
+
+    const storage = options?.storage ?? createSafeBrowserStorage();
+
+    let engine: WasmEngine | null = null;
+    const rawSnapshot = safeReadStorage(storage, SNAPSHOT_STORAGE_KEY);
+    if (rawSnapshot) {
+      try {
+        const parsedSnapshot = JSON.parse(rawSnapshot) as unknown;
+        if (
+          parsedSnapshot &&
+          typeof parsedSnapshot === 'object' &&
+          !Array.isArray(parsedSnapshot) &&
+          Array.isArray((parsedSnapshot as Record<string, unknown>).items)
+        ) {
+          engine = WasmEngine.fromSnapshot(rawSnapshot);
+        }
+      } catch {
+        engine = null;
+      }
+    }
+
+    if (!engine) {
+      const initialItems = options?.seedItems ?? createDemoSeed();
+      engine = new WasmEngine(initialItems);
+      safeWriteStorage(storage, SNAPSHOT_STORAGE_KEY, engine.exportSnapshotJson());
+    }
+
+    const bound = engine;
+    const preferences = resolveInitialPreferences(
+      safeReadStorage(storage, PREFERENCES_STORAGE_KEY),
+      options?.defaultPreferences,
+      (tz) => isEngineSupportedTimeZone(bound, tz),
+    );
+
+    return new WasmCoreTransport(engine, storage, preferences);
+  }
+
+  private persistSnapshot(): void {
+    safeWriteStorage(
+      this.storage,
+      SNAPSHOT_STORAGE_KEY,
+      this.engine.exportSnapshotJson(),
+    );
+  }
+
+  getVersion(): string {
+    return this.engine.getVersion();
+  }
+
+  projectDay(
+    dateStr: string,
+    viewTz: string,
+    quietHours?: QuietHoursConfig | null,
+  ): ProjectedDay {
+    return this.engine.projectDay(dateStr, viewTz, quietHours ?? null);
+  }
+
+  projectRange(
+    startDate: string,
+    endDate: string,
+    viewTz: string,
+    quietHours?: QuietHoursConfig | null,
+  ): ProjectedRange {
+    return this.engine.projectRange(startDate, endDate, viewTz, quietHours ?? null);
+  }
+
+  listItems(): CalendarItem[] {
+    return this.engine.listItems();
+  }
+
+  listUnscheduled(): CalendarItem[] {
+    return this.engine.listUnscheduled();
+  }
+
+  getItem(itemId: string): CalendarItem | null {
+    return this.engine.getItem(itemId);
+  }
+
+  parseQuickAdd(
+    input: string,
+    referenceLocal: string,
+    viewTz: string,
+  ): ParsedQuickAdd {
+    return this.engine.parseQuickAdd(input, referenceLocal, viewTz);
+  }
+
+  applyCommand(command: Command, nowMs?: number): EngineMutationResult {
+    const result = this.engine.applyCommand(command, nowMs ?? null);
+    this.persistSnapshot();
+    return result;
+  }
+
+  bulkShiftRemaining(
+    dateStr: string,
+    afterMinute: number,
+    deltaMin: number,
+    viewTz: string,
+    nowMs?: number,
+  ): EngineMutationResult {
+    const result = this.engine.bulkShiftRemaining(
+      dateStr,
+      afterMinute,
+      deltaMin,
+      viewTz,
+      nowMs ?? null,
+    );
+    this.persistSnapshot();
+    return result;
+  }
+
+  undo(nowMs?: number): EngineMutationResult | null {
+    const result = this.engine.undo(nowMs ?? null);
+    if (result) {
+      this.persistSnapshot();
+    }
+    return result;
+  }
+
+  redo(nowMs?: number): EngineMutationResult | null {
+    const result = this.engine.redo(nowMs ?? null);
+    if (result) {
+      this.persistSnapshot();
+    }
+    return result;
+  }
+
+  canUndo(): boolean {
+    return this.engine.canUndo();
+  }
+
+  canRedo(): boolean {
+    return this.engine.canRedo();
+  }
+
+  pendingSyncCount(): number {
+    return this.engine.pendingSyncCount();
+  }
+
+  pendingSyncOperations(): PendingSyncOperation[] {
+    return this.engine.pendingSyncOperations();
+  }
+
+  nextSyncDeadlineMs(): number | undefined {
+    return this.engine.nextSyncDeadlineMs();
+  }
+
+  flushDueSync(nowMs?: number): PendingSyncOperation[] {
+    const flushed = this.engine.flushDueSync(nowMs ?? null);
+    if (flushed.length > 0) {
+      this.persistSnapshot();
+    }
+    return flushed;
+  }
+
+  exportSnapshotJson(): string {
+    return this.engine.exportSnapshotJson();
+  }
+
+  exportSnapshot(): EngineSnapshot {
+    return this.engine.exportSnapshot();
+  }
+
+  getPreferences(): UserPreferences {
+    return {
+      ...this.preferences,
+      secondaryTimeZones: [...this.preferences.secondaryTimeZones],
+    };
+  }
+
+  updatePreferences(patch: Partial<UserPreferences>): UserPreferences {
+    this.preferences = applyPreferencesPatch(this.preferences, patch, (tz) =>
+      isEngineSupportedTimeZone(this.engine, tz),
+    );
+    safeWriteStorage(
+      this.storage,
+      PREFERENCES_STORAGE_KEY,
+      JSON.stringify(this.preferences),
+    );
+    return this.getPreferences();
+  }
+
+  resetDemoData(seedItems?: CalendarItem[]): CalendarItem[] {
+    const nextEngine = new WasmEngine(seedItems ?? createDemoSeed());
+    try {
+      this.engine.free();
+    } catch {
+      // Ignore double-free if underlying instance was already released.
+    }
+    this.engine = nextEngine;
+    this.persistSnapshot();
+    return this.engine.listItems();
+  }
+
+  dispose(): void {
+    try {
+      this.engine.free();
+    } catch {
+      // Ignore if already freed.
+    }
+  }
+}

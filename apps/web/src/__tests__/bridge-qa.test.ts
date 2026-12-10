@@ -570,7 +570,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       expect(iconSource).toContain('#FFFFFF');
     });
 
-    it('ensures Metro bundle safety: no import.meta or node:fs/fs in app source, and WASM imported only in CoreBridge.ts', () => {
+    it('ensures Metro bundle safety: no import.meta or node:fs/fs in app source, and WASM imported only inside src/bridge/', () => {
       const targetDirs = ['bridge', 'theme', 'components', 'data'];
       const files = targetDirs.flatMap((dir) => listTsFiles(join(SRC_ROOT, dir)));
       expect(files.length).toBeGreaterThanOrEqual(6);
@@ -581,9 +581,9 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
         expect(content).not.toMatch(/['"]node:fs['"]|['"]fs['"]/);
 
         const importsWasm = /['"]\.\.\/wasm\/tokizora_wasm['"]/.test(content);
-        if (filePath.endsWith(join('bridge', 'CoreBridge.ts'))) {
+        if (filePath.endsWith(join('bridge', 'WasmCoreTransport.ts'))) {
           expect(importsWasm).toBe(true);
-        } else {
+        } else if (!filePath.includes(`${join('src', 'bridge')}/`)) {
           expect(importsWasm).toBe(false);
         }
       }

@@ -97,7 +97,7 @@ export function TopBar({
     <View
       style={[
         styles.bar,
-        glassBlurStyle(16),
+        glassBlurStyle(),
         webViewStyle({ position: 'sticky' }),
         {
           backgroundColor: tokens.glassStrong,
@@ -116,7 +116,7 @@ export function TopBar({
               webTextStyle({ userSelect: 'none' }),
               {
                 fontFamily: typography.editorialFont,
-                color: tokens.gold,
+                color: tokens.goldText,
               },
             ]}
           >
@@ -181,7 +181,7 @@ export function TopBar({
             <Text
               style={[
                 styles.todayText,
-                { fontFamily: typography.uiFont, color: tokens.gold },
+                { fontFamily: typography.uiFont, color: tokens.goldText },
               ]}
             >
               Today
@@ -209,6 +209,8 @@ export function TopBar({
       <View style={styles.rightCluster}>
         {/* View Mode Segmented Switcher */}
         <View
+          accessibilityRole="tablist"
+          accessibilityLabel="Calendar view"
           style={[
             styles.segmentGroup,
             {
@@ -222,7 +224,8 @@ export function TopBar({
             return (
               <Pressable
                 key={item.mode}
-                accessibilityRole="button"
+                accessibilityRole="tab"
+                accessibilityLabel={`${item.label} view`}
                 accessibilityState={{ selected: active }}
                 onPress={() => onSelectViewMode(item.mode)}
                 style={[
@@ -239,7 +242,7 @@ export function TopBar({
                     styles.segmentLabel,
                     {
                       fontFamily: typography.uiFont,
-                      color: active ? tokens.gold : tokens.textSecondary,
+                      color: active ? tokens.goldText : tokens.textSecondary,
                       fontWeight: active ? '600' : '500',
                     },
                   ]}
@@ -268,7 +271,7 @@ export function TopBar({
                 pressed && { opacity: 0.8 },
               ]}
             >
-              <Text style={[styles.tzGlobe, { color: tokens.teal }]}>◎</Text>
+              <Text style={[styles.tzGlobe, { color: tokens.tealText }]}>◎</Text>
               <Text
                 style={[
                   styles.pillLabel,
@@ -293,7 +296,7 @@ export function TopBar({
                       <Text
                         style={[
                           styles.tzCompanionChipText,
-                          { fontFamily: typography.uiFont, color: tokens.teal },
+                          { fontFamily: typography.uiFont, color: tokens.tealText },
                         ]}
                       >
                         +{getTimezoneOption(secTz).shortLabel}
@@ -302,7 +305,7 @@ export function TopBar({
                   ))}
                 </View>
               )}
-              <Text style={[styles.caret, { color: tokens.textMuted }]}>▾</Text>
+              <Text style={[styles.caret, { color: tokens.textTertiary }]}>▾</Text>
             </Pressable>
 
             {secondaryTimeZones.length > 0 && (
@@ -323,7 +326,7 @@ export function TopBar({
                 <Text
                   style={[
                     styles.tzSwapText,
-                    { fontFamily: typography.uiFont, color: tokens.gold },
+                    { fontFamily: typography.uiFont, color: tokens.goldText },
                   ]}
                 >
                   ⇄
@@ -336,7 +339,7 @@ export function TopBar({
             <View
               style={[
                 styles.tzDropdown,
-                glassBlurStyle(16),
+                glassBlurStyle(),
                 webViewStyle({
                   boxShadow: isDark
                     ? '0 16px 36px rgba(0, 0, 0, 0.55)'
@@ -352,7 +355,7 @@ export function TopBar({
                 <Text
                   style={[
                     styles.tzMenuHeading,
-                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
                   ]}
                 >
                   CALENDAR TIMEZONES
@@ -360,7 +363,7 @@ export function TopBar({
                 <Text
                   style={[
                     styles.tzMenuHint,
-                    { fontFamily: typography.uiFont, color: tokens.textMuted },
+                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
                   ]}
                 >
                   Click to view · Pin alongside
@@ -410,9 +413,9 @@ export function TopBar({
                                 {
                                   fontFamily: typography.uiFont,
                                   color: isPrimary
-                                    ? tokens.gold
+                                    ? tokens.goldText
                                     : isPinned
-                                      ? tokens.teal
+                                      ? tokens.tealText
                                       : tokens.textPrimary,
                                   fontWeight: isPrimary || isPinned ? '600' : '500',
                                 },
@@ -426,7 +429,7 @@ export function TopBar({
                                 typography.tabularNumsStyle,
                                 {
                                   fontFamily: typography.uiFont,
-                                  color: tokens.textMuted,
+                                  color: tokens.textTertiary,
                                 },
                               ]}
                             >
@@ -462,7 +465,7 @@ export function TopBar({
                           <Text
                             style={[
                               styles.tzRolePillText,
-                              { fontFamily: typography.uiFont, color: tokens.gold },
+                              { fontFamily: typography.uiFont, color: tokens.goldText },
                             ]}
                           >
                             Primary
@@ -532,7 +535,7 @@ export function TopBar({
           <Text
             style={[
               styles.quickAddLabel,
-              { fontFamily: typography.uiFont, color: tokens.gold },
+              { fontFamily: typography.uiFont, color: tokens.goldText },
             ]}
           >
             + Quick Add
@@ -550,7 +553,7 @@ export function TopBar({
               style={[
                 styles.kbdText,
                 typography.tabularNumsStyle,
-                { fontFamily: typography.uiFont, color: tokens.gold },
+                { fontFamily: typography.uiFont, color: tokens.goldText },
               ]}
             >
               ⌘K
@@ -631,7 +634,7 @@ export function TopBar({
               {
                 fontFamily: typography.uiFont,
                 color:
-                  pendingSyncCount > 0 ? tokens.gold : tokens.textSecondary,
+                  pendingSyncCount > 0 ? tokens.goldText : tokens.textSecondary,
               },
             ]}
           >
@@ -661,7 +664,7 @@ export function TopBar({
               styles.pillLabel,
               {
                 fontFamily: typography.uiFont,
-                color: tbdDrawerOpen ? tokens.teal : tokens.textPrimary,
+                color: tbdDrawerOpen ? tokens.tealText : tokens.textPrimary,
               },
             ]}
           >
@@ -734,7 +737,7 @@ export function TopBar({
           <Text
             style={[
               styles.resetLabel,
-              { fontFamily: typography.uiFont, color: tokens.textMuted },
+              { fontFamily: typography.uiFont, color: tokens.textTertiary },
             ]}
           >
             Reset Demo
@@ -762,6 +765,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     flexWrap: 'wrap',
+    maxWidth: '100%',
   },
   brandGroup: {
     flexDirection: 'row',
@@ -814,6 +818,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
+    maxWidth: '100%',
     gap: 8,
   },
   segmentGroup: {

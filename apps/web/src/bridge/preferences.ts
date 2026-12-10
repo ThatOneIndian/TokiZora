@@ -1,0 +1,324 @@
+import { DEFAULT_SECONDARY_TZS, DEFAULT_VIEW_TZ } from '../data/seed';
+import type { ThemeMode } from '../theme/tokens';
+
+export type ViewMode = 'day' | 'week' | 'rolling4w';
+
+export interface UserPreferences {
+  theme: ThemeMode;
+  viewTz: string;
+  secondaryTimeZones: string[];
+  viewMode: ViewMode;
+  quietHoursCollapsed: boolean;
+  tbdDrawerOpen: boolean;
+}
+
+export interface StorageAdapter {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+
+export const SNAPSHOT_STORAGE_KEY = 'tokizora.v1.snapshot';
+export const PREFERENCES_STORAGE_KEY = 'tokizora.v1.preferences';
+
+export const MAX_SECONDARY_TIMEZONES = 3;
+
+export const DEFAULT_PREFERENCES: UserPreferences = {
+  theme: 'yozora',
+  viewTz: DEFAULT_VIEW_TZ,
+  secondaryTimeZones: [...DEFAULT_SECONDARY_TZS],
+  viewMode: 'week',
+  quietHoursCollapsed: true,
+  tbdDrawerOpen: true,
+};
+
+export function createMemoryStorage(
+  initialEntries?: Record<string, string>,
+): StorageAdapter {
+  const store = new Map<string, string>(
+    initialEntries ? Object.entries(initialEntries) : undefined,
+  );
+  return {
+    getItem(key: string): string | null {
+      return store.get(key) ?? null;
+    },
+    setItem(key: string, value: string): void {
+      store.set(key, value);
+    },
+    removeItem(key: string): void {
+      store.delete(key);
+    },
+  };
+}
+
+export function createSafeBrowserStorage(): StorageAdapter {
+  const fallback = createMemoryStorage();
+  const dirtyFallbackKeys = new Set<string>();
+  const deletedKeys = new Set<string>();
+
+  const getBrowserStorage = (): Storage | null => {
+    try {
+      if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis) {
+        return globalThis.localStorage ?? null;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  };
+
+  return {
+    getItem(key: string): string | null {
+      if (deletedKeys.has(key)) {
+        return null;
+      }
+      if (dirtyFallbackKeys.has(key)) {
+        return fallback.getItem(key);
+      }
+      const browser = getBrowserStorage();
+      if (browser) {
+        try {
+          return browser.getItem(key);
+        } catch {
+          return fallback.getItem(key);
+        }
+      }
+      return fallback.getItem(key);
+    },
+    setItem(key: string, value: string): void {
+      deletedKeys.delete(key);
+      const browser = getBrowserStorage();
+      if (browser) {
+        try {
+          browser.setItem(key, value);
+          dirtyFallbackKeys.delete(key);
+          fallback.removeItem(key);
+          return;
+        } catch {
+          // Fall through to in-memory fallback when storage quota or private mode blocks writes.
+        }
+      }
+      dirtyFallbackKeys.add(key);
+      fallback.setItem(key, value);
+    },
+    removeItem(key: string): void {
+      dirtyFallbackKeys.delete(key);
+      fallback.removeItem(key);
+      const browser = getBrowserStorage();
+      if (browser) {
+        try {
+          browser.removeItem(key);
+          deletedKeys.delete(key);
+          return;
+        } catch {
+          // Track deletion locally when browser storage blocks removeItem.
+          deletedKeys.add(key);
+          return;
+        }
+      }
+    },
+  };
+}
+
+export function isValidTimeZone(tz: string): boolean {
+  const trimmed = tz.trim();
+  if (trimmed.length === 0) {
+    return false;
+  }
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: trimmed });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resolveValidTimeZone(candidate: unknown, fallback: string): string {
+  if (typeof candidate === 'string') {
+    const trimmed = candidate.trim();
+    if (isValidTimeZone(trimmed)) {
+      return trimmed;
+    }
+  }
+  const trimmedFallback = fallback.trim();
+  return isValidTimeZone(trimmedFallback) ? trimmedFallback : DEFAULT_VIEW_TZ;
+}
+
+export function sanitizeSecondaryTimeZones(
+  candidate: unknown,
+  fallback: string[],
+  primaryTz: string,
+): string[] {
+  const source = Array.isArray(candidate) ? candidate : fallback;
+  const result: string[] = [];
+  for (const item of source) {
+    if (typeof item !== 'string') {
+      continue;
+    }
+    const trimmed = item.trim();
+    if (
+      trimmed.length === 0 ||
+      trimmed === primaryTz ||
+      result.includes(trimmed) ||
+      !isValidTimeZone(trimmed)
+    ) {
+      continue;
+    }
+    result.push(trimmed);
+    if (result.length >= MAX_SECONDARY_TIMEZONES) {
+      break;
+    }
+  }
+  return result;
+}
+
+export function sanitizePreferences(
+  raw: unknown,
+  base: UserPreferences,
+): UserPreferences {
+  const safeBaseTz = resolveValidTimeZone(base.viewTz, DEFAULT_VIEW_TZ);
+  const safeBaseSecondary = sanitizeSecondaryTimeZones(
+    base.secondaryTimeZones,
+    [],
+    safeBaseTz,
+  );
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {
+      ...base,
+      viewTz: safeBaseTz,
+      secondaryTimeZones: safeBaseSecondary,
+    };
+  }
+
+  const candidate = raw as Record<string, unknown>;
+  const theme: ThemeMode =
+    candidate.theme === 'yozora' || candidate.theme === 'asazora'
+      ? candidate.theme
+      : base.theme;
+  const viewMode: ViewMode =
+    candidate.viewMode === 'day' ||
+    candidate.viewMode === 'week' ||
+    candidate.viewMode === 'rolling4w'
+      ? candidate.viewMode
+      : base.viewMode;
+  const viewTz = resolveValidTimeZone(candidate.viewTz, safeBaseTz);
+  const secondaryTimeZones = sanitizeSecondaryTimeZones(
+    candidate.secondaryTimeZones,
+    safeBaseSecondary,
+    viewTz,
+  );
+  const quietHoursCollapsed =
+    typeof candidate.quietHoursCollapsed === 'boolean'
+      ? candidate.quietHoursCollapsed
+      : base.quietHoursCollapsed;
+  const tbdDrawerOpen =
+    typeof candidate.tbdDrawerOpen === 'boolean'
+      ? candidate.tbdDrawerOpen
+      : base.tbdDrawerOpen;
+
+  return {
+    theme,
+    viewTz,
+    secondaryTimeZones,
+    viewMode,
+    quietHoursCollapsed,
+    tbdDrawerOpen,
+  };
+}
+
+export function safeReadStorage(storage: StorageAdapter, key: string): string | null {
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function safeWriteStorage(
+  storage: StorageAdapter,
+  key: string,
+  value: string,
+): void {
+  try {
+    storage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or private-mode write errors so in-memory mutations remain responsive.
+  }
+}
+
+/**
+ * Computes the next preferences for an `updatePreferences(patch)` call. Shared by every
+ * transport so web (localStorage) and desktop (SQLite) sanitise identically.
+ *
+ * `isSupportedTz` lets the transport veto time zones its engine cannot project.
+ */
+export function applyPreferencesPatch(
+  current: UserPreferences,
+  patch: Partial<UserPreferences>,
+  isSupportedTz: (tz: string) => boolean,
+): UserPreferences {
+  let effectivePatch: Partial<UserPreferences> = patch;
+  // If switching primary `viewTz` to a timezone that was pinned as a companion
+  // without explicitly overwriting `secondaryTimeZones`, swap the previous primary
+  // into its slot so the user keeps seeing their home timezone alongside.
+  if (typeof patch.viewTz === 'string' && patch.secondaryTimeZones === undefined) {
+    const trimmedNext = patch.viewTz.trim();
+    const idx = current.secondaryTimeZones.indexOf(trimmedNext);
+    if (idx >= 0 && trimmedNext !== current.viewTz) {
+      const swapped = [...current.secondaryTimeZones];
+      swapped[idx] = current.viewTz;
+      effectivePatch = { ...patch, secondaryTimeZones: swapped };
+    }
+  }
+
+  const next = sanitizePreferences({ ...current, ...effectivePatch }, current);
+  if (next.viewTz !== current.viewTz && !isSupportedTz(next.viewTz)) {
+    next.viewTz = current.viewTz;
+    next.secondaryTimeZones = sanitizeSecondaryTimeZones(
+      current.secondaryTimeZones,
+      [],
+      current.viewTz,
+    );
+  }
+  next.secondaryTimeZones = next.secondaryTimeZones.filter(isSupportedTz);
+  return next;
+}
+
+/** Startup preferences: defaults + stored JSON, validated against what the engine supports. */
+export function resolveInitialPreferences(
+  rawStored: string | null,
+  defaults: Partial<UserPreferences> | undefined,
+  isSupportedTz: (tz: string) => boolean,
+): UserPreferences {
+  const basePreferences = sanitizePreferences(defaults, DEFAULT_PREFERENCES);
+  let preferences: UserPreferences = { ...basePreferences };
+  if (rawStored) {
+    try {
+      preferences = sanitizePreferences(JSON.parse(rawStored), basePreferences);
+    } catch {
+      preferences = { ...basePreferences };
+    }
+  }
+
+  if (!isSupportedTz(preferences.viewTz)) {
+    const fallbackViewTz = isSupportedTz(basePreferences.viewTz)
+      ? basePreferences.viewTz
+      : DEFAULT_VIEW_TZ;
+    preferences = {
+      ...preferences,
+      viewTz: fallbackViewTz,
+      secondaryTimeZones: sanitizeSecondaryTimeZones(
+        preferences.secondaryTimeZones,
+        [],
+        fallbackViewTz,
+      ),
+    };
+  }
+
+  return {
+    ...preferences,
+    secondaryTimeZones: preferences.secondaryTimeZones.filter(isSupportedTz),
+  };
+}
+

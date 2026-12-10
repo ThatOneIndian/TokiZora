@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type {
   CalendarItem,
@@ -8,7 +8,8 @@ import type {
 } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import { formatDayHeaderParts } from '../utils/dates';
-import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
+import { planGridWidth } from '../utils/gridWidth';
+import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
 
 export interface RollingWeeksProps {
@@ -100,6 +101,12 @@ export function RollingWeeks({
   onEmptySlotClick,
 }: RollingWeeksProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
+  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+  const { minContentWidth, needsHorizontalScroll } = planGridWidth(
+    containerSize.width,
+    0,
+    7,
+  );
 
   const weeks = useMemo(() => {
     const rows: ProjectedDay[][] = [];
@@ -109,13 +116,23 @@ export function RollingWeeks({
     return rows;
   }, [projectedRange.days]);
 
-  return (
-    <View style={[styles.container, { backgroundColor: tokens.sky }]}>
+  const grid = (
+    <View
+      style={[
+        needsHorizontalScroll
+          ? [
+              styles.containerFixed,
+              { width: minContentWidth, height: containerSize.height },
+            ]
+          : styles.container,
+        { backgroundColor: tokens.sky },
+      ]}
+    >
       {/* Sticky Weekday Column Header */}
       <View
         style={[
           styles.weekdayHeaderRow,
-          glassBlurStyle(14),
+          glassBlurStyle(),
           {
             backgroundColor: tokens.glassStrong,
             borderBottomColor: tokens.border,
@@ -136,7 +153,7 @@ export function RollingWeeks({
             <Text
               style={[
                 styles.weekdayHeaderText,
-                { fontFamily: typography.uiFont, color: tokens.textMuted },
+                { fontFamily: typography.uiFont, color: tokens.textTertiary },
               ]}
             >
               {label}
@@ -239,7 +256,7 @@ export function RollingWeeks({
                               {
                                 fontFamily: typography.uiFont,
                                 color: isToday
-                                  ? tokens.gold
+                                  ? tokens.goldText
                                   : tokens.textPrimary,
                                 fontWeight: isToday ? '700' : '600',
                               },
@@ -265,7 +282,7 @@ export function RollingWeeks({
                           <Text
                             style={[
                               styles.cellAddText,
-                              { color: tokens.textMuted },
+                              { color: tokens.textTertiary },
                             ]}
                           >
                             +
@@ -306,13 +323,9 @@ export function RollingWeeks({
                               {pill.timeLabel}
                             </Text>
                             <Text
-                              numberOfLines={1}
+                              numberOfLines={2}
                               style={[
                                 styles.pillTitle,
-                                webTextStyle({
-                                  whiteSpace: 'nowrap',
-                                  textOverflow: 'ellipsis',
-                                }),
                                 pill.item.isCompleted && styles.completedText,
                                 {
                                   fontFamily: typography.uiFont,
@@ -328,7 +341,7 @@ export function RollingWeeks({
                                   styles.pillLocalTag,
                                   {
                                     fontFamily: typography.uiFont,
-                                    color: tokens.teal,
+                                    color: tokens.tealText,
                                   },
                                 ]}
                               >
@@ -358,7 +371,7 @@ export function RollingWeeks({
                                 typography.tabularNumsStyle,
                                 {
                                   fontFamily: typography.uiFont,
-                                  color: tokens.gold,
+                                  color: tokens.goldText,
                                 },
                               ]}
                             >
@@ -377,12 +390,48 @@ export function RollingWeeks({
       </ScrollView>
     </View>
   );
+
+  return (
+    <View
+      style={styles.outer}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setContainerSize((prev) =>
+          prev.width === width && prev.height === height ? prev : { width, height },
+        );
+      }}
+    >
+      {needsHorizontalScroll ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator
+          style={styles.outer}
+          contentContainerStyle={styles.hScrollContent}
+        >
+          {grid}
+        </ScrollView>
+      ) : (
+        grid
+      )}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
+  outer: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 0,
+  },
+  hScrollContent: {
+    flexGrow: 1,
+  },
   container: {
     flex: 1,
     minWidth: 0,
+    minHeight: 0,
+  },
+  containerFixed: {
     minHeight: 0,
   },
   weekdayHeaderRow: {
@@ -457,7 +506,7 @@ const styles = StyleSheet.create({
   },
   eventPill: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 5,
     paddingHorizontal: 6,
     paddingVertical: 3.5,
@@ -469,11 +518,13 @@ const styles = StyleSheet.create({
   pillTime: {
     fontSize: 10,
     fontWeight: '600',
+    lineHeight: 14,
     flexShrink: 0,
   },
   pillTitle: {
     fontSize: 11.5,
     fontWeight: '500',
+    lineHeight: 14,
     flex: 1,
     minWidth: 0,
   },
