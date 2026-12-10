@@ -296,3 +296,121 @@ fn ipc_parity_layers_prefs_and_projection_match_direct_core_and_replace_all_pers
     }
     assert_eq!(fresh.engine.read().unwrap().export_snapshot_json().unwrap(), direct.export_snapshot_json().unwrap());
 }
+
+// ------------------------------------------------------------------ QA adversarial
+
+fn active_outbox_rows(state: &DesktopState) -> i64 {
+    let db = state.db.lock().unwrap();
+    db.query_row(
+        "SELECT COUNT(*) FROM sync_outbox WHERE cancelled_at_ms IS NULL AND processed_at_ms IS NULL",
+        [],
+        |r| r.get(0),
+    )
+    .unwrap()
+}
+
+#[test]
+fn qa_opening_a_v2_database_repeatedly_is_idempotent_and_keeps_all_data() {
+    let path = temp_db("idem");
+    {
+        let state = DesktopState::from_connection_default(db::open_db(&path).unwrap()).unwrap();
+        state.apply_command_inner(Command::CreateItem { item: ny_weekly() }, 1_000).unwrap();
+        state.apply_command_inner(Command::UpsertLayer { layer: trip_layer(LayerRole::Editor) }, 2_000).unwrap();
+    }
+    for _ in 0..3 {
+        let conn = db::open_db(&path).unwrap();
+        let v: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(v, 2);
+        let cols: i64 = conn
+            .query_row("SELECT COUNT(*) FROM pragma_table_info('calendar_items') WHERE name = 'recurrence_tz_mode'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(cols, 1, "column added exactly once");
+        assert_eq!(db::load_layers(&conn).unwrap().len(), 1);
+        assert_eq!(db::load_items(&conn).unwrap().len(), 1);
+    }
+    // Two connections opening the same file back-to-back (second sees v2, no re-run).
+    let a = db::open_db(&path).unwrap();
+    let b = db::open_db(&path).unwrap();
+    drop((a, b));
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn qa_turning_sync_pref_off_cancels_outbox_rows_and_leaving_read_only_layer_writes_none() {
+    let state = DesktopState::from_connection_default(db::open_in_memory().unwrap()).unwrap();
+    state
+        .apply_command_inner(
+            Command::SetPreferences { preferences: EnginePreferences { sync_local_only_items: true, ..Default::default() } },
+            0,
+        )
+        .unwrap();
+    let local = item(json!({
+        "id": "l", "kind": "event", "title": "private", "syncState": "localOnly",
+        "timeMode": {"kind":"fixedUtc","startUtc":"2026-04-10T10:00:00Z","endUtc":"2026-04-10T11:00:00Z"}
+    }));
+    state.apply_command_inner(Command::CreateItem { item: local }, 1_000).unwrap();
+    assert_eq!(active_outbox_rows(&state), 1);
+    state.apply_command_inner(Command::SetPreferences { preferences: EnginePreferences::default() }, 2_000).unwrap();
+    assert_eq!(active_outbox_rows(&state), 0, "stale local-only outbox row must be cancelled");
+    // Undo within the window re-queues it (row comes back), never lost.
+    state.undo_inner(3_000).unwrap();
+    assert_eq!(active_outbox_rows(&state), 1);
+
+    // Leaving a viewer layer: item rows removed, nothing queued for the server.
+    let t = trip_layer(LayerRole::Viewer);
+    state.apply_command_inner(Command::UpsertLayer { layer: t }, 4_000).unwrap();
+    let theirs = item(json!({
+        "id": "theirs", "calendarId": "trip", "kind": "event", "title": "t", "syncState": "clean",
+        "timeMode": {"kind":"unscheduled"}
+    }));
+    {
+        // Seed via snapshot load (host pull path) so the viewer layer already holds the item.
+        let mut snap = state.engine.read().unwrap().export_snapshot();
+        snap.items.push(theirs);
+        state.load_snapshot_inner(snap, 5_000).unwrap();
+    }
+    let before = active_outbox_rows(&state);
+    state.apply_command_inner(Command::DeleteLayer { layer_id: "trip".into(), cascade: true }, 6_000).unwrap();
+    assert_eq!(active_outbox_rows(&state), before);
+    let db = state.db.lock().unwrap();
+    let n: i64 = db.query_row("SELECT COUNT(*) FROM calendar_items WHERE id = 'theirs'", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+    assert!(db::load_layers(&db).unwrap().is_empty());
+}
+
+#[test]
+fn qa_stamped_recurrence_mode_persists_and_pref_flip_after_restart_moves_nothing() {
+    let path = temp_db("stamp");
+    let before;
+    {
+        let state = DesktopState::from_connection_default(db::open_db(&path).unwrap()).unwrap();
+        let mut m = ny_weekly();
+        m.recurrence_tz_mode = None;
+        state.apply_command_inner(Command::CreateItem { item: m }, 1_000).unwrap();
+        assert_eq!(state.engine.read().unwrap().get_item("ny").unwrap().recurrence_tz_mode, Some(RecurrenceTzMode::Origin));
+        before = state
+            .engine
+            .read()
+            .unwrap()
+            .project_range("2026-03-02", "2026-04-27", "Asia/Tokyo", QuietHoursConfig::default())
+            .unwrap();
+    }
+    let state = DesktopState::from_connection_default(db::open_db(&path).unwrap()).unwrap();
+    state
+        .apply_command_inner(
+            Command::SetPreferences {
+                preferences: EnginePreferences { sync_local_only_items: false, default_recurrence_tz_mode: RecurrenceTzMode::FollowCurrent },
+            },
+            2_000,
+        )
+        .unwrap();
+    let state = DesktopState::from_connection_default(db::open_db(&path).unwrap()).unwrap();
+    let after = state
+        .engine
+        .read()
+        .unwrap()
+        .project_range("2026-03-02", "2026-04-27", "Asia/Tokyo", QuietHoursConfig::default())
+        .unwrap();
+    assert_eq!(before, after);
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
