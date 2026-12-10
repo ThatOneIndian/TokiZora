@@ -5,6 +5,7 @@
 pub mod api;
 pub mod commands;
 pub mod engine;
+pub mod ics;
 pub mod layout;
 pub mod model;
 pub mod nlp;
@@ -14,6 +15,7 @@ pub mod time;
 pub use api::EngineRequest;
 pub use commands::*;
 pub use engine::*;
+pub use ics::{parse_ics, windows_zone_to_iana, IcsImportSummary, ImportIcsOptions, ImportWarning, ParsedIcs};
 pub use layout::pack_day_timed_items;
 pub use model::*;
 pub use nlp::*;

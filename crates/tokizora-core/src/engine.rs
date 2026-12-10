@@ -8,6 +8,7 @@ use crate::commands::{
     dirty_sync_state, shift_time_mode, Command, CommandHistory, EngineMutationResult,
     EngineSnapshot, HistoryEntry, PendingSyncOperation, SyncOperationKind, SYNC_GRACE_WINDOW_MS,
 };
+use crate::ics::{parse_ics, IcsImportSummary, ImportIcsOptions, ImportWarning};
 use crate::model::{
     CalendarItem, CoreError, ItemKind, ProjectedDay, ProjectedRange, QuietHoursConfig, SyncState,
     TimeMode,
@@ -87,6 +88,96 @@ impl TokizoraEngine {
         self.reconcile_pending_sync(&affected_ids, now_ms);
 
         Ok(self.mutation_result(undo_label, affected_ids))
+    }
+
+    /// Imports an iCalendar (`.ics`) document as ONE undoable, idempotent step.
+    ///
+    /// Items are matched to earlier imports by their deterministic id (layer + `UID` [+
+    /// `RECURRENCE-ID`]): unchanged items are `skipped`, changed ones `updated` in place (keeping
+    /// local sidecar data such as buffers, checklist and external ids), new ones `imported`.
+    /// Items absent from the file are never deleted. When nothing changes no history entry is
+    /// created. Unrecoverable input yields [`CoreError::InvalidIcs`].
+    pub fn import_ics(
+        &mut self,
+        text: &str,
+        options: &ImportIcsOptions,
+        now_ms: i64,
+    ) -> Result<IcsImportSummary, CoreError> {
+        let parsed = parse_ics(text, options)?;
+        let mut warnings = parsed.warnings;
+        let mut creates: Vec<CalendarItem> = Vec::new();
+        let mut updates: Vec<CalendarItem> = Vec::new();
+        let mut skipped = 0usize;
+        let mut failed = 0usize;
+
+        for mut item in parsed.items {
+            if let Err(e) = validate_item(&item) {
+                failed += 1;
+                warnings.push(ImportWarning {
+                    uid: item
+                        .import_source
+                        .as_ref()
+                        .map(|s| s.uid.clone())
+                        .unwrap_or_default(),
+                    message: format!("item skipped: {e}"),
+                });
+                continue;
+            }
+            match self.get_item(&item.id) {
+                None => creates.push(item),
+                Some(existing) => {
+                    item.buffers = existing.buffers;
+                    item.checklist = existing.checklist.clone();
+                    item.external_id = existing.external_id.clone();
+                    item.sync_state = existing.sync_state;
+                    if existing.color_hex.is_some() {
+                        item.color_hex = existing.color_hex.clone();
+                    }
+                    if *existing == item {
+                        skipped += 1;
+                    } else {
+                        updates.push(item);
+                    }
+                }
+            }
+        }
+
+        let (imported, updated) = (creates.len(), updates.len());
+        let mutation = if imported + updated == 0 {
+            self.mutation_result(format!("Import \"{}\" (no changes)", parsed.layer_name), Vec::new())
+        } else {
+            let label = format!("Import \"{}\" ({} item(s))", parsed.layer_name, imported + updated);
+            self.apply_with(now_ms, move |items| {
+                let mut affected = Vec::with_capacity(creates.len() + updates.len());
+                for item in updates {
+                    let Some(pos) = items.iter().position(|e| e.id == item.id) else {
+                        return Err(CoreError::ItemNotFound(item.id));
+                    };
+                    affected.push(item.id.clone());
+                    let mut item = item;
+                    item.sync_state = dirty_sync_state(item.sync_state);
+                    items[pos] = item;
+                }
+                for mut item in creates {
+                    item.sync_state = dirty_sync_state(item.sync_state);
+                    affected.push(item.id.clone());
+                    items.push(item);
+                }
+                Ok((label, affected))
+            })?
+        };
+
+        Ok(IcsImportSummary {
+            imported,
+            updated,
+            skipped,
+            failed,
+            layer_id: parsed.layer_id,
+            layer_name: parsed.layer_name,
+            import_id: parsed.import_id,
+            warnings,
+            mutation,
+        })
     }
 
     /// Undoes the most recent command, restoring byte-identical items and cancelling
@@ -694,6 +785,7 @@ mod tests {
             checklist: Vec::new(),
             color_hex: None,
             sync_state,
+            import_source: None,
         }
     }
 

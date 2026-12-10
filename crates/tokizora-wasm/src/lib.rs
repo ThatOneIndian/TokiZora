@@ -2,7 +2,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use tokizora_core::{
     core_version, parse_quick_add as core_parse_quick_add, CalendarItem, CoreError, Command,
-    EngineSnapshot, QuietHoursConfig, TokizoraEngine,
+    EngineSnapshot, IcsImportSummary, ImportIcsOptions, QuietHoursConfig, TokizoraEngine,
 };
 use wasm_bindgen::prelude::*;
 
@@ -21,6 +21,7 @@ export type CoreErrorKind =
   | 'invalidCommand'
   | 'parseError'
   | 'serializationError'
+  | 'invalidIcs'
   | 'invalidArgument';
 
 export interface TokizoraWasmError extends Error {
@@ -68,6 +69,43 @@ export interface CalendarItem {
   checklist: ChecklistItem[];
   colorHex?: string | null;
   syncState: SyncState;
+  importSource?: ImportSource | null;
+}
+
+export interface ImportSource {
+  uid: string;
+  recurrenceId?: string | null;
+  calendarName: string;
+  importId: string;
+}
+
+export interface ImportIcsOptions {
+  /** Layer name used when the file has no X-WR-CALNAME. */
+  calendarName?: string | null;
+  /** Explicit import id; otherwise derived deterministically from the layer id. */
+  importId?: string | null;
+  /** Explicit layer id (items' calendarId); otherwise derived from the layer name. */
+  layerId?: string | null;
+  /** Color applied to newly imported items. */
+  colorHex?: string | null;
+}
+
+export interface ImportWarning {
+  /** Source UID, or '' for file-level warnings. */
+  uid: string;
+  message: string;
+}
+
+export interface ImportIcsSummary {
+  imported: number;
+  updated: number;
+  skipped: number;
+  failed: number;
+  layerId: string;
+  layerName: string;
+  importId: string;
+  warnings: ImportWarning[];
+  mutation: EngineMutationResult;
 }
 
 export interface QuietHoursConfig {
@@ -201,6 +239,7 @@ export type EngineRequest =
   | { method: 'parseQuickAdd'; input: string; referenceLocal: string; viewTz: string }
   | { method: 'applyCommand'; command: Command }
   | { method: 'bulkShiftRemaining'; date: string; afterMinute: number; deltaMin: number; viewTz: string }
+  | { method: 'importIcs'; text: string; options?: ImportIcsOptions | null }
   | { method: 'undo' }
   | { method: 'redo' }
   | { method: 'flushDueSync' }
@@ -221,6 +260,7 @@ pub fn core_error_kind(err: &CoreError) -> &'static str {
         CoreError::InvalidCommand(_) => "invalidCommand",
         CoreError::ParseError(_) => "parseError",
         CoreError::SerializationError(_) => "serializationError",
+        CoreError::InvalidIcs(_) => "invalidIcs",
     }
 }
 
@@ -268,6 +308,17 @@ pub fn dispatch_json_with_now(
 ) -> Result<String, CoreError> {
     let ts = resolve_now_ms(now_ms)?;
     engine.dispatch_json(request_json, ts)
+}
+
+/// Thin shim over `TokizoraEngine::import_ics` (validates `now_ms` like every other mutation).
+pub fn import_ics_with_now(
+    engine: &mut TokizoraEngine,
+    text: &str,
+    options: &ImportIcsOptions,
+    now_ms: Option<f64>,
+) -> Result<IcsImportSummary, CoreError> {
+    let ts = resolve_now_ms(now_ms)?;
+    engine.import_ics(text, options, ts)
 }
 
 fn default_now_ms() -> i64 {
@@ -526,6 +577,27 @@ impl WasmEngine {
         to_js_value(&res)
     }
 
+    /// Imports an iCalendar (`.ics`) document as one undoable, idempotent step.
+    #[wasm_bindgen(js_name = importIcs, unchecked_return_type = "ImportIcsSummary")]
+    pub fn import_ics(
+        &mut self,
+        text: &str,
+        #[wasm_bindgen(unchecked_param_type = "ImportIcsOptions | null | undefined")]
+        options: Option<JsValue>,
+        now_ms: Option<f64>,
+    ) -> Result<JsValue, JsValue> {
+        let opts: ImportIcsOptions = match options {
+            Some(o) if !o.is_undefined() && !o.is_null() => {
+                require_js_object(&o, "options")?;
+                from_js_value(o, "options")?
+            }
+            _ => ImportIcsOptions::default(),
+        };
+        let summary =
+            import_ics_with_now(&mut self.inner, text, &opts, now_ms).map_err(core_error_to_js)?;
+        to_js_value(&summary)
+    }
+
     #[wasm_bindgen(js_name = undo, unchecked_return_type = "EngineMutationResult | null")]
     pub fn undo(&mut self, now_ms: Option<f64>) -> Result<JsValue, JsValue> {
         let ts = resolve_now_ms(now_ms).map_err(core_error_to_js)?;
@@ -614,6 +686,33 @@ mod tests {
             dispatch_json_with_now(&mut engine, "{", None),
             Err(CoreError::SerializationError(_))
         ));
+    }
+
+    #[test]
+    fn import_ics_shim_imports_validates_now_and_maps_errors() {
+        let ics = "BEGIN:VCALENDAR\r\nX-WR-CALNAME:Work\r\nBEGIN:VEVENT\r\nUID:a@x\r\nSUMMARY:Sync\r\nDTSTART:20260410T160000Z\r\nDTEND:20260410T170000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let mut engine = TokizoraEngine::new();
+        let opts = ImportIcsOptions::default();
+        let s = import_ics_with_now(&mut engine, ics, &opts, Some(10_000.0)).unwrap();
+        assert_eq!((s.imported, s.updated, s.skipped), (1, 0, 0));
+        assert_eq!(s.layer_name, "Work");
+        assert_eq!(s.mutation.pending_sync_deadline_ms, Some(15_000));
+        let again = import_ics_with_now(&mut engine, ics, &opts, Some(20_000.0)).unwrap();
+        assert_eq!((again.imported, again.updated, again.skipped), (0, 0, 1));
+        assert!(matches!(
+            import_ics_with_now(&mut engine, ics, &opts, Some(f64::NAN)),
+            Err(CoreError::InvalidCommand(_))
+        ));
+        assert!(matches!(
+            import_ics_with_now(&mut engine, "garbage", &opts, None),
+            Err(CoreError::InvalidIcs(_))
+        ));
+        // Same entry point through the coarse-grained JSON dispatcher.
+        let req = serde_json::json!({"method":"importIcs","text":ics,"options":{"calendarName":"X"}});
+        let out = dispatch_json_with_now(&mut engine, &req.to_string(), Some(30_000.0)).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["skipped"], 1);
+        assert_eq!(v["layerName"], "Work");
     }
 
     #[test]
@@ -718,6 +817,10 @@ mod tests {
         assert_eq!(
             core_error_kind(&CoreError::SerializationError("x".into())),
             "serializationError"
+        );
+        assert_eq!(
+            core_error_kind(&CoreError::InvalidIcs("x".into())),
+            "invalidIcs"
         );
     }
 

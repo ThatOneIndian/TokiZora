@@ -475,6 +475,7 @@ mod tests {
             checklist: Vec::new(),
             color_hex: None,
             sync_state: SyncState::LocalOnly,
+            import_source: None,
         }
     }
 
@@ -729,6 +730,7 @@ mod tests {
             checklist: Vec::new(),
             color_hex: None,
             sync_state: SyncState::LocalOnly,
+            import_source: None,
         };
         let all_day_holiday = CalendarItem {
             id: "ad-1".to_string(),

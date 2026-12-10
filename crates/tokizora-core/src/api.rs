@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::commands::Command;
 use crate::engine::TokizoraEngine;
+use crate::ics::ImportIcsOptions;
 use crate::model::{CoreError, QuietHoursConfig};
 use crate::nlp::parse_quick_add;
 
@@ -47,6 +48,11 @@ pub enum EngineRequest {
         after_minute: u16,
         delta_min: i32,
         view_tz: String,
+    },
+    ImportIcs {
+        text: String,
+        #[serde(default)]
+        options: Option<ImportIcsOptions>,
     },
     Undo,
     Redo,
@@ -101,6 +107,9 @@ impl TokizoraEngine {
                 &view_tz,
                 now_ms,
             )?),
+            EngineRequest::ImportIcs { text, options } => {
+                to_value(&self.import_ics(&text, &options.unwrap_or_default(), now_ms)?)
+            }
             EngineRequest::Undo => to_value(&self.undo(now_ms)),
             EngineRequest::Redo => to_value(&self.redo(now_ms)),
             EngineRequest::FlushDueSync => to_value(&self.flush_due_sync(now_ms)),
