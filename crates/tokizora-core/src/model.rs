@@ -2,7 +2,12 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 /// Errors produced by `tokizora-core` domain, time, recurrence, and engine operations.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
-#[serde(tag = "kind", content = "message", rename_all = "camelCase")]
+#[serde(
+    tag = "kind",
+    content = "message",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum CoreError {
     #[error("invalid time zone: {0}")]
     InvalidTimeZone(String),
@@ -26,6 +31,14 @@ pub enum CoreError {
     SerializationError(String),
     #[error("invalid iCalendar data: {0}")]
     InvalidIcs(String),
+    /// A mutation touched an item in a shared layer where the local member may not write
+    /// (`viewer` or `free_busy`). Nothing is changed.
+    #[error("layer {layer_id} is read-only for role {role}")]
+    LayerReadOnly { layer_id: String, role: LayerRole },
+    #[error("layer not found: {0}")]
+    LayerNotFound(String),
+    #[error("invalid layer: {0}")]
+    InvalidLayer(String),
 }
 
 /// Semantic layer classification for a calendar item.
@@ -109,6 +122,152 @@ pub struct ImportSource {
     pub import_id: String,
 }
 
+/// How a recurring `FixedUtc` master anchors its RRULE to a time zone.
+///
+/// * `Origin` (default): expand in the master's `origin_tz` wall-clock ("weekly 09:00 Tokyo" stays
+///   09:00 Tokyo across DST and travel; occurrence instants never depend on `view_tz`).
+/// * `FollowCurrent`: expand in the *current* `view_tz` wall-clock (the series is "fluid": it keeps
+///   the same local time wherever the user currently is).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RecurrenceTzMode {
+    #[default]
+    Origin,
+    FollowCurrent,
+}
+
+/// Local engine preferences (distinct from host/UI `UserPreferences`). Part of reversible history.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EnginePreferences {
+    /// When `false` (default) `LocalOnly` items are never queued for provider sync.
+    pub sync_local_only_items: bool,
+    /// Mode used for recurring `FixedUtc` masters that have no explicit `recurrence_tz_mode`.
+    pub default_recurrence_tz_mode: RecurrenceTzMode,
+}
+
+/// Membership role on a shared layer. Mirrors `calendar_members.role` in supabase migration 0002.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LayerRole {
+    Owner,
+    Editor,
+    Viewer,
+    FreeBusy,
+}
+
+impl std::fmt::Display for LayerRole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            LayerRole::Owner => "owner",
+            LayerRole::Editor => "editor",
+            LayerRole::Viewer => "viewer",
+            LayerRole::FreeBusy => "free_busy",
+        })
+    }
+}
+
+impl LayerRole {
+    /// Owners and editors may mutate items; viewers and free/busy members may not.
+    pub fn can_write(self) -> bool {
+        matches!(self, LayerRole::Owner | LayerRole::Editor)
+    }
+}
+
+/// One member of a shared layer (roster entry).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LayerMember {
+    pub member_id: String,
+    pub display_name: String,
+    pub role: LayerRole,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handle: Option<String>,
+}
+
+/// Sharing metadata of a layer (absent for purely local layers).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LayerSharing {
+    pub owner_id: String,
+    pub owner_display_name: String,
+    /// The local user's role on this layer.
+    pub my_role: LayerRole,
+    #[serde(default)]
+    pub members: Vec<LayerMember>,
+    /// Server-side calendar id once the layer is shared (sync layer, deferred).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_id: Option<String>,
+}
+
+fn default_true_flag() -> bool {
+    true
+}
+
+/// Local, per-member display preferences of a layer (never shared; mirrors
+/// `member_calendar_settings`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LayerSubscription {
+    /// `false` hides the layer from the home calendar (default `true`).
+    pub show_on_home: bool,
+    /// `#RRGGBB` colour used instead of the layer colour on this device/account.
+    pub color_override: Option<String>,
+    /// Notifications muted for this layer (no projection effect).
+    pub muted: bool,
+}
+
+impl Default for LayerSubscription {
+    fn default() -> Self {
+        Self {
+            show_on_home: default_true_flag(),
+            color_override: None,
+            muted: false,
+        }
+    }
+}
+
+/// A calendar layer; `id` equals `CalendarItem.calendar_id`. Items whose layer is unknown to the
+/// engine behave as local, writable and shown (legacy data).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Layer {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_hex: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sharing: Option<LayerSharing>,
+    #[serde(default)]
+    pub subscription: LayerSubscription,
+}
+
+impl Layer {
+    /// The local user's role, or `None` for a purely local (always writable) layer.
+    pub fn my_role(&self) -> Option<LayerRole> {
+        self.sharing.as_ref().map(|s| s.my_role)
+    }
+
+    pub fn is_writable(&self) -> bool {
+        self.my_role().is_none_or(LayerRole::can_write)
+    }
+
+    /// Effective colour: the subscription override, else the layer colour.
+    pub fn effective_color(&self) -> Option<&str> {
+        self.subscription
+            .color_override
+            .as_deref()
+            .or(self.color_hex.as_deref())
+    }
+}
+
+/// `true` for `#RRGGBB` (case-insensitive hex).
+pub(crate) fn is_hex_color(value: &str) -> bool {
+    value.len() == 7
+        && value.starts_with('#')
+        && value[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 fn default_calendar_id() -> String {
     "local".to_string()
 }
@@ -168,6 +327,13 @@ pub struct CalendarItem {
     /// Set for items created by the `.ics` importer (sidecar provenance; omitted when absent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub import_source: Option<ImportSource>,
+    /// IANA zone a recurring `FixedUtc` master is anchored to (captured at creation by the host,
+    /// or from the ICS `DTSTART;TZID`). `None` keeps the legacy view-timezone expansion.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_tz: Option<String>,
+    /// Per-series override of the engine default (`Origin` when both are unset).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recurrence_tz_mode: Option<RecurrenceTzMode>,
 }
 
 fn default_quiet_start() -> u16 {
@@ -268,6 +434,15 @@ pub struct ProjectedTimedItem {
     pub recovery_wing: Option<LayoutSpan>,
     pub has_buffer_conflict: bool,
     pub has_core_conflict: bool,
+    /// Effective layer colour (`color_override`, else the layer colour) for UI colouring.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer_color: Option<String>,
+    /// The item's layer is read-only for the local user (`viewer` / `free_busy`).
+    #[serde(default)]
+    pub read_only: bool,
+    /// The item is an untitled busy block (`free_busy` layer); details are redacted.
+    #[serde(default)]
+    pub busy_only: bool,
 }
 
 /// Complete day projection containing context ribbons, all-day items, and timed items.
@@ -330,6 +505,8 @@ mod tests {
             color_hex: Some("#64D2C5".to_string()),
             sync_state: SyncState::PendingPush,
             import_source: None,
+            origin_tz: None,
+            recurrence_tz_mode: None,
         }
     }
 
@@ -467,6 +644,9 @@ mod tests {
                 recovery_wing: None,
                 has_buffer_conflict: false,
                 has_core_conflict: false,
+                layer_color: None,
+                read_only: false,
+                busy_only: false,
             }],
             quiet_hours: QuietHoursSummary {
                 start_min: 0,

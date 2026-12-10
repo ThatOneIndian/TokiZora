@@ -572,6 +572,8 @@ fn empty_draft(id: String, kind: ItemKind) -> CalendarItem {
         color_hex: None,
         sync_state: SyncState::LocalOnly,
         import_source: None,
+        origin_tz: None,
+        recurrence_tz_mode: None,
     }
 }
 

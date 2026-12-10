@@ -2,7 +2,8 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use tokizora_core::{
     core_version, parse_quick_add as core_parse_quick_add, CalendarItem, CoreError, Command,
-    EngineSnapshot, IcsImportSummary, ImportIcsOptions, QuietHoursConfig, TokizoraEngine,
+    EngineSnapshot, IcsImportSummary, ImportIcsOptions, ProjectionOptions, QuietHoursConfig,
+    TokizoraEngine,
 };
 use wasm_bindgen::prelude::*;
 
@@ -22,6 +23,9 @@ export type CoreErrorKind =
   | 'parseError'
   | 'serializationError'
   | 'invalidIcs'
+  | 'layerReadOnly'
+  | 'layerNotFound'
+  | 'invalidLayer'
   | 'invalidArgument';
 
 export interface TokizoraWasmError extends Error {
@@ -70,6 +74,52 @@ export interface CalendarItem {
   colorHex?: string | null;
   syncState: SyncState;
   importSource?: ImportSource | null;
+  /** IANA zone a recurring fixedUtc master is anchored to (host supplies the view tz at creation). */
+  originTz?: string | null;
+  /** Per-series override of the engine default recurrence mode. */
+  recurrenceTzMode?: RecurrenceTzMode | null;
+}
+
+export type RecurrenceTzMode = 'origin' | 'followCurrent';
+
+export interface EnginePreferences {
+  /** Queue LocalOnly items for provider sync (default false). */
+  syncLocalOnlyItems: boolean;
+  /** Mode for recurring fixedUtc masters without their own recurrenceTzMode (default 'origin'). */
+  defaultRecurrenceTzMode: RecurrenceTzMode;
+}
+
+export type LayerRole = 'owner' | 'editor' | 'viewer' | 'free_busy';
+
+export interface LayerMember {
+  memberId: string;
+  displayName: string;
+  role: LayerRole;
+  handle?: string | null;
+}
+
+export interface LayerSharing {
+  ownerId: string;
+  ownerDisplayName: string;
+  myRole: LayerRole;
+  members: LayerMember[];
+  remoteId?: string | null;
+}
+
+export interface LayerSubscription {
+  showOnHome: boolean;
+  /** #RRGGBB */
+  colorOverride?: string | null;
+  muted: boolean;
+}
+
+export interface Layer {
+  /** Equals CalendarItem.calendarId. */
+  id: string;
+  name: string;
+  colorHex?: string | null;
+  sharing?: LayerSharing | null;
+  subscription: LayerSubscription;
 }
 
 export interface ImportSource {
@@ -157,6 +207,12 @@ export interface ProjectedTimedItem {
   recoveryWing: LayoutSpan | null;
   hasBufferConflict: boolean;
   hasCoreConflict: boolean;
+  /** Effective layer colour (override, else layer colour). */
+  layerColor?: string | null;
+  /** Layer is read-only for me (viewer / free_busy). */
+  readOnly?: boolean;
+  /** Untitled busy block from a free_busy layer. */
+  busyOnly?: boolean;
 }
 
 export interface ProjectedDay {
@@ -205,7 +261,11 @@ export type Command =
   | { kind: 'updateItem'; item: CalendarItem }
   | { kind: 'deleteItem'; itemId: string }
   | { kind: 'scheduleItem'; itemId: string; timeMode: TimeMode }
-  | { kind: 'bulkShift'; itemIds: string[]; deltaMin: number };
+  | { kind: 'bulkShift'; itemIds: string[]; deltaMin: number }
+  | { kind: 'setPreferences'; preferences: EnginePreferences }
+  | { kind: 'upsertLayer'; layer: Layer }
+  | { kind: 'deleteLayer'; layerId: string; cascade?: boolean }
+  | { kind: 'setLayerSubscription'; layerId: string; subscription: LayerSubscription };
 
 export type SyncOperationKind = 'upsert' | 'delete';
 
@@ -228,14 +288,18 @@ export interface EngineMutationResult {
 export interface EngineSnapshot {
   version?: number;
   items: CalendarItem[];
+  layers?: Layer[];
+  preferences?: EnginePreferences | null;
 }
 
 export type EngineRequest =
   | { method: 'listItems' }
   | { method: 'listUnscheduled' }
   | { method: 'getItem'; itemId: string }
-  | { method: 'projectDay'; date: string; viewTz: string; quietHours?: QuietHoursConfig | null }
-  | { method: 'projectRange'; startDate: string; endDate: string; viewTz: string; quietHours?: QuietHoursConfig | null }
+  | { method: 'projectDay'; date: string; viewTz: string; quietHours?: QuietHoursConfig | null; includeHiddenLayers?: boolean }
+  | { method: 'projectRange'; startDate: string; endDate: string; viewTz: string; quietHours?: QuietHoursConfig | null; includeHiddenLayers?: boolean }
+  | { method: 'listLayers' }
+  | { method: 'getPreferences' }
   | { method: 'parseQuickAdd'; input: string; referenceLocal: string; viewTz: string }
   | { method: 'applyCommand'; command: Command }
   | { method: 'bulkShiftRemaining'; date: string; afterMinute: number; deltaMin: number; viewTz: string }
@@ -261,6 +325,9 @@ pub fn core_error_kind(err: &CoreError) -> &'static str {
         CoreError::ParseError(_) => "parseError",
         CoreError::SerializationError(_) => "serializationError",
         CoreError::InvalidIcs(_) => "invalidIcs",
+        CoreError::LayerReadOnly { .. } => "layerReadOnly",
+        CoreError::LayerNotFound(_) => "layerNotFound",
+        CoreError::InvalidLayer(_) => "invalidLayer",
     }
 }
 
@@ -509,11 +576,21 @@ impl WasmEngine {
         view_tz: &str,
         #[wasm_bindgen(unchecked_optional_param_type = "QuietHoursConfig | null")]
         quiet_hours: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "boolean")] include_hidden_layers: Option<
+            bool,
+        >,
     ) -> Result<JsValue, JsValue> {
         let qh = parse_quiet_hours(quiet_hours)?;
         let day = self
             .inner
-            .project_day(date_str, view_tz, qh)
+            .project_day_with(
+                date_str,
+                view_tz,
+                qh,
+                ProjectionOptions {
+                    include_hidden_layers: include_hidden_layers.unwrap_or(false),
+                },
+            )
             .map_err(core_error_to_js)?;
         to_js_value(&day)
     }
@@ -526,13 +603,35 @@ impl WasmEngine {
         view_tz: &str,
         #[wasm_bindgen(unchecked_optional_param_type = "QuietHoursConfig | null")]
         quiet_hours: JsValue,
+        #[wasm_bindgen(unchecked_optional_param_type = "boolean")] include_hidden_layers: Option<
+            bool,
+        >,
     ) -> Result<JsValue, JsValue> {
         let qh = parse_quiet_hours(quiet_hours)?;
         let range = self
             .inner
-            .project_range(start_date, end_date, view_tz, qh)
+            .project_range_with(
+                start_date,
+                end_date,
+                view_tz,
+                qh,
+                ProjectionOptions {
+                    include_hidden_layers: include_hidden_layers.unwrap_or(false),
+                },
+            )
             .map_err(core_error_to_js)?;
         to_js_value(&range)
+    }
+
+    /// Stored plus implicit layers (calendar ids used by items without a stored layer).
+    #[wasm_bindgen(js_name = listLayers, unchecked_return_type = "Layer[]")]
+    pub fn list_layers(&self) -> Result<JsValue, JsValue> {
+        to_js_value(&self.inner.list_layers())
+    }
+
+    #[wasm_bindgen(js_name = getPreferences, unchecked_return_type = "EnginePreferences")]
+    pub fn get_preferences(&self) -> Result<JsValue, JsValue> {
+        to_js_value(self.inner.preferences())
     }
 
     #[wasm_bindgen(js_name = parseQuickAdd, unchecked_return_type = "ParsedQuickAdd")]
@@ -669,7 +768,7 @@ mod tests {
     #[test]
     fn dispatch_json_shim_roundtrips_and_validates_now_ms() {
         let mut engine = TokizoraEngine::new();
-        let req = r#"{"method":"applyCommand","command":{"kind":"createItem","item":{"id":"a","kind":"task","title":"A"}}}"#;
+        let req = r#"{"method":"applyCommand","command":{"kind":"createItem","item":{"id":"a","kind":"task","title":"A","syncState":"clean"}}}"#;
         let out = dispatch_json_with_now(&mut engine, req, Some(10_000.0)).unwrap();
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(v["pendingSyncDeadlineMs"], 15_000);
@@ -691,7 +790,11 @@ mod tests {
     #[test]
     fn import_ics_shim_imports_validates_now_and_maps_errors() {
         let ics = "BEGIN:VCALENDAR\r\nX-WR-CALNAME:Work\r\nBEGIN:VEVENT\r\nUID:a@x\r\nSUMMARY:Sync\r\nDTSTART:20260410T160000Z\r\nDTEND:20260410T170000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-        let mut engine = TokizoraEngine::new();
+        // Imported items are local-only; opt in so the sync debounce is observable.
+        let mut engine = TokizoraEngine::from_snapshot_json(
+            r#"{"items":[],"preferences":{"syncLocalOnlyItems":true}}"#,
+        )
+        .unwrap();
         let opts = ImportIcsOptions::default();
         let s = import_ics_with_now(&mut engine, ics, &opts, Some(10_000.0)).unwrap();
         assert_eq!((s.imported, s.updated, s.skipped), (1, 0, 0));
@@ -835,6 +938,7 @@ mod tests {
                 "id": "ev-1",
                 "kind": "event",
                 "title": "Dentist",
+                "syncState": "clean",
                 "timeMode": {
                     "kind": "floatingLocal",
                     "startLocal": "2026-04-10T14:00:00",
