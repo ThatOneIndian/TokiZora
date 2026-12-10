@@ -12,6 +12,7 @@ export type CoreErrorKind =
 | 'invalidCommand'
 | 'parseError'
 | 'serializationError'
+| 'invalidIcs'
 | 'invalidArgument';
 
 export interface TokizoraWasmError extends Error {
@@ -59,6 +60,43 @@ export interface CalendarItem {
     checklist: ChecklistItem[];
     colorHex?: string | null;
     syncState: SyncState;
+    importSource?: ImportSource | null;
+}
+
+export interface ImportSource {
+    uid: string;
+    recurrenceId?: string | null;
+    calendarName: string;
+    importId: string;
+}
+
+export interface ImportIcsOptions {
+    /** Layer name used when the file has no X-WR-CALNAME. */
+    calendarName?: string | null;
+    /** Explicit import id; otherwise derived deterministically from the layer id. */
+    importId?: string | null;
+    /** Explicit layer id (items' calendarId); otherwise derived from the layer name. */
+    layerId?: string | null;
+    /** Color applied to newly imported items. */
+    colorHex?: string | null;
+}
+
+export interface ImportWarning {
+    /** Source UID, or '' for file-level warnings. */
+    uid: string;
+    message: string;
+}
+
+export interface ImportIcsSummary {
+    imported: number;
+    updated: number;
+    skipped: number;
+    failed: number;
+    layerId: string;
+    layerName: string;
+    importId: string;
+    warnings: ImportWarning[];
+    mutation: EngineMutationResult;
 }
 
 export interface QuietHoursConfig {
@@ -183,6 +221,22 @@ export interface EngineSnapshot {
     items: CalendarItem[];
 }
 
+export type EngineRequest =
+| { method: 'listItems' }
+| { method: 'listUnscheduled' }
+| { method: 'getItem'; itemId: string }
+| { method: 'projectDay'; date: string; viewTz: string; quietHours?: QuietHoursConfig | null }
+| { method: 'projectRange'; startDate: string; endDate: string; viewTz: string; quietHours?: QuietHoursConfig | null }
+| { method: 'parseQuickAdd'; input: string; referenceLocal: string; viewTz: string }
+| { method: 'applyCommand'; command: Command }
+| { method: 'bulkShiftRemaining'; date: string; afterMinute: number; deltaMin: number; viewTz: string }
+| { method: 'importIcs'; text: string; options?: ImportIcsOptions | null }
+| { method: 'undo' }
+| { method: 'redo' }
+| { method: 'flushDueSync' }
+| { method: 'pendingSyncOperations' }
+| { method: 'exportSnapshot' };
+
 
 
 export class WasmEngine {
@@ -192,12 +246,21 @@ export class WasmEngine {
     bulkShiftRemaining(date_str: string, after_minute: number, delta_min: number, view_tz: string, now_ms?: number | null): EngineMutationResult;
     canRedo(): boolean;
     canUndo(): boolean;
+    /**
+     * Additive coarse-grained entry point: takes an `EngineRequest` JSON string and returns the
+     * JSON string of the corresponding result (same shapes as the per-method exports).
+     */
+    dispatchJson(request_json: string, now_ms?: number | null): string;
     exportSnapshotJson(): string;
     exportSnapshot(): EngineSnapshot;
     flushDueSync(now_ms?: number | null): PendingSyncOperation[];
     static fromSnapshot(snapshot: string | EngineSnapshot): WasmEngine;
     getItem(item_id: string): CalendarItem | null;
     getVersion(): string;
+    /**
+     * Imports an iCalendar (`.ics`) document as one undoable, idempotent step.
+     */
+    importIcs(text: string, options: ImportIcsOptions | null | undefined, now_ms?: number | null): ImportIcsSummary;
     listItems(): CalendarItem[];
     listUnscheduled(): CalendarItem[];
     constructor(initial_items?: CalendarItem[] | null);
@@ -226,12 +289,14 @@ export interface InitOutput {
     readonly wasmengine_bulkShiftRemaining: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number];
     readonly wasmengine_canRedo: (a: number) => number;
     readonly wasmengine_canUndo: (a: number) => number;
+    readonly wasmengine_dispatchJson: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
     readonly wasmengine_exportSnapshot: (a: number) => [number, number, number];
     readonly wasmengine_exportSnapshotJson: (a: number) => [number, number, number, number];
     readonly wasmengine_flushDueSync: (a: number, b: number, c: number) => [number, number, number];
     readonly wasmengine_fromSnapshot: (a: any) => [number, number, number];
     readonly wasmengine_getItem: (a: number, b: number, c: number) => [number, number, number];
     readonly wasmengine_getVersion: (a: number) => [number, number];
+    readonly wasmengine_importIcs: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wasmengine_listItems: (a: number) => [number, number, number];
     readonly wasmengine_listUnscheduled: (a: number) => [number, number, number];
     readonly wasmengine_new: (a: any) => [number, number, number];

@@ -8,12 +8,14 @@ export const wasmengine_applyCommand: (a: number, b: any, c: number, d: number) 
 export const wasmengine_bulkShiftRemaining: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number];
 export const wasmengine_canRedo: (a: number) => number;
 export const wasmengine_canUndo: (a: number) => number;
+export const wasmengine_dispatchJson: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
 export const wasmengine_exportSnapshot: (a: number) => [number, number, number];
 export const wasmengine_exportSnapshotJson: (a: number) => [number, number, number, number];
 export const wasmengine_flushDueSync: (a: number, b: number, c: number) => [number, number, number];
 export const wasmengine_fromSnapshot: (a: any) => [number, number, number];
 export const wasmengine_getItem: (a: number, b: number, c: number) => [number, number, number];
 export const wasmengine_getVersion: (a: number) => [number, number];
+export const wasmengine_importIcs: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
 export const wasmengine_listItems: (a: number) => [number, number, number];
 export const wasmengine_listUnscheduled: (a: number) => [number, number, number];
 export const wasmengine_new: (a: any) => [number, number, number];

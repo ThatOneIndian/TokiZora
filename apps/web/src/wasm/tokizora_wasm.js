@@ -73,6 +73,34 @@ export class WasmEngine {
         return ret !== 0;
     }
     /**
+     * Additive coarse-grained entry point: takes an `EngineRequest` JSON string and returns the
+     * JSON string of the corresponding result (same shapes as the per-method exports).
+     * @param {string} request_json
+     * @param {number | null} [now_ms]
+     * @returns {string}
+     */
+    dispatchJson(request_json, now_ms) {
+        let deferred4_0;
+        let deferred4_1;
+        try {
+            const val2 = +(isLikeNone(now_ms) ? 0 : now_ms);
+            const ptr0 = passStringToWasm0(request_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            const len0 = WASM_VECTOR_LEN;
+            const ret = wasm.wasmengine_dispatchJson(this.__wbg_ptr, ptr0, len0, !isLikeNone(now_ms), val2);
+            var ptr3 = ret[0];
+            var len3 = ret[1];
+            if (ret[3]) {
+                ptr3 = 0; len3 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred4_0 = ptr3;
+            deferred4_1 = len3;
+            return getStringFromWasm0(ptr3, len3);
+        } finally {
+            wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+        }
+    }
+    /**
      * @returns {string}
      */
     exportSnapshotJson() {
@@ -152,6 +180,23 @@ export class WasmEngine {
         } finally {
             wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
         }
+    }
+    /**
+     * Imports an iCalendar (`.ics`) document as one undoable, idempotent step.
+     * @param {string} text
+     * @param {ImportIcsOptions | null | undefined} options
+     * @param {number | null} [now_ms]
+     * @returns {ImportIcsSummary}
+     */
+    importIcs(text, options, now_ms) {
+        const val2 = +(isLikeNone(now_ms) ? 0 : now_ms);
+        const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.wasmengine_importIcs(this.__wbg_ptr, ptr0, len0, isLikeNone(options) ? 0 : addToExternrefTable0(options), !isLikeNone(now_ms), val2);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
     }
     /**
      * @returns {CalendarItem[]}
