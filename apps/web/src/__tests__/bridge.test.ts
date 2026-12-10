@@ -186,7 +186,12 @@ describe('CoreBridge + tokizora-wasm integration', () => {
     expect(shiftResult.affectedIds.length).toBeGreaterThanOrEqual(2);
     expect(shiftResult.pendingSyncDeadlineMs).toBe(1_005_000);
     expect(bridge.canUndo()).toBe(true);
-    expect(bridge.pendingSyncCount()).toBe(shiftResult.affectedIds.length);
+    // Local-only seed items are shifted but never queued (default `syncLocalOnlyItems = false`).
+    const queuedIds = shiftResult.affectedIds.filter(
+      (id) => bridge.getItem(id)?.syncState !== 'localOnly',
+    );
+    expect(queuedIds.length).toBeGreaterThanOrEqual(1);
+    expect(bridge.pendingSyncCount()).toBe(queuedIds.length);
 
     // Verify shifted times
     const shiftedDinner = bridge.getItem('seed-tokyo-dinner');

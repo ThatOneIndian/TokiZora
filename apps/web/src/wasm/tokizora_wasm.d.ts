@@ -13,6 +13,9 @@ export type CoreErrorKind =
 | 'parseError'
 | 'serializationError'
 | 'invalidIcs'
+| 'layerReadOnly'
+| 'layerNotFound'
+| 'invalidLayer'
 | 'invalidArgument';
 
 export interface TokizoraWasmError extends Error {
@@ -61,6 +64,52 @@ export interface CalendarItem {
     colorHex?: string | null;
     syncState: SyncState;
     importSource?: ImportSource | null;
+    /** IANA zone a recurring fixedUtc master is anchored to (host supplies the view tz at creation). */
+    originTz?: string | null;
+    /** Per-series override of the engine default recurrence mode. */
+    recurrenceTzMode?: RecurrenceTzMode | null;
+}
+
+export type RecurrenceTzMode = 'origin' | 'followCurrent';
+
+export interface EnginePreferences {
+    /** Queue LocalOnly items for provider sync (default false). */
+    syncLocalOnlyItems: boolean;
+    /** Mode for recurring fixedUtc masters without their own recurrenceTzMode (default 'origin'). */
+    defaultRecurrenceTzMode: RecurrenceTzMode;
+}
+
+export type LayerRole = 'owner' | 'editor' | 'viewer' | 'free_busy';
+
+export interface LayerMember {
+    memberId: string;
+    displayName: string;
+    role: LayerRole;
+    handle?: string | null;
+}
+
+export interface LayerSharing {
+    ownerId: string;
+    ownerDisplayName: string;
+    myRole: LayerRole;
+    members: LayerMember[];
+    remoteId?: string | null;
+}
+
+export interface LayerSubscription {
+    showOnHome: boolean;
+    /** #RRGGBB */
+    colorOverride?: string | null;
+    muted: boolean;
+}
+
+export interface Layer {
+    /** Equals CalendarItem.calendarId. */
+    id: string;
+    name: string;
+    colorHex?: string | null;
+    sharing?: LayerSharing | null;
+    subscription: LayerSubscription;
 }
 
 export interface ImportSource {
@@ -148,6 +197,12 @@ export interface ProjectedTimedItem {
     recoveryWing: LayoutSpan | null;
     hasBufferConflict: boolean;
     hasCoreConflict: boolean;
+    /** Effective layer colour (override, else layer colour). */
+    layerColor?: string | null;
+    /** Layer is read-only for me (viewer / free_busy). */
+    readOnly?: boolean;
+    /** Untitled busy block from a free_busy layer. */
+    busyOnly?: boolean;
 }
 
 export interface ProjectedDay {
@@ -196,7 +251,11 @@ export type Command =
 | { kind: 'updateItem'; item: CalendarItem }
 | { kind: 'deleteItem'; itemId: string }
 | { kind: 'scheduleItem'; itemId: string; timeMode: TimeMode }
-| { kind: 'bulkShift'; itemIds: string[]; deltaMin: number };
+| { kind: 'bulkShift'; itemIds: string[]; deltaMin: number }
+| { kind: 'setPreferences'; preferences: EnginePreferences }
+| { kind: 'upsertLayer'; layer: Layer }
+| { kind: 'deleteLayer'; layerId: string; cascade?: boolean }
+| { kind: 'setLayerSubscription'; layerId: string; subscription: LayerSubscription };
 
 export type SyncOperationKind = 'upsert' | 'delete';
 
@@ -219,14 +278,18 @@ export interface EngineMutationResult {
 export interface EngineSnapshot {
     version?: number;
     items: CalendarItem[];
+    layers?: Layer[];
+    preferences?: EnginePreferences | null;
 }
 
 export type EngineRequest =
 | { method: 'listItems' }
 | { method: 'listUnscheduled' }
 | { method: 'getItem'; itemId: string }
-| { method: 'projectDay'; date: string; viewTz: string; quietHours?: QuietHoursConfig | null }
-| { method: 'projectRange'; startDate: string; endDate: string; viewTz: string; quietHours?: QuietHoursConfig | null }
+| { method: 'projectDay'; date: string; viewTz: string; quietHours?: QuietHoursConfig | null; includeHiddenLayers?: boolean }
+| { method: 'projectRange'; startDate: string; endDate: string; viewTz: string; quietHours?: QuietHoursConfig | null; includeHiddenLayers?: boolean }
+| { method: 'listLayers' }
+| { method: 'getPreferences' }
 | { method: 'parseQuickAdd'; input: string; referenceLocal: string; viewTz: string }
 | { method: 'applyCommand'; command: Command }
 | { method: 'bulkShiftRemaining'; date: string; afterMinute: number; deltaMin: number; viewTz: string }
@@ -256,20 +319,25 @@ export class WasmEngine {
     flushDueSync(now_ms?: number | null): PendingSyncOperation[];
     static fromSnapshot(snapshot: string | EngineSnapshot): WasmEngine;
     getItem(item_id: string): CalendarItem | null;
+    getPreferences(): EnginePreferences;
     getVersion(): string;
     /**
      * Imports an iCalendar (`.ics`) document as one undoable, idempotent step.
      */
     importIcs(text: string, options: ImportIcsOptions | null | undefined, now_ms?: number | null): ImportIcsSummary;
     listItems(): CalendarItem[];
+    /**
+     * Stored plus implicit layers (calendar ids used by items without a stored layer).
+     */
+    listLayers(): Layer[];
     listUnscheduled(): CalendarItem[];
     constructor(initial_items?: CalendarItem[] | null);
     nextSyncDeadlineMs(): number | undefined;
     parseQuickAdd(input: string, reference_local: string, view_tz: string): ParsedQuickAdd;
     pendingSyncCount(): number;
     pendingSyncOperations(): PendingSyncOperation[];
-    projectDay(date_str: string, view_tz: string, quiet_hours?: QuietHoursConfig | null): ProjectedDay;
-    projectRange(start_date: string, end_date: string, view_tz: string, quiet_hours?: QuietHoursConfig | null): ProjectedRange;
+    projectDay(date_str: string, view_tz: string, quiet_hours?: QuietHoursConfig | null, include_hidden_layers?: boolean): ProjectedDay;
+    projectRange(start_date: string, end_date: string, view_tz: string, quiet_hours?: QuietHoursConfig | null, include_hidden_layers?: boolean): ProjectedRange;
     redo(now_ms?: number | null): EngineMutationResult | null;
     undo(now_ms?: number | null): EngineMutationResult | null;
 }
@@ -295,17 +363,19 @@ export interface InitOutput {
     readonly wasmengine_flushDueSync: (a: number, b: number, c: number) => [number, number, number];
     readonly wasmengine_fromSnapshot: (a: any) => [number, number, number];
     readonly wasmengine_getItem: (a: number, b: number, c: number) => [number, number, number];
+    readonly wasmengine_getPreferences: (a: number) => [number, number, number];
     readonly wasmengine_getVersion: (a: number) => [number, number];
     readonly wasmengine_importIcs: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wasmengine_listItems: (a: number) => [number, number, number];
+    readonly wasmengine_listLayers: (a: number) => [number, number, number];
     readonly wasmengine_listUnscheduled: (a: number) => [number, number, number];
     readonly wasmengine_new: (a: any) => [number, number, number];
     readonly wasmengine_nextSyncDeadlineMs: (a: number) => [number, number];
     readonly wasmengine_parseQuickAdd: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly wasmengine_pendingSyncCount: (a: number) => number;
     readonly wasmengine_pendingSyncOperations: (a: number) => [number, number, number];
-    readonly wasmengine_projectDay: (a: number, b: number, c: number, d: number, e: number, f: any) => [number, number, number];
-    readonly wasmengine_projectRange: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: any) => [number, number, number];
+    readonly wasmengine_projectDay: (a: number, b: number, c: number, d: number, e: number, f: any, g: number) => [number, number, number];
+    readonly wasmengine_projectRange: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: any, i: number) => [number, number, number];
     readonly wasmengine_redo: (a: number, b: number, c: number) => [number, number, number];
     readonly wasmengine_undo: (a: number, b: number, c: number) => [number, number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;

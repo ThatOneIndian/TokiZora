@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::commands::Command;
-use crate::engine::TokizoraEngine;
+use crate::engine::{ProjectionOptions, TokizoraEngine};
 use crate::ics::ImportIcsOptions;
 use crate::model::{CoreError, QuietHoursConfig};
 use crate::nlp::parse_quick_add;
@@ -27,6 +27,9 @@ pub enum EngineRequest {
         view_tz: String,
         #[serde(default)]
         quiet_hours: Option<QuietHoursConfig>,
+        /// Also project layers hidden from home (`showOnHome = false`).
+        #[serde(default)]
+        include_hidden_layers: bool,
     },
     ProjectRange {
         start_date: String,
@@ -34,7 +37,12 @@ pub enum EngineRequest {
         view_tz: String,
         #[serde(default)]
         quiet_hours: Option<QuietHoursConfig>,
+        #[serde(default)]
+        include_hidden_layers: bool,
     },
+    /// Stored plus implicit layers (see [`TokizoraEngine::list_layers`]).
+    ListLayers,
+    GetPreferences,
     ParseQuickAdd {
         input: String,
         reference_local: String,
@@ -77,18 +85,32 @@ impl TokizoraEngine {
                 date,
                 view_tz,
                 quiet_hours,
-            } => to_value(&self.project_day(&date, &view_tz, quiet_hours.unwrap_or_default())?),
+                include_hidden_layers,
+            } => to_value(&self.project_day_with(
+                &date,
+                &view_tz,
+                quiet_hours.unwrap_or_default(),
+                ProjectionOptions {
+                    include_hidden_layers,
+                },
+            )?),
             EngineRequest::ProjectRange {
                 start_date,
                 end_date,
                 view_tz,
                 quiet_hours,
-            } => to_value(&self.project_range(
+                include_hidden_layers,
+            } => to_value(&self.project_range_with(
                 &start_date,
                 &end_date,
                 &view_tz,
                 quiet_hours.unwrap_or_default(),
+                ProjectionOptions {
+                    include_hidden_layers,
+                },
             )?),
+            EngineRequest::ListLayers => to_value(&self.list_layers()),
+            EngineRequest::GetPreferences => to_value(self.preferences()),
             EngineRequest::ParseQuickAdd {
                 input,
                 reference_local,

@@ -4,9 +4,15 @@ import type {
   ChecklistItem,
   Command,
   CoreErrorKind,
+  EnginePreferences,
   EngineMutationResult,
   EngineSnapshot,
   ItemKind,
+  Layer,
+  LayerMember,
+  LayerRole,
+  LayerSharing,
+  LayerSubscription,
   LayoutSpan,
   ParsedQuickAdd,
   ParsedToken,
@@ -17,6 +23,7 @@ import type {
   ProjectedTimedItem,
   QuietHoursConfig,
   QuietHoursSummary,
+  RecurrenceTzMode,
   SyncOperationKind,
   SyncState,
   TimeMode,
@@ -46,9 +53,15 @@ export type {
   ChecklistItem,
   Command,
   CoreErrorKind,
+  EnginePreferences,
   EngineMutationResult,
   EngineSnapshot,
   ItemKind,
+  Layer,
+  LayerMember,
+  LayerRole,
+  LayerSharing,
+  LayerSubscription,
   LayoutSpan,
   ParsedQuickAdd,
   ParsedToken,
@@ -59,6 +72,7 @@ export type {
   ProjectedTimedItem,
   QuietHoursConfig,
   QuietHoursSummary,
+  RecurrenceTzMode,
   SyncOperationKind,
   SyncState,
   ThemeMode,
@@ -122,8 +136,14 @@ export class CoreBridge {
     dateStr: string,
     viewTz: string,
     quietHours?: QuietHoursConfig | null,
+    includeHiddenLayers?: boolean,
   ): ProjectedDay {
-    return this.active().projectDay(dateStr, viewTz, quietHours);
+    return this.active().projectDay(
+      dateStr,
+      viewTz,
+      quietHours,
+      includeHiddenLayers,
+    );
   }
 
   projectRange(
@@ -131,8 +151,25 @@ export class CoreBridge {
     endDate: string,
     viewTz: string,
     quietHours?: QuietHoursConfig | null,
+    includeHiddenLayers?: boolean,
   ): ProjectedRange {
-    return this.active().projectRange(startDate, endDate, viewTz, quietHours);
+    return this.active().projectRange(
+      startDate,
+      endDate,
+      viewTz,
+      quietHours,
+      includeHiddenLayers,
+    );
+  }
+
+  /** Stored plus implicit layers (calendar ids used by items without a stored layer). */
+  listLayers(): Layer[] {
+    return this.active().listLayers();
+  }
+
+  /** Engine preferences; change via `applyCommand({ kind: 'setPreferences', ... })`. */
+  getEnginePreferences(): EnginePreferences {
+    return this.active().getEnginePreferences();
   }
 
   listItems(): CalendarItem[] {

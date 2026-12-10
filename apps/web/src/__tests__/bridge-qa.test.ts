@@ -323,8 +323,9 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       // Redo puts it back on the grid, re-arms pending sync, and persists across reload
       const redoRes = bridge1.redo(102_000);
       expect(redoRes).not.toBeNull();
-      expect(redoRes?.pendingSyncDeadlineMs).toBe(107_000);
-      expect(bridge1.pendingSyncCount()).toBe(1);
+      // seed-tbd-sam is local-only: redo re-applies it but nothing is queued by default.
+      expect(redoRes?.pendingSyncDeadlineMs).toBeNull();
+      expect(bridge1.pendingSyncCount()).toBe(0);
       expect(
         bridge1.listUnscheduled().some((item) => item.id === 'seed-tbd-sam'),
       ).toBe(false);

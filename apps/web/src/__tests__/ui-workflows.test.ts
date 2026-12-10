@@ -353,7 +353,12 @@ describe('Real-WASM UI workflows via CoreBridge', () => {
     );
     expect(res.affectedIds.length).toBeGreaterThanOrEqual(2);
     expect(res.pendingSyncDeadlineMs).toBe(15_000);
-    expect(bridge.pendingSyncCount()).toBe(res.affectedIds.length);
+    // Local-only seed items are shifted but never queued (default `syncLocalOnlyItems = false`).
+    const queuedIds = res.affectedIds.filter(
+      (id) => bridge.getItem(id)?.syncState !== 'localOnly',
+    );
+    expect(queuedIds.length).toBeGreaterThanOrEqual(1);
+    expect(bridge.pendingSyncCount()).toBe(queuedIds.length);
 
     const undoRes = bridge.undo(11_500);
     expect(undoRes).not.toBeNull();

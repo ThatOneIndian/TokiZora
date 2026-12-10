@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 
 use jiff::civil::{Date, DateTime};
@@ -10,11 +11,38 @@ use crate::commands::{
 };
 use crate::ics::{parse_ics, IcsImportSummary, ImportIcsOptions, ImportWarning};
 use crate::model::{
-    CalendarItem, CoreError, ItemKind, ProjectedDay, ProjectedRange, QuietHoursConfig, SyncState,
-    TimeMode,
+    is_hex_color, Buffers, CalendarItem, CoreError, EnginePreferences, ItemKind, Layer, LayerRole,
+    ProjectedDay, ProjectedRange, QuietHoursConfig, RecurrenceTzMode, SyncState, TimeMode,
 };
 use crate::recurrence::{expand_items_in_window, validate_rrule};
 use crate::time::{project_day_items, project_range};
+
+/// Title shown for items of a `free_busy` layer in projections.
+pub const BUSY_TITLE: &str = "Busy";
+
+/// Options for layer-aware projection.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ProjectionOptions {
+    /// Also project layers whose subscription has `show_on_home = false` (for single-layer views).
+    pub include_hidden_layers: bool,
+}
+
+/// Mutable working copy of all undoable engine state, used while a command executes.
+#[derive(Debug, Clone)]
+pub(crate) struct Working {
+    pub items: Vec<CalendarItem>,
+    pub layers: Vec<Layer>,
+    pub prefs: EnginePreferences,
+}
+
+/// "1 item" / "N items".
+fn count_items(n: usize) -> String {
+    if n == 1 {
+        "1 item".to_string()
+    } else {
+        format!("{n} items")
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct InternalPendingSync {
@@ -27,6 +55,8 @@ struct InternalPendingSync {
 #[derive(Debug, Clone, Default)]
 pub struct TokizoraEngine {
     items: Vec<CalendarItem>,
+    layers: Vec<Layer>,
+    prefs: EnginePreferences,
     history: CommandHistory,
     pending_sync: BTreeMap<String, InternalPendingSync>,
 }
@@ -39,52 +69,84 @@ impl TokizoraEngine {
     pub fn with_items(items: Vec<CalendarItem>) -> Self {
         Self {
             items,
+            layers: Vec::new(),
+            prefs: EnginePreferences::default(),
             history: CommandHistory::new(),
             pending_sync: BTreeMap::new(),
         }
     }
 
+    /// Layers explicitly stored in the engine (no implicit ones); this is what hosts persist.
+    pub fn stored_layers(&self) -> &[Layer] {
+        &self.layers
+    }
+
+    pub fn preferences(&self) -> &EnginePreferences {
+        &self.prefs
+    }
+
+    /// Stored layers followed by implicit layers (calendar ids used by items with no stored
+    /// entry; named after their import source, or the id), so a UI can list every layer.
+    pub fn list_layers(&self) -> Vec<Layer> {
+        let mut out = self.layers.clone();
+        let mut seen: HashSet<&str> = self.layers.iter().map(|l| l.id.as_str()).collect();
+        let mut implicit: BTreeMap<&str, Layer> = BTreeMap::new();
+        for item in &self.items {
+            if seen.contains(item.calendar_id.as_str()) {
+                continue;
+            }
+            implicit
+                .entry(item.calendar_id.as_str())
+                .or_insert_with(|| implicit_layer(&self.items, &item.calendar_id));
+        }
+        seen.clear();
+        out.extend(implicit.into_values());
+        out
+    }
+
+    fn layer(&self, calendar_id: &str) -> Option<&Layer> {
+        self.layers.iter().find(|l| l.id == calendar_id)
+    }
+
     /// Executes a reversible `Command` and arms the 5-second sync-debounce queue.
     pub fn apply(&mut self, cmd: Command, now_ms: i64) -> Result<EngineMutationResult, CoreError> {
-        self.apply_with(now_ms, |items| execute_command(items, cmd))
+        self.apply_with(now_ms, |w| execute_command(w, cmd))
     }
 
     /// Runs `mutate` against a scratch copy of the items; on success commits it as one atomic,
     /// undoable history entry and arms the sync-debounce queue. On error nothing changes.
     fn apply_with<F>(&mut self, now_ms: i64, mutate: F) -> Result<EngineMutationResult, CoreError>
     where
-        F: FnOnce(&mut Vec<CalendarItem>) -> Result<(String, Vec<String>), CoreError>,
+        F: FnOnce(&mut Working) -> Result<(String, Vec<String>), CoreError>,
     {
         let before_items = self.items.clone();
-        let mut working_items = self.items.clone();
-        let (undo_label, affected_ids) = mutate(&mut working_items)?;
+        let before_layers = self.layers.clone();
+        let before_prefs = self.prefs.clone();
+        let mut working = Working {
+            items: self.items.clone(),
+            layers: self.layers.clone(),
+            prefs: self.prefs.clone(),
+        };
+        let (undo_label, affected_ids) = mutate(&mut working)?;
 
         // Capture baselines before committing the mutation for any affected IDs not yet queued.
-        let mut baselines: Vec<(String, Option<CalendarItem>)> =
-            Vec::with_capacity(affected_ids.len());
-        for id in &affected_ids {
-            if !self.pending_sync.contains_key(id) {
-                baselines.push((id.clone(), self.get_item(id).cloned()));
-            }
-        }
+        let baselines = self.unqueued_baselines(&affected_ids);
 
-        self.items = working_items;
+        self.items = working.items;
+        self.layers = working.layers;
+        self.prefs = working.prefs;
         self.history.push(HistoryEntry {
             undo_label: undo_label.clone(),
             affected_ids: affected_ids.clone(),
             before_items,
             after_items: self.items.clone(),
+            before_layers: before_layers.clone(),
+            after_layers: self.layers.clone(),
+            before_prefs,
+            after_prefs: self.prefs.clone(),
         });
 
-        for (id, baseline) in baselines {
-            self.pending_sync.insert(
-                id,
-                InternalPendingSync {
-                    baseline,
-                    deadline_ms: now_ms.saturating_add(SYNC_GRACE_WINDOW_MS),
-                },
-            );
-        }
+        self.enqueue_baselines(baselines, now_ms, &before_layers);
         self.reconcile_pending_sync(&affected_ids, now_ms);
 
         Ok(self.mutation_result(undo_label, affected_ids))
@@ -124,12 +186,18 @@ impl TokizoraEngine {
                 continue;
             }
             match self.get_item(&item.id) {
-                None => creates.push(item),
+                None => {
+                    stamp_recurrence_mode(&mut item, self.prefs.default_recurrence_tz_mode);
+                    creates.push(item);
+                }
                 Some(existing) => {
                     item.buffers = existing.buffers;
                     item.checklist = existing.checklist.clone();
                     item.external_id = existing.external_id.clone();
                     item.sync_state = existing.sync_state;
+                    if item.recurrence_tz_mode.is_none() {
+                        item.recurrence_tz_mode = existing.recurrence_tz_mode;
+                    }
                     if existing.color_hex.is_some() {
                         item.color_hex = existing.color_hex.clone();
                     }
@@ -146,22 +214,28 @@ impl TokizoraEngine {
         let mutation = if imported + updated == 0 {
             self.mutation_result(format!("Import \"{}\" (no changes)", parsed.layer_name), Vec::new())
         } else {
-            let label = format!("Import \"{}\" ({} item(s))", parsed.layer_name, imported + updated);
-            self.apply_with(now_ms, move |items| {
+            let label = format!(
+                "Import \"{}\" ({})",
+                parsed.layer_name,
+                count_items(imported + updated)
+            );
+            self.apply_with(now_ms, move |w| {
                 let mut affected = Vec::with_capacity(creates.len() + updates.len());
                 for item in updates {
-                    let Some(pos) = items.iter().position(|e| e.id == item.id) else {
+                    require_writable(&w.layers, &item.calendar_id)?;
+                    let Some(pos) = w.items.iter().position(|e| e.id == item.id) else {
                         return Err(CoreError::ItemNotFound(item.id));
                     };
                     affected.push(item.id.clone());
                     let mut item = item;
                     item.sync_state = dirty_sync_state(item.sync_state);
-                    items[pos] = item;
+                    w.items[pos] = item;
                 }
                 for mut item in creates {
+                    require_writable(&w.layers, &item.calendar_id)?;
                     item.sync_state = dirty_sync_state(item.sync_state);
                     affected.push(item.id.clone());
-                    items.push(item);
+                    w.items.push(item);
                 }
                 Ok((label, affected))
             })?
@@ -184,23 +258,14 @@ impl TokizoraEngine {
     /// any pending sync operations whose item state returned to its pre-queue baseline.
     pub fn undo(&mut self, now_ms: i64) -> Option<EngineMutationResult> {
         let entry = self.history.pop_undo()?;
-
-        for id in &entry.affected_ids {
-            if !self.pending_sync.contains_key(id) {
-                self.pending_sync.insert(
-                    id.clone(),
-                    InternalPendingSync {
-                        baseline: self.get_item(id).cloned(),
-                        deadline_ms: now_ms.saturating_add(SYNC_GRACE_WINDOW_MS),
-                    },
-                );
-            }
-        }
-
+        let baselines = self.unqueued_baselines(&entry.affected_ids);
         self.restore_items_preserving_unrelated_sync_states(
             entry.before_items,
             &entry.affected_ids,
         );
+        let prev_layers = std::mem::replace(&mut self.layers, entry.before_layers);
+        self.prefs = entry.before_prefs;
+        self.enqueue_baselines(baselines, now_ms, &prev_layers);
         self.reconcile_pending_sync(&entry.affected_ids, now_ms);
 
         Some(self.mutation_result(entry.undo_label, entry.affected_ids))
@@ -209,23 +274,14 @@ impl TokizoraEngine {
     /// Redoes the most recently undone command and updates the sync-debounce queue.
     pub fn redo(&mut self, now_ms: i64) -> Option<EngineMutationResult> {
         let entry = self.history.pop_redo()?;
-
-        for id in &entry.affected_ids {
-            if !self.pending_sync.contains_key(id) {
-                self.pending_sync.insert(
-                    id.clone(),
-                    InternalPendingSync {
-                        baseline: self.get_item(id).cloned(),
-                        deadline_ms: now_ms.saturating_add(SYNC_GRACE_WINDOW_MS),
-                    },
-                );
-            }
-        }
-
+        let baselines = self.unqueued_baselines(&entry.affected_ids);
         self.restore_items_preserving_unrelated_sync_states(
             entry.after_items,
             &entry.affected_ids,
         );
+        let prev_layers = std::mem::replace(&mut self.layers, entry.after_layers);
+        self.prefs = entry.after_prefs;
+        self.enqueue_baselines(baselines, now_ms, &prev_layers);
         self.reconcile_pending_sync(&entry.affected_ids, now_ms);
 
         Some(self.mutation_result(entry.undo_label, entry.affected_ids))
@@ -254,7 +310,10 @@ impl TokizoraEngine {
 
         let mut item_ids = Vec::new();
         for item in &self.items {
-            if item.rrule.is_some() || !is_shiftable_candidate(item) {
+            if item.rrule.is_some()
+                || !is_shiftable_candidate(item)
+                || !self.layer_allows_bulk_shift(&item.calendar_id)
+            {
                 continue;
             }
             if starts_on_or_after(item, &tz, target_date, after_minute)? {
@@ -271,6 +330,7 @@ impl TokizoraEngine {
                     || occ.rrule.is_some()
                     || self.get_item(&occ.id).is_some()
                     || !is_shiftable_candidate(&occ)
+                    || !self.layer_allows_bulk_shift(&occ.calendar_id)
                 {
                     continue;
                 }
@@ -290,10 +350,10 @@ impl TokizoraEngine {
             return Ok(self.mutation_result("Shift 0 items".to_string(), Vec::new()));
         }
 
-        self.apply_with(now_ms, move |items| {
-            items.extend(materialized);
+        self.apply_with(now_ms, move |w| {
+            w.items.extend(materialized);
             execute_command(
-                items,
+                w,
                 Command::BulkShift {
                     item_ids,
                     delta_min,
@@ -315,6 +375,11 @@ impl TokizoraEngine {
         let mut ops = Vec::with_capacity(due_ids.len());
         for id in due_ids {
             if let Some(entry) = self.pending_sync.remove(&id) {
+                // Entries queued while `sync_local_only_items` was on are dropped (never flushed)
+                // once the preference is off and the item is still local-only.
+                if !self.entry_is_active(&id, &entry) {
+                    continue;
+                }
                 if let Some(item) = self.items.iter_mut().find(|i| i.id == id) {
                     if item.sync_state == SyncState::PendingPush {
                         item.sync_state = SyncState::Clean;
@@ -342,6 +407,7 @@ impl TokizoraEngine {
     pub fn pending_sync_operations(&self) -> Vec<PendingSyncOperation> {
         self.pending_sync
             .iter()
+            .filter(|(id, entry)| self.entry_is_active(id, entry))
             .map(|(id, entry)| {
                 if let Some(item) = self.get_item(id) {
                     PendingSyncOperation {
@@ -363,11 +429,18 @@ impl TokizoraEngine {
     }
 
     pub fn pending_sync_count(&self) -> usize {
-        self.pending_sync.len()
+        self.pending_sync
+            .iter()
+            .filter(|(id, entry)| self.entry_is_active(id, entry))
+            .count()
     }
 
     pub fn next_sync_deadline_ms(&self) -> Option<i64> {
-        self.pending_sync.values().map(|e| e.deadline_ms).min()
+        self.pending_sync
+            .iter()
+            .filter(|(id, entry)| self.entry_is_active(id, entry))
+            .map(|(_, e)| e.deadline_ms)
+            .min()
     }
 
     pub fn can_undo(&self) -> bool {
@@ -386,10 +459,19 @@ impl TokizoraEngine {
         self.items.iter().find(|i| i.id == item_id)
     }
 
+    /// Unscheduled items of layers shown on home, with `free_busy` items excluded (they carry no
+    /// time) and hidden layers filtered out. Raw access (`list_items`, `get_item`, snapshots) is
+    /// intentionally NOT redacted: it is the persistence path, and the server never delivers
+    /// details of a `free_busy` layer to the client in the first place (SYNC.md 10.5).
     pub fn list_unscheduled(&self) -> Vec<CalendarItem> {
-        self.items
+        self.projection_items(ProjectionOptions::default())
             .iter()
             .filter(|i| !i.is_cancelled && matches!(i.time_mode, TimeMode::Unscheduled))
+            .filter(|i| {
+                self.layer(&i.calendar_id)
+                    .and_then(Layer::my_role)
+                    != Some(LayerRole::FreeBusy)
+            })
             .cloned()
             .collect()
     }
@@ -400,7 +482,23 @@ impl TokizoraEngine {
         view_tz: &str,
         quiet_hours: QuietHoursConfig,
     ) -> Result<ProjectedDay, CoreError> {
-        project_day_items(&self.items, date_str, view_tz, quiet_hours)
+        self.project_day_with(date_str, view_tz, quiet_hours, ProjectionOptions::default())
+    }
+
+    /// Layer-aware day projection: hides `show_on_home = false` layers (unless
+    /// `include_hidden_layers`), redacts `free_busy` items to untitled busy blocks, applies layer
+    /// colours and flags `read_only` / `busy_only` on timed items.
+    pub fn project_day_with(
+        &self,
+        date_str: &str,
+        view_tz: &str,
+        quiet_hours: QuietHoursConfig,
+        options: ProjectionOptions,
+    ) -> Result<ProjectedDay, CoreError> {
+        let items = self.projection_items(options);
+        let mut day = project_day_items(&items, date_str, view_tz, quiet_hours)?;
+        self.annotate_day(&mut day);
+        Ok(day)
     }
 
     pub fn project_range(
@@ -410,18 +508,168 @@ impl TokizoraEngine {
         view_tz: &str,
         quiet_hours: QuietHoursConfig,
     ) -> Result<ProjectedRange, CoreError> {
-        project_range(&self.items, start_date, end_date, view_tz, quiet_hours)
+        self.project_range_with(
+            start_date,
+            end_date,
+            view_tz,
+            quiet_hours,
+            ProjectionOptions::default(),
+        )
+    }
+
+    pub fn project_range_with(
+        &self,
+        start_date: &str,
+        end_date: &str,
+        view_tz: &str,
+        quiet_hours: QuietHoursConfig,
+        options: ProjectionOptions,
+    ) -> Result<ProjectedRange, CoreError> {
+        let items = self.projection_items(options);
+        let mut range = project_range(&items, start_date, end_date, view_tz, quiet_hours)?;
+        for day in &mut range.days {
+            self.annotate_day(day);
+        }
+        for item in &mut range.context_ribbons {
+            self.scrub_busy_zone_hints(item);
+        }
+        Ok(range)
+    }
+
+    /// Items as the home calendar sees them: layer visibility, `free_busy` redaction and colours.
+    fn projection_items(&self, options: ProjectionOptions) -> Cow<'_, [CalendarItem]> {
+        if self.layers.is_empty() {
+            return Cow::Borrowed(&self.items);
+        }
+        let mut out = Vec::with_capacity(self.items.len());
+        for item in &self.items {
+            let Some(layer) = self.layer(&item.calendar_id) else {
+                out.push(item.clone());
+                continue;
+            };
+            if !layer.subscription.show_on_home && !options.include_hidden_layers {
+                continue;
+            }
+            let mut copy = if layer.my_role() == Some(LayerRole::FreeBusy) {
+                redact_busy(item)
+            } else {
+                item.clone()
+            };
+            if let Some(over) = layer.subscription.color_override.as_ref() {
+                copy.color_hex = Some(over.clone());
+            } else if copy.color_hex.is_none() {
+                copy.color_hex = layer.color_hex.clone();
+            }
+            out.push(copy);
+        }
+        Cow::Owned(out)
+    }
+
+    /// Strips zone hints (`origin_tz`, floating `origin_tz`) from projected items of `free_busy`
+    /// layers: they reveal where the owner is/was. Done after expansion, which still needs them.
+    fn scrub_busy_zone_hints(&self, item: &mut CalendarItem) {
+        if self.layer(&item.calendar_id).and_then(Layer::my_role) != Some(LayerRole::FreeBusy) {
+            return;
+        }
+        item.origin_tz = None;
+        item.recurrence_tz_mode = None;
+        if let TimeMode::FloatingLocal { origin_tz, .. } = &mut item.time_mode {
+            *origin_tz = None;
+        }
+    }
+
+    fn annotate_day(&self, day: &mut ProjectedDay) {
+        if self.layers.is_empty() {
+            return;
+        }
+        for item in day.all_day_items.iter_mut().chain(day.context_ribbons.iter_mut()) {
+            self.scrub_busy_zone_hints(item);
+        }
+        for timed in &mut day.timed_items {
+            self.scrub_busy_zone_hints(&mut timed.item);
+            if let Some(layer) = self.layer(&timed.item.calendar_id) {
+                timed.layer_color = layer.effective_color().map(str::to_string);
+                timed.read_only = !layer.is_writable();
+                timed.busy_only = layer.my_role() == Some(LayerRole::FreeBusy);
+            }
+        }
+    }
+
+    /// Whether `calendar_id` may be touched by "shift the rest of today": writable and on home.
+    fn layer_allows_bulk_shift(&self, calendar_id: &str) -> bool {
+        self.layer(calendar_id)
+            .is_none_or(|l| l.is_writable() && l.subscription.show_on_home)
+    }
+
+    /// True when the queue entry must be ignored: local-only items are not synced unless
+    /// `sync_local_only_items` is on.
+    fn entry_is_active(&self, id: &str, entry: &InternalPendingSync) -> bool {
+        self.prefs.sync_local_only_items
+            || !is_local_only(self.get_item(id).or(entry.baseline.as_ref()))
+    }
+
+    /// Baselines (pre-change state) of `ids` that are not yet queued.
+    fn unqueued_baselines(&self, ids: &[String]) -> Vec<(String, Option<CalendarItem>)> {
+        ids.iter()
+            .filter(|id| !self.pending_sync.contains_key(*id))
+            .map(|id| (id.clone(), self.get_item(id).cloned()))
+            .collect()
+    }
+
+    /// Queues the given ids (state already committed), skipping suppressed local-only items and
+    /// items of read-only (viewer / free_busy) layers: those are someone else's data, so removing
+    /// the layer locally ("unsubscribe") must never push deletes upstream. `prev_layers` is the
+    /// layer set from before the mutation (a deleted layer only exists there).
+    fn enqueue_baselines(
+        &mut self,
+        baselines: Vec<(String, Option<CalendarItem>)>,
+        now_ms: i64,
+        prev_layers: &[Layer],
+    ) {
+        for (id, baseline) in baselines {
+            let calendar_id = self
+                .get_item(&id)
+                .or(baseline.as_ref())
+                .map(|i| i.calendar_id.as_str());
+            if let Some(cal) = calendar_id {
+                let read_only = |layers: &[Layer]| {
+                    layer_of(layers, cal)
+                        .and_then(Layer::my_role)
+                        .is_some_and(|r| !r.can_write())
+                };
+                if read_only(&self.layers) || read_only(prev_layers) {
+                    continue;
+                }
+            }
+            if !self.prefs.sync_local_only_items
+                && is_local_only(self.get_item(&id).or(baseline.as_ref()))
+            {
+                continue;
+            }
+            self.pending_sync.insert(
+                id,
+                InternalPendingSync {
+                    baseline,
+                    deadline_ms: now_ms.saturating_add(SYNC_GRACE_WINDOW_MS),
+                },
+            );
+        }
     }
 
     pub fn export_snapshot(&self) -> EngineSnapshot {
         EngineSnapshot {
             version: 1,
             items: self.items.clone(),
+            layers: self.layers.clone(),
+            preferences: (self.prefs != EnginePreferences::default()).then(|| self.prefs.clone()),
         }
     }
 
     pub fn from_snapshot(snapshot: EngineSnapshot) -> Self {
-        Self::with_items(snapshot.items)
+        let mut engine = Self::with_items(snapshot.items);
+        engine.layers = snapshot.layers;
+        engine.prefs = snapshot.preferences.unwrap_or_default();
+        engine
     }
 
     pub fn export_snapshot_json(&self) -> Result<String, CoreError> {
@@ -487,6 +735,96 @@ impl TokizoraEngine {
             pending_sync_count: self.pending_sync_count(),
         }
     }
+}
+
+fn is_local_only(item: Option<&CalendarItem>) -> bool {
+    item.is_some_and(|i| i.sync_state == SyncState::LocalOnly)
+}
+
+/// Strips everything but timing from an item of a `free_busy` layer: an untitled busy block.
+fn redact_busy(item: &CalendarItem) -> CalendarItem {
+    let mut busy = item.clone();
+    busy.title = BUSY_TITLE.to_string();
+    busy.notes.clear();
+    busy.location.clear();
+    busy.checklist.clear();
+    busy.buffers = Buffers::default();
+    busy.external_id = None;
+    busy.ical_uid = None;
+    busy.import_source = None;
+    busy.color_hex = None;
+    busy
+}
+
+fn layer_of<'a>(layers: &'a [Layer], calendar_id: &str) -> Option<&'a Layer> {
+    layers.iter().find(|l| l.id == calendar_id)
+}
+
+/// Rejects writes to a layer where the local member is a `viewer` or `free_busy` member. Layers
+/// the engine does not know (legacy data) are local and writable.
+fn require_writable(layers: &[Layer], calendar_id: &str) -> Result<(), CoreError> {
+    if let Some(role) = layer_of(layers, calendar_id).and_then(Layer::my_role) {
+        if !role.can_write() {
+            return Err(CoreError::LayerReadOnly {
+                layer_id: calendar_id.to_string(),
+                role,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Layer synthesised for a calendar id that has items but no stored entry.
+fn implicit_layer(items: &[CalendarItem], calendar_id: &str) -> Layer {
+    let name = items
+        .iter()
+        .filter(|i| i.calendar_id == calendar_id)
+        .find_map(|i| i.import_source.as_ref().map(|s| s.calendar_name.clone()))
+        .unwrap_or_else(|| {
+            if calendar_id == "local" {
+                "Local".to_string()
+            } else {
+                calendar_id.to_string()
+            }
+        });
+    Layer {
+        id: calendar_id.to_string(),
+        name,
+        color_hex: None,
+        sharing: None,
+        subscription: Default::default(),
+    }
+}
+
+fn validate_layer(layer: &Layer) -> Result<(), CoreError> {
+    if layer.id.trim().is_empty() {
+        return Err(CoreError::InvalidLayer("layer id cannot be empty".to_string()));
+    }
+    if layer.name.trim().is_empty() {
+        return Err(CoreError::InvalidLayer("layer name cannot be empty".to_string()));
+    }
+    for color in [&layer.color_hex, &layer.subscription.color_override]
+        .into_iter()
+        .flatten()
+    {
+        if !is_hex_color(color) {
+            return Err(CoreError::InvalidLayer(format!(
+                "invalid colour `{color}` (expected #RRGGBB)"
+            )));
+        }
+    }
+    if let Some(sharing) = &layer.sharing {
+        let mut seen = HashSet::new();
+        for member in &sharing.members {
+            if member.member_id.trim().is_empty() || !seen.insert(member.member_id.as_str()) {
+                return Err(CoreError::InvalidLayer(format!(
+                    "member ids must be non-empty and unique (`{}`)",
+                    member.member_id
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn is_shiftable_candidate(item: &CalendarItem) -> bool {
@@ -633,6 +971,10 @@ fn validate_floating_wall_clock(value: &str) -> Result<(), CoreError> {
 
 fn validate_item(item: &CalendarItem) -> Result<(), CoreError> {
     validate_time_mode(&item.time_mode)?;
+    if let Some(tz_name) = &item.origin_tz {
+        TimeZone::get(tz_name)
+            .map_err(|e| CoreError::InvalidTimeZone(format!("{tz_name}: {e}")))?;
+    }
     if !item.is_cancelled {
         if let Some(rrule) = &item.rrule {
             validate_rrule(rrule)?;
@@ -646,10 +988,41 @@ fn validate_item(item: &CalendarItem) -> Result<(), CoreError> {
     Ok(())
 }
 
-fn execute_command(
-    items: &mut Vec<CalendarItem>,
-    cmd: Command,
-) -> Result<(String, Vec<String>), CoreError> {
+/// An override/exception may not be stored in a writable layer to alter a series that lives in a
+/// read-only one (it would silently change someone else's schedule on this device).
+fn require_master_writable(
+    items: &[CalendarItem],
+    layers: &[Layer],
+    item: &CalendarItem,
+) -> Result<(), CoreError> {
+    if let Some(master) = item
+        .recurrence_master_id
+        .as_deref()
+        .and_then(|id| items.iter().find(|m| m.id == id))
+    {
+        require_writable(layers, &master.calendar_id)?;
+    }
+    Ok(())
+}
+
+/// Stamps the "default for new items" recurrence mode onto a recurring `FixedUtc` master that has
+/// no explicit mode. Existing series are never re-stamped, so flipping the preference moves nothing.
+fn stamp_recurrence_mode(item: &mut CalendarItem, default: RecurrenceTzMode) {
+    if item.rrule.is_some()
+        && item.recurrence_master_id.is_none()
+        && item.recurrence_tz_mode.is_none()
+        && matches!(item.time_mode, TimeMode::FixedUtc { .. })
+    {
+        item.recurrence_tz_mode = Some(default);
+    }
+}
+
+fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>), CoreError> {
+    let Working {
+        items,
+        layers,
+        prefs,
+    } = w;
     match cmd {
         Command::CreateItem { mut item } => {
             if item.id.trim().is_empty() {
@@ -664,6 +1037,9 @@ fn execute_command(
                 )));
             }
             validate_item(&item)?;
+            require_writable(layers, &item.calendar_id)?;
+            require_master_writable(items, layers, &item)?;
+            stamp_recurrence_mode(&mut item, prefs.default_recurrence_tz_mode);
             item.sync_state = dirty_sync_state(item.sync_state);
             let id = item.id.clone();
             let label = format!("Create \"{}\"", item.title);
@@ -675,6 +1051,13 @@ fn execute_command(
                 return Err(CoreError::ItemNotFound(item.id));
             };
             validate_item(&item)?;
+            require_writable(layers, &items[pos].calendar_id)?;
+            require_writable(layers, &item.calendar_id)?;
+            require_master_writable(items, layers, &item)?;
+            if items[pos].rrule.is_none() {
+                // Became a recurring series via this edit: it is "new" for the default.
+                stamp_recurrence_mode(&mut item, prefs.default_recurrence_tz_mode);
+            }
             item.sync_state = dirty_sync_state(item.sync_state);
             let id = item.id.clone();
             let label = format!("Update \"{}\"", item.title);
@@ -685,6 +1068,7 @@ fn execute_command(
             let Some(pos) = items.iter().position(|existing| existing.id == item_id) else {
                 return Err(CoreError::ItemNotFound(item_id));
             };
+            require_writable(layers, &items[pos].calendar_id)?;
             let removed = items.remove(pos);
             let label = format!("Delete \"{}\"", removed.title);
             let mut affected = vec![item_id.clone()];
@@ -707,6 +1091,7 @@ fn execute_command(
             let Some(existing) = items.iter_mut().find(|item| item.id == item_id) else {
                 return Err(CoreError::ItemNotFound(item_id));
             };
+            require_writable(layers, &existing.calendar_id)?;
             if existing.rrule.is_some()
                 && !existing.is_cancelled
                 && matches!(time_mode, TimeMode::Unscheduled)
@@ -745,6 +1130,7 @@ fn execute_command(
                 let Some(pos) = items.iter().position(|item| item.id == *id) else {
                     return Err(CoreError::ItemNotFound(id.clone()));
                 };
+                require_writable(layers, &items[pos].calendar_id)?;
                 let shifted = shift_time_mode(&items[pos].time_mode, delta_min)?;
                 planned.push((pos, shifted));
             }
@@ -754,8 +1140,72 @@ fn execute_command(
                 items[pos].sync_state = dirty_sync_state(items[pos].sync_state);
             }
 
-            let label = format!("Shift {} item(s) by {:+}m", unique_ids.len(), delta_min);
+            let label = format!(
+                "Shift {} by {:+}m",
+                count_items(unique_ids.len()),
+                delta_min
+            );
             Ok((label, unique_ids))
+        }
+        Command::SetPreferences { preferences } => {
+            *prefs = preferences;
+            Ok(("Change sync & timezone preferences".to_string(), Vec::new()))
+        }
+        Command::UpsertLayer { layer } => {
+            validate_layer(&layer)?;
+            let label = format!("Update layer \"{}\"", layer.name);
+            match layers.iter_mut().find(|l| l.id == layer.id) {
+                Some(existing) => *existing = layer,
+                None => layers.push(layer),
+            }
+            Ok((label, Vec::new()))
+        }
+        Command::DeleteLayer { layer_id, cascade } => {
+            let stored = layers.iter().position(|l| l.id == layer_id);
+            let in_layer: Vec<String> = items
+                .iter()
+                .filter(|i| i.calendar_id == layer_id)
+                .map(|i| i.id.clone())
+                .collect();
+            if stored.is_none() && in_layer.is_empty() {
+                return Err(CoreError::LayerNotFound(layer_id));
+            }
+            if !in_layer.is_empty() && !cascade {
+                return Err(CoreError::InvalidCommand(format!(
+                    "layer {layer_id} still has {}; delete them first or use cascade",
+                    count_items(in_layer.len())
+                )));
+            }
+            let name = match stored {
+                Some(pos) => layers.remove(pos).name,
+                None => implicit_layer(items, &layer_id).name,
+            };
+            items.retain(|i| i.calendar_id != layer_id);
+            Ok((format!("Delete layer \"{name}\""), in_layer))
+        }
+        Command::SetLayerSubscription {
+            layer_id,
+            subscription,
+        } => {
+            if let Some(over) = &subscription.color_override {
+                if !is_hex_color(over) {
+                    return Err(CoreError::InvalidLayer(format!(
+                        "invalid colour `{over}` (expected #RRGGBB)"
+                    )));
+                }
+            }
+            let pos = match layers.iter().position(|l| l.id == layer_id) {
+                Some(pos) => pos,
+                None => {
+                    if !items.iter().any(|i| i.calendar_id == layer_id) {
+                        return Err(CoreError::LayerNotFound(layer_id));
+                    }
+                    layers.push(implicit_layer(items, &layer_id));
+                    layers.len() - 1
+                }
+            };
+            layers[pos].subscription = subscription;
+            Ok((format!("Update layer \"{}\" display", layers[pos].name), Vec::new()))
         }
     }
 }
@@ -786,6 +1236,8 @@ mod tests {
             color_hex: None,
             sync_state,
             import_source: None,
+            origin_tz: None,
+            recurrence_tz_mode: None,
         }
     }
 
@@ -859,7 +1311,8 @@ mod tests {
 
         assert_eq!(res.affected_ids, vec!["ev-1", "ev-2", "ev-3"]);
         assert_eq!(res.pending_sync_deadline_ms, Some(now_ms + 5000));
-        assert_eq!(res.pending_sync_count, 3);
+        // ev-2 is LocalOnly: its edit is shifted but never queued (default `sync_local_only_items = false`).
+        assert_eq!(res.pending_sync_count, 2);
         assert!(res.can_undo);
         assert!(!res.can_redo);
 
@@ -916,18 +1369,19 @@ mod tests {
         // Redo re-applies shifted items and re-arms 5s sync debounce!
         let redo_time = now_ms + 3_000;
         let redo_res = engine.redo(redo_time).expect("redo succeeds");
-        assert_eq!(redo_res.pending_sync_count, 3);
+        assert_eq!(redo_res.pending_sync_count, 2);
         assert_eq!(redo_res.pending_sync_deadline_ms, Some(redo_time + 5000));
         assert!(redo_res.can_undo);
         assert!(!redo_res.can_redo);
 
         // Flush before deadline -> empty
         assert!(engine.flush_due_sync(redo_time + 4999).is_empty());
-        assert_eq!(engine.pending_sync_count(), 3);
+        assert_eq!(engine.pending_sync_count(), 2);
 
-        // Flush at deadline -> emits 3 Upserts and transitions PendingPush -> Clean (LocalOnly stays LocalOnly)
+        // Flush at deadline -> emits 2 Upserts and transitions PendingPush -> Clean (LocalOnly is never flushed)
         let flushed = engine.flush_due_sync(redo_time + 5000);
-        assert_eq!(flushed.len(), 3);
+        assert_eq!(flushed.len(), 2);
+        assert!(flushed.iter().all(|op| op.item_id != "ev-2"));
         assert!(flushed.iter().all(|op| op.kind == SyncOperationKind::Upsert));
         assert_eq!(engine.pending_sync_count(), 0);
         assert_eq!(engine.get_item("ev-1").unwrap().sync_state, SyncState::Clean);

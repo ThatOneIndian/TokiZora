@@ -179,6 +179,8 @@ mod tests {
             color_hex: None,
             sync_state: SyncState::LocalOnly,
             import_source: None,
+            origin_tz: None,
+            recurrence_tz_mode: None,
         }
     }
 

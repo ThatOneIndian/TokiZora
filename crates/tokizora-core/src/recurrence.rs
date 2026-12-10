@@ -4,7 +4,7 @@ use jiff::civil::{Date, DateTime, Time, Weekday};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Span, Timestamp};
 
-use crate::model::{CalendarItem, CoreError, TimeMode};
+use crate::model::{CalendarItem, CoreError, RecurrenceTzMode, TimeMode};
 
 const MAX_OCCURRENCE_ITERATIONS: usize = 10_000;
 const MAX_EMPTY_PERIODS: usize = 20_000;
@@ -86,6 +86,15 @@ pub fn expand_for_visible_range(
 }
 
 /// Expands recurring items within `[window_start, window_end]` (inclusive civil dates in `view_tz`).
+///
+/// Zone a recurring `FixedUtc` master expands in:
+/// * `origin_tz` set and effective mode `Origin` (item mode, else `Origin`): the origin zone.
+/// * `origin_tz` set and mode `FollowCurrent`: `view_tz` (an RRULE `TZID=` prefix is ignored).
+/// * `origin_tz` unset (legacy): the RRULE `TZID=` prefix if present, else `view_tz`.
+///
+/// The engine's `default_recurrence_tz_mode` preference is applied only when an item is created
+/// (stamped into `recurrence_tz_mode`), never at expansion time, so changing it never moves
+/// existing occurrences.
 pub fn expand_items_in_window(
     items: &[CalendarItem],
     window_start: Date,
@@ -141,7 +150,17 @@ pub fn expand_items_in_window(
                 .get(&item.id)
                 .map(Vec::as_slice)
                 .unwrap_or(&[]);
-            expand_master(item, &rule, master_overrides, window_start, window_end, &tz, &mut result)?;
+            let origin_tz = master_origin_tz(item)?;
+            expand_master(
+                item,
+                &rule,
+                master_overrides,
+                window_start,
+                window_end,
+                &tz,
+                origin_tz,
+                &mut result,
+            )?;
         } else if let Some(master_id) = &item.recurrence_master_id {
             // If this override belongs to a master in `items`, `expand_master` handles it.
             // If its master is absent, preserve non-cancelled override if it overlaps the window.
@@ -353,6 +372,26 @@ fn exceeds_until(occ: &GeneratedOccurrence, until: &UntilBound, tz: &TimeZone) -
     }
 }
 
+/// The zone a `FixedUtc` master is anchored to (`Origin` mode with a valid `origin_tz`), if any.
+fn master_origin_tz(master: &CalendarItem) -> Result<Option<TimeZone>, CoreError> {
+    let Some(name) = master.origin_tz.as_deref() else {
+        return Ok(None);
+    };
+    if !matches!(master.time_mode, TimeMode::FixedUtc { .. }) {
+        return Ok(None);
+    }
+    let mode = master.recurrence_tz_mode.unwrap_or(RecurrenceTzMode::Origin);
+    if mode != RecurrenceTzMode::Origin {
+        return Ok(None);
+    }
+    TimeZone::get(name)
+        .map(Some)
+        .map_err(|e| CoreError::InvalidTimeZone(format!("{name}: {e}")))
+}
+
+/// Zone the master's series is generated in. `FollowCurrent` masters with an `origin_tz` ignore
+/// any RRULE `TZID=` prefix; legacy masters (no `origin_tz`) keep the prefix-or-view behaviour.
+#[allow(clippy::too_many_arguments)]
 fn expand_master(
     master: &CalendarItem,
     rule: &ParsedRRule,
@@ -360,9 +399,19 @@ fn expand_master(
     window_start: Date,
     window_end: Date,
     view_tz: &TimeZone,
+    origin_tz: Option<TimeZone>,
     out: &mut Vec<CalendarItem>,
 ) -> Result<(), CoreError> {
-    let rule_tz = rule.tzid.as_ref().unwrap_or(view_tz);
+    let anchored_follow = master.origin_tz.is_some()
+        && matches!(master.time_mode, TimeMode::FixedUtc { .. })
+        && origin_tz.is_none();
+    let rule_tz = if let Some(tz) = origin_tz.as_ref() {
+        tz
+    } else if anchored_follow {
+        view_tz
+    } else {
+        rule.tzid.as_ref().unwrap_or(view_tz)
+    };
     let timing = build_master_timing(master, rule_tz)?;
     let (master_date, duration_days) = match &timing {
         MasterTiming::FixedUtc {
@@ -1281,6 +1330,8 @@ mod tests {
             color_hex: None,
             sync_state: SyncState::LocalOnly,
             import_source: None,
+            origin_tz: None,
+            recurrence_tz_mode: None,
         }
     }
 

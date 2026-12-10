@@ -391,6 +391,9 @@ fn build_projected_timed_item(
         recovery_wing,
         has_buffer_conflict: false,
         has_core_conflict: false,
+        layer_color: None,
+        read_only: false,
+        busy_only: false,
     }
 }
 
@@ -476,6 +479,8 @@ mod tests {
             color_hex: None,
             sync_state: SyncState::LocalOnly,
             import_source: None,
+            origin_tz: None,
+            recurrence_tz_mode: None,
         }
     }
 
@@ -731,6 +736,8 @@ mod tests {
             color_hex: None,
             sync_state: SyncState::LocalOnly,
             import_source: None,
+            origin_tz: None,
+            recurrence_tz_mode: None,
         };
         let all_day_holiday = CalendarItem {
             id: "ad-1".to_string(),

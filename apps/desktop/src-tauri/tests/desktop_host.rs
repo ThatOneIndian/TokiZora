@@ -52,6 +52,8 @@ fn sample_floating_dinner() -> CalendarItem {
         color_hex: Some("#64D2C5".into()),
         sync_state: SyncState::LocalOnly,
         import_source: None,
+        origin_tz: None,
+        recurrence_tz_mode: None,
     }
 }
 
@@ -79,6 +81,8 @@ fn sample_synced_meeting() -> CalendarItem {
         color_hex: Some("#7C9EF8".into()),
         sync_state: SyncState::Clean,
         import_source: None,
+        origin_tz: None,
+        recurrence_tz_mode: None,
     }
 }
 

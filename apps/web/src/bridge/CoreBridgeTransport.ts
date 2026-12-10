@@ -2,7 +2,9 @@ import type {
   CalendarItem,
   Command,
   EngineMutationResult,
+  EnginePreferences,
   EngineSnapshot,
+  Layer,
   ParsedQuickAdd,
   PendingSyncOperation,
   ProjectedDay,
@@ -28,17 +30,27 @@ export interface CoreBridgeTransportShape<
 > {
   // Reads
   getVersion(): TransportResult<Mode, string>;
+  /** `includeHiddenLayers` also projects layers hidden from home (single-layer views). */
   projectDay(
     dateStr: string,
     viewTz: string,
     quietHours?: QuietHoursConfig | null,
+    includeHiddenLayers?: boolean,
   ): TransportResult<Mode, ProjectedDay>;
   projectRange(
     startDate: string,
     endDate: string,
     viewTz: string,
     quietHours?: QuietHoursConfig | null,
+    includeHiddenLayers?: boolean,
   ): TransportResult<Mode, ProjectedRange>;
+  /** Stored layers plus implicit ones (calendar ids used by items without a stored layer). */
+  listLayers(): TransportResult<Mode, Layer[]>;
+  /**
+   * Engine preferences (`syncLocalOnlyItems`, `defaultRecurrenceTzMode`). Change them with the
+   * reversible `{ kind: 'setPreferences' }` command; distinct from host `UserPreferences`.
+   */
+  getEnginePreferences(): TransportResult<Mode, EnginePreferences>;
   listItems(): TransportResult<Mode, CalendarItem[]>;
   listUnscheduled(): TransportResult<Mode, CalendarItem[]>;
   getItem(itemId: string): TransportResult<Mode, CalendarItem | null>;
@@ -97,6 +109,8 @@ export const CORE_BRIDGE_TRANSPORT_METHODS = [
   'projectRange',
   'listItems',
   'listUnscheduled',
+  'listLayers',
+  'getEnginePreferences',
   'getItem',
   'parseQuickAdd',
   'applyCommand',

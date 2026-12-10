@@ -4,7 +4,11 @@ use serde_json::json;
 use tokizora_core::*;
 
 fn item(id: &str, kind: &str, tm: serde_json::Value) -> CalendarItem {
-    serde_json::from_value(json!({"id": id, "kind": kind, "title": id, "timeMode": tm})).unwrap()
+    // Synced (`clean`) fixtures: LocalOnly items are never queued by default.
+    serde_json::from_value(
+        json!({"id": id, "kind": kind, "title": id, "timeMode": tm, "syncState": "clean"}),
+    )
+    .unwrap()
 }
 
 fn floating(id: &str, start: &str, end: &str) -> CalendarItem {
@@ -263,7 +267,7 @@ fn dispatch_json_roundtrip_matches_direct_calls() {
     let create = json!({
         "method": "applyCommand",
         "command": {"kind":"createItem","item":{
-            "id":"d","kind":"event","title":"Dinner",
+            "id":"d","kind":"event","title":"Dinner","syncState":"clean",
             "timeMode":{"kind":"floatingLocal","startLocal":"2026-04-10T19:00:00","endLocal":"2026-04-10T20:00:00"}}}
     });
     let out: serde_json::Value =
