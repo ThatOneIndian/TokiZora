@@ -782,7 +782,7 @@ fn delete_layer_rejects_non_empty_unless_cascade_and_cascade_is_undoable() {
     // Leaving a read-only shared layer removes the local copy (allowed even for viewers).
     let r = e.apply(Command::DeleteLayer { layer_id: "trip".into(), cascade: true }, 2).unwrap();
     assert_eq!(r.affected_ids, vec!["x"]);
-    assert_eq!(r.pending_sync_count, 1, "removed synced items queue a delete");
+    assert_eq!(r.pending_sync_count, 0, "leaving a read-only layer is local only: no remote deletes");
     assert!(e.get_item("x").is_none());
     assert!(e.list_layers().iter().all(|l| l.id != "trip"));
     e.undo(3).unwrap();

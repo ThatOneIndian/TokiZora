@@ -140,13 +140,13 @@ impl TokizoraEngine {
             affected_ids: affected_ids.clone(),
             before_items,
             after_items: self.items.clone(),
-            before_layers,
+            before_layers: before_layers.clone(),
             after_layers: self.layers.clone(),
             before_prefs,
             after_prefs: self.prefs.clone(),
         });
 
-        self.enqueue_baselines(baselines, now_ms);
+        self.enqueue_baselines(baselines, now_ms, &before_layers);
         self.reconcile_pending_sync(&affected_ids, now_ms);
 
         Ok(self.mutation_result(undo_label, affected_ids))
@@ -263,9 +263,9 @@ impl TokizoraEngine {
             entry.before_items,
             &entry.affected_ids,
         );
-        self.layers = entry.before_layers;
+        let prev_layers = std::mem::replace(&mut self.layers, entry.before_layers);
         self.prefs = entry.before_prefs;
-        self.enqueue_baselines(baselines, now_ms);
+        self.enqueue_baselines(baselines, now_ms, &prev_layers);
         self.reconcile_pending_sync(&entry.affected_ids, now_ms);
 
         Some(self.mutation_result(entry.undo_label, entry.affected_ids))
@@ -279,9 +279,9 @@ impl TokizoraEngine {
             entry.after_items,
             &entry.affected_ids,
         );
-        self.layers = entry.after_layers;
+        let prev_layers = std::mem::replace(&mut self.layers, entry.after_layers);
         self.prefs = entry.after_prefs;
-        self.enqueue_baselines(baselines, now_ms);
+        self.enqueue_baselines(baselines, now_ms, &prev_layers);
         self.reconcile_pending_sync(&entry.affected_ids, now_ms);
 
         Some(self.mutation_result(entry.undo_label, entry.affected_ids))
@@ -530,6 +530,9 @@ impl TokizoraEngine {
         for day in &mut range.days {
             self.annotate_day(day);
         }
+        for item in &mut range.context_ribbons {
+            self.scrub_busy_zone_hints(item);
+        }
         Ok(range)
     }
 
@@ -562,11 +565,28 @@ impl TokizoraEngine {
         Cow::Owned(out)
     }
 
+    /// Strips zone hints (`origin_tz`, floating `origin_tz`) from projected items of `free_busy`
+    /// layers: they reveal where the owner is/was. Done after expansion, which still needs them.
+    fn scrub_busy_zone_hints(&self, item: &mut CalendarItem) {
+        if self.layer(&item.calendar_id).and_then(Layer::my_role) != Some(LayerRole::FreeBusy) {
+            return;
+        }
+        item.origin_tz = None;
+        item.recurrence_tz_mode = None;
+        if let TimeMode::FloatingLocal { origin_tz, .. } = &mut item.time_mode {
+            *origin_tz = None;
+        }
+    }
+
     fn annotate_day(&self, day: &mut ProjectedDay) {
         if self.layers.is_empty() {
             return;
         }
+        for item in day.all_day_items.iter_mut().chain(day.context_ribbons.iter_mut()) {
+            self.scrub_busy_zone_hints(item);
+        }
         for timed in &mut day.timed_items {
+            self.scrub_busy_zone_hints(&mut timed.item);
             if let Some(layer) = self.layer(&timed.item.calendar_id) {
                 timed.layer_color = layer.effective_color().map(str::to_string);
                 timed.read_only = !layer.is_writable();
@@ -596,9 +616,31 @@ impl TokizoraEngine {
             .collect()
     }
 
-    /// Queues the given ids (state already committed), skipping suppressed local-only items.
-    fn enqueue_baselines(&mut self, baselines: Vec<(String, Option<CalendarItem>)>, now_ms: i64) {
+    /// Queues the given ids (state already committed), skipping suppressed local-only items and
+    /// items of read-only (viewer / free_busy) layers: those are someone else's data, so removing
+    /// the layer locally ("unsubscribe") must never push deletes upstream. `prev_layers` is the
+    /// layer set from before the mutation (a deleted layer only exists there).
+    fn enqueue_baselines(
+        &mut self,
+        baselines: Vec<(String, Option<CalendarItem>)>,
+        now_ms: i64,
+        prev_layers: &[Layer],
+    ) {
         for (id, baseline) in baselines {
+            let calendar_id = self
+                .get_item(&id)
+                .or(baseline.as_ref())
+                .map(|i| i.calendar_id.as_str());
+            if let Some(cal) = calendar_id {
+                let read_only = |layers: &[Layer]| {
+                    layer_of(layers, cal)
+                        .and_then(Layer::my_role)
+                        .is_some_and(|r| !r.can_write())
+                };
+                if read_only(&self.layers) || read_only(prev_layers) {
+                    continue;
+                }
+            }
             if !self.prefs.sync_local_only_items
                 && is_local_only(self.get_item(&id).or(baseline.as_ref()))
             {
