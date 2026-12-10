@@ -1153,7 +1153,13 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
         }
         Command::UpsertLayer { layer } => {
             validate_layer(&layer)?;
-            let label = format!("Update layer \"{}\"", layer.name);
+            let is_new = !layers.iter().any(|l| l.id == layer.id)
+                && !items.iter().any(|i| i.calendar_id == layer.id);
+            let label = format!(
+                "{} calendar \"{}\"",
+                if is_new { "Create" } else { "Update" },
+                layer.name
+            );
             match layers.iter_mut().find(|l| l.id == layer.id) {
                 Some(existing) => *existing = layer,
                 None => layers.push(layer),
