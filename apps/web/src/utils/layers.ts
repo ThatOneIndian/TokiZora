@@ -408,3 +408,20 @@ export function isNoopPreferencePatch(
 export function recurrenceModeLabel(mode: RecurrenceTzMode): string {
   return mode === 'followCurrent' ? 'Current location' : 'Origin timezone';
 }
+
+/**
+ * Engine undo labels quote the layer's stored name, which for implicit layers is the raw id
+ * (e.g. `"tokizora-local"`). Replace such quoted ids with the friendly display name.
+ */
+export function friendlyUndoLabel(
+  label: string,
+  layers: ReadonlyArray<Pick<Layer, 'id' | 'name' | 'sharing'>>,
+): string {
+  let out = label;
+  for (const layer of layers) {
+    const friendly = layerDisplayName(layer);
+    if (friendly === layer.name) continue;
+    out = out.split(`"${layer.name}"`).join(`"${friendly}"`);
+  }
+  return out;
+}

@@ -1187,7 +1187,7 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
                 None => implicit_layer(items, &layer_id).name,
             };
             items.retain(|i| i.calendar_id != layer_id);
-            Ok((format!("Delete layer \"{name}\""), in_layer))
+            Ok((format!("Delete calendar \"{name}\""), in_layer))
         }
         Command::SetLayerSubscription {
             layer_id,
@@ -1211,7 +1211,7 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
                 }
             };
             layers[pos].subscription = subscription;
-            Ok((format!("Update layer \"{}\" display", layers[pos].name), Vec::new()))
+            Ok((format!("Update calendar \"{}\" display", layers[pos].name), Vec::new()))
         }
     }
 }

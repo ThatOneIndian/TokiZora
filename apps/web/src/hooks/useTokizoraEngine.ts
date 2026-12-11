@@ -24,7 +24,12 @@ import { computeToastExpiryMs } from '../utils/toast';
 import { describeEngineError } from '../utils/engineErrors';
 import { runIcsImport, type IcsFileLike, type ImportReport } from '../utils/icsImport';
 import { stampOriginTz } from '../utils/recurrenceTz';
-import { isNoopPreferencePatch, patchSubscription, setPreferencesCommand } from '../utils/layers';
+import {
+  friendlyUndoLabel,
+  isNoopPreferencePatch,
+  patchSubscription,
+  setPreferencesCommand,
+} from '../utils/layers';
 import { createDemoSeed, getAnchorDateString } from '../data/seed';
 import {
   addDays,
@@ -428,6 +433,8 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     layers,
     enginePreferences,
   } = viewSnapshot;
+  const layersRef = useRef<Layer[]>(layers);
+  layersRef.current = layers;
 
   // On web, flush due sync operations right after the 5-second grace deadline expires.
   // On Tauri desktop, the Rust DebounceHandle owns the timer and emits `tokizora://sync-flushed`.
@@ -483,7 +490,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     setImportReport(null);
     setActiveToast({
       id: createItemId('toast'),
-      undoLabel: res.undoLabel,
+      undoLabel: friendlyUndoLabel(res.undoLabel, layersRef.current),
       affectedCount: res.affectedIds.length,
       deadlineMs: res.pendingSyncDeadlineMs,
       createdAtMs: now,
@@ -843,7 +850,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
         setImportReport(null);
         setActiveToast({
           id: createItemId('toast'),
-          undoLabel: `Undid: ${res.undoLabel}`,
+          undoLabel: `Undid: ${friendlyUndoLabel(res.undoLabel, layersRef.current)}`,
           affectedCount: res.affectedIds.length,
           deadlineMs: res.pendingSyncDeadlineMs,
           createdAtMs: Date.now(),
