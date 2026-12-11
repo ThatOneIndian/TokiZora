@@ -24,6 +24,8 @@ export {
 export {
   applyPreferencesPatch,
   resolveInitialPreferences,
+  SNAPSHOT_BACKUP_KEY_PREFIX,
+  type StartupRecovery,
 } from './preferences';
 export {
   CoreBridge,

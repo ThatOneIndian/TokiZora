@@ -290,6 +290,14 @@ export interface EngineSnapshot {
   items: CalendarItem[];
   layers?: Layer[];
   preferences?: EnginePreferences | null;
+  /** Persisted 5s sync-debounce queue (omitted when empty). */
+  pendingSync?: PersistedPendingSync[];
+}
+
+export interface PersistedPendingSync {
+  itemId: string;
+  baseline?: CalendarItem | null;
+  deadlineMs: number;
 }
 
 export type EngineRequest =

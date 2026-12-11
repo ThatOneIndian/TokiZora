@@ -153,11 +153,11 @@ fn layers_preferences_and_new_item_fields_persist_across_restart_with_undo_redo(
                 4_000,
             )
             .unwrap();
-        expected_json = state.engine.read().unwrap().export_snapshot_json().unwrap();
+        expected_json = state.engine.read().unwrap().calendar_snapshot_json().unwrap();
 
         // Restart: everything (layers incl. sharing JSON, subscription, prefs, item fields) is back.
         let reloaded = DesktopState::from_connection_default(db::open_db(&path).unwrap()).unwrap();
-        assert_eq!(reloaded.engine.read().unwrap().export_snapshot_json().unwrap(), expected_json);
+        assert_eq!(reloaded.engine.read().unwrap().calendar_snapshot_json().unwrap(), expected_json);
         {
             let engine = reloaded.engine.read().unwrap();
             let ny = engine.get_item("ny").unwrap();
@@ -173,10 +173,10 @@ fn layers_preferences_and_new_item_fields_persist_across_restart_with_undo_redo(
         // Undo (layer subscription) is persisted even though it affects no item rows.
         let (undone, _) = state.undo_inner(5_000).unwrap();
         assert!(undone.is_some());
-        after_undo_json = state.engine.read().unwrap().export_snapshot_json().unwrap();
+        after_undo_json = state.engine.read().unwrap().calendar_snapshot_json().unwrap();
         assert_ne!(after_undo_json, expected_json);
         let reloaded = DesktopState::from_connection_default(db::open_db(&path).unwrap()).unwrap();
-        assert_eq!(reloaded.engine.read().unwrap().export_snapshot_json().unwrap(), after_undo_json);
+        assert_eq!(reloaded.engine.read().unwrap().calendar_snapshot_json().unwrap(), after_undo_json);
         // Undo the preference change too: the legacy default is stored again, then redo.
         state.undo_inner(6_000).unwrap();
         let reloaded = DesktopState::from_connection_default(db::open_db(&path).unwrap()).unwrap();
@@ -184,7 +184,7 @@ fn layers_preferences_and_new_item_fields_persist_across_restart_with_undo_redo(
         state.redo_inner(7_000).unwrap();
         state.redo_inner(8_000).unwrap();
         let reloaded = DesktopState::from_connection_default(db::open_db(&path).unwrap()).unwrap();
-        assert_eq!(reloaded.engine.read().unwrap().export_snapshot_json().unwrap(), expected_json);
+        assert_eq!(reloaded.engine.read().unwrap().calendar_snapshot_json().unwrap(), expected_json);
 
         // Role enforcement survives the restart and a rejected command writes nothing.
         let hidden_item = item(json!({
@@ -195,7 +195,7 @@ fn layers_preferences_and_new_item_fields_persist_across_restart_with_undo_redo(
             .apply_command_inner(Command::CreateItem { item: hidden_item }, 9_000)
             .unwrap_err();
         assert_eq!(err.kind, "layerReadOnly");
-        assert_eq!(reloaded.engine.read().unwrap().export_snapshot_json().unwrap(), expected_json);
+        assert_eq!(reloaded.engine.read().unwrap().calendar_snapshot_json().unwrap(), expected_json);
     }
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
@@ -294,7 +294,7 @@ fn ipc_parity_layers_prefs_and_projection_match_direct_core_and_replace_all_pers
         assert_eq!(db::load_layers(&db).unwrap(), snapshot.layers);
         assert_eq!(db::load_engine_preferences(&db).unwrap(), snapshot.preferences.clone().unwrap_or_default());
     }
-    assert_eq!(fresh.engine.read().unwrap().export_snapshot_json().unwrap(), direct.export_snapshot_json().unwrap());
+    assert_eq!(fresh.engine.read().unwrap().calendar_snapshot_json().unwrap(), direct.calendar_snapshot_json().unwrap());
 }
 
 // ------------------------------------------------------------------ QA adversarial
@@ -413,4 +413,18 @@ fn qa_stamped_recurrence_mode_persists_and_pref_flip_after_restart_moves_nothing
         .unwrap();
     assert_eq!(before, after);
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+/// Desktop keeps its sync queue in the SQLite outbox, not the engine snapshot, so reload
+/// comparisons look at persisted calendar data only.
+trait CalendarSnapshotJson {
+    fn calendar_snapshot_json(&self) -> Result<String, serde_json::Error>;
+}
+
+impl CalendarSnapshotJson for tokizora_core::TokizoraEngine {
+    fn calendar_snapshot_json(&self) -> Result<String, serde_json::Error> {
+        let mut snapshot = self.export_snapshot();
+        snapshot.pending_sync.clear();
+        serde_json::to_string(&snapshot)
+    }
 }

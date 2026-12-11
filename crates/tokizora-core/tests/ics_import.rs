@@ -391,6 +391,7 @@ fn syncing_engine() -> TokizoraEngine {
         version: 1,
         items: Vec::new(),
         layers: Vec::new(),
+        pending_sync: Vec::new(),
         preferences: Some(EnginePreferences {
             sync_local_only_items: true,
             ..Default::default()

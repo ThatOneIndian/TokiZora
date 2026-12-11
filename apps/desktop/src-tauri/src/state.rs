@@ -26,6 +26,8 @@ impl DesktopState {
             items: db::load_items(&conn)?,
             layers: db::load_layers(&conn)?,
             preferences: Some(db::load_engine_preferences(&conn)?),
+            // Desktop persists its queue in the SQLite outbox, not in the snapshot.
+            pending_sync: Vec::new(),
         });
         Ok(Self {
             engine: RwLock::new(engine),

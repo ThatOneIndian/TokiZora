@@ -397,7 +397,7 @@ fn create_validates_origin_tz_and_undo_redo_restore_the_series() {
     e.apply(Command::UpdateItem { item: upd }, 2).unwrap();
     assert_eq!(occurrences(&e, "2026-03-09", "2026-03-09", "Asia/Tokyo")[0].1, "23:00");
     e.undo(3).unwrap();
-    assert_eq!(e.export_snapshot(), before);
+    assert_eq!(without_queue(e.export_snapshot()), without_queue(before.clone()));
     assert_eq!(occurrences(&e, "2026-03-09", "2026-03-09", "Asia/Tokyo")[0].1, "22:00");
     e.redo(4).unwrap();
     assert_eq!(occurrences(&e, "2026-03-09", "2026-03-09", "Asia/Tokyo")[0].1, "23:00");
@@ -788,7 +788,7 @@ fn delete_layer_rejects_non_empty_unless_cascade_and_cascade_is_undoable() {
         e.apply(Command::DeleteLayer { layer_id: "trip".into(), cascade: false }, 1),
         Err(CoreError::InvalidCommand(m)) if m.contains("1 item")
     ));
-    assert_eq!(e.export_snapshot(), before);
+    assert_eq!(without_queue(e.export_snapshot()), without_queue(before.clone()));
     // Leaving a read-only shared layer removes the local copy (allowed even for viewers).
     let r = e.apply(Command::DeleteLayer { layer_id: "trip".into(), cascade: true }, 2).unwrap();
     assert_eq!(r.affected_ids, vec!["x"]);
@@ -796,7 +796,7 @@ fn delete_layer_rejects_non_empty_unless_cascade_and_cascade_is_undoable() {
     assert!(e.get_item("x").is_none());
     assert!(e.list_layers().iter().all(|l| l.id != "trip"));
     e.undo(3).unwrap();
-    assert_eq!(e.export_snapshot(), before);
+    assert_eq!(without_queue(e.export_snapshot()), without_queue(before.clone()));
     e.redo(4).unwrap();
     assert!(e.get_item("x").is_none());
 }
@@ -926,4 +926,10 @@ fn labels_are_pluralised() {
     assert_eq!(s.mutation.undo_label, "Import \"Solo\" (1 item)");
     let again = imp.import_ics(NY_ICS, &ImportIcsOptions::default(), 1).unwrap();
     assert_eq!(again.mutation.undo_label, "Import \"NY Standup\" (no changes)");
+}
+
+/// Undo re-arms the sync debounce at the undo time; compare persisted calendar data only.
+fn without_queue(mut snapshot: EngineSnapshot) -> EngineSnapshot {
+    snapshot.pending_sync.clear();
+    snapshot
 }

@@ -41,25 +41,25 @@
 - **Shared calendars (local model + UI):** layers with owner/editor/viewer/free_busy roles, per-layer show-on-home / colour / mute, read-only enforcement, redacted "Busy" blocks, "Create shared calendar" flow (e.g. Japan Trip); invites are marked "Sync coming soon".
 - **`.ics` import UI:** button + drag-and-drop, import summary with warnings and one-click Undo; Settings and Calendars sheets; pluralised "calendar"-worded undo labels.
 - **Schema:** [`0003_recurrence_tz_and_engine_prefs.sql`](../supabase/migrations/0003_recurrence_tz_and_engine_prefs.sql) (recurrence anchoring + `user_engine_preferences`, PG17-verified with 0001/0002).
-- **Tests:** 144 Rust workspace, 15 desktop, 195 web (vitest); clippy clean in both Rust workspaces.
+- **Web data safety:** saved data that can't be loaded (corrupt, or written by a newer version) is copied verbatim to `tokizora.v1.snapshot.backup.<ms>` and the app starts empty with a coral recovery notice, never the demo seed; if the backup can't be written, the session stops persisting so the original stays intact.
+- **Persistent sync queue:** `EngineSnapshot.pendingSync` carries the 5s debounce queue, so web keeps pending pushes across reloads (desktop keeps using its SQLite outbox).
+- **Tests:** 146 Rust workspace, 15 desktop, 200 web (vitest); clippy clean in both Rust workspaces.
 
 ---
 
 ## 2. Recommended Next (Prioritized Backlog)
 
 ### High Priority
-1. **Web data-loss guard:** the web transport re-seeds demo data when a stored snapshot fails to parse (e.g. an unknown future layer role). Back up the raw snapshot, show a recoverable error, and never overwrite silently.
-2. **Persist web pending-sync queue:** pending sync entries live only in memory on web and are lost on reload (desktop already persists its outbox).
-3. **Component/E2E test harness:** add jsdom/RTL or Playwright to cover the import summary sheet, busy/read-only card rendering, the inspector fluid-timezone toggle, Esc modal stacking, focus return, real file picker and drag-drop (currently logic tests + partial manual check only).
-4. **First-class occurrence commands in core:** `CancelOccurrence`, `ModifyOccurrence`, and "this and following" splits to replace web-side override synthesis in `occurrenceOps.ts`.
-5. **Resilient projection on legacy corrupt snapshots:** skip/flag individual corrupt `FloatingLocal` items in `project_day` instead of failing the whole day.
+1. **Component/E2E test harness:** add jsdom/RTL or Playwright to cover the import summary sheet, busy/read-only card rendering, the inspector fluid-timezone toggle, Esc modal stacking, focus return, real file picker and drag-drop (currently logic tests + partial manual check only).
+2. **First-class occurrence commands in core:** `CancelOccurrence`, `ModifyOccurrence`, and "this and following" splits to replace web-side override synthesis in `occurrenceOps.ts`.
+3. **Resilient projection on legacy corrupt snapshots:** skip/flag individual corrupt `FloatingLocal` items in `project_day` instead of failing the whole day.
 
 ### Medium Priority
-6. **Per-entry history diffs:** `CommandHistory` stores full snapshots (now including layers and prefs); switch to per-entry diffs for large calendars. Also: undoing a preference change does not recreate a pending entry dropped at flush while it was off (minor).
-7. **NLP grammar extensions:** `noon`/`midnight`, spaced `2 pm`, `90 min`/`2 hrs`, explicit years, warnings on impossible dates (`2/30`).
-8. **Offline fonts & zero-flash paint:** self-host Cormorant Garamond / Outfit / Noto Sans JP, inline pre-paint theme script, service worker for offline PWA.
-9. **Narrow-screen TopBar:** still 4 rows at 375px; move view and timezone controls into a compact header. Add modal focus traps and arrow-key card navigation.
-10. **CI:** run `wasm_node_test.mjs`, both Rust workspaces, and web tests on every push.
+4. **Per-entry history diffs:** `CommandHistory` stores full snapshots (now including layers and prefs); switch to per-entry diffs for large calendars. Also: undoing a preference change does not recreate a pending entry dropped at flush while it was off (minor).
+5. **NLP grammar extensions:** `noon`/`midnight`, spaced `2 pm`, `90 min`/`2 hrs`, explicit years, warnings on impossible dates (`2/30`).
+6. **Offline fonts & zero-flash paint:** self-host Cormorant Garamond / Outfit / Noto Sans JP, inline pre-paint theme script, service worker for offline PWA.
+7. **Narrow-screen TopBar:** still 4 rows at 375px; move view and timezone controls into a compact header. Add modal focus traps and arrow-key card navigation.
+8. **CI:** run `wasm_node_test.mjs`, both Rust workspaces, and web tests on every push.
 
 ---
 

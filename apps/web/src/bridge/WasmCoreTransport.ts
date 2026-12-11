@@ -24,7 +24,10 @@ import {
   resolveInitialPreferences,
   safeReadStorage,
   safeWriteStorage,
+  SNAPSHOT_BACKUP_KEY_PREFIX,
   SNAPSHOT_STORAGE_KEY,
+  type StartupRecovery,
+  tryWriteStorage,
   type StorageAdapter,
   type UserPreferences,
 } from './preferences';
@@ -91,15 +94,23 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
   private engine: WasmEngine;
   private readonly storage: StorageAdapter;
   private preferences: UserPreferences;
+  private readonly recovery: StartupRecovery | null;
 
   private constructor(
     engine: WasmEngine,
     storage: StorageAdapter,
     preferences: UserPreferences,
+    recovery: StartupRecovery | null = null,
   ) {
     this.engine = engine;
     this.storage = storage;
     this.preferences = preferences;
+    this.recovery = recovery;
+  }
+
+  /** Non-null when saved data existed but could not be loaded (see `StartupRecovery`). */
+  getStartupRecovery(): StartupRecovery | null {
+    return this.recovery ? { ...this.recovery } : null;
   }
 
   static async create(
@@ -113,8 +124,10 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
     const storage = options?.storage ?? createSafeBrowserStorage();
 
     let engine: WasmEngine | null = null;
+    let recovery: StartupRecovery | null = null;
     const rawSnapshot = safeReadStorage(storage, SNAPSHOT_STORAGE_KEY);
-    if (rawSnapshot) {
+    if (rawSnapshot !== null && rawSnapshot.trim() !== '') {
+      let reason = 'Saved calendar data is not in a format this version can read.';
       try {
         const parsedSnapshot = JSON.parse(rawSnapshot) as unknown;
         if (
@@ -125,12 +138,30 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
         ) {
           engine = WasmEngine.fromSnapshot(rawSnapshot);
         }
-      } catch {
+      } catch (error) {
         engine = null;
+        if (error instanceof Error && error.message) {
+          reason = error.message;
+        }
+      }
+
+      if (!engine) {
+        // Never replace real saved data with the demo seed: keep a verbatim backup and
+        // start empty. If the backup cannot be written, stop persisting this session so
+        // the original key is left untouched.
+        const backupKey = `${SNAPSHOT_BACKUP_KEY_PREFIX}${Date.now()}`;
+        const backedUp = tryWriteStorage(storage, backupKey, rawSnapshot);
+        recovery = {
+          reason,
+          backupKey: backedUp ? backupKey : null,
+          persistenceEnabled: backedUp,
+        };
+        engine = new WasmEngine([]);
       }
     }
 
     if (!engine) {
+      // First run (nothing saved yet): seed the demo calendar.
       const initialItems = options?.seedItems ?? createDemoSeed();
       engine = new WasmEngine(initialItems);
       safeWriteStorage(storage, SNAPSHOT_STORAGE_KEY, engine.exportSnapshotJson());
@@ -143,10 +174,13 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
       (tz) => isEngineSupportedTimeZone(bound, tz),
     );
 
-    return new WasmCoreTransport(engine, storage, preferences);
+    return new WasmCoreTransport(engine, storage, preferences, recovery);
   }
 
   private persistSnapshot(): void {
+    if (this.recovery && !this.recovery.persistenceEnabled) {
+      return;
+    }
     safeWriteStorage(
       this.storage,
       SNAPSHOT_STORAGE_KEY,

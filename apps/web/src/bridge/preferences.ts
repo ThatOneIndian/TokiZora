@@ -21,6 +21,31 @@ export interface StorageAdapter {
 
 export const SNAPSHOT_STORAGE_KEY = 'tokizora.v1.snapshot';
 export const PREFERENCES_STORAGE_KEY = 'tokizora.v1.preferences';
+/** Prefix for verbatim backups of a saved snapshot that could not be loaded. */
+export const SNAPSHOT_BACKUP_KEY_PREFIX = 'tokizora.v1.snapshot.backup.';
+
+/**
+ * Set when saved calendar data existed but could not be loaded at startup. The raw data is
+ * never overwritten silently: it is copied to `backupKey` first, and if that copy fails the
+ * transport stops writing the snapshot so the original stays intact.
+ */
+export interface StartupRecovery {
+  reason: string;
+  /** Storage key holding the untouched original, or null if it could not be copied. */
+  backupKey: string | null;
+  /** False when the backup failed: edits this session are kept in memory only. */
+  persistenceEnabled: boolean;
+}
+
+/** Returns true when the write landed (storage quota / private mode can reject it). */
+export function tryWriteStorage(storage: StorageAdapter, key: string, value: string): boolean {
+  try {
+    storage.setItem(key, value);
+    return storage.getItem(key) === value;
+  } catch {
+    return false;
+  }
+}
 
 export const MAX_SECONDARY_TIMEZONES = 3;
 

@@ -67,7 +67,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
   });
 
   describe('1. Corrupt Storage & Resilience', () => {
-    it('recovers cleanly from corrupt JSON and invalid structure in snapshot storage', async () => {
+    it('backs up corrupt snapshot storage instead of replacing it with the demo seed', async () => {
       for (const badSnapshot of ['{not valid json', '{"items":"bad"}', '{}', '[]', '123']) {
         const storage = createMemoryStorage({
           [SNAPSHOT_STORAGE_KEY]: badSnapshot,
@@ -76,16 +76,15 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
         const bridge = await createSeededBridge(storage);
         activeBridges.push(bridge);
 
-        const items = bridge.listItems();
-        expect(items.length).toBeGreaterThanOrEqual(15);
-        expect(items.some((item) => item.id === 'seed-tokyo-dinner')).toBe(true);
-
-        const persistedRaw = storage.getItem(SNAPSHOT_STORAGE_KEY);
-        expect(persistedRaw).not.toBeNull();
-        expect(persistedRaw).not.toBe(badSnapshot);
-        const parsed = JSON.parse(persistedRaw!);
-        expect(Array.isArray(parsed.items)).toBe(true);
-        expect(parsed.items.length).toBe(items.length);
+        // Never mixes demo data into (unreadable) real data.
+        expect(bridge.listItems()).toEqual([]);
+        const recovery = bridge.getStartupRecovery();
+        expect(recovery, badSnapshot).not.toBeNull();
+        expect(recovery!.persistenceEnabled).toBe(true);
+        expect(recovery!.backupKey).toMatch(/^tokizora\.v1\.snapshot\.backup\./);
+        expect(storage.getItem(recovery!.backupKey!)).toBe(badSnapshot);
+        // The original is untouched until the user makes a change.
+        expect(storage.getItem(SNAPSHOT_STORAGE_KEY)).toBe(badSnapshot);
       }
     });
 

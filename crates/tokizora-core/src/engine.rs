@@ -7,7 +7,7 @@ use jiff::Timestamp;
 
 use crate::commands::{
     dirty_sync_state, shift_time_mode, Command, CommandHistory, EngineMutationResult,
-    EngineSnapshot, HistoryEntry, PendingSyncOperation, SyncOperationKind, SYNC_GRACE_WINDOW_MS,
+    EngineSnapshot, HistoryEntry, PendingSyncOperation, PersistedPendingSync, SyncOperationKind, SYNC_GRACE_WINDOW_MS,
 };
 use crate::ics::{parse_ics, IcsImportSummary, ImportIcsOptions, ImportWarning};
 use crate::model::{
@@ -662,6 +662,15 @@ impl TokizoraEngine {
             items: self.items.clone(),
             layers: self.layers.clone(),
             preferences: (self.prefs != EnginePreferences::default()).then(|| self.prefs.clone()),
+            pending_sync: self
+                .pending_sync
+                .iter()
+                .map(|(item_id, entry)| PersistedPendingSync {
+                    item_id: item_id.clone(),
+                    baseline: entry.baseline.clone(),
+                    deadline_ms: entry.deadline_ms,
+                })
+                .collect(),
         }
     }
 
@@ -669,6 +678,20 @@ impl TokizoraEngine {
         let mut engine = Self::with_items(snapshot.items);
         engine.layers = snapshot.layers;
         engine.prefs = snapshot.preferences.unwrap_or_default();
+        engine.pending_sync = snapshot
+            .pending_sync
+            .into_iter()
+            .filter(|entry| !entry.item_id.is_empty())
+            .map(|entry| {
+                (
+                    entry.item_id,
+                    InternalPendingSync {
+                        baseline: entry.baseline,
+                        deadline_ms: entry.deadline_ms,
+                    },
+                )
+            })
+            .collect();
         engine
     }
 

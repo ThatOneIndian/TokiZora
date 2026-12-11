@@ -423,7 +423,7 @@ describe('snapshot persistence round trip after history operations (real path)',
     a.dispose();
   });
 
-  it('corrupt snapshots fall back to the seed instead of throwing', async () => {
+  it('corrupt snapshots never throw and never silently become the demo seed', async () => {
     const bad = [
       '{{{',
       'null',
@@ -436,7 +436,13 @@ describe('snapshot persistence round trip after history operations (real path)',
     for (const raw of bad) {
       const storage = createMemoryStorage({ [SNAPSHOT_STORAGE_KEY]: raw });
       const b = await CoreBridge.create({ wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
-      expect(b.listItems().length, raw).toBeGreaterThan(0);
+      const recovery = b.getStartupRecovery();
+      const seedIds = new Set(createDemoSeed(ANCHOR).map((i) => i.id));
+      expect(b.listItems().some((i) => seedIds.has(i.id)), raw).toBe(false);
+      if (recovery) {
+        expect(b.listItems(), raw).toEqual([]);
+        expect(storage.getItem(recovery.backupKey!), raw).toBe(raw);
+      }
       expect(() => b.projectRange(ANCHOR, '2026-12-13', DEFAULT_VIEW_TZ), raw).not.toThrow();
       b.dispose();
     }

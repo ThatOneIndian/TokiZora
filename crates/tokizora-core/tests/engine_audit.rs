@@ -67,7 +67,12 @@ fn deleting_recurring_master_cascades_to_overrides_and_undo_restores_everything(
     assert!(timed_starts(&engine, "2026-12-08", "UTC").is_empty());
 
     engine.undo(2).unwrap();
-    assert_eq!(engine.export_snapshot(), before);
+    // Undo re-arms the sync debounce at the undo time, so compare calendar data only.
+    let mut after = engine.export_snapshot();
+    let mut before = before;
+    after.pending_sync.clear();
+    before.pending_sync.clear();
+    assert_eq!(after, before);
     assert_eq!(
         timed_starts(&engine, "2026-12-08", "UTC"),
         vec![("o".to_string(), "11:00".to_string())]
@@ -318,4 +323,64 @@ fn dispatch_json_roundtrip_matches_direct_calls() {
         .dispatch_json(r#"{"method":"projectDay","date":"2026-04-10","viewTz":"Nope/Zone"}"#, 0)
         .unwrap_err();
     assert!(matches!(err, CoreError::InvalidTimeZone(_)));
+}
+
+#[test]
+fn pending_sync_queue_survives_snapshot_json_round_trip() {
+    let mut engine = TokizoraEngine::with_items(vec![floating(
+        "a",
+        "2026-12-08T09:00:00",
+        "2026-12-08T10:00:00",
+    )]);
+    let mut moved = engine.get_item("a").unwrap().clone();
+    moved.title = "renamed".into();
+    engine.apply(Command::UpdateItem { item: moved }, 1_000).unwrap();
+    engine
+        .apply(
+            Command::CreateItem {
+                item: floating("b", "2026-12-08T11:00:00", "2026-12-08T12:00:00"),
+            },
+            2_000,
+        )
+        .unwrap();
+    assert_eq!(engine.pending_sync_count(), 2);
+
+    let json = engine.export_snapshot_json().unwrap();
+    let mut reloaded = TokizoraEngine::from_snapshot_json(&json).unwrap();
+    assert_eq!(reloaded.pending_sync_count(), 2);
+    assert_eq!(reloaded.next_sync_deadline_ms(), Some(6_000));
+    assert_eq!(reloaded.pending_sync_operations(), engine.pending_sync_operations());
+
+    // Not yet due, then both flush once due, exactly like the original engine.
+    assert!(reloaded.flush_due_sync(5_999).is_empty());
+    let flushed = reloaded.flush_due_sync(7_000);
+    assert_eq!(flushed.len(), 2);
+    assert!(flushed.iter().all(|op| op.kind == SyncOperationKind::Upsert));
+    assert_eq!(reloaded.pending_sync_count(), 0);
+    assert!(!reloaded.export_snapshot_json().unwrap().contains("pendingSync"));
+}
+
+#[test]
+fn pending_delete_survives_reload_and_legacy_snapshots_load_without_queue() {
+    let mut engine = TokizoraEngine::with_items(vec![floating(
+        "gone",
+        "2026-12-08T09:00:00",
+        "2026-12-08T10:00:00",
+    )]);
+    engine
+        .apply(Command::DeleteItem { item_id: "gone".into() }, 0)
+        .unwrap();
+    let mut reloaded =
+        TokizoraEngine::from_snapshot_json(&engine.export_snapshot_json().unwrap()).unwrap();
+    let flushed = reloaded.flush_due_sync(10_000);
+    assert_eq!(flushed.len(), 1);
+    assert_eq!(flushed[0].item_id, "gone");
+    assert_eq!(flushed[0].kind, SyncOperationKind::Delete);
+
+    let legacy = r#"{"version":1,"items":[]}"#;
+    let legacy_engine = TokizoraEngine::from_snapshot_json(legacy).unwrap();
+    assert_eq!(legacy_engine.pending_sync_count(), 0);
+
+    let blank_id = r#"{"version":1,"items":[],"pendingSync":[{"itemId":"","deadlineMs":5}]}"#;
+    assert_eq!(TokizoraEngine::from_snapshot_json(blank_id).unwrap().pending_sync_count(), 0);
 }

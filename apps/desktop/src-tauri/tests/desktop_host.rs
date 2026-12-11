@@ -122,7 +122,7 @@ fn sqlite_persist_reload_and_undo_are_byte_identical() {
             .engine
             .read()
             .unwrap()
-            .export_snapshot_json()
+            .calendar_snapshot_json()
             .unwrap();
 
         // Reload from disk into a fresh DesktopState and compare snapshot JSON byte-for-byte.
@@ -132,7 +132,7 @@ fn sqlite_persist_reload_and_undo_are_byte_identical() {
             .engine
             .read()
             .unwrap()
-            .export_snapshot_json()
+            .calendar_snapshot_json()
             .unwrap();
         assert_eq!(reloaded_json, expected_json);
 
@@ -143,7 +143,7 @@ fn sqlite_persist_reload_and_undo_are_byte_identical() {
             .engine
             .read()
             .unwrap()
-            .export_snapshot_json()
+            .calendar_snapshot_json()
             .unwrap();
 
         let conn3 = db::open_db(&db_path).expect("reopen after undo");
@@ -153,7 +153,7 @@ fn sqlite_persist_reload_and_undo_are_byte_identical() {
                 .engine
                 .read()
                 .unwrap()
-                .export_snapshot_json()
+                .calendar_snapshot_json()
                 .unwrap(),
             expected_after_undo
         );
@@ -381,9 +381,9 @@ fn contract_parity_sequence_matches_direct_tokizora_core() {
             .engine
             .read()
             .unwrap()
-            .export_snapshot_json()
+            .calendar_snapshot_json()
             .unwrap(),
-        direct.export_snapshot_json().unwrap()
+        direct.calendar_snapshot_json().unwrap()
     );
 }
 
@@ -447,4 +447,18 @@ fn load_snapshot_roundtrips_and_sqlite_failure_rolls_back_engine() {
         .get_item("sync-meeting-1")
         .is_none());
     assert_eq!(state2.engine.read().unwrap().list_items().len(), 1);
+}
+
+/// Desktop keeps its sync queue in the SQLite outbox, not the engine snapshot, so reload
+/// comparisons look at persisted calendar data only.
+trait CalendarSnapshotJson {
+    fn calendar_snapshot_json(&self) -> Result<String, serde_json::Error>;
+}
+
+impl CalendarSnapshotJson for tokizora_core::TokizoraEngine {
+    fn calendar_snapshot_json(&self) -> Result<String, serde_json::Error> {
+        let mut snapshot = self.export_snapshot();
+        snapshot.pending_sync.clear();
+        serde_json::to_string(&snapshot)
+    }
 }

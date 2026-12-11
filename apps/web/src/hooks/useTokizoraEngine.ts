@@ -16,6 +16,7 @@ import {
   type ParsedQuickAdd,
   type ProjectedRange,
   type QuietHoursConfig,
+  type StartupRecovery,
   type ThemeMode,
   type UserPreferences,
   type ViewMode,
@@ -60,6 +61,24 @@ export interface ActiveToast {
   /** `error` toasts (Warm Coral) carry no Undo; they explain why nothing changed. */
   tone?: 'info' | 'error';
   detail?: string;
+}
+
+/** How long the saved-data recovery notice stays up (error toasts show no countdown). */
+export const RECOVERY_TOAST_VISIBLE_MS = 15_000;
+
+/** Coral notice shown when saved data could not be loaded and was backed up instead. */
+export function buildRecoveryToast(recovery: StartupRecovery, nowMs: number): ActiveToast {
+  return {
+    id: `toast-recovery-${nowMs}`,
+    undoLabel: "Couldn't open your saved calendar",
+    detail: recovery.persistenceEnabled
+      ? 'Your original data is kept safely in a backup. Starting with an empty calendar.'
+      : "Your original data was left untouched. Changes in this session won't be saved.",
+    tone: 'error',
+    affectedCount: 0,
+    deadlineMs: nowMs + RECOVERY_TOAST_VISIBLE_MS,
+    createdAtMs: nowMs,
+  };
 }
 
 export const DEFAULT_ENGINE_PREFERENCES: EnginePreferences = {
@@ -270,6 +289,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     let cancelled = false;
     let createdBridge: CoreBridge | null = null;
     let createdTransport: AsyncCoreBridgeTransport | null = null;
+    let startupRecovery: StartupRecovery | null = null;
 
     async function bootstrap(): Promise<void> {
       let transport: AsyncCoreBridgeTransport;
@@ -298,6 +318,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       } else {
         const instance = await CoreBridge.create();
         createdBridge = instance;
+        startupRecovery = instance.getStartupRecovery();
         transport = toAsyncTransport(instance);
         createdTransport = transport;
       }
@@ -338,6 +359,9 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       setPreferences(prefs);
       setViewSnapshot(initialSnap);
       setLoading(false);
+      if (startupRecovery) {
+        setActiveToast(buildRecoveryToast(startupRecovery, Date.now()));
+      }
     }
 
     bootstrap().catch((err: unknown) => {

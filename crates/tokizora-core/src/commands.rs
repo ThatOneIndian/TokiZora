@@ -108,6 +108,21 @@ pub struct EngineSnapshot {
     /// Engine preferences (omitted when all defaults; legacy snapshots load with defaults).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preferences: Option<EnginePreferences>,
+    /// Debounced sync queue, persisted so hosts without an outbox (web) keep pending
+    /// pushes across reloads. Omitted when empty; legacy snapshots load with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending_sync: Vec<PersistedPendingSync>,
+}
+
+/// One persisted entry of the engine's 5-second sync-debounce queue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersistedPendingSync {
+    pub item_id: String,
+    /// Pre-queue item state used for undo cancellation (`None` for newly created items).
+    #[serde(default)]
+    pub baseline: Option<CalendarItem>,
+    pub deadline_ms: i64,
 }
 
 /// Snapshot-based reversible history entry guaranteeing byte-identical Undo/Redo.

@@ -41,6 +41,7 @@ import {
   PREFERENCES_STORAGE_KEY,
   SNAPSHOT_STORAGE_KEY,
   createMemoryStorage,
+  type StartupRecovery,
   type StorageAdapter,
   type UserPreferences,
   type ViewMode,
@@ -138,6 +139,14 @@ export class CoreBridge {
 
   getVersion(): string {
     return this.active().getVersion();
+  }
+
+  /** Non-null when saved data could not be loaded at startup and was backed up instead. */
+  getStartupRecovery(): StartupRecovery | null {
+    const transport = this.active() as SyncCoreBridgeTransport & {
+      getStartupRecovery?: () => StartupRecovery | null;
+    };
+    return transport.getStartupRecovery?.() ?? null;
   }
 
   projectDay(
