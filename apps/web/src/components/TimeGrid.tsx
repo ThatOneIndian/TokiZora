@@ -36,6 +36,8 @@ export interface TimeGridProps {
   onPromoteTimeZone?: (tz: string) => void;
   onToggleQuietHours: () => void;
   onSelectItem: (item: CalendarItem) => void;
+  /** calendarId -> effective layer colour for all-day pills. */
+  layerColors?: Record<string, string>;
   onNudgeItem: (projected: ProjectedTimedItem, deltaMin: number) => void;
   onToggleComplete: (projected: ProjectedTimedItem) => void;
   onEmptySlotClick: (dateStr: string, startMin: number) => void;
@@ -60,6 +62,7 @@ export function TimeGrid({
   onPromoteTimeZone,
   onToggleQuietHours,
   onSelectItem,
+  layerColors,
   onNudgeItem,
   onToggleComplete,
   onEmptySlotClick,
@@ -399,7 +402,10 @@ export function TimeGrid({
                         {
                           backgroundColor: tokens.blueSoft,
                           borderColor: tokens.border,
-                          borderLeftColor: item.colorHex ?? tokens.blue,
+                          borderLeftColor:
+                            layerColors?.[item.calendarId] ??
+                            item.colorHex ??
+                            tokens.blue,
                         },
                       ]}
                     >

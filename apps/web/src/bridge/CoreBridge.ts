@@ -7,6 +7,10 @@ import type {
   EnginePreferences,
   EngineMutationResult,
   EngineSnapshot,
+  ImportIcsOptions,
+  ImportIcsSummary,
+  ImportSource,
+  ImportWarning,
   ItemKind,
   Layer,
   LayerMember,
@@ -56,6 +60,10 @@ export type {
   EnginePreferences,
   EngineMutationResult,
   EngineSnapshot,
+  ImportIcsOptions,
+  ImportIcsSummary,
+  ImportSource,
+  ImportWarning,
   ItemKind,
   Layer,
   LayerMember,
@@ -210,6 +218,15 @@ export class CoreBridge {
       viewTz,
       nowMs,
     );
+  }
+
+  /** Imports `.ics` text as one undoable step (see transport docs). */
+  importIcs(
+    text: string,
+    options?: ImportIcsOptions | null,
+    nowMs?: number,
+  ): ImportIcsSummary {
+    return this.active().importIcs(text, options, nowMs);
   }
 
   undo(nowMs?: number): EngineMutationResult | null {

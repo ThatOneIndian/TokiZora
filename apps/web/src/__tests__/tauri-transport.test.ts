@@ -91,6 +91,7 @@ describe('TauriCoreTransport', () => {
     );
     await transport.applyCommand({ kind: 'createItem', item: sampleItem() }, 1000);
     await transport.bulkShiftRemaining('2026-12-10', 540, 30, 'Asia/Tokyo', 2000);
+    await transport.importIcs('BEGIN:VCALENDAR\r\nEND:VCALENDAR', { calendarName: 'Trip' }, 2500);
     await transport.undo(3000);
     await transport.redo(4000);
     await transport.canUndo();
@@ -119,6 +120,7 @@ describe('TauriCoreTransport', () => {
       'tokizora_parse_quick_add',
       'tokizora_apply_command',
       'tokizora_bulk_shift_remaining',
+      'tokizora_import_ics',
       'tokizora_undo',
       'tokizora_redo',
       'tokizora_can_undo',
@@ -148,7 +150,12 @@ describe('TauriCoreTransport', () => {
       viewTz: 'Asia/Tokyo',
       nowMs: 2000,
     });
-    expect(calls[22].args).toEqual({
+    expect(calls[11].args).toEqual({
+      icsText: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR',
+      options: { calendarName: 'Trip' },
+      nowMs: 2500,
+    });
+    expect(calls[23].args).toEqual({
       patch: { theme: 'asazora', viewTz: 'Asia/Tokyo' },
     });
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { shouldCollapseTopBar } from '../utils/sheetLayout';
 import type { ViewMode } from '../bridge';
 import { PREVIEW_TIMEZONES } from '../data/seed';
 import { useTheme } from '../theme/ThemeContext';
@@ -39,6 +40,10 @@ export interface TopBarProps {
   onToggleTbdDrawer: () => void;
   onToggleTheme: () => void;
   onResetDemo: () => void;
+  onOpenImport: () => void;
+  onOpenCalendars: () => void;
+  onOpenSettings: () => void;
+  importing?: boolean;
 }
 
 const VIEW_MODES: { mode: ViewMode; label: string }[] = [
@@ -71,9 +76,16 @@ export function TopBar({
   onToggleTbdDrawer,
   onToggleTheme,
   onResetDemo,
+  onOpenImport,
+  onOpenCalendars,
+  onOpenSettings,
+  importing = false,
 }: TopBarProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
   const [tzMenuOpen, setTzMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const { width: viewportWidth } = useWindowDimensions();
+  const compact = shouldCollapseTopBar(viewportWidth);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -92,6 +104,130 @@ export function TopBar({
     pendingSyncCount > 0 && nextSyncDeadlineMs !== null
       ? Math.max(0, (nextSyncDeadlineMs - nowMs) / 1000)
       : 0;
+
+  const closeAndRun = (fn: () => void): void => {
+    setMoreOpen(false);
+    fn();
+  };
+  const runSecondary = compact ? closeAndRun : (fn: () => void): void => fn();
+
+  const secondaryActions = (
+    <>
+        {/* Import .ics */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Import .ics calendar file"
+          accessibilityState={{ busy: importing }}
+          onPress={() => runSecondary(onOpenImport)}
+          style={({ pressed }) => [
+            styles.pillButton,
+            webViewStyle({ cursor: 'pointer' }),
+            { backgroundColor: tokens.surface, borderColor: tokens.border },
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Text
+            style={[
+              styles.pillLabel,
+              { fontFamily: typography.uiFont, color: tokens.textPrimary },
+            ]}
+          >
+            {importing ? 'Importing…' : 'Import .ics'}
+          </Text>
+        </Pressable>
+
+        {/* Calendars / Layers */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open calendars and layers"
+          onPress={() => runSecondary(onOpenCalendars)}
+          style={({ pressed }) => [
+            styles.pillButton,
+            webViewStyle({ cursor: 'pointer' }),
+            { backgroundColor: tokens.surface, borderColor: tokens.border },
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Text
+            style={[
+              styles.pillLabel,
+              { fontFamily: typography.uiFont, color: tokens.textPrimary },
+            ]}
+          >
+            Calendars
+          </Text>
+        </Pressable>
+
+        {/* Settings */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open settings"
+          onPress={() => runSecondary(onOpenSettings)}
+          style={({ pressed }) => [
+            styles.pillButton,
+            webViewStyle({ cursor: 'pointer' }),
+            { backgroundColor: tokens.surface, borderColor: tokens.border },
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Text
+            style={[
+              styles.pillLabel,
+              { fontFamily: typography.uiFont, color: tokens.textPrimary },
+            ]}
+          >
+            {compact ? '⚙ Settings' : '⚙'}
+          </Text>
+        </Pressable>
+
+        {/* Theme Toggle */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Toggle Yozora / Asazora theme"
+          onPress={() => runSecondary(onToggleTheme)}
+          style={({ pressed }) => [
+            styles.pillButton,
+            webViewStyle({ cursor: 'pointer' }),
+            {
+              backgroundColor: tokens.surface,
+              borderColor: tokens.border,
+            },
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Text
+            style={[
+              styles.pillLabel,
+              { fontFamily: typography.uiFont, color: tokens.textPrimary },
+            ]}
+          >
+            {isDark ? '☾ Yozora' : '☀ Asazora'}
+          </Text>
+        </Pressable>
+
+        {/* Reset Demo */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Reset demo data"
+          onPress={() => runSecondary(onResetDemo)}
+          style={({ pressed }) => [
+            styles.resetButton,
+            webViewStyle({ cursor: 'pointer' }),
+            { borderColor: tokens.border },
+            pressed && { opacity: 0.7 },
+          ]}
+        >
+          <Text
+            style={[
+              styles.resetLabel,
+              { fontFamily: typography.uiFont, color: tokens.textTertiary },
+            ]}
+          >
+            Reset Demo
+          </Text>
+        </Pressable>
+    </>
+  );
 
   return (
     <View
@@ -697,58 +833,71 @@ export function TopBar({
           </View>
         </Pressable>
 
-        {/* Theme Toggle */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Toggle Yozora / Asazora theme"
-          onPress={onToggleTheme}
-          style={({ pressed }) => [
-            styles.pillButton,
-            webViewStyle({ cursor: 'pointer' }),
-            {
-              backgroundColor: tokens.surface,
-              borderColor: tokens.border,
-            },
-            pressed && { opacity: 0.8 },
-          ]}
-        >
-          <Text
-            style={[
-              styles.pillLabel,
-              { fontFamily: typography.uiFont, color: tokens.textPrimary },
-            ]}
-          >
-            {isDark ? '☾ Yozora' : '☀ Asazora'}
-          </Text>
-        </Pressable>
-
-        {/* Reset Demo */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Reset demo data"
-          onPress={onResetDemo}
-          style={({ pressed }) => [
-            styles.resetButton,
-            webViewStyle({ cursor: 'pointer' }),
-            { borderColor: tokens.border },
-            pressed && { opacity: 0.7 },
-          ]}
-        >
-          <Text
-            style={[
-              styles.resetLabel,
-              { fontFamily: typography.uiFont, color: tokens.textTertiary },
-            ]}
-          >
-            Reset Demo
-          </Text>
-        </Pressable>
+        {compact ? (
+          <View style={styles.moreAnchor}>
+            <Pressable
+              testID="topbar-more"
+              accessibilityRole="button"
+              accessibilityLabel="More actions"
+              accessibilityState={{ expanded: moreOpen, busy: importing }}
+              onPress={() => setMoreOpen((prev) => !prev)}
+              style={({ pressed }) => [
+                styles.pillButton,
+                webViewStyle({ cursor: 'pointer' }),
+                {
+                  backgroundColor: moreOpen ? tokens.goldSoft : tokens.surface,
+                  borderColor: moreOpen ? tokens.gold : tokens.border,
+                },
+                pressed && { opacity: 0.8 },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.pillLabel,
+                  { fontFamily: typography.uiFont, color: tokens.textPrimary },
+                ]}
+              >
+                {importing ? 'Importing…' : 'More ▾'}
+              </Text>
+            </Pressable>
+            {moreOpen && (
+              <View
+                testID="topbar-more-menu"
+                accessibilityRole="menu"
+                style={[
+                  styles.moreMenu,
+                  {
+                    backgroundColor: tokens.glassStrong,
+                    borderColor: tokens.borderHover,
+                  },
+                  webViewStyle({ boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)' }),
+                ]}
+              >
+                {secondaryActions}
+              </View>
+            )}
+          </View>
+        ) : (
+          secondaryActions
+        )}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  moreAnchor: { position: 'relative' },
+  moreMenu: {
+    position: 'absolute',
+    top: 40,
+    right: 0,
+    zIndex: 60,
+    minWidth: 190,
+    gap: 8,
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
   bar: {
     top: 0,
     flexDirection: 'row',

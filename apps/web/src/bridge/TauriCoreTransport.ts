@@ -7,6 +7,8 @@ import type {
   EngineMutationResult,
   EnginePreferences,
   EngineSnapshot,
+  ImportIcsOptions,
+  ImportIcsSummary,
   Layer,
   ParsedQuickAdd,
   PendingSyncOperation,
@@ -269,6 +271,18 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
       afterMinute,
       deltaMin,
       viewTz,
+      nowMs: nowMs ?? null,
+    });
+  }
+
+  importIcs(
+    text: string,
+    options?: ImportIcsOptions | null,
+    nowMs?: number,
+  ): Promise<ImportIcsSummary> {
+    return this.call<ImportIcsSummary>('tokizora_import_ics', {
+      icsText: text,
+      options: options ?? null,
       nowMs: nowMs ?? null,
     });
   }

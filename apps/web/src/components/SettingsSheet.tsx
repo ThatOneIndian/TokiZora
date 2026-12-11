@@ -1,0 +1,200 @@
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import type { EnginePreferences, RecurrenceTzMode } from '../bridge';
+import { useTheme } from '../theme/ThemeContext';
+import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
+
+export interface SettingsSheetProps {
+  visible: boolean;
+  enginePreferences: EnginePreferences;
+  pendingSyncCount: number;
+  viewTz: string;
+  isDark: boolean;
+  onSetEnginePreferences: (patch: Partial<EnginePreferences>) => void;
+  onToggleTheme: () => void;
+  onClose: () => void;
+}
+
+const MODES: { mode: RecurrenceTzMode; label: string; hint: string }[] = [
+  {
+    mode: 'origin',
+    label: 'Origin timezone',
+    hint: 'Weekly 09:00 in Tokyo stays 09:00 Tokyo, wherever you view it from. This is the default.',
+  },
+  {
+    mode: 'followCurrent',
+    label: 'Current location',
+    hint: 'Repeating events slide with the timezone you are viewing (fluid), so 09:00 stays 09:00 where you are.',
+  },
+];
+
+export function SettingsSheet({
+  visible,
+  enginePreferences,
+  pendingSyncCount,
+  viewTz,
+  isDark,
+  onSetEnginePreferences,
+  onToggleTheme,
+  onClose,
+}: SettingsSheetProps): React.ReactElement {
+  const { tokens, typography } = useTheme();
+  const body = [
+    styles.body,
+    { fontFamily: typography.uiFont, color: tokens.textSecondary },
+  ];
+
+  return (
+    <Sheet
+      visible={visible}
+      title="Settings"
+      subtitle="Your defaults. Every change can be undone."
+      onClose={onClose}
+      testID="settings-sheet"
+    >
+      <View style={styles.section}>
+        <SectionLabel>Sync</SectionLabel>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: tokens.glass, borderColor: tokens.border },
+          ]}
+        >
+          <View style={styles.row}>
+            <View style={styles.rowText}>
+              <Text
+                style={[
+                  styles.rowTitle,
+                  { fontFamily: typography.uiFont, color: tokens.textPrimary },
+                ]}
+              >
+                Sync local-only items
+              </Text>
+              <Text style={body}>
+                Local-only items stay on this device unless you turn this on.
+                Hoshizora sync is coming soon, so today nothing leaves your
+                device either way.
+              </Text>
+            </View>
+            <Toggle
+              testID="toggle-sync-local-only"
+              label="Sync local-only items"
+              value={enginePreferences.syncLocalOnlyItems}
+              onChange={(next) =>
+                onSetEnginePreferences({ syncLocalOnlyItems: next })
+              }
+            />
+          </View>
+          <Text
+            style={[
+              styles.meta,
+              typography.tabularNumsStyle,
+              { fontFamily: typography.uiFont, color: tokens.textTertiary },
+            ]}
+          >
+            {pendingSyncCount === 0
+              ? 'Nothing waiting to sync'
+              : `${pendingSyncCount} waiting in the 5 s undo window`}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <SectionLabel>New repeating events follow</SectionLabel>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: tokens.glass, borderColor: tokens.border },
+          ]}
+        >
+          <View
+            style={styles.chipRow}
+            accessibilityRole="radiogroup"
+            accessibilityLabel="New repeating events follow"
+          >
+            {MODES.map((m) => (
+              <ChipButton
+                key={m.mode}
+                testID={`recurrence-mode-${m.mode}`}
+                label={m.label}
+                active={enginePreferences.defaultRecurrenceTzMode === m.mode}
+                tone={m.mode === 'followCurrent' ? 'teal' : 'gold'}
+                accessibilityLabel={`New repeating events follow ${m.label}`}
+                onPress={() =>
+                  onSetEnginePreferences({ defaultRecurrenceTzMode: m.mode })
+                }
+              />
+            ))}
+          </View>
+          <Text style={body}>
+            {
+              MODES.find(
+                (m) => m.mode === enginePreferences.defaultRecurrenceTzMode,
+              )?.hint
+            }
+          </Text>
+          <Text
+            style={[
+              styles.meta,
+              { fontFamily: typography.uiFont, color: tokens.textTertiary },
+            ]}
+          >
+            Applies to new repeating events only. Existing series keep their
+            setting; change one in its inspector. Viewing in {viewTz}.
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <SectionLabel>Appearance</SectionLabel>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: tokens.glass, borderColor: tokens.border },
+          ]}
+        >
+          <View style={styles.row}>
+            <View style={styles.rowText}>
+              <Text
+                style={[
+                  styles.rowTitle,
+                  { fontFamily: typography.uiFont, color: tokens.textPrimary },
+                ]}
+              >
+                {isDark ? 'Yozora (night)' : 'Asazora (daylight)'}
+              </Text>
+              <Text style={body}>Switch between the night and daylight themes.</Text>
+            </View>
+            <Toggle
+              testID="toggle-theme"
+              label="Use daylight theme Asazora"
+              value={!isDark}
+              onChange={onToggleTheme}
+            />
+          </View>
+        </View>
+      </View>
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: { gap: 8 },
+  card: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  rowText: { flex: 1, minWidth: 0, gap: 4 },
+  rowTitle: { fontSize: 14, fontWeight: '600' },
+  body: { fontSize: 12.5, lineHeight: 18 },
+  meta: { fontSize: 11.5, lineHeight: 16 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+});

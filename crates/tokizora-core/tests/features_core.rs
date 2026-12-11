@@ -726,7 +726,17 @@ fn color_override_and_read_only_flags_reach_projected_items() {
 fn layer_commands_are_reversible_and_validated() {
     let mut e = TokizoraEngine::new();
     let empty = e.export_snapshot();
-    upsert(&mut e, layer("trip", Some(LayerRole::Editor)));
+    let created = e
+        .apply(
+            Command::UpsertLayer {
+                layer: layer("trip", Some(LayerRole::Editor)),
+            },
+            0,
+        )
+        .unwrap();
+    assert!(created.undo_label.starts_with("Create calendar \""), "{}", created.undo_label);
+    e.undo(0).unwrap();
+    e.redo(0).unwrap();
     assert_eq!(e.list_layers().len(), 1);
     let one = e.export_snapshot();
     assert_eq!(one.layers.len(), 1);
@@ -735,7 +745,7 @@ fn layer_commands_are_reversible_and_validated() {
     let mut renamed = layer("trip", Some(LayerRole::Editor));
     renamed.name = "Japan 2027".into();
     let r = e.apply(Command::UpsertLayer { layer: renamed }, 1).unwrap();
-    assert_eq!(r.undo_label, "Update layer \"Japan 2027\"");
+    assert_eq!(r.undo_label, "Update calendar \"Japan 2027\"");
     assert_eq!(e.list_layers().len(), 1);
     e.undo(2).unwrap();
     assert_eq!(e.export_snapshot(), one);

@@ -5,6 +5,8 @@ import type {
   EngineMutationResult,
   EnginePreferences,
   EngineSnapshot,
+  ImportIcsOptions,
+  ImportIcsSummary,
   Layer,
   ParsedQuickAdd,
   PendingSyncOperation,
@@ -236,6 +238,16 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
     );
     this.persistSnapshot();
     return result;
+  }
+
+  importIcs(
+    text: string,
+    options?: ImportIcsOptions | null,
+    nowMs?: number,
+  ): ImportIcsSummary {
+    const summary = this.engine.importIcs(text, options ?? null, nowMs ?? null);
+    this.persistSnapshot();
+    return summary;
   }
 
   undo(nowMs?: number): EngineMutationResult | null {

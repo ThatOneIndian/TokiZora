@@ -4,6 +4,8 @@ import type {
   EngineMutationResult,
   EnginePreferences,
   EngineSnapshot,
+  ImportIcsOptions,
+  ImportIcsSummary,
   Layer,
   ParsedQuickAdd,
   PendingSyncOperation,
@@ -72,6 +74,16 @@ export interface CoreBridgeTransportShape<
     viewTz: string,
     nowMs?: number,
   ): TransportResult<Mode, EngineMutationResult>;
+  /**
+   * Imports an iCalendar (`.ics`) document as one undoable, idempotent step (core `import_ics`).
+   * Rejects with `kind: 'invalidIcs'` for unreadable input and `'layerReadOnly'` when the target
+   * layer is read-only for me.
+   */
+  importIcs(
+    text: string,
+    options?: ImportIcsOptions | null,
+    nowMs?: number,
+  ): TransportResult<Mode, ImportIcsSummary>;
   undo(nowMs?: number): TransportResult<Mode, EngineMutationResult | null>;
   redo(nowMs?: number): TransportResult<Mode, EngineMutationResult | null>;
 
@@ -115,6 +127,7 @@ export const CORE_BRIDGE_TRANSPORT_METHODS = [
   'parseQuickAdd',
   'applyCommand',
   'bulkShiftRemaining',
+  'importIcs',
   'undo',
   'redo',
   'flushDueSync',
