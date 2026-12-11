@@ -57,4 +57,5 @@
   2. `wasm-pack build crates/tokizora-wasm --target web` (or the repo's configured build script)
   3. Web production build/typecheck for `apps/web`
   4. `cargo test` + `cargo clippy --all-targets -- -D warnings` in `apps/desktop/src-tauri`
+  5. `npm run test:e2e` (Playwright against the exported web build, local Chrome)
 - Reference `SPEC.md` for full data structures, design tokens, NLP grammar, and `docs/` blueprints.

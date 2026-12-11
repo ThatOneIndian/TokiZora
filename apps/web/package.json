@@ -8,7 +8,9 @@
     "web": "EXPO_NO_TELEMETRY=1 expo start --web",
     "build:web": "EXPO_NO_TELEMETRY=1 expo export --platform web",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "e2e": "playwright test",
+    "test:e2e": "npm run build:web && playwright test"
   },
   "dependencies": {
     "@expo/metro-runtime": "~6.1.2",
@@ -21,6 +23,7 @@
     "react-native-web": "~0.21.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/react": "~19.1.10",
     "typescript": "~5.9.2",
     "vitest": "^3.2.4"

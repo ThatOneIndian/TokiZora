@@ -98,7 +98,7 @@ export function TbdDrawer({
               {!isDraft && (
                 <Pressable
                   accessibilityRole="checkbox"
-                  accessibilityState={{ checked: item.isCompleted }}
+                  aria-checked={item.isCompleted}
                   onPress={(e) =>
                     handleStopProp(e, () => onToggleComplete(item))
                   }

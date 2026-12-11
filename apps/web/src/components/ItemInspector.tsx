@@ -61,6 +61,13 @@ export interface ItemInspectorProps {
   onSave: (item: CalendarItem, isNew: boolean) => void;
   onDelete: (item: CalendarItem) => void;
   onClose: () => void;
+  /**
+   * The stored master when `initialItem` is an occurrence of a repeating series. Lets the
+   * "Fluid timezone" switch show on occurrences (grid cards are always occurrences).
+   */
+  seriesMaster?: CalendarItem | null;
+  /** Applies the series-wide fluid setting immediately (its own undoable change). */
+  onSetSeriesFluid?: (fluid: boolean) => void;
 }
 
 const KIND_OPTIONS: { kind: ItemKind; label: string }[] = [
@@ -89,6 +96,8 @@ export function ItemInspector({
   onSave,
   onDelete,
   onClose,
+  seriesMaster = null,
+  onSetSeriesFluid,
 }: ItemInspectorProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
   const layer = useModalLayer(visible);
@@ -106,6 +115,19 @@ export function ItemInspector({
 
   const draftLayer = layers.find((l) => l.id === draft?.calendarId);
   const readOnly = !isNew && !!draftLayer && isLayerReadOnly(draftLayer);
+  const draftIsSeriesMaster = !!draft && isRecurringFixedUtcMaster(draft);
+  const tzAppliesToSeries =
+    !draftIsSeriesMaster &&
+    !!draft?.recurrenceMasterId &&
+    !!seriesMaster &&
+    seriesMaster.id === draft.recurrenceMasterId &&
+    isRecurringFixedUtcMaster(seriesMaster) &&
+    !!onSetSeriesFluid;
+  const tzSubject: CalendarItem | null = draftIsSeriesMaster
+    ? draft
+    : tzAppliesToSeries
+      ? seriesMaster
+      : null;
   const busyOnly = readOnly && draftLayer?.sharing?.myRole === 'free_busy';
 
   // Keyboard users must not be able to tab into fields of a read-only item (web `inert`).
@@ -1181,7 +1203,7 @@ export function ItemInspector({
                   >
                     <Pressable
                       accessibilityRole="checkbox"
-                      accessibilityState={{ checked: chk.done }}
+                      aria-checked={chk.done}
                       onPress={() => handleToggleChecklistItem(chk.id)}
                       style={[
                         styles.checkHit,
@@ -1290,8 +1312,9 @@ export function ItemInspector({
               </View>
             </View>
 
-            {/* Repeating FixedUtc series: origin timezone + per-item fluid toggle */}
-            {isRecurringFixedUtcMaster(draft) ? (
+            {/* Repeating FixedUtc series: origin timezone + per-item fluid toggle. Shown for the
+                master itself (new series) and for any occurrence of a stored series. */}
+            {tzSubject ? (
               <View
                 testID="inspector-recurrence-tz"
                 style={[
@@ -1323,9 +1346,9 @@ export function ItemInspector({
                       { fontFamily: typography.uiFont, color: tokens.textSecondary },
                     ]}
                   >
-                    {isFluidTimezone(draft)
+                    {isFluidTimezone(tzSubject)
                       ? 'Following your current location'
-                      : `Origin timezone: ${draft.originTz ?? viewTz}`}
+                      : `Origin timezone: ${tzSubject.originTz ?? viewTz}`}
                   </Text>
                   <Text
                     style={[
@@ -1333,7 +1356,8 @@ export function ItemInspector({
                       { fontFamily: typography.uiFont, color: tokens.textSecondary },
                     ]}
                   >
-                    {isFluidTimezone(draft)
+                    {tzAppliesToSeries ? 'Applies to every occurrence in this series. ' : ''}
+                    {isFluidTimezone(tzSubject)
                       ? 'Each occurrence keeps its clock time in whichever timezone you are viewing.'
                       : 'Occurrences keep their clock time in the origin timezone, wherever you view them from.'}
                   </Text>
@@ -1341,12 +1365,17 @@ export function ItemInspector({
                 <Toggle
                   testID="toggle-fluid-timezone"
                   label="Fluid timezone (follow current location)"
-                  value={isFluidTimezone(draft)}
-                  onChange={(fluid) =>
-                    setDraft((prev) =>
-                      prev ? withFluidTimezone(prev, fluid, entryTz) : prev,
-                    )
-                  }
+                  value={isFluidTimezone(tzSubject)}
+                  disabled={readOnly}
+                  onChange={(fluid) => {
+                    if (tzAppliesToSeries) {
+                      onSetSeriesFluid?.(fluid);
+                    } else {
+                      setDraft((prev) =>
+                        prev ? withFluidTimezone(prev, fluid, entryTz) : prev,
+                      );
+                    }
+                  }}
                 />
               </View>
             ) : null}

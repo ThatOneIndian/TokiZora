@@ -17,3 +17,8 @@ npm-debug.log*
 # OS / Editor
 .DS_Store
 *.swp
+
+# Playwright
+apps/web/test-results/
+apps/web/playwright-report/
+apps/web/blob-report/

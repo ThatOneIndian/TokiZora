@@ -26,6 +26,7 @@ import { planDrawerLayout } from './src/utils/gridWidth';
 import { ICS_HELP_TEXT, pickIcsFile } from './src/utils/icsImport';
 import { buildLayerColorMap } from './src/utils/layerStyle';
 import { resolveSelectedItem } from './src/utils/occurrenceOps';
+import { withFluidTimezone } from './src/utils/recurrenceTz';
 import { webViewStyle } from './src/utils/webStyle';
 
 interface InspectorSession {
@@ -278,6 +279,15 @@ function TokizoraBoundView({
     [engine],
   );
 
+  const inspectorMasterId = inspector?.item.recurrenceMasterId ?? null;
+  const inspectorSeriesMaster = useMemo(
+    () =>
+      inspectorMasterId
+        ? (engine.allItems.find((candidate) => candidate.id === inspectorMasterId) ?? null)
+        : null,
+    [engine.allItems, inspectorMasterId],
+  );
+
   const anySheetOpen =
     settingsOpen ||
     calendarsOpen ||
@@ -515,6 +525,14 @@ function TokizoraBoundView({
           engine.deleteItem(item.id, item);
         }}
         onClose={() => setInspector(null)}
+        seriesMaster={inspectorSeriesMaster}
+        onSetSeriesFluid={(fluid) => {
+          if (inspectorSeriesMaster) {
+            void engine.updateItem(
+              withFluidTimezone(inspectorSeriesMaster, fluid, engine.preferences.viewTz),
+            );
+          }
+        }}
       />
 
       <ImportResultSheet

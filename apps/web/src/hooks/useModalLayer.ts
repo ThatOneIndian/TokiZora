@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import {
   isTopLayer,
   registerLayer,
+  setLayerCloser,
   subscribeLayers,
   topLayerSnapshot,
   unregisterLayer,
@@ -16,6 +17,7 @@ export interface ModalLayer {
 
 export function useModalLayer(open: boolean): ModalLayer {
   const idRef = useRef<string | null>(null);
+  const closeRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!open) return;
     const trigger =
@@ -24,6 +26,7 @@ export function useModalLayer(open: boolean): ModalLayer {
         : null;
     const id = registerLayer();
     idRef.current = id;
+    setLayerCloser(id, () => closeRef.current?.());
     return () => {
       unregisterLayer(id);
       if (idRef.current === id) idRef.current = null;
@@ -40,12 +43,12 @@ export function useModalLayer(open: boolean): ModalLayer {
   }, [open]);
   const top = useSyncExternalStore(subscribeLayers, topLayerSnapshot, () => '');
   const isTop = open && idRef.current !== null && top === idRef.current;
-  const guardClose = useCallback(
-    (onClose: () => void) => () => {
+  const guardClose = useCallback((onClose: () => void) => {
+    closeRef.current = onClose;
+    return () => {
       const id = idRef.current;
       if (id !== null && isTopLayer(id)) onClose();
-    },
-    [],
-  );
+    };
+  }, []);
   return { isTop, guardClose };
 }

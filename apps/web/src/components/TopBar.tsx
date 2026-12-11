@@ -117,7 +117,7 @@ export function TopBar({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Import .ics calendar file"
-          accessibilityState={{ busy: importing }}
+          aria-busy={importing}
           onPress={() => runSecondary(onOpenImport)}
           style={({ pressed }) => [
             styles.pillButton,
@@ -362,7 +362,7 @@ export function TopBar({
                 key={item.mode}
                 accessibilityRole="tab"
                 accessibilityLabel={`${item.label} view`}
-                accessibilityState={{ selected: active }}
+                aria-selected={active}
                 onPress={() => onSelectViewMode(item.mode)}
                 style={[
                   styles.segmentBtn,
@@ -839,7 +839,7 @@ export function TopBar({
               testID="topbar-more"
               accessibilityRole="button"
               accessibilityLabel="More actions"
-              accessibilityState={{ expanded: moreOpen, busy: importing }}
+              aria-expanded={moreOpen} aria-busy={importing}
               onPress={() => setMoreOpen((prev) => !prev)}
               style={({ pressed }) => [
                 styles.pillButton,

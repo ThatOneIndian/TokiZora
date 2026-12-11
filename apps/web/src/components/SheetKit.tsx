@@ -215,7 +215,7 @@ export function Toggle({
       testID={testID}
       accessibilityRole="switch"
       accessibilityLabel={label}
-      accessibilityState={{ checked: value, disabled }}
+      aria-checked={value} aria-disabled={disabled}
       disabled={disabled}
       onPress={() => onChange(!value)}
       style={[
@@ -279,7 +279,7 @@ export function ChipButton({
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ selected: active, disabled }}
+      aria-selected={active} aria-disabled={disabled}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [

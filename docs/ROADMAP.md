@@ -43,14 +43,16 @@
 - **Schema:** [`0003_recurrence_tz_and_engine_prefs.sql`](../supabase/migrations/0003_recurrence_tz_and_engine_prefs.sql) (recurrence anchoring + `user_engine_preferences`, PG17-verified with 0001/0002).
 - **Web data safety:** saved data that can't be loaded (corrupt, or written by a newer version) is copied verbatim to `tokizora.v1.snapshot.backup.<ms>` and the app starts empty with a coral recovery notice, never the demo seed; if the backup can't be written, the session stops persisting so the original stays intact.
 - **Persistent sync queue:** `EngineSnapshot.pendingSync` carries the 5s debounce queue, so web keeps pending pushes across reloads (desktop keeps using its SQLite outbox).
-- **Tests:** 146 Rust workspace, 15 desktop, 200 web (vitest); clippy clean in both Rust workspaces.
+- **Playwright e2e harness (`apps/web/e2e`, `npm run test:e2e`):** runs the exported build in the installed Chrome at desktop and phone sizes. Covers the shell, saved-data recovery, `.ics` import + Undo + idempotent re-import, Settings, Calendars / "Japan Trip" sharing, default-calendar protection, Esc stacking with focus, busy/read-only cards and the series fluid switch.
+- **Fixes found by e2e:** switches, checkboxes, tabs and expanders now expose `aria-checked` / `aria-selected` / `aria-expanded` / `aria-busy` (RN-web 0.21 ignores `accessibilityState`); Escape is owned by one capture-phase listener so it always closes exactly the top sheet (RN-web dropped it while a sheet was fading in); the "Fluid timezone" switch now appears on occurrences and changes the whole series (it was unreachable for existing series).
+- **Tests:** 146 Rust workspace, 15 desktop, 203 web (vitest), 12 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
 
 ---
 
 ## 2. Recommended Next (Prioritized Backlog)
 
 ### High Priority
-1. **Component/E2E test harness:** add jsdom/RTL or Playwright to cover the import summary sheet, busy/read-only card rendering, the inspector fluid-timezone toggle, Esc modal stacking, focus return, real file picker and drag-drop (currently logic tests + partial manual check only).
+1. **Extend e2e coverage:** native `.ics` drag-and-drop (HTML5 DataTransfer), Quick Add NLP flows, bulk shift, the TBD drawer, keyboard-only navigation, and Asazora visual snapshots; run the desktop build through `tauri-driver`.
 2. **First-class occurrence commands in core:** `CancelOccurrence`, `ModifyOccurrence`, and "this and following" splits to replace web-side override synthesis in `occurrenceOps.ts`.
 3. **Resilient projection on legacy corrupt snapshots:** skip/flag individual corrupt `FloatingLocal` items in `project_day` instead of failing the whole day.
 

@@ -260,7 +260,7 @@ export function CalendarsSheet({
                           testID={`color-${layer.id}-${sw.hex.slice(1)}`}
                           accessibilityRole="radio"
                           accessibilityLabel={`Colour ${sw.label} for ${name}`}
-                          accessibilityState={{ checked: active, selected: active }}
+                          aria-checked={active} aria-selected={active}
                           onPress={() =>
                             void onPatchSubscription(layer.id, { colorOverride: sw.hex })
                           }

@@ -2,7 +2,7 @@
   "name": "tokizora-workspace",
   "version": "0.1.0",
   "private": true,
-  "description": "Tokizora (時空) — Calm, local-first, layered calendar app (Hoshizora Stack)",
+  "description": "Tokizora (\u6642\u7a7a) \u2014 Calm, local-first, layered calendar app (Hoshizora Stack)",
   "scripts": {
     "build:wasm": "node scripts/build-wasm.mjs",
     "dev:web": "npm --prefix apps/web run web",
@@ -13,6 +13,7 @@
     "dev:desktop": "npm --prefix apps/desktop run dev",
     "build:desktop": "npm --prefix apps/desktop run build",
     "test:desktop": "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
-    "test:all": "cargo test --workspace && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml && npm run build:wasm && npm --prefix apps/web run typecheck && npm --prefix apps/web run test && npm --prefix apps/web run build:web"
+    "test:all": "cargo test --workspace && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml && npm run build:wasm && npm --prefix apps/web run typecheck && npm --prefix apps/web run test && npm --prefix apps/web run build:web",
+    "test:e2e": "npm --prefix apps/web run test:e2e"
   }
 }

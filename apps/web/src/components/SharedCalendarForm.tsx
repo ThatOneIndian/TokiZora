@@ -97,7 +97,7 @@ export function SharedCalendarForm({
                 key={sw.hex}
                 accessibilityRole="radio"
                 accessibilityLabel={`Calendar colour ${sw.label}`}
-                accessibilityState={{ checked: active, selected: active }}
+                aria-checked={active} aria-selected={active}
                 onPress={() => setDraft((d) => ({ ...d, colorHex: sw.hex }))}
                 style={[
                   styles.swatch,

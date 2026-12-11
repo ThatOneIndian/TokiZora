@@ -95,7 +95,7 @@ export function ImportResultSheet({
               <SectionLabel>Warnings</SectionLabel>
               <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ expanded: showWarnings }}
+                aria-expanded={showWarnings}
                 accessibilityLabel={`${showWarnings ? 'Hide' : 'Show'} ${report.warnings.length} import warnings`}
                 onPress={() => setShowWarnings((v) => !v)}
                 style={[
