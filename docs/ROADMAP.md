@@ -35,27 +35,38 @@
 
 ---
 
-## 2. Recommended Next (Prioritized Backlog)
-
-### High Priority (Pre-Desktop / Web UX)
-1. **Wire `.ics` File Import UI in `apps/web`:** Expose a "Import `.ics`" button / drag-and-drop handler calling `WasmEngine.importIcs` via `CoreBridge`, displaying `IcsImportSummary` warnings and single-click Undo toast.
-2. **Async `useTokizoraEngine` Hook:** Update `useTokizoraEngine` to `await` `AsyncCoreBridgeTransport` calls (with optimistic revision bumps) so `TauriCoreTransport` plugs in cleanly in Round 2.
-3. **Resilient Projection on Legacy Corrupt Snapshots:** Skip/flag individual corrupt legacy `FloatingLocal` items inside `project_day` instead of failing the entire day projection.
-4. **First-Class Occurrence Commands in Core:** Add `CancelOccurrence`, `ModifyOccurrence`, and `"this and following"` split commands in `tokizora-core` to replace web-side override synthesis in `occurrenceOps.ts`.
-
-### Medium Priority (Core & Web Polish)
-5. **Optional `originTz` on `FixedUtc` Recurring Masters:** Expand `FixedUtc` recurring masters without `TZID=` in their `originTz` so occurrence instants and `originalStartUtc` override keys remain invariant across `view_tz` switches.
-6. **Per-Entry History Diffs & Pluralization:** Store affected-item diffs instead of full-list snapshots in `CommandHistory` for very large calendars, and properly pluralize Rust mutation labels (`"Shift 1 item"` vs `"Shift 2 items"`).
-7. **NLP Grammar Extensions:** Support `noon`/`midnight`, spaced `2 pm`, `90 min`/`2 hrs`, explicit years (`Dec 18 2027`), and explicit warnings on impossible calendar dates (`2/30`).
-8. **Offline Fonts & Zero-Flash Asazora Paint:** Self-host `Cormorant Garamond` / `Outfit` / `Noto Sans JP` in `apps/web/public/fonts/` with `font-display: swap`, add an inline pre-paint theme script in `index.html`, and add a service worker for offline PWA support.
-9. **Modal Focus Trap & E2E Browser Smoke Tests:** Trap/restore keyboard focus in `QuickAddModal` and `ItemInspector`, add arrow-key card navigation, collapse narrow-screen TopBar secondary actions into an overflow menu, and run `wasm_node_test.mjs` + Playwright smoke tests in CI.
+### Desktop Round 2 & r3 Features (`apps/desktop`, all layers)
+- **Tauri v2 desktop host (`apps/desktop/src-tauri`):** links `tokizora-core` in-process, SQLite store (schema v2 with layers + engine prefs), persisted sync outbox with 5s debounce, `TauriCoreTransport` at parity with `WasmCoreTransport`, async `useTokizoraEngine`.
+- **User-decided defaults:** local-only items never sync unless `syncLocalOnlyItems` is enabled; recurring `FixedUtc` series anchor to `originTz` unless set to "Fluid timezone" (`followCurrent`), with the global default stamped only on new series.
+- **Shared calendars (local model + UI):** layers with owner/editor/viewer/free_busy roles, per-layer show-on-home / colour / mute, read-only enforcement, redacted "Busy" blocks, "Create shared calendar" flow (e.g. Japan Trip); invites are marked "Sync coming soon".
+- **`.ics` import UI:** button + drag-and-drop, import summary with warnings and one-click Undo; Settings and Calendars sheets; pluralised "calendar"-worded undo labels.
+- **Schema:** [`0003_recurrence_tz_and_engine_prefs.sql`](../supabase/migrations/0003_recurrence_tz_and_engine_prefs.sql) (recurrence anchoring + `user_engine_preferences`, PG17-verified with 0001/0002).
+- **Tests:** 144 Rust workspace, 15 desktop, 195 web (vitest); clippy clean in both Rust workspaces.
 
 ---
 
-## 3. Deferred to Desktop (Round 2 — `docs/DESKTOP.md`)
-- Scaffold `apps/desktop` (Tauri v2) linking `crates/tokizora-core` directly in-process via `EngineRequest` / `TokizoraEngine::dispatch_json` (zero WASM/FFI overhead).
-- Implement `TauriCoreTransport` in `apps/web/src/bridge/` (`invoke('tokizora_*')`) backed by local `rusqlite` SQLite storage, host-owned clock (`now_ms`), and 5-second sync flush timer.
-- Native OS integrations: global `Cmd+K` quick-capture shortcut, macOS menu bar agenda popover, native notifications, and OS keychain credential storage.
+## 2. Recommended Next (Prioritized Backlog)
+
+### High Priority
+1. **Web data-loss guard:** the web transport re-seeds demo data when a stored snapshot fails to parse (e.g. an unknown future layer role). Back up the raw snapshot, show a recoverable error, and never overwrite silently.
+2. **Persist web pending-sync queue:** pending sync entries live only in memory on web and are lost on reload (desktop already persists its outbox).
+3. **Component/E2E test harness:** add jsdom/RTL or Playwright to cover the import summary sheet, busy/read-only card rendering, the inspector fluid-timezone toggle, Esc modal stacking, focus return, real file picker and drag-drop (currently logic tests + partial manual check only).
+4. **First-class occurrence commands in core:** `CancelOccurrence`, `ModifyOccurrence`, and "this and following" splits to replace web-side override synthesis in `occurrenceOps.ts`.
+5. **Resilient projection on legacy corrupt snapshots:** skip/flag individual corrupt `FloatingLocal` items in `project_day` instead of failing the whole day.
+
+### Medium Priority
+6. **Per-entry history diffs:** `CommandHistory` stores full snapshots (now including layers and prefs); switch to per-entry diffs for large calendars. Also: undoing a preference change does not recreate a pending entry dropped at flush while it was off (minor).
+7. **NLP grammar extensions:** `noon`/`midnight`, spaced `2 pm`, `90 min`/`2 hrs`, explicit years, warnings on impossible dates (`2/30`).
+8. **Offline fonts & zero-flash paint:** self-host Cormorant Garamond / Outfit / Noto Sans JP, inline pre-paint theme script, service worker for offline PWA.
+9. **Narrow-screen TopBar:** still 4 rows at 375px; move view and timezone controls into a compact header. Add modal focus traps and arrow-key card navigation.
+10. **CI:** run `wasm_node_test.mjs`, both Rust workspaces, and web tests on every push.
+
+---
+
+## 3. Desktop Follow-ups (`docs/DESKTOP.md`)
+- Launch-verify `tauri dev` / `tauri build` on macOS, Windows and Linux (host tests pass; the packaged app has not been run end to end).
+- Native OS integrations: global `Cmd+K` quick capture, menu-bar agenda popover, native notifications, OS keychain for future provider tokens.
+- Packaging, signing and notarization per DESKTOP.md section 8.
 
 ---
 

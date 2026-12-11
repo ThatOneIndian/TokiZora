@@ -147,7 +147,7 @@ Read-only commands take `read()`. Every mutating command (`apply_command`, `bulk
 
 ## 4. Error Contract
 
-- `tokizora_core::CoreError` already implements `Serialize` as `{ "kind": <camelCase>, "message": <string> }` (`#[serde(tag = "kind", content = "message", rename_all = "camelCase")]`). The 10 kinds: `invalidTimeZone`, `invalidTimestamp`, `invalidDateTime`, `invalidDate`, `invalidTimeRange`, `invalidRecurrenceRule`, `itemNotFound`, `invalidCommand`, `parseError`, `serializationError`. The WASM layer adds an 11th, boundary-only kind `invalidArgument` (`CoreErrorKind` in `tokizora_wasm.d.ts`).
+- `tokizora_core::CoreError` already implements `Serialize` as `{ "kind": <camelCase>, "message": <string> }` (`#[serde(tag = "kind", content = "message", rename_all = "camelCase")]`). The 13 kinds: `invalidTimeZone`, `invalidTimestamp`, `invalidDateTime`, `invalidDate`, `invalidTimeRange`, `invalidRecurrenceRule`, `itemNotFound`, `invalidCommand`, `parseError`, `serializationError`, plus (r3) `layerReadOnly`, `layerNotFound`, `invalidLayer`. The WASM layer adds an 11th, boundary-only kind `invalidArgument` (`CoreErrorKind` in `tokizora_wasm.d.ts`).
 - `IpcError` (new, `error.rs`) serializes as `{ kind: CoreErrorKind, message: string }` and implements `From<CoreError>`, `From<rusqlite::Error>`, and lock-poison. Argument deserialisation failures (Tauri rejects with a plain string before the handler runs) are mapped to `invalidArgument` in `TauriTransport`. SQLite failures map to `serializationError` with a `storage:` message prefix in R2; a dedicated `storageError` kind would require extending `CoreErrorKind` on every platform and is intentionally not added.
 - `TauriTransport` throws `Object.assign(new Error(message), { kind })` so `error.kind` matches `TokizoraWasmError.kind` and the existing bridge QA tests can run against both transports.
 
@@ -223,6 +223,21 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);         -- snapsh
 ```
 
 Deferred to LATER (created when `tokizora-sync` lands): `connected_accounts`, `calendars`, `item_dedup_links`, `privacy_mirror_rules`, `mirror_instances` and the provider sync-token columns, copied from the Supabase migration. In R2 a single implicit calendar `local` exists.
+
+### 5.1a Schema v2 (`migrations/0002_layers_prefs.sql`, shipped in r3)
+
+v1 databases upgrade in place at startup (`PRAGMA user_version` 1 → 2):
+- `calendar_items.recurrence_origin_tz TEXT` and `recurrence_tz_mode TEXT CHECK (… IN ('origin','follow_current'))` for recurring `FixedUtc` masters (separate from the FloatingLocal `origin_tz` column, matching Supabase `0003`).
+- `layers` table: id, name, colour, sharing JSON (owner, members, roles, remote id) and the local subscription (`show_on_home`, `color_override`, `muted`).
+- Engine preferences (`EnginePreferences` JSON: `syncLocalOnlyItems`, `defaultRecurrenceTzMode`) under `meta` key `engine_preferences`; host UI preferences stay separate.
+
+**IPC additions (r3, at parity with `WasmEngine` / `WasmCoreTransport`):**
+- `tokizora_list_layers` → `Layer[]`; `tokizora_get_engine_preferences` → `EnginePreferences`.
+- `tokizora_import_ics { text, options? }` → `IcsImportSummary` (transport method `importIcs`), plus `tokizora_dispatch_json` for `EngineRequest`.
+- `tokizora_project_day` / `tokizora_project_range` accept `includeHiddenLayers`.
+- Layer and preference mutations go through `tokizora_apply_command` (`UpsertLayer`, `DeleteLayer`, `SetLayerSubscription`, `SetPreferences`).
+
+**File drop:** `tauri.conf.json` sets `dragDropEnabled: false` so the webview's HTML5 drag-and-drop delivers `.ics` files to the shared web import UI (instead of Tauri's native drop event).
 
 ### 5.2 Core model to columns
 

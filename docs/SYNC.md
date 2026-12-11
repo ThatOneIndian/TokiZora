@@ -42,8 +42,8 @@
 ---
 
 ### User-Decided Sync & Timezone Defaults (configurable in Settings)
-- **Local-only stays local.** Items in `SyncState::LocalOnly` are never queued for provider push by default. A user preference `sync_local_only_items` (default `false`) opts them in; toggling it is a reversible preference change and never retro-flushes previously suppressed edits.
-- **Recurring `FixedUtc` events anchor to their origin timezone.** Masters carry `origin_tz` (the creation/import zone, e.g. the ICS `TZID`) and expand their RRULE in that zone, so "weekly 09:00 Tokyo" stays 09:00 Tokyo across DST and travel, projected into `view_tz` like any instant. Per item `recurrence_tz_mode: Origin | FollowCurrent` (default `Origin`), plus a global default-for-new-items preference, lets the user make a series "fluid" so it follows the current location/view timezone. Legacy masters without `origin_tz` keep today's behaviour.
+- **Local-only stays local.** Core `EnginePreferences.syncLocalOnlyItems` (default `false`, changed via the reversible `Command::SetPreferences`). While off, edits to `SyncState::LocalOnly` items are never queued, and any already-queued local-only entries are dropped at flush. When on, they queue `upsert`/`delete` ops but **keep** `sync_state = localOnly` (the badge still reads LOCAL). Toggling never retro-flushes edits made while it was off. Server mirror: `public.user_engine_preferences.sync_local_only_items` (`0003`).
+- **Recurring `FixedUtc` events anchor to their origin timezone.** Items carry optional `originTz` + `recurrenceTzMode: origin | followCurrent`. Effective mode = the item's mode, else `origin`; legacy masters without `originTz` keep pre-r3 behaviour, so **existing series never move**. `EnginePreferences.defaultRecurrenceTzMode` (default `origin`) is **stamped only onto new recurring `FixedUtc` masters** at create/import time; changing it never re-anchors existing series. Hosts must pass `originTz` = the current view tz when creating a series; `.ics` import takes it from `DTSTART;TZID`. The Item Inspector's "Fluid timezone" switch sets `followCurrent`. Server mirror: `calendar_items.recurrence_origin_tz` / `recurrence_tz_mode` and `user_engine_preferences.default_recurrence_tz_mode` (`0003`; distinct from 0001's FloatingLocal `origin_tz`).
 
 ---
 
@@ -244,6 +244,15 @@ Users forward flight confirmations, restaurant reservations, or `.ics` invites t
 
 ### 10.8 Privacy & Multi-Timezone Behavior on Shared Layers
 - Shared trip layers (e.g., a group Japan itinerary) use the exact same dual-time model: `FloatingLocal` bookings stay pinned to destination wall-clock time for all members regardless of where each friend currently lives, while `FixedUtc` calls project into each member's local timezone and companion gutters.
+
+### 10.8a Local Engine Semantics for Shared Layers (implemented in `tokizora-core`)
+- Types: `Layer { id, name, colorHex?, sharing?: LayerSharing { ownerId, ownerDisplayName, myRole, members: LayerMember { memberId, displayName, role, handle? }[], remoteId? }, subscription: LayerSubscription { showOnHome, colorOverride?, muted } }`, roles `owner | editor | viewer | free_busy` (same spellings as `calendar_members.role`). `muted` maps to `member_calendar_settings.notifications = 'none'`.
+- Commands: `UpsertLayer`, `DeleteLayer { cascade }`, `SetLayerSubscription` (all reversible). `ListLayers` returns stored plus implicit layers (ids referenced by items). Projections accept `includeHiddenLayers`; otherwise `showOnHome = false` layers are omitted.
+- Mutating an item in a `viewer` / `free_busy` layer returns `CoreError::LayerReadOnly`; overrides in a writable layer may not alter a series that lives in a read-only layer; bulk shift skips read-only layers.
+- `free_busy` projections render as untitled "Busy" blocks with notes, location, checklist, buffers, external ids **and** zone hints (`originTz`) stripped. The server's `calendar_busy_blocks()` still returns zones; clients must not display them.
+- Leaving a `viewer` / `free_busy` layer (`DeleteLayer { cascade: true }`) is a **local unsubscribe**: it never queues remote deletes of other members' events.
+- `UpsertLayer` is deliberately **not role-gated in core**, because it is the path the future sync layer uses to apply server membership changes; the UI enforces owner-only member/role editing.
+- Member "handle or email" values are stored locally in plain text today; when sync lands, invites must hash emails into `calendar_invites.invitee_email_hash` (`0002`).
 
 ### 10.9 Account Deletion & Ownership Transfer
 - Before deleting an `auth.users` account that owns shared calendars with active members, the client calls `public.shared_calendars_blocking_deletion()` to list `(calendar_id, name, member_count)`. The user must explicitly transfer ownership or confirm deletion (with member notice) so shared calendars are never silently orphaned or wiped without consent.
