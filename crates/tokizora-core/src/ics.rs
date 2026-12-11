@@ -660,6 +660,8 @@ impl Importer {
             color_hex: self.color_hex.clone(),
             sync_state: SyncState::LocalOnly,
             import_source: Some(self.source(uid, None)),
+            origin_tz: None,
+            recurrence_tz_mode: None,
         }
     }
 
@@ -1018,6 +1020,10 @@ impl Importer {
                 Ok(()) => {
                     item.rrule = Some(full);
                     recurring = true;
+                    // Anchor the series to the zone of `DTSTART;TZID=...` (FixedUtc masters only).
+                    if matches!(item.time_mode, TimeMode::FixedUtc { .. }) {
+                        item.origin_tz = tz_name.clone();
+                    }
                 }
                 Err(e) => self.warn(
                     uid,

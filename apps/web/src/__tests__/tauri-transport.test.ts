@@ -81,6 +81,8 @@ describe('TauriCoreTransport', () => {
     await transport.projectRange('2026-12-08', '2026-12-14', 'Asia/Tokyo');
     await transport.listItems();
     await transport.listUnscheduled();
+    await transport.listLayers();
+    await transport.getEnginePreferences();
     await transport.getItem('evt-1');
     await transport.parseQuickAdd(
       'Dentist Thu 2pm 1h +25m drive floating',
@@ -89,6 +91,7 @@ describe('TauriCoreTransport', () => {
     );
     await transport.applyCommand({ kind: 'createItem', item: sampleItem() }, 1000);
     await transport.bulkShiftRemaining('2026-12-10', 540, 30, 'Asia/Tokyo', 2000);
+    await transport.importIcs('BEGIN:VCALENDAR\r\nEND:VCALENDAR', { calendarName: 'Trip' }, 2500);
     await transport.undo(3000);
     await transport.redo(4000);
     await transport.canUndo();
@@ -106,15 +109,18 @@ describe('TauriCoreTransport', () => {
     await transport.dispose();
 
     expect(calls.map((c) => c.cmd)).toEqual([
-      'tokizora_get_version',
+      'tokizora_version',
       'tokizora_project_day',
       'tokizora_project_range',
       'tokizora_list_items',
       'tokizora_list_unscheduled',
+      'tokizora_list_layers',
+      'tokizora_get_engine_preferences',
       'tokizora_get_item',
       'tokizora_parse_quick_add',
       'tokizora_apply_command',
       'tokizora_bulk_shift_remaining',
+      'tokizora_import_ics',
       'tokizora_undo',
       'tokizora_redo',
       'tokizora_can_undo',
@@ -135,15 +141,21 @@ describe('TauriCoreTransport', () => {
       dateStr: '2026-12-10',
       viewTz: 'Asia/Tokyo',
       quietHours: null,
+      includeHiddenLayers: false,
     });
-    expect(calls[8].args).toEqual({
+    expect(calls[10].args).toEqual({
       dateStr: '2026-12-10',
       afterMinute: 540,
       deltaMin: 30,
       viewTz: 'Asia/Tokyo',
       nowMs: 2000,
     });
-    expect(calls[20].args).toEqual({
+    expect(calls[11].args).toEqual({
+      icsText: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR',
+      options: { calendarName: 'Trip' },
+      nowMs: 2500,
+    });
+    expect(calls[23].args).toEqual({
       patch: { theme: 'asazora', viewTz: 'Asia/Tokyo' },
     });
 

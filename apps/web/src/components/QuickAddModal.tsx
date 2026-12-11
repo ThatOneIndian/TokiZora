@@ -12,6 +12,7 @@ import type {
   ParsedQuickAdd,
   ParsedTokenKind,
 } from '../bridge';
+import { useModalLayer } from '../hooks/useModalLayer';
 import { useTheme } from '../theme/ThemeContext';
 import {
   createItemId,
@@ -71,6 +72,7 @@ export function QuickAddModal({
   onClose,
 }: QuickAddModalProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
+  const layer = useModalLayer(visible);
   const [input, setInput] = useState('');
   const [entryTz, setEntryTz] = useState(viewTz);
   const inputRef = useRef<TextInput | null>(null);
@@ -160,7 +162,7 @@ export function QuickAddModal({
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onClose}
+      onRequestClose={layer.guardClose(onClose)}
     >
       <View style={styles.backdrop}>
         <Pressable

@@ -1,19 +1,30 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { CalendarItem, ItemKind, ProjectedTimedItem } from './src/bridge';
 import { BulkShiftBar } from './src/components/BulkShiftBar';
+import { CalendarsSheet } from './src/components/CalendarsSheet';
+import {
+  IcsDropOverlay,
+  ImportResultSheet,
+} from './src/components/ImportComponents';
 import { ItemInspector } from './src/components/ItemInspector';
 import { QuickAddModal } from './src/components/QuickAddModal';
 import { RollingWeeks } from './src/components/RollingWeeks';
+import { SettingsSheet } from './src/components/SettingsSheet';
+import { SheetToastContext } from './src/components/SheetToast';
+import type { UndoToastProps } from './src/components/UndoToast';
 import { TbdDrawer } from './src/components/TbdDrawer';
 import { TimeGrid } from './src/components/TimeGrid';
 import { TokizoraIcon } from './src/components/TokizoraIcon';
 import { TopBar } from './src/components/TopBar';
+import { useIcsDropTarget } from './src/hooks/useIcsDropTarget';
 import { useKeyboardShortcuts } from './src/hooks/useKeyboardShortcuts';
 import { PX_PER_HOUR, useTokizoraEngine } from './src/hooks/useTokizoraEngine';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { buildTimeModeForSlot, createItemId } from './src/utils/dates';
 import { planDrawerLayout } from './src/utils/gridWidth';
+import { ICS_HELP_TEXT, pickIcsFile } from './src/utils/icsImport';
+import { buildLayerColorMap } from './src/utils/layerStyle';
 import { resolveSelectedItem } from './src/utils/occurrenceOps';
 import { webViewStyle } from './src/utils/webStyle';
 
@@ -73,6 +84,8 @@ function TokizoraShellWithSyncedTheme(): React.ReactElement {
   const engine = useTokizoraEngine();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [inspector, setInspector] = useState<InspectorSession | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [calendarsOpen, setCalendarsOpen] = useState(false);
 
   return (
     <ThemeProvider
@@ -86,6 +99,10 @@ function TokizoraShellWithSyncedTheme(): React.ReactElement {
         setQuickAddOpen={setQuickAddOpen}
         inspector={inspector}
         setInspector={setInspector}
+        settingsOpen={settingsOpen}
+        setSettingsOpen={setSettingsOpen}
+        calendarsOpen={calendarsOpen}
+        setCalendarsOpen={setCalendarsOpen}
       />
     </ThemeProvider>
   );
@@ -97,8 +114,16 @@ function TokizoraBoundView({
   setQuickAddOpen,
   inspector,
   setInspector,
+  settingsOpen,
+  setSettingsOpen,
+  calendarsOpen,
+  setCalendarsOpen,
 }: {
   engine: ReturnType<typeof useTokizoraEngine>;
+  settingsOpen: boolean;
+  setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  calendarsOpen: boolean;
+  setCalendarsOpen: React.Dispatch<React.SetStateAction<boolean>>;
   quickAddOpen: boolean;
   setQuickAddOpen: React.Dispatch<React.SetStateAction<boolean>>;
   inspector: InspectorSession | null;
@@ -107,26 +132,60 @@ function TokizoraBoundView({
   const { tokens, typography, isDark } = useTheme();
   const { width: viewportWidth } = useWindowDimensions();
   const drawerLayout = planDrawerLayout(viewportWidth);
+  const layerColors = useMemo(
+    () => buildLayerColorMap(engine.layers),
+    [engine.layers],
+  );
 
   const handleToggleQuickAdd = useCallback(() => {
     setQuickAddOpen((prev) => !prev);
   }, [setQuickAddOpen]);
 
-  const handleEscape = useCallback(() => {
-    if (quickAddOpen) {
-      setQuickAddOpen(false);
-      return;
-    }
-    if (inspector) {
-      setInspector(null);
-    }
-  }, [quickAddOpen, inspector, setQuickAddOpen, setInspector]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const openImportPicker = useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
+
+  const handleIcsFile = useCallback(
+    (file: Parameters<typeof engine.importIcsFile>[0]) => {
+      void engine.importIcsFile(file);
+    },
+    [engine],
+  );
+
+  const handleFileInputChange = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      const input = event.currentTarget;
+      const file = pickIcsFile(input.files ? Array.from(input.files) : []);
+      if (file) {
+        handleIcsFile(file);
+      } else if (input.files && input.files.length > 0) {
+        engine.showError({
+          kind: 'invalidIcs',
+          message: `${input.files[0].name} is not an .ics file.`,
+        });
+      }
+      // Allow re-importing the same file after an undo.
+      input.value = '';
+    },
+    [engine, handleIcsFile],
+  );
+
+  const { dragging } = useIcsDropTarget(
+    handleIcsFile,
+    (name) =>
+      engine.showError({
+        kind: 'invalidIcs',
+        message: `${name} is not an .ics file.`,
+      }),
+    !engine.loading,
+  );
 
   useKeyboardShortcuts({
     onToggleQuickAdd: handleToggleQuickAdd,
     onUndo: engine.undo,
     onRedo: engine.redo,
-    onEscape: handleEscape,
   });
 
   const handleEmptySlotClick = useCallback(
@@ -219,6 +278,22 @@ function TokizoraBoundView({
     [engine],
   );
 
+  const anySheetOpen =
+    settingsOpen ||
+    calendarsOpen ||
+    inspector !== null ||
+    engine.importReport !== null;
+  const sheetToast: UndoToastProps | null = engine.activeToast
+    ? {
+        activeToast: engine.activeToast,
+        canUndo: engine.canUndo,
+        pendingSyncCount: engine.pendingSyncCount,
+        nextSyncDeadlineMs: engine.nextSyncDeadlineMs,
+        onUndo: engine.undo,
+        onDismissToast: engine.dismissToast,
+      }
+    : null;
+
   if (engine.loading) {
     return (
       <View style={[styles.centerState, { backgroundColor: tokens.sky }]}>
@@ -268,6 +343,7 @@ function TokizoraBoundView({
   }
 
   return (
+    <SheetToastContext.Provider value={sheetToast}>
     <View
       style={[
         styles.shell,
@@ -302,7 +378,22 @@ function TokizoraBoundView({
         onToggleTbdDrawer={engine.toggleTbdDrawer}
         onToggleTheme={engine.toggleTheme}
         onResetDemo={engine.resetDemoData}
+        onOpenImport={openImportPicker}
+        onOpenCalendars={() => setCalendarsOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        importing={engine.importing}
       />
+
+      {React.createElement('input', {
+        ref: fileInputRef,
+        type: 'file',
+        accept: '.ics,.ical,text/calendar',
+        'aria-label': 'Import .ics calendar file',
+        title: ICS_HELP_TEXT,
+        style: { display: 'none' },
+        onChange: handleFileInputChange,
+        'data-testid': 'ics-file-input',
+      })}
 
       <View style={styles.workspace}>
         {engine.preferences.viewMode === 'rolling4w' ? (
@@ -312,6 +403,7 @@ function TokizoraBoundView({
             onSelectItem={handleSelectItem}
             onZoomToDay={handleZoomToDay}
             onEmptySlotClick={handleEmptySlotClick}
+            layerColors={layerColors}
           />
         ) : (
           <TimeGrid
@@ -329,6 +421,7 @@ function TokizoraBoundView({
             onToggleComplete={handleToggleProjectedComplete}
             onEmptySlotClick={handleEmptySlotClick}
             onDropScheduleItem={handleDropScheduleItem}
+            layerColors={layerColors}
           />
         )}
 
@@ -389,6 +482,7 @@ function TokizoraBoundView({
         onBulkShift={engine.bulkShiftToday}
         onUndo={engine.undo}
         onDismissToast={engine.dismissToast}
+        hideToast={anySheetOpen}
       />
 
       <QuickAddModal
@@ -409,6 +503,7 @@ function TokizoraBoundView({
         viewTz={engine.preferences.viewTz}
         secondaryTimeZones={engine.preferences.secondaryTimeZones}
         defaultDateStr={engine.anchorDate}
+        layers={engine.layers}
         onSave={(savedItem, isNew) => {
           if (isNew) {
             engine.createItem(savedItem);
@@ -421,7 +516,38 @@ function TokizoraBoundView({
         }}
         onClose={() => setInspector(null)}
       />
+
+      <ImportResultSheet
+        report={engine.importReport}
+        canUndo={engine.canUndo}
+        onUndo={() => void engine.undo()}
+        onClose={engine.dismissImportReport}
+      />
+
+      <CalendarsSheet
+        visible={calendarsOpen}
+        layers={engine.layers}
+        items={engine.allItems}
+        onApplyCommand={engine.applyLayerCommand}
+        onPatchSubscription={engine.patchLayerSubscription}
+        onImportFile={openImportPicker}
+        onClose={() => setCalendarsOpen(false)}
+      />
+
+      <SettingsSheet
+        visible={settingsOpen}
+        enginePreferences={engine.enginePreferences}
+        pendingSyncCount={engine.pendingSyncCount}
+        viewTz={engine.preferences.viewTz}
+        isDark={isDark}
+        onSetEnginePreferences={(patch) => void engine.setEnginePreferences(patch)}
+        onToggleTheme={engine.toggleTheme}
+        onClose={() => setSettingsOpen(false)}
+      />
+
+      <IcsDropOverlay visible={dragging} />
     </View>
+    </SheetToastContext.Provider>
   );
 }
 

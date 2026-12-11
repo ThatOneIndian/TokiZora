@@ -7,7 +7,7 @@ import {
   type GestureResponderEvent,
 } from 'react-native';
 import type { CalendarItem, LayoutSpan, ProjectedTimedItem } from '../bridge';
-import { resolveThemeAccent } from '../utils/accent';
+import { resolveCardAccent } from '../utils/layerStyle';
 import { useTheme } from '../theme/ThemeContext';
 import { formatFixedUtcStartShortInTimezone } from '../utils/dates';
 import { computeEventCardGeometry } from '../utils/eventLayout';
@@ -20,23 +20,6 @@ export interface EventCardProps {
   onPress: (item: CalendarItem) => void;
   onNudge: (projected: ProjectedTimedItem, deltaMin: number) => void;
   onToggleComplete: (projected: ProjectedTimedItem) => void;
-}
-
-function resolveAccentColor(
-  projected: ProjectedTimedItem,
-  tokens: ReturnType<typeof useTheme>['tokens'],
-): string {
-  const { item, isFloating } = projected;
-  if (item.colorHex) {
-    return resolveThemeAccent(item.colorHex, tokens);
-  }
-  if (isFloating) {
-    return tokens.teal;
-  }
-  if (item.kind === 'task') {
-    return tokens.gold;
-  }
-  return tokens.blue;
 }
 
 interface WingBlockProps {
@@ -122,6 +105,8 @@ export function EventCard({
     columnCount,
     hasBufferConflict,
     hasCoreConflict,
+    readOnly = false,
+    busyOnly = false,
   } = projected;
 
   const geometry = computeEventCardGeometry(projected);
@@ -139,8 +124,8 @@ export function EventCard({
   const leftPct = `${(columnIndex / safeCols) * 100}%` as const;
   const widthPct = `${100 / safeCols}%` as const;
 
-  const accent = resolveAccentColor(projected, tokens);
-  const showControls = hovered || isSelected;
+  const { color: accent } = resolveCardAccent(projected, tokens);
+  const showControls = (hovered || isSelected) && !readOnly;
   const isCompact = renderedCoreHeight < 46;
   const showLocation =
     renderedCoreHeight >= 54 && item.location.trim().length > 0;
@@ -199,7 +184,7 @@ export function EventCard({
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${item.title} ${startLabel} to ${endLabel}`}
+        accessibilityLabel={`${busyOnly ? 'Busy' : item.title} ${startLabel} to ${endLabel}${readOnly ? ', read-only' : ''}`}
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}
         onPress={() => onPress(item)}
@@ -209,6 +194,11 @@ export function EventCard({
           webViewStyle({
             cursor: 'pointer',
             transition: 'border-color 140ms ease, box-shadow 140ms ease',
+            ...(busyOnly
+              ? {
+                  backgroundImage: `repeating-linear-gradient(-45deg, ${tokens.border} 0px, ${tokens.border} 4px, transparent 4px, transparent 9px)`,
+                }
+              : {}),
           }),
           {
             top: coreTopOffset,
@@ -222,7 +212,7 @@ export function EventCard({
       >
         <View style={styles.topRow}>
           <View style={styles.metaLeft}>
-            {item.kind === 'task' && (
+            {item.kind === 'task' && !readOnly && (
               <Pressable
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: item.isCompleted }}
@@ -308,6 +298,15 @@ export function EventCard({
                   LOCAL
                 </Text>
               </View>
+            )}
+
+            {readOnly && !busyOnly && (
+              <Text
+                accessibilityLabel="Read-only"
+                style={[styles.lockGlyph, { color: tokens.textSecondary }]}
+              >
+                🔒
+              </Text>
             )}
 
             {isRecurring && (
@@ -411,7 +410,7 @@ export function EventCard({
               },
             ]}
           >
-            {item.title}
+            {busyOnly ? 'Busy' : item.title}
           </Text>
 
           {totalChecklist > 0 && (
@@ -466,6 +465,9 @@ export function EventCard({
 }
 
 const styles = StyleSheet.create({
+  lockGlyph: {
+    fontSize: 10,
+  },
   outerContainer: {
     position: 'absolute',
     paddingHorizontal: 2,

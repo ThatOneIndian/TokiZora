@@ -5,7 +5,11 @@ import type {
   Command,
   CoreErrorKind,
   EngineMutationResult,
+  EnginePreferences,
   EngineSnapshot,
+  ImportIcsOptions,
+  ImportIcsSummary,
+  Layer,
   ParsedQuickAdd,
   PendingSyncOperation,
   ProjectedDay,
@@ -54,6 +58,9 @@ const VALID_ERROR_KINDS: ReadonlySet<string> = new Set<CoreErrorKind>([
   'parseError',
   'serializationError',
   'invalidIcs',
+  'layerReadOnly',
+  'layerNotFound',
+  'invalidLayer',
   'invalidArgument',
 ]);
 
@@ -176,18 +183,20 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
 
   // Reads
   getVersion(): Promise<string> {
-    return this.call<string>('tokizora_get_version');
+    return this.call<string>('tokizora_version');
   }
 
   projectDay(
     dateStr: string,
     viewTz: string,
     quietHours?: QuietHoursConfig | null,
+    includeHiddenLayers?: boolean,
   ): Promise<ProjectedDay> {
     return this.call<ProjectedDay>('tokizora_project_day', {
       dateStr,
       viewTz,
       quietHours: quietHours ?? null,
+      includeHiddenLayers: includeHiddenLayers ?? false,
     });
   }
 
@@ -196,13 +205,23 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
     endDate: string,
     viewTz: string,
     quietHours?: QuietHoursConfig | null,
+    includeHiddenLayers?: boolean,
   ): Promise<ProjectedRange> {
     return this.call<ProjectedRange>('tokizora_project_range', {
       startDate,
       endDate,
       viewTz,
       quietHours: quietHours ?? null,
+      includeHiddenLayers: includeHiddenLayers ?? false,
     });
+  }
+
+  listLayers(): Promise<Layer[]> {
+    return this.call<Layer[]>('tokizora_list_layers');
+  }
+
+  getEnginePreferences(): Promise<EnginePreferences> {
+    return this.call<EnginePreferences>('tokizora_get_engine_preferences');
   }
 
   listItems(): Promise<CalendarItem[]> {
@@ -252,6 +271,18 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
       afterMinute,
       deltaMin,
       viewTz,
+      nowMs: nowMs ?? null,
+    });
+  }
+
+  importIcs(
+    text: string,
+    options?: ImportIcsOptions | null,
+    nowMs?: number,
+  ): Promise<ImportIcsSummary> {
+    return this.call<ImportIcsSummary>('tokizora_import_ics', {
+      icsText: text,
+      options: options ?? null,
       nowMs: nowMs ?? null,
     });
   }

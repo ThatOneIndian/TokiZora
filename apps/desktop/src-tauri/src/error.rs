@@ -54,6 +54,9 @@ impl From<CoreError> for IpcError {
             CoreError::ParseError(_) => "parseError",
             CoreError::SerializationError(_) => "serializationError",
             CoreError::InvalidIcs(_) => "invalidIcs",
+            CoreError::LayerReadOnly { .. } => "layerReadOnly",
+            CoreError::LayerNotFound(_) => "layerNotFound",
+            CoreError::InvalidLayer(_) => "invalidLayer",
         };
         Self {
             kind: kind.to_string(),
@@ -98,6 +101,15 @@ mod tests {
                 "serializationError",
             ),
             (CoreError::InvalidIcs("bad".into()), "invalidIcs"),
+            (
+                CoreError::LayerReadOnly {
+                    layer_id: "trip".into(),
+                    role: tokizora_core::LayerRole::Viewer,
+                },
+                "layerReadOnly",
+            ),
+            (CoreError::LayerNotFound("trip".into()), "layerNotFound"),
+            (CoreError::InvalidLayer("bad".into()), "invalidLayer"),
         ];
 
         for (err, expected_kind) in cases {

@@ -385,9 +385,22 @@ fn reimport_is_idempotent_and_updates_in_place() {
     assert_eq!(ids_before, ids_after, "ids are stable and in place");
 }
 
+/// Imported items are `localOnly`; they are only queued for sync when the preference is on.
+fn syncing_engine() -> TokizoraEngine {
+    TokizoraEngine::from_snapshot(EngineSnapshot {
+        version: 1,
+        items: Vec::new(),
+        layers: Vec::new(),
+        preferences: Some(EnginePreferences {
+            sync_local_only_items: true,
+            ..Default::default()
+        }),
+    })
+}
+
 #[test]
 fn import_is_one_undo_entry_with_no_pending_sync_after_undo() {
-    let mut engine = TokizoraEngine::new();
+    let mut engine = syncing_engine();
     let empty = engine.export_snapshot();
     let s = import(&mut engine, GOOGLE, 1_000);
     assert_eq!(s.mutation.pending_sync_deadline_ms, Some(6_000));
@@ -455,7 +468,7 @@ fn options_name_import_id_layer_and_determinism() {
 
 #[test]
 fn dispatch_import_ics_request_and_serde_shapes() {
-    let mut engine = TokizoraEngine::new();
+    let mut engine = syncing_engine();
     let req = json!({"method": "importIcs", "text": GOOGLE, "options": {"calendarName": "ignored"}});
     let out = engine.dispatch_json(&req.to_string(), 5_000).unwrap();
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();

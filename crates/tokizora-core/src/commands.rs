@@ -2,7 +2,9 @@ use jiff::civil::DateTime;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{CalendarItem, CoreError, SyncState, TimeMode};
+use crate::model::{
+    CalendarItem, CoreError, EnginePreferences, Layer, LayerSubscription, SyncState, TimeMode,
+};
 
 /// Default sync-debounce grace window in milliseconds (5 seconds).
 pub const SYNC_GRACE_WINDOW_MS: i64 = 5_000;
@@ -30,6 +32,31 @@ pub enum Command {
     BulkShift {
         item_ids: Vec<String>,
         delta_min: i32,
+    },
+    /// Replaces the engine preferences. Reversible; never queues item sync and never retro-flushes
+    /// edits that were suppressed while `sync_local_only_items` was off.
+    SetPreferences {
+        preferences: EnginePreferences,
+    },
+    /// Inserts or replaces a layer (name, colour, sharing metadata, subscription). This is also the
+    /// path the (deferred) sync layer uses to apply server-side membership changes, so it is not
+    /// role-gated; callers should read-modify-write to keep the local subscription.
+    UpsertLayer {
+        layer: Layer,
+    },
+    /// Removes a stored layer. Rejected while items still use the layer unless `cascade` is set,
+    /// which also removes those items (and their recurrence overrides) as one undoable step. The
+    /// cascade is "leave / remove my local copy", so it is allowed for read-only roles too.
+    DeleteLayer {
+        layer_id: String,
+        #[serde(default)]
+        cascade: bool,
+    },
+    /// Updates only the local per-layer subscription (`show_on_home`, `color_override`, `muted`).
+    /// Creates the stored layer entry from the implicit one when needed. Allowed for every role.
+    SetLayerSubscription {
+        layer_id: String,
+        subscription: LayerSubscription,
     },
 }
 
@@ -75,6 +102,12 @@ pub struct EngineSnapshot {
     pub version: u32,
     #[serde(default)]
     pub items: Vec<CalendarItem>,
+    /// Stored layers (omitted when empty; legacy snapshots load with none).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<Layer>,
+    /// Engine preferences (omitted when all defaults; legacy snapshots load with defaults).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferences: Option<EnginePreferences>,
 }
 
 /// Snapshot-based reversible history entry guaranteeing byte-identical Undo/Redo.
@@ -84,6 +117,10 @@ pub struct HistoryEntry {
     pub affected_ids: Vec<String>,
     pub before_items: Vec<CalendarItem>,
     pub after_items: Vec<CalendarItem>,
+    pub before_layers: Vec<Layer>,
+    pub after_layers: Vec<Layer>,
+    pub before_prefs: EnginePreferences,
+    pub after_prefs: EnginePreferences,
 }
 
 /// Bounded/unbounded Undo-Redo command history stack.

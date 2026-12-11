@@ -3,7 +3,11 @@ import type {
   CalendarItem,
   Command,
   EngineMutationResult,
+  EnginePreferences,
   EngineSnapshot,
+  ImportIcsOptions,
+  ImportIcsSummary,
+  Layer,
   ParsedQuickAdd,
   PendingSyncOperation,
   ProjectedDay,
@@ -158,8 +162,14 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
     dateStr: string,
     viewTz: string,
     quietHours?: QuietHoursConfig | null,
+    includeHiddenLayers?: boolean,
   ): ProjectedDay {
-    return this.engine.projectDay(dateStr, viewTz, quietHours ?? null);
+    return this.engine.projectDay(
+      dateStr,
+      viewTz,
+      quietHours ?? null,
+      includeHiddenLayers ?? false,
+    );
   }
 
   projectRange(
@@ -167,8 +177,23 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
     endDate: string,
     viewTz: string,
     quietHours?: QuietHoursConfig | null,
+    includeHiddenLayers?: boolean,
   ): ProjectedRange {
-    return this.engine.projectRange(startDate, endDate, viewTz, quietHours ?? null);
+    return this.engine.projectRange(
+      startDate,
+      endDate,
+      viewTz,
+      quietHours ?? null,
+      includeHiddenLayers ?? false,
+    );
+  }
+
+  listLayers(): Layer[] {
+    return this.engine.listLayers();
+  }
+
+  getEnginePreferences(): EnginePreferences {
+    return this.engine.getPreferences();
   }
 
   listItems(): CalendarItem[] {
@@ -213,6 +238,16 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
     );
     this.persistSnapshot();
     return result;
+  }
+
+  importIcs(
+    text: string,
+    options?: ImportIcsOptions | null,
+    nowMs?: number,
+  ): ImportIcsSummary {
+    const summary = this.engine.importIcs(text, options ?? null, nowMs ?? null);
+    this.persistSnapshot();
+    return summary;
   }
 
   undo(nowMs?: number): EngineMutationResult | null {
