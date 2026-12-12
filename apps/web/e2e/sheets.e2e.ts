@@ -78,3 +78,29 @@ test('Esc closes only the topmost sheet: the import summary first, then Calendar
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('calendars-sheet')).toBeHidden();
 });
+
+test('choice chips show which option is selected, and only that one', async ({ page }) => {
+  await openApp(page);
+  await openSheet(page, 'Open settings', 'settings-sheet', /^Close Settings/);
+  const origin = page.getByTestId('recurrence-mode-origin');
+  const follow = page.getByTestId('recurrence-mode-followCurrent');
+  const border = (l: typeof origin) => l.evaluate((el) => getComputedStyle(el).borderTopColor);
+  const selectedBefore = await border(origin);
+  const idle = await border(follow);
+  expect(selectedBefore).not.toBe(idle);
+
+  await follow.click();
+  await expect(follow).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => border(origin)).toBe(idle);
+  await expect.poll(() => border(follow)).not.toBe(idle);
+
+  await page.keyboard.press('Escape');
+  await openSheet(page, 'Open calendars and layers', 'calendars-sheet', /^Close Calendars/);
+  await page.getByTestId('create-shared-calendar').click();
+  await page.getByTestId('add-member').click();
+  const roles = page.getByRole('button', { name: /^(Editor|Viewer|Busy only|Free\/busy)/i });
+  const colors = await roles.evaluateAll((els) => els.map((el) => getComputedStyle(el).borderTopColor));
+  expect(colors.length).toBeGreaterThan(1);
+  expect(new Set(colors).size).toBe(2);
+  expect(colors.filter((c) => c !== idle)).toHaveLength(1);
+});

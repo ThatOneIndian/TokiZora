@@ -273,7 +273,8 @@ export function ChipButton({
       edge: tokens.border,
       text: tokens.textPrimary,
     },
-  }[tone];
+    // A selected neutral chip takes the gold accent so the choice is visible at a glance.
+  }[active && tone === 'neutral' ? 'gold' : tone];
   return (
     <Pressable
       testID={testID}

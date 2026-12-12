@@ -124,7 +124,13 @@ export function SettingsSheet({
                 testID={`recurrence-mode-${m.mode}`}
                 label={m.label}
                 active={enginePreferences.defaultRecurrenceTzMode === m.mode}
-                tone={m.mode === 'followCurrent' ? 'teal' : 'gold'}
+                tone={
+                  enginePreferences.defaultRecurrenceTzMode !== m.mode
+                    ? 'neutral'
+                    : m.mode === 'followCurrent'
+                      ? 'teal'
+                      : 'gold'
+                }
                 accessibilityLabel={`New repeating events follow ${m.label}`}
                 onPress={() =>
                   onSetEnginePreferences({ defaultRecurrenceTzMode: m.mode })
