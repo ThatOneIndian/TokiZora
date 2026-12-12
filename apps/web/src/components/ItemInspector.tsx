@@ -416,7 +416,9 @@ export function ItemInspector({
             </View>
 
             <Pressable
+              testID="inspector-close"
               accessibilityRole="button"
+              accessibilityLabel="Close"
               onPress={onClose}
               style={[
                 styles.closeBtn,
@@ -1532,6 +1534,7 @@ export function ItemInspector({
 
             <View style={styles.footerRight}>
               <Pressable
+                testID="inspector-cancel"
                 accessibilityRole="button"
                 onPress={onClose}
                 style={[

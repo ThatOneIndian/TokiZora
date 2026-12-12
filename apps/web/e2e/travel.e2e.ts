@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fixedEvent, openApp, openCard, sharedLayer, topbarAction } from './fixtures';
+import { NOW, fixedEvent, openApp, openCard, sharedLayer, topbarAction } from './fixtures';
 
 /** Wed 2026-12-09 is inside the week of the fixed "now" (Tue 2026-12-08 17:00Z). */
 const items = [
@@ -188,3 +188,123 @@ test('shared calendars: a viewer can plan their own travel; free/busy items get 
   await expect(page.getByTestId('inspector-travel')).toHaveCount(0);
   await expect(page.getByText('Room 9')).toHaveCount(0);
 });
+
+const undo = (page: Page) => page.keyboard.press('ControlOrMeta+z');
+const redo = (page: Page) => page.keyboard.press('ControlOrMeta+Shift+z');
+
+test('Undo of an event move re-plans: the estimate is correct, not "out of date"', async ({ page }) => {
+  await openApp(page, { snapshot });
+  await enableInSettings(page, '1 Home Street, Tokyo');
+  await enableOnEvent(page, /^Kichijoji Dinner/);
+  const line = page.getByTestId('travel-estimate-line');
+  await expect(line).toContainText('estimated (demo)');
+  await closeInspector(page);
+
+  await openCard(page, /^Kichijoji Dinner/);
+  await page.getByPlaceholder('09:00').fill('18:15');
+  await page.getByPlaceholder('10:00').fill('19:15');
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page.getByRole('button', { name: /^Kichijoji Dinner 18:15/ }).first()).toBeVisible();
+  await page.waitForTimeout(600); // background re-plan after the move
+  await undo(page);
+  await expect(page.getByRole('button', { name: /^Kichijoji Dinner 18:00/ }).first()).toBeVisible();
+
+  await openCard(page, /^Kichijoji Dinner/);
+  await expect(line).toHaveText(/estimated \(demo\)$/);
+  await expect(line).not.toContainText('out of date');
+});
+
+test('enable, Undo, Redo: the estimate comes back without waiting for the 10-minute loop', async ({ page }) => {
+  await openApp(page, { snapshot });
+  await enableInSettings(page, '1 Home Street, Tokyo');
+  await enableOnEvent(page, /^Kichijoji Dinner/);
+  await expect(page.getByTestId('travel-estimate-line')).toContainText('estimated (demo)');
+  await closeInspector(page);
+  await expect(page.getByTestId('travel-auto-badge')).toHaveCount(1);
+
+  await undo(page);
+  await expect(page.getByTestId('travel-auto-badge')).toHaveCount(0);
+  await page.waitForTimeout(600);
+  await expect(page.getByTestId('travel-auto-badge')).toHaveCount(0);
+
+  await redo(page);
+  await expect(page.getByTestId('travel-auto-badge')).toHaveCount(1);
+  await openCard(page, /^Kichijoji Dinner/);
+  await expect(page.getByTestId('travel-estimate-line')).toHaveText(/estimated \(demo\)$/);
+});
+
+test('Undo after Refresh restores the previous estimate and it sticks', async ({ page }) => {
+  await openApp(page, { snapshot });
+  await enableInSettings(page, '1 Home Street, Tokyo');
+  await enableOnEvent(page, /^Kichijoji Dinner/);
+  const line = page.getByTestId('travel-estimate-line');
+  await expect(line).toContainText('estimated (demo)');
+  const before = await line.textContent();
+  // The e2e clock is frozen; move it so the refreshed estimate really differs (one undoable step).
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 60_000));
+  await page.getByTestId('travel-refresh').click();
+  await expect(page.getByTestId('travel-error')).toHaveCount(0);
+  await closeInspector(page);
+  await expect(page.getByRole('button', { name: 'Undo last action' })).toBeVisible();
+
+  await undo(page);
+  await expect(page.getByText(/Undid: .*travel/i)).toBeVisible();
+  await page.waitForTimeout(800);
+  await openCard(page, /^Kichijoji Dinner/);
+  await expect(page.getByTestId('toggle-item-travel')).toHaveAttribute('aria-checked', 'true');
+  await expect(line).toHaveText(before!);
+});
+
+test('Inspector: only the chosen mode and origin look selected, and both rows are labelled', async ({ page }) => {
+  await openApp(page, { snapshot });
+  await enableInSettings(page, '1 Home Street, Tokyo');
+  await enableOnEvent(page, /^Kichijoji Dinner/);
+  await expect(page.getByTestId('travel-mode-label')).toHaveText('Travel by');
+  await expect(page.getByTestId('travel-origin-label')).toHaveText('Leaving from');
+
+  const bg = (id: string) => page.getByTestId(id).evaluate((el) => getComputedStyle(el).backgroundColor);
+  for (const group of [
+    ['travel-mode-driving', 'travel-mode-transit', 'travel-mode-walking', 'travel-mode-cycling'],
+    ['travel-origin-auto', 'travel-origin-home', 'travel-origin-work', 'travel-origin-custom'],
+  ]) {
+    const selected = [];
+    for (const id of group) {
+      if ((await page.getByTestId(id).getAttribute('aria-selected')) === 'true') selected.push(id);
+    }
+    expect(selected).toHaveLength(1);
+    const colors = await Promise.all(group.map(bg));
+    const distinct = group.filter((id, i) => id !== selected[0] && colors[i] !== colors[group.indexOf(selected[0])]);
+    expect(distinct).toHaveLength(3);
+  }
+  await page.getByTestId('travel-mode-walking').click();
+  await expect(page.getByTestId('travel-mode-walking')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('travel-mode-transit')).toHaveAttribute('aria-selected', 'false');
+  expect(await bg('travel-mode-transit')).not.toBe(await bg('travel-mode-walking'));
+
+  // Settings default-mode chips follow the same rule.
+  await closeInspector(page);
+  await openSettings(page);
+  const modes = ['driving', 'transit', 'walking', 'cycling'].map((m) => `travel-default-mode-${m}`);
+  const colors = await Promise.all(modes.map(bg));
+  expect(new Set(colors).size).toBe(2);
+});
+
+for (const how of ['inspector-close', 'inspector-cancel'] as const) {
+  test(`Inspector ${how === 'inspector-close' ? '✕' : 'Cancel'} closes the sheet and discards an unsaved title edit`, async ({ page }) => {
+    await openApp(page, { snapshot });
+    await openCard(page, /^Kichijoji Dinner/);
+    const title = page.getByPlaceholder('Event or task title');
+    await title.fill('Unsaved rename');
+    const close = page.getByTestId(how);
+    await expect(close).toBeVisible();
+    if (how === 'inspector-close') {
+      await expect(close).toHaveAccessibleName('Close');
+    }
+    await close.click();
+    await expect(title).toBeHidden();
+    await expect(page.getByRole('button', { name: /^Kichijoji Dinner/ }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Unsaved rename/ })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('button', { name: /^Unsaved rename/ })).toHaveCount(0);
+  });
+}

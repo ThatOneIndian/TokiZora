@@ -180,6 +180,12 @@ export function TravelInspectorSection({
 
       {on && !masterOff ? (
         <>
+          <Text
+            testID="travel-mode-label"
+            style={[styles.rowLabel, { fontFamily: typography.uiFont, color: tokens.textTertiary }]}
+          >
+            Travel by
+          </Text>
           <View
             style={styles.chipRow}
             accessibilityRole="radiogroup"
@@ -190,7 +196,7 @@ export function TravelInspectorSection({
                 key={m.mode}
                 testID={`travel-mode-${m.mode}`}
                 label={m.label}
-                tone="teal"
+                tone={plan.mode === m.mode ? 'teal' : 'neutral'}
                 active={plan.mode === m.mode}
                 accessibilityLabel={`Travel by ${m.label}`}
                 onPress={() => setPlan({ mode: m.mode as TravelMode })}
@@ -198,6 +204,12 @@ export function TravelInspectorSection({
             ))}
           </View>
 
+          <Text
+            testID="travel-origin-label"
+            style={[styles.rowLabel, { fontFamily: typography.uiFont, color: tokens.textTertiary }]}
+          >
+            Leaving from
+          </Text>
           <View
             style={styles.chipRow}
             accessibilityRole="radiogroup"
@@ -208,7 +220,7 @@ export function TravelInspectorSection({
                 key={o.kind}
                 testID={`travel-origin-${o.kind}`}
                 label={o.label}
-                tone="neutral"
+                tone={originKind === o.kind ? 'teal' : 'neutral'}
                 active={originKind === o.kind}
                 accessibilityLabel={`Travel from ${o.label}`}
                 onPress={() => pickOrigin(o.kind)}
@@ -297,6 +309,7 @@ const styles = StyleSheet.create({
   },
   headText: { flex: 1, minWidth: 0, gap: 3 },
   label: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8 },
+  rowLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, marginBottom: -4 },
   title: { fontSize: 14, fontWeight: '600' },
   body: { fontSize: 12.5, lineHeight: 18 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

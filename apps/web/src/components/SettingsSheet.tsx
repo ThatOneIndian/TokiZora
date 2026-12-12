@@ -203,7 +203,7 @@ export function SettingsSheet({
                   testID={`travel-default-mode-${m.mode}`}
                   label={m.label}
                   active={travel.settings.defaultMode === m.mode}
-                  tone="teal"
+                  tone={travel.settings.defaultMode === m.mode ? 'teal' : 'neutral'}
                   accessibilityLabel={`Default travel mode ${m.label}`}
                   onPress={() => void travel.setSettings({ defaultMode: m.mode })}
                 />
