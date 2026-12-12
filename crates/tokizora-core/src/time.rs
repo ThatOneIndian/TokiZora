@@ -394,6 +394,7 @@ fn build_projected_timed_item(
         layer_color: None,
         read_only: false,
         busy_only: false,
+        travel_auto: None,
     }
 }
 

@@ -32,6 +32,17 @@ import type {
   SyncState,
   TimeMode,
   TokizoraWasmError,
+  TravelApplyResult,
+  TravelAuto,
+  TravelEstimate,
+  TravelEstimateValue,
+  TravelMode,
+  TravelOrigin,
+  TravelPlan,
+  TravelRequest,
+  TravelRequestReason,
+  TravelSettings,
+  TravelState,
 } from '../wasm/tokizora_wasm';
 import type { ThemeMode } from '../theme/tokens';
 import type { SyncCoreBridgeTransport } from './CoreBridgeTransport';
@@ -87,6 +98,17 @@ export type {
   ThemeMode,
   TimeMode,
   TokizoraWasmError,
+  TravelApplyResult,
+  TravelAuto,
+  TravelEstimate,
+  TravelEstimateValue,
+  TravelMode,
+  TravelOrigin,
+  TravelPlan,
+  TravelRequest,
+  TravelRequestReason,
+  TravelSettings,
+  TravelState,
 };
 
 export {
@@ -187,6 +209,36 @@ export class CoreBridge {
   /** Engine preferences; change via `applyCommand({ kind: 'setPreferences', ... })`. */
   getEnginePreferences(): EnginePreferences {
     return this.active().getEnginePreferences();
+  }
+
+  /**
+   * Personal auto-travel settings and plans; change via `applyCommand` with
+   * `setTravelSettings` / `setTravelPlan` (both undoable).
+   */
+  getTravelState(): TravelState {
+    return this.active().getTravelState();
+  }
+
+  /** Lookups the host should perform for the visible range (docs/TRAVEL.md section 5). */
+  planTravelRequests(
+    startDate: string,
+    endDate: string,
+    viewTz: string,
+    nowMs?: number,
+  ): TravelRequest[] {
+    return this.active().planTravelRequests(startDate, endDate, viewTz, nowMs);
+  }
+
+  /**
+   * Stores provider answers; stale-fingerprint answers are listed in `rejected`. Undoable only
+   * with `recordHistory: true`; never queues provider sync.
+   */
+  applyTravelEstimates(
+    estimates: TravelEstimate[],
+    recordHistory?: boolean,
+    nowMs?: number,
+  ): TravelApplyResult {
+    return this.active().applyTravelEstimates(estimates, recordHistory, nowMs);
   }
 
   listItems(): CalendarItem[] {

@@ -3,7 +3,8 @@ use std::sync::{Arc, Mutex, RwLock};
 use rusqlite::Connection;
 use tokizora_core::{
     CalendarItem, Command, EngineMutationResult, EngineSnapshot, IcsImportSummary,
-    ImportIcsOptions, PendingSyncOperation, TokizoraEngine,
+    ImportIcsOptions, PendingSyncOperation, TokizoraEngine, TravelApplyResult, TravelEstimate,
+    TravelRequest,
 };
 
 use crate::db::{self, UserPreferences, UserPreferencesPatch};
@@ -26,6 +27,8 @@ impl DesktopState {
             items: db::load_items(&conn)?,
             layers: db::load_layers(&conn)?,
             preferences: Some(db::load_engine_preferences(&conn)?),
+            travel_settings: db::load_travel_settings(&conn)?,
+            travel_plans: db::load_travel_plans(&conn)?,
             // Desktop persists its queue in the SQLite outbox, not in the snapshot.
             pending_sync: Vec::new(),
         });
@@ -59,6 +62,76 @@ impl DesktopState {
         }
         let next_deadline = engine.next_sync_deadline_ms();
         Ok((res, next_deadline))
+    }
+
+    /// Plans travel lookups for a viewport (pure on the data; remembers the viewport in memory so
+    /// later estimate fingerprints can be validated). Persists nothing.
+    pub fn plan_travel_requests_inner(
+        &self,
+        start_date: &str,
+        end_date: &str,
+        view_tz: &str,
+        now_ms: i64,
+    ) -> Result<Vec<TravelRequest>, IpcError> {
+        let mut engine = self.engine.write().map_err(IpcError::poisoned)?;
+        Ok(engine.plan_travel_requests_tracked(start_date, end_date, view_tz, now_ms)?)
+    }
+
+    /// Applies provider answers and persists the sidecar only (never the outbox or item rows).
+    pub fn apply_travel_estimates_inner(
+        &self,
+        estimates: Vec<TravelEstimate>,
+        record_history: bool,
+        now_ms: i64,
+    ) -> Result<TravelApplyResult, IpcError> {
+        let mut engine = self.engine.write().map_err(IpcError::poisoned)?;
+        let before = engine.clone();
+        let res = engine.apply_travel_estimates(estimates, record_history, now_ms)?;
+        if !res.accepted.is_empty() {
+            let mut db = self.db.lock().map_err(IpcError::poisoned)?;
+            if let Err(err) = db::persist_travel(&mut db, &engine, now_ms) {
+                *engine = before;
+                return Err(err);
+            }
+        }
+        Ok(res)
+    }
+
+    /// Coarse-grained JSON dispatch with persistence. Item/layer/preference changes rewrite the
+    /// item table (existing behaviour); travel-only changes persist just the travel sidecar and
+    /// leave the sync outbox untouched.
+    pub fn dispatch_json_inner(
+        &self,
+        request_json: &str,
+        now_ms: i64,
+    ) -> Result<(String, Option<i64>), IpcError> {
+        let now = now_ms;
+        let mut engine = self.engine.write().map_err(IpcError::poisoned)?;
+        let before = engine.clone();
+        let before_items = engine.list_items().to_vec();
+        let before_layers = engine.stored_layers().to_vec();
+        let before_prefs = engine.preferences().clone();
+        let before_travel = (engine.travel_settings().clone(), engine.travel_plans().clone());
+        let out = engine.dispatch_json(request_json, now)?;
+        if engine.list_items() != before_items.as_slice()
+            || engine.stored_layers() != before_layers.as_slice()
+            || engine.preferences() != &before_prefs
+        {
+            let mut db = self.db.lock().map_err(IpcError::poisoned)?;
+            if let Err(err) = crate::db::replace_all_items(&mut db, &engine, now) {
+                *engine = before;
+                return Err(err);
+            }
+        } else if engine.travel_settings() != &before_travel.0 || engine.travel_plans() != &before_travel.1 {
+            // Travel-only change: persist the sidecar without touching items or the sync outbox.
+            let mut db = self.db.lock().map_err(IpcError::poisoned)?;
+            if let Err(err) = crate::db::persist_travel(&mut db, &engine, now) {
+                *engine = before;
+                return Err(err);
+            }
+        }
+        let next_deadline = engine.next_sync_deadline_ms();
+        Ok((out, next_deadline))
     }
 
     pub fn bulk_shift_remaining_inner(
