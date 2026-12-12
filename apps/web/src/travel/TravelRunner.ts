@@ -292,6 +292,7 @@ export class TravelRunner {
     forceItemId?: string,
   ): Promise<TravelRunSummary> {
     const summary = emptySummary(false);
+    let unusableAnswers = 0;
     try {
       let requests = await this.plan(forceItemId);
       if (this.superseded(gen, controller)) {
@@ -324,9 +325,16 @@ export class TravelRunner {
           return emptySummary(true);
         }
         const byFingerprint = new Map<string, TravelEstimate>();
-        for (const a of answers) {
-          byFingerprint.set(a.inputFingerprint, a);
+        let unusable = 0;
+        for (const raw of answers) {
+          const a = sanitizeAnswer(raw);
+          if (a) {
+            byFingerprint.set(a.inputFingerprint, a);
+          } else {
+            unusable += 1;
+          }
         }
+        unusableAnswers = unusable;
         const estimates = fanOut(sendable, byFingerprint);
         if (estimates.length > 0) {
           const result = await this.applyWithRecovery(
@@ -347,6 +355,11 @@ export class TravelRunner {
         }
       }
 
+      if (unusableAnswers > 0) {
+        // One malformed answer must not starve the valid ones (they were applied above); the
+        // run still counts as a failure so the missing estimates are retried with backoff.
+        return this.fail(new Error('The travel provider returned an unusable answer'), summary);
+      }
       this.setState({
         status: 'idle',
         error: null,
@@ -464,6 +477,33 @@ function emptySummary(aborted: boolean): TravelRunSummary {
     accepted: [],
     rejected: [],
     error: null,
+  };
+}
+
+/**
+ * A provider answer the engine could safely store, or null. Finite, non-negative minutes
+ * (fractions are rounded) and a finite timestamp; anything else would make the engine reject
+ * the whole batch, so it is dropped here instead.
+ */
+function sanitizeAnswer(raw: unknown): TravelEstimate | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const a = raw as Partial<TravelEstimate>;
+  if (
+    typeof a.inputFingerprint !== 'string' ||
+    typeof a.itemId !== 'string' ||
+    typeof a.minutes !== 'number' ||
+    !Number.isFinite(a.minutes) ||
+    a.minutes < 0 ||
+    typeof a.computedAtMs !== 'number' ||
+    !Number.isFinite(a.computedAtMs)
+  ) {
+    return null;
+  }
+  return {
+    ...(a as TravelEstimate),
+    minutes: Math.min(Math.round(a.minutes), 1_000_000),
   };
 }
 
