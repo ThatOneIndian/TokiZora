@@ -45,7 +45,9 @@
 - **Persistent sync queue:** `EngineSnapshot.pendingSync` carries the 5s debounce queue, so web keeps pending pushes across reloads (desktop keeps using its SQLite outbox).
 - **Playwright e2e harness (`apps/web/e2e`, `npm run test:e2e`):** runs the exported build in the installed Chrome at desktop and phone sizes. Covers the shell, saved-data recovery, `.ics` import + Undo + idempotent re-import, Settings, Calendars / "Japan Trip" sharing, default-calendar protection, Esc stacking with focus, busy/read-only cards and the series fluid switch.
 - **Fixes found by e2e:** switches, checkboxes, tabs and expanders now expose `aria-checked` / `aria-selected` / `aria-expanded` / `aria-busy` (RN-web 0.21 ignores `accessibilityState`); Escape is owned by one capture-phase listener so it always closes exactly the top sheet (RN-web dropped it while a sheet was fading in); the "Fluid timezone" switch now appears on occurrences and changes the whole series (it was unreachable for existing series).
-- **Tests:** 146 Rust workspace, 15 desktop, 203 web (vitest), 12 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
+- **Auto travel time ([`TRAVEL.md`](./TRAVEL.md), demo estimates only):** off-by-default, personal travel sidecar (settings, per-item plan, estimate) that overrides the projected travel buffer without touching the item; pure request planner with fingerprints and staleness tiers; undoable settings/plan changes; desktop SQLite `0003_travel.sql`; pluggable `TravelTimeProvider` with a deterministic `MockTravelProvider`; Settings, Inspector and grid badge UI. `free_busy` details never reach a provider request and travel never queues sync.
+- **Choice chips:** only the selected chip in a group is highlighted (Settings, sharing roles, calendar picker).
+- **Tests:** 189 Rust workspace, 23 desktop, 275 web (vitest), 27 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
 
 ---
 
@@ -56,12 +58,15 @@
 2. **First-class occurrence commands in core:** `CancelOccurrence`, `ModifyOccurrence`, and "this and following" splits to replace web-side override synthesis in `occurrenceOps.ts`.
 3. **Resilient projection on legacy corrupt snapshots:** skip/flag individual corrupt `FloatingLocal` items in `project_day` instead of failing the whole day.
 
+4. **Live travel provider:** Google Routes behind a server function (web) and the Tauri process with a keychain key (desktop), per TRAVEL.md section 6. Needs the network scope opened, an API key and a billing decision.
+
 ### Medium Priority
-4. **Per-entry history diffs:** `CommandHistory` stores full snapshots (now including layers and prefs); switch to per-entry diffs for large calendars. Also: undoing a preference change does not recreate a pending entry dropped at flush while it was off (minor).
-5. **NLP grammar extensions:** `noon`/`midnight`, spaced `2 pm`, `90 min`/`2 hrs`, explicit years, warnings on impossible dates (`2/30`).
-6. **Offline fonts & zero-flash paint:** self-host Cormorant Garamond / Outfit / Noto Sans JP, inline pre-paint theme script, service worker for offline PWA.
-7. **Narrow-screen TopBar:** still 4 rows at 375px; move view and timezone controls into a compact header. Add modal focus traps and arrow-key card navigation.
-8. **CI:** run `wasm_node_test.mjs`, both Rust workspaces, and web tests on every push.
+5. **Per-entry history diffs:** `CommandHistory` stores full snapshots (now including layers and prefs); switch to per-entry diffs for large calendars. Also: undoing a preference change does not recreate a pending entry dropped at flush while it was off (minor).
+6. **NLP grammar extensions:** `noon`/`midnight`, spaced `2 pm`, `90 min`/`2 hrs`, explicit years, warnings on impossible dates (`2/30`).
+7. **Offline fonts & zero-flash paint:** self-host Cormorant Garamond / Outfit / Noto Sans JP, inline pre-paint theme script, service worker for offline PWA.
+8. **Narrow-screen TopBar:** still 4 rows at 375px; move view and timezone controls into a compact header. Add modal focus traps and arrow-key card navigation.
+9. **CI:** run `wasm_node_test.mjs`, both Rust workspaces, and web tests on every push.
+10. **Travel follow-ups:** per-occurrence estimates and staleness for repeating events (one estimate covers the whole series today), mark an estimate stale when the event loses its location, decide whether hidden calendars can be an Auto origin, a compact travel label at 375px, and `radio` semantics for chip groups.
 
 ---
 

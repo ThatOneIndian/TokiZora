@@ -239,6 +239,10 @@ v1 databases upgrade in place at startup (`PRAGMA user_version` 1 → 2):
 
 **File drop:** `tauri.conf.json` sets `dragDropEnabled: false` so the webview's HTML5 drag-and-drop delivers `.ics` files to the shared web import UI (instead of Tauri's native drop event).
 
+### 5.1b Schema v3 (`migrations/0003_travel.sql`)
+
+Stores travel settings and per-item travel plans locally (never in the sync outbox). IPC: `tokizora_get_travel_state`, `tokizora_plan_travel_requests`, `tokizora_apply_travel_estimates`. See [TRAVEL.md](./TRAVEL.md).
+
 ### 5.2 Core model to columns
 
 | Core field (`CalendarItem`, camelCase JSON) | Column | Conversion |
