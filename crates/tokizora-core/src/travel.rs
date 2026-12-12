@@ -444,12 +444,16 @@ pub(crate) fn plan_requests(
     end_date: &str,
     view_tz: &str,
     now_ms: i64,
+    force_item_id: Option<&str>,
 ) -> Result<Vec<TravelRequest>, CoreError> {
     let planned = compute_requests(items, settings, plans, start_date, end_date, view_tz, now_ms)?;
     Ok(planned
         .into_iter()
         .filter_map(|p| {
-            let reason = reason_for(&plans[&p.request.item_id], &p, now_ms)?;
+            // A user Refresh forces exactly one plan key to be re-requested even when fresh.
+            let forced = force_item_id.is_some_and(|f| f == p.request.item_id);
+            let reason = reason_for(&plans[&p.request.item_id], &p, now_ms)
+                .or(forced.then_some(TravelRequestReason::Stale))?;
             Some(TravelRequest { reason, ..p.request })
         })
         .collect())

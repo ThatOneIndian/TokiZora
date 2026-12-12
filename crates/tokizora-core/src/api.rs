@@ -76,6 +76,9 @@ pub enum EngineRequest {
         start_date: String,
         end_date: String,
         view_tz: String,
+        /// Plan key to re-request even when fresh (user Refresh); absent means none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        force_item_id: Option<String>,
     },
     ApplyTravelEstimates {
         estimates: Vec<TravelEstimate>,
@@ -157,11 +160,13 @@ impl TokizoraEngine {
                 start_date,
                 end_date,
                 view_tz,
-            } => to_value(&self.plan_travel_requests_tracked(
+                force_item_id,
+            } => to_value(&self.plan_travel_requests_tracked_with(
                 &start_date,
                 &end_date,
                 &view_tz,
                 now_ms,
+                force_item_id.as_deref(),
             )?),
             EngineRequest::ApplyTravelEstimates {
                 estimates,

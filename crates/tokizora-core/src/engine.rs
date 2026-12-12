@@ -808,6 +808,20 @@ impl TokizoraEngine {
         view_tz: &str,
         now_ms: i64,
     ) -> Result<Vec<TravelRequest>, CoreError> {
+        self.plan_travel_requests_with(start_date, end_date, view_tz, now_ms, None)
+    }
+
+    /// [`Self::plan_travel_requests`] plus an optional plan key to re-request even when its
+    /// estimate is fresh (reason `stale`): the user's Inspector "Refresh". `None` is identical
+    /// to the plain planner.
+    pub fn plan_travel_requests_with(
+        &self,
+        start_date: &str,
+        end_date: &str,
+        view_tz: &str,
+        now_ms: i64,
+        force_item_id: Option<&str>,
+    ) -> Result<Vec<TravelRequest>, CoreError> {
         travel::plan_requests(
             &self.travel_planner_items(),
             &self.travel_settings,
@@ -816,6 +830,7 @@ impl TokizoraEngine {
             end_date,
             view_tz,
             now_ms,
+            force_item_id,
         )
     }
 
@@ -828,7 +843,20 @@ impl TokizoraEngine {
         view_tz: &str,
         now_ms: i64,
     ) -> Result<Vec<TravelRequest>, CoreError> {
-        let requests = self.plan_travel_requests(start_date, end_date, view_tz, now_ms)?;
+        self.plan_travel_requests_tracked_with(start_date, end_date, view_tz, now_ms, None)
+    }
+
+    /// Tracked variant of [`Self::plan_travel_requests_with`].
+    pub fn plan_travel_requests_tracked_with(
+        &mut self,
+        start_date: &str,
+        end_date: &str,
+        view_tz: &str,
+        now_ms: i64,
+        force_item_id: Option<&str>,
+    ) -> Result<Vec<TravelRequest>, CoreError> {
+        let requests =
+            self.plan_travel_requests_with(start_date, end_date, view_tz, now_ms, force_item_id)?;
         self.travel_window = Some(TravelWindow {
             start_date: start_date.to_string(),
             end_date: end_date.to_string(),

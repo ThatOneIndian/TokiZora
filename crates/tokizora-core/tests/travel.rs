@@ -617,3 +617,47 @@ fn dispatch_json_surface() {
     let a = proj["timedItems"].as_array().unwrap().iter().find(|t| t["item"]["id"] == "a").unwrap();
     assert!(a.get("travelAuto").is_none());
 }
+
+#[test]
+fn force_item_id_rerequests_only_that_fresh_plan_as_stale() {
+    let mut e = engine();
+    set_settings(&mut e, enabled(Some("1 Home St")));
+    set_plan(&mut e, "a", Some(plan(TravelMode::Driving, TravelOrigin::Home))).unwrap();
+    set_plan(&mut e, "b", Some(plan(TravelMode::Driving, TravelOrigin::Home))).unwrap();
+    for r in requests(&mut e, NOW) {
+        e.apply_travel_estimates(vec![answer(&r, 20, NOW)], false, NOW).unwrap();
+    }
+    // Everything fresh: plain planner and `None` agree and return nothing.
+    assert!(requests(&mut e, NOW + HOUR).is_empty());
+    assert!(e.plan_travel_requests_with(DAY, DAY, TZ, NOW + HOUR, None).unwrap().is_empty());
+    // Forcing one plan key re-requests exactly that one, reason Stale, same fingerprint.
+    let before = e.plan_travel_requests_with(DAY, DAY, TZ, NOW, Some("zzz")).unwrap();
+    assert!(before.is_empty(), "unknown force id is ignored");
+    let forced = e.plan_travel_requests_tracked_with(DAY, DAY, TZ, NOW + HOUR, Some("b")).unwrap();
+    assert_eq!(forced.len(), 1);
+    assert_eq!(forced[0].item_id, "b");
+    assert_eq!(forced[0].reason, TravelRequestReason::Stale);
+    // The forced answer is accepted (tracked viewport, unchanged fingerprint).
+    let res = e
+        .apply_travel_estimates(vec![answer(&forced[0], 31, NOW + HOUR)], true, NOW + HOUR)
+        .unwrap();
+    assert_eq!(res.accepted, vec!["b"]);
+}
+
+#[test]
+fn plan_travel_requests_json_force_item_id_is_optional() {
+    let mut e = engine();
+    set_settings(&mut e, enabled(Some("1 Home St")));
+    set_plan(&mut e, "b", Some(plan(TravelMode::Driving, TravelOrigin::Home))).unwrap();
+    for r in requests(&mut e, NOW) {
+        e.apply_travel_estimates(vec![answer(&r, 20, NOW)], false, NOW).unwrap();
+    }
+    let mut call = |v: serde_json::Value| -> serde_json::Value {
+        serde_json::from_str(&e.dispatch_json(&v.to_string(), NOW + HOUR).unwrap()).unwrap()
+    };
+    let plain = call(json!({"method":"planTravelRequests","startDate":DAY,"endDate":DAY,"viewTz":TZ}));
+    assert_eq!(plain, json!([]));
+    let forced = call(json!({"method":"planTravelRequests","startDate":DAY,"endDate":DAY,"viewTz":TZ,"forceItemId":"b"}));
+    assert_eq!(forced[0]["itemId"], "b");
+    assert_eq!(forced[0]["reason"], "stale");
+}

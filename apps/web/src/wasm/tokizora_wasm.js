@@ -327,16 +327,18 @@ export class WasmEngine {
     }
     /**
      * Requests the host should look up now; also remembers the viewport so
-     * `applyTravelEstimates` can validate fingerprints.
+     * `applyTravelEstimates` can validate fingerprints. `force_item_id` re-requests that plan
+     * key even when fresh (user Refresh).
      * @param {string} start_date
      * @param {string} end_date
      * @param {string} view_tz
      * @param {number | null} [now_ms]
+     * @param {string | null} [force_item_id]
      * @returns {TravelRequest[]}
      */
-    planTravelRequests(start_date, end_date, view_tz, now_ms) {
-        const val4 = +(isLikeNone(now_ms) ? 0 : now_ms);
-        let ptr0, len0, ptr1, len1, ptr2, len2;
+    planTravelRequests(start_date, end_date, view_tz, now_ms, force_item_id) {
+        const val5 = +(isLikeNone(now_ms) ? 0 : now_ms);
+        let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
         try {
             ptr0 = passStringToWasm0(start_date, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             len0 = WASM_VECTOR_LEN;
@@ -344,13 +346,16 @@ export class WasmEngine {
             len1 = WASM_VECTOR_LEN;
             ptr2 = passStringToWasm0(view_tz, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
             len2 = WASM_VECTOR_LEN;
+            ptr3 = isLikeNone(force_item_id) ? 0 : passStringToWasm0(force_item_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len3 = WASM_VECTOR_LEN;
         } catch (e) {
+            if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 1, 1); }
             if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
             if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
             if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
             throw e;
         }
-        const ret = wasm.wasmengine_planTravelRequests(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, !isLikeNone(now_ms), val4);
+        const ret = wasm.wasmengine_planTravelRequests(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, !isLikeNone(now_ms), val5, ptr3, len3);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
