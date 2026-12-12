@@ -16,12 +16,36 @@ struct GridScale {
     }
 
     func minute(_ y: Double, snap: Int = 30) -> Int {
+        min(max(Int(exact(y)) / snap * snap, 0), 1440 - snap)
+    }
+
+    private func exact(_ y: Double) -> Double {
         let top = Double(quiet.startMin) / 60 * hour
         var m = y / hour * 60
         if quiet.collapsed, y > top {
             m = y <= top + quiet.seamPx ? Double(quiet.endMin) : Double(quiet.endMin) + (y - top - quiet.seamPx) / hour * 60
         }
-        return min(max(Int(m) / snap * snap, 0), 1440 - snap)
+        return min(max(m, 0), 1440)
+    }
+
+    /// Minutes between two grid positions, in whole quarter hours and either direction. Folded quiet
+    /// hours are a wall. Mirrors dragSpan in apps/web/src/utils/dates.ts.
+    func span(from anchorY: Double, to currentY: Double) -> Range<Int> {
+        let step = 15
+        let (anchor, current) = (exact(anchorY), exact(currentY))
+        let isAfterFold = quiet.collapsed && anchor >= Double(quiet.startMin)
+        let low = isAfterFold ? quiet.endMin : 0
+        let high = quiet.collapsed && !isAfterFold ? quiet.startMin : 1440
+        let from = min(max(min(anchor, current), Double(low)), Double(high))
+        let to = min(max(max(anchor, current), Double(low)), Double(high))
+        let start = min(Int(from) / step * step, high - step)
+        return start..<max(Int((to / Double(step)).rounded(.up)) * step, start + step)
+    }
+
+    /// A finger that held still has chosen only a start: one hour, as a tap gives.
+    func holdSpan(at y: Double) -> Range<Int> {
+        let start = span(from: y, to: y).lowerBound
+        return start..<min(start + 60, 1440)
     }
 }
 
@@ -33,6 +57,7 @@ struct DayTimeline: View {
     @Environment(\.theme) private var theme
     @ScaledMetric(relativeTo: .body) private var hour = 64.0
     @State private var position = ScrollPosition()
+    @State private var picked: Range<Int>?
 
     @ScaledMetric(relativeTo: .caption) private var gutter = 56.0
     @ScaledMetric(relativeTo: .caption) private var seam = 36.0
@@ -46,6 +71,7 @@ struct DayTimeline: View {
                     ZStack(alignment: .topLeading) {
                         grid(scale)
                         ForEach(projected.timedItems.filter { !folded($0, projected.quietHours) }) { eventCard($0) }
+                        if let picked { PickedTime(minutes: picked, scale: scale).padding(.leading, gutter).padding(.trailing, 12) }
                         if day == store.today { NowLine(scale: scale, zone: store.settings.viewZone) }
                         if projected.quietHours.collapsed { seamButton(projected, scale) }
                     }
@@ -54,7 +80,7 @@ struct DayTimeline: View {
                 }
                 .scrollPosition($position)
                 .onAppear { position.scrollTo(y: firstOffset(projected, scale)) }
-                .overlay(alignment: .center) { if projected.timedItems.isEmpty { emptyNote } }
+                .overlay(alignment: .center) { if projected.timedItems.isEmpty, picked == nil { emptyNote } }
             }
         } else {
             ContentUnavailableView("This day can’t be shown", systemImage: "calendar.badge.exclamationmark")
@@ -70,7 +96,7 @@ struct DayTimeline: View {
     private var emptyNote: some View {
         VStack(spacing: 6) {
             Text("Room to breathe").font(.editorial(.title)).foregroundStyle(theme.textPrimary)
-            Text("Tap a time, or use + to add something.").font(.ui(14)).foregroundStyle(theme.textSecondary)
+            Text("Tap a time or hold and drag to add something.").font(.ui(14)).foregroundStyle(theme.textSecondary)
         }
         .padding(20).background(theme.sky.opacity(0.85), in: .rect(cornerRadius: 20))
         .allowsHitTesting(false)
@@ -113,7 +139,26 @@ struct DayTimeline: View {
             }
         }
         .contentShape(.rect)
-        .onTapGesture { point in addItem(at: scale.minute(point.y - Self.overhang)) }
+        .onTapGesture { point in
+            let start = scale.minute(point.y - Self.overhang)
+            addItem(start..<min(start + 60, 1440))
+        }
+        .gesture(HoldAndDrag { phase in
+            switch phase {
+            case let .changed(anchor, current, isDragged):
+                let (from, to) = (anchor - Self.overhang, current - Self.overhang)
+                let next = isDragged ? scale.span(from: from, to: to) : scale.holdSpan(at: from)
+                if next != picked { picked = next }
+            case .ended:
+                if let picked { addItem(picked) }
+                picked = nil
+            case .cancelled:
+                picked = nil
+            }
+        })
+        .sensoryFeedback(trigger: picked) { old, new in
+            new == nil ? nil : old == nil ? .impact : .selection
+        }
         .padding(.top, -Self.overhang)
         .accessibilityHidden(true)
     }
@@ -142,10 +187,16 @@ struct DayTimeline: View {
         .accessibilityHint("Shows the early hours")
     }
 
-    private func addItem(at minute: Int) {
+    private func addItem(_ minutes: Range<Int>) {
         let zone = store.settings.viewZone
-        guard let start = CivilTime.parseLocal("\(day)T\(String(format: "%02d:%02d", minute / 60, minute % 60)):00", in: zone) else { return }
-        let time = TimeMode.fixedUtc(startUtc: CivilTime.instant(start), endUtc: CivilTime.instant(start.addingTimeInterval(3600)))
+        func at(_ minute: Int) -> Date? {
+            let date = minute == 1440 ? CivilTime.addDays(day, 1) : day
+            return CivilTime.parseLocal("\(date)T\(CivilTime.clock(minute: minute % 1440)):00", in: zone)
+        }
+        guard let start = at(minutes.lowerBound) else { return }
+        // When the clocks go forward, both ends can fall on the same moment.
+        let end = at(minutes.upperBound).flatMap { $0 > start ? $0 : nil } ?? start.addingTimeInterval(Double(minutes.count) * 60)
+        let time = TimeMode.fixedUtc(startUtc: CivilTime.instant(start), endUtc: CivilTime.instant(end))
         openDraft(ItemDraft(item: CalendarItem(id: Engine.newId(), timeMode: time), isNew: true, viewZone: zone))
     }
 
@@ -178,6 +229,30 @@ struct DayTimeline: View {
             .background(tint.opacity(0.10), in: .rect(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
             .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// The time being chosen for a new event.
+private struct PickedTime: View {
+    let minutes: Range<Int>
+    let scale: GridScale
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let top = scale.y(minutes.lowerBound)
+        let shape = RoundedRectangle(cornerRadius: 8)
+        Text(label).font(.ui(13, .semibold, relativeTo: .caption)).monospacedDigit().lineLimit(1)
+            .foregroundStyle(theme.goldText).padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: scale.y(minutes.upperBound) - top, alignment: .top)
+            .background(theme.gold.opacity(0.18)).background(theme.sky.opacity(0.9))
+            .clipShape(shape).overlay(shape.strokeBorder(theme.gold, lineWidth: 1.5))
+            .offset(y: top)
+            .allowsHitTesting(false).accessibilityIdentifier("picked-time")
+    }
+
+    private var label: String {
+        "\(CivilTime.clock(minute: minutes.lowerBound))–\(CivilTime.clock(minute: minutes.upperBound)) · \(CivilTime.duration(minutes.count))"
     }
 }
 

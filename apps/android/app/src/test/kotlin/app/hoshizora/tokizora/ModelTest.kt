@@ -61,6 +61,16 @@ class ModelTest {
         assertEquals(day.timedItems[0].coreSpan.topPx, scale.y(14 * 60), 0.01)
         assertEquals(14 * 60, scale.minute(scale.y(14 * 60) + 1))
         assertEquals(6 * 60, scale.minute(10.0))
+
+        // Dragging: whole quarter hours, both ways, at least one, and never into the folded hours.
+        fun drag(from: Int, to: Int) = scale.span(scale.y(from), scale.y(to))
+        assertEquals(840..930, drag(842, 927))
+        assertEquals(840..930, drag(927, 842))
+        assertEquals(1425..1440, drag(1440, 1440))
+        assertEquals(360..480, drag(480, 100))
+        assertEquals(840..900, scale.holdSpan(scale.y(847)))
+        val open = GridScale(day.quietHours.copy(collapsed = false), 64.0)
+        assertEquals(90..480, open.span(open.y(480), open.y(100)))
     }
 
     @Test

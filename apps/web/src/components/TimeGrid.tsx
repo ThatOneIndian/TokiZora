@@ -12,6 +12,7 @@ import {
   convertZonedHourToTimezone,
   formatDayDeltaShort,
   formatDayHeaderParts,
+  formatDuration,
   formatMinutes,
   getCompanionDayLabel,
   getNowInTimeZone,
@@ -20,6 +21,7 @@ import {
   gridYToMinute,
   minuteToGridY,
 } from '../utils/dates';
+import { useDragToCreate } from '../hooks/useDragToCreate';
 import { planGridWidth } from '../utils/gridWidth';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
@@ -40,7 +42,8 @@ export interface TimeGridProps {
   layerColors?: Record<string, string>;
   onNudgeItem: (projected: ProjectedTimedItem, deltaMin: number) => void;
   onToggleComplete: (projected: ProjectedTimedItem) => void;
-  onEmptySlotClick: (dateStr: string, startMin: number) => void;
+  /** `durationMin` is set when the time was chosen by dragging. */
+  onEmptySlotClick: (dateStr: string, startMin: number, durationMin?: number) => void;
   onDropScheduleItem: (itemId: string, dateStr: string, startMin: number) => void;
 }
 
@@ -48,6 +51,9 @@ interface DragPreviewState {
   dateStr: string;
   startMin: number;
 }
+
+/** Marks where a drag may start (react-native-web turns this into `data-empty-slot`). */
+const EMPTY_SLOT = { dataSet: { emptySlot: 'true' } } as object;
 
 const ALL_HOURS = Array.from({ length: 24 }, (_, i) => i);
 
@@ -132,6 +138,13 @@ export function TimeGrid({
   const seamTopPx = minuteToGridY(quietHours.startMin, quietHours, pxPerHour);
   const nowTopPx = minuteToGridY(nowMinuteOfDay, quietHours, pxPerHour);
   const showNowInGutter = days.some((d) => d.date === todayDateStr);
+
+  const dragCreate = useDragToCreate({
+    quietHours,
+    pxPerHour,
+    onSelect: ({ dateStr, startMin, endMin }) =>
+      onEmptySlotClick(dateStr, startMin, endMin - startMin),
+  });
 
   const computeDropMinute = (e: React.DragEvent<HTMLDivElement>): number => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -664,10 +677,13 @@ export function TimeGrid({
             {days.map((day, colIdx) => {
               const isToday = day.date === todayDateStr;
               const isDropActive = dragPreview?.dateStr === day.date;
+              const picked =
+                dragCreate.selection?.dateStr === day.date ? dragCreate.selection : null;
 
               return (
                 <div
                   key={day.date}
+                  onPointerDown={(e) => dragCreate.onPointerDown(e, day.date)}
                   onDragOver={(e) => {
                     e.preventDefault();
                     e.dataTransfer.dropEffect = 'move';
@@ -736,6 +752,7 @@ export function TimeGrid({
                     return (
                       <Pressable
                         key={hour}
+                        {...EMPTY_SLOT}
                         accessibilityRole="button"
                         accessibilityLabel={`Create item on ${day.date} at ${formatMinutes(hour * 60)}`}
                         onPress={() => onEmptySlotClick(day.date, hour * 60)}
@@ -803,6 +820,37 @@ export function TimeGrid({
                       onToggleComplete={onToggleComplete}
                     />
                   ))}
+
+                  {/* Time being chosen for a new event */}
+                  {picked && (
+                    <View
+                      testID="drag-selection"
+                      pointerEvents="none"
+                      style={[
+                        styles.dragSelection,
+                        {
+                          top: minuteToGridY(picked.startMin, quietHours, pxPerHour),
+                          height:
+                            minuteToGridY(picked.endMin, quietHours, pxPerHour) -
+                            minuteToGridY(picked.startMin, quietHours, pxPerHour),
+                          backgroundColor: tokens.elevated,
+                          borderColor: tokens.gold,
+                        },
+                      ]}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.dragSelectionText,
+                          typography.tabularNumsStyle,
+                          { fontFamily: typography.uiFont, color: tokens.goldText },
+                        ]}
+                      >
+                        {formatMinutes(picked.startMin)}–{formatMinutes(picked.endMin)} ·{' '}
+                        {formatDuration(picked.endMin - picked.startMin)}
+                      </Text>
+                    </View>
+                  )}
 
                   {/* Gold 1.5px Current-Time Horizon */}
                   {isToday && (
@@ -1117,6 +1165,22 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     padding: 8,
     zIndex: 30,
+  },
+  dragSelection: {
+    position: 'absolute',
+    left: 4,
+    right: 4,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    paddingHorizontal: 8,
+    opacity: 0.94,
+    overflow: 'hidden',
+    zIndex: 31,
+  },
+  dragSelectionText: {
+    fontSize: 11.5,
+    lineHeight: 13,
+    fontWeight: '600',
   },
   dropHighlightText: {
     fontSize: 11.5,

@@ -12,6 +12,8 @@
 | App | `apps/ios/Tokizora` | SwiftUI, iOS 18+, iPhone, portrait. Day, 4 Weeks, To do, Settings, Quick Add, editor. |
 | Tests | `apps/ios/TokizoraTests`, `TokizoraUITests` | Model and storage tests, and one Quick Add → edit → undo run through the UI. |
 
+**Choosing a time by dragging** (`Views/HoldAndDrag.swift`): hold, then drag. It is a UIKit recogniser because a SwiftUI drag inside a scroll view stops the day from scrolling and the days from paging.
+
 **Decisions that differ from the first blueprint**
 - **JSON instead of typed UniFFI records.** Swift calls the core's existing `dispatch_json` (`EngineRequest` in `crates/tokizora-core/src/api.rs`), so there is one wire contract and no second set of Rust types to keep in step. `testEveryEngineFieldSurvivesASwiftEdit` fails if a field is lost in Swift: a new `CalendarItem` field in Rust must also be added to `Models.swift`.
 - **One snapshot file instead of SQLite.** The engine snapshot is written atomically, with file protection, to Application Support (`tokizora.json`). A damaged file is set aside, never overwritten. Section 3 is the plan for when widgets need shared storage.

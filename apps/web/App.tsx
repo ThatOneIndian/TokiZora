@@ -48,6 +48,7 @@ function makeDraftItem(
   dateStr: string,
   startMin: number | null,
   viewTz: string,
+  durationMin: number = 60,
 ): CalendarItem {
   const isUnscheduled = startMin === null;
   const isContext = kind === 'context';
@@ -55,7 +56,7 @@ function makeDraftItem(
     ? { kind: 'unscheduled' as const }
     : isContext
       ? { kind: 'allDay' as const, startDate: dateStr, endDate: dateStr }
-      : buildTimeModeForSlot(dateStr, startMin, 60, 'fixedUtc', viewTz);
+      : buildTimeModeForSlot(dateStr, startMin, durationMin, 'fixedUtc', viewTz);
 
   const defaultColor =
     kind === 'task' || kind === 'context'
@@ -199,12 +200,13 @@ function TokizoraBoundView({
   });
 
   const handleEmptySlotClick = useCallback(
-    (dateStr: string, startMin: number) => {
+    (dateStr: string, startMin: number, durationMin?: number) => {
       const draft = makeDraftItem(
         'event',
         dateStr,
         startMin,
         engine.preferences.viewTz,
+        durationMin,
       );
       setInspector({ item: draft, isNew: true });
     },

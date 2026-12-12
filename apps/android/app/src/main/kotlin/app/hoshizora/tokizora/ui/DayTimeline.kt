@@ -5,7 +5,9 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,9 +31,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -43,8 +47,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -69,6 +75,7 @@ import app.hoshizora.tokizora.core.TimeMode
 import app.hoshizora.tokizora.core.TimedItem
 import app.hoshizora.tokizora.core.city
 import app.hoshizora.tokizora.core.clock
+import app.hoshizora.tokizora.core.durationText
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.core.minuteOfDay
 import app.hoshizora.tokizora.core.shownTitle
@@ -80,7 +87,11 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Minutes to dp, with the quiet hours folded into one seam. Mirrors minuteToGridY / gridYToMinute in
@@ -95,15 +106,34 @@ data class GridScale(val quiet: QuietHours, val hour: Double) {
         return from / 60 * hour + quiet.seamPx + (m - to) / 60 * hour
     }
 
-    fun minute(y: Double, snap: Int = 30): Int {
+    fun minute(y: Double, snap: Int = 30) = (exact(y).toInt() / snap * snap).coerceIn(0, 1440 - snap)
+
+    private fun exact(y: Double): Double {
         val top = quiet.startMin / 60.0 * hour
-        val m = when {
+        return when {
             !quiet.collapsed || y <= top -> y / hour * 60
             y <= top + quiet.seamPx -> quiet.endMin.toDouble()
             else -> quiet.endMin + (y - top - quiet.seamPx) / hour * 60
-        }
-        return (m.toInt() / snap * snap).coerceIn(0, 1440 - snap)
+        }.coerceIn(0.0, 1440.0)
     }
+
+    /**
+     * Minutes between two grid positions, in whole quarter hours and either direction. Folded quiet
+     * hours are a wall. Mirrors dragSpan in apps/web/src/utils/dates.ts.
+     */
+    fun span(anchorY: Double, currentY: Double): IntRange {
+        val (anchor, current) = exact(anchorY) to exact(currentY)
+        val isAfterFold = quiet.collapsed && anchor >= quiet.startMin
+        val low = if (isAfterFold) quiet.endMin else 0
+        val high = if (quiet.collapsed && !isAfterFold) quiet.startMin else 1440
+        val from = minOf(anchor, current).coerceIn(low.toDouble(), high.toDouble())
+        val to = maxOf(anchor, current).coerceIn(low.toDouble(), high.toDouble())
+        val start = minOf(floor(from / STEP).toInt() * STEP, high - STEP)
+        return start..maxOf(ceil(to / STEP).toInt() * STEP, start + STEP)
+    }
+
+    /** A finger that held still has chosen only a start: one hour, as a tap gives. */
+    fun holdSpan(y: Double) = span(y, y).first.let { it..minOf(it + 60, 1440) }
 
     fun hides(hour: Int) = quiet.collapsed && hour * 60 in quiet.startMin until quiet.endMin
 
@@ -111,8 +141,13 @@ data class GridScale(val quiet: QuietHours, val hour: Double) {
     fun folds(timed: TimedItem) = quiet.collapsed && timed.startMin >= quiet.startMin && timed.endMin <= quiet.endMin
 }
 
+private const val STEP = 15
+
 /** Space above midnight, so the first hour label is not cut in half. */
 private val TOP = 10.dp
+
+/** Dragging this close to the top or bottom scrolls the day. */
+private val EDGE = 56.dp
 
 /** Space below midnight, so the + button never covers the last event. */
 private val BOTTOM = 88.dp
@@ -130,6 +165,7 @@ fun DayTimeline(day: LocalDate, store: CalendarStore, screens: Screens) {
     val scale = GridScale(projected.quietHours, hour)
     val now = if (day == store.today) minuteNow(store.settings.viewZone) else null
     val scroll = rememberSaveable(day, saver = ScrollState.Saver) { ScrollState(0) }
+    var picked by remember { mutableStateOf<IntRange?>(null) }
     var isPlaced by rememberSaveable(day) { mutableStateOf(false) }
     val density = LocalDensity.current
     LaunchedEffect(day) {
@@ -146,10 +182,11 @@ fun DayTimeline(day: LocalDate, store: CalendarStore, screens: Screens) {
             BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 val width = maxWidth - gutter - 12.dp
                 Box(Modifier.fillMaxWidth().height(projected.quietHours.totalGridPx.dp + TOP + BOTTOM)) {
-                    HourGrid(scale, gutter, now) { minute -> screens.open(newEvent(day, minute, store.settings.viewZone)) }
+                    HourGrid(scale, gutter, now, scroll, { picked = it }) { minutes -> screens.open(newEvent(day, minutes, store.settings.viewZone)) }
                     for (timed in projected.timedItems) {
                         if (!scale.folds(timed)) EventBlock(timed, gutter, width, store.settings.companion) { screens.edit(timed.item, store) }
                     }
+                    picked?.let { Picked(scale, it, Modifier.padding(start = gutter, end = 12.dp)) }
                     if (now != null) NowLine(scale, now)
                     if (projected.quietHours.collapsed) {
                         Seam(projected.quietHours, Modifier.offset(y = TOP + scale.y(projected.quietHours.startMin).dp).padding(start = gutter, end = 12.dp)) {
@@ -158,14 +195,17 @@ fun DayTimeline(day: LocalDate, store: CalendarStore, screens: Screens) {
                     }
                 }
             }
-            if (projected.timedItems.isEmpty()) EmptyDay(Modifier.align(Alignment.Center))
+            if (projected.timedItems.isEmpty() && picked == null) EmptyDay(Modifier.align(Alignment.Center))
         }
     }
 }
 
-private fun newEvent(day: LocalDate, minute: Int, zone: ZoneId): ItemDraft {
-    val start = day.atTime(minute / 60, minute % 60).atZone(zone).toInstant()
-    val time = TimeMode.FixedUtc(start.toString(), start.plusSeconds(3600).toString())
+private fun newEvent(day: LocalDate, minutes: IntRange, zone: ZoneId): ItemDraft {
+    fun at(minute: Int) = day.atStartOfDay().plusMinutes(minute.toLong()).atZone(zone).toInstant()
+    val start = at(minutes.first)
+    // When the clocks go forward, both ends can fall on the same moment.
+    val end = at(minutes.last).takeIf { it > start } ?: start.plusSeconds(60L * (minutes.last - minutes.first))
+    val time = TimeMode.FixedUtc(start.toString(), end.toString())
     return ItemDraft.of(CalendarItem(Engine.newId(), timeMode = time), isNew = true, zone = zone)
 }
 
@@ -174,7 +214,7 @@ private fun EmptyDay(modifier: Modifier) {
     val theme = LocalTheme.current
     Column(modifier.background(theme.sky.copy(alpha = 0.85f), RoundedCornerShape(20.dp)).padding(20.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
         Text("Room to breathe", style = editorial(30, theme.textPrimary))
-        Text("Tap a time, or use + to add something.", style = ui(14, color = theme.textSecondary), textAlign = TextAlign.Center)
+        Text("Tap a time or hold and drag to add something.", style = ui(14, color = theme.textSecondary), textAlign = TextAlign.Center)
     }
 }
 
@@ -203,15 +243,72 @@ private fun Banners(day: ProjectedDay, open: (CalendarItem) -> Unit) {
 }
 
 @Composable
-private fun HourGrid(scale: GridScale, gutter: Dp, now: Int?, add: (Int) -> Unit) {
+private fun HourGrid(scale: GridScale, gutter: Dp, now: Int?, scroll: ScrollState, pick: (IntRange?) -> Unit, add: (IntRange) -> Unit) {
     val theme = LocalTheme.current
     val measurer = rememberTextMeasurer(cacheSize = 24)
     val label = ui(12, color = theme.textTertiary)
     val current by rememberUpdatedState(scale)
-    val tap by rememberUpdatedState(add)
+    val choose by rememberUpdatedState(add)
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     Canvas(
-        Modifier.fillMaxSize().clearAndSetSemantics { }.pointerInput(Unit) {
-            detectTapGestures { if (it.y.toDp() >= TOP) tap(current.minute((it.y.toDp() - TOP).value.toDouble())) }
+        // The drag comes last, so it is asked first and a hold does not also count as a tap.
+        Modifier.fillMaxSize().clearAndSetSemantics { testTag = "hour-grid" }.pointerInput(Unit) {
+            detectTapGestures {
+                if (it.y.toDp() >= TOP) choose(current.minute((it.y.toDp() - TOP).value.toDouble()).let { start -> start..minOf(start + 60, 1440) })
+            }
+        }.pointerInput(Unit) {
+            fun gridY(y: Float) = (y.toDp() - TOP).value.toDouble()
+            var anchor = 0f
+            var finger = 0f // in the visible part, which moves over the grid while scrolling
+            var isDragged = false
+            var picked: IntRange? = null
+            var edge: Job? = null
+            fun update() {
+                val y = finger + scroll.value
+                isDragged = isDragged || abs(y - anchor) > viewConfiguration.touchSlop
+                val next = if (isDragged) current.span(gridY(anchor), gridY(y)) else current.holdSpan(gridY(anchor))
+                if (picked != null && next != picked) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                picked = next
+                pick(next)
+            }
+            // Near the top or bottom edge the day keeps scrolling, to reach hours out of view; -1 to 1.
+            fun depth(): Float {
+                val zone = EDGE.toPx()
+                return ((minOf(0f, finger - zone) + maxOf(0f, finger - scroll.viewportSize + zone)) / zone).coerceIn(-1f, 1f)
+            }
+            fun finish() {
+                edge?.cancel()
+                picked = null
+                pick(null)
+            }
+            detectDragGesturesAfterLongPress(
+                onDragStart = {
+                    anchor = it.y
+                    finger = it.y - scroll.value
+                    isDragged = false
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    update()
+                },
+                onDrag = { change, _ ->
+                    finger = change.position.y - scroll.value
+                    update()
+                    if (isDragged && depth() != 0f && edge?.isActive != true) {
+                        edge = scope.launch {
+                            while (depth() != 0f) {
+                                withFrameNanos { }
+                                if (scroll.scrollBy(depth() * 5.dp.toPx()) != 0f) update()
+                            }
+                        }
+                    }
+                },
+                onDragCancel = { finish() },
+                onDragEnd = {
+                    val chosen = picked
+                    finish()
+                    chosen?.let(choose)
+                },
+            )
         },
     ) {
         for (h in 0..24) {
@@ -223,6 +320,24 @@ private fun HourGrid(scale: GridScale, gutter: Dp, now: Int?, add: (Int) -> Unit
             val text = measurer.measure("%02d:00".format(Locale.ROOT, h), label)
             drawText(text, topLeft = Offset(gutter.toPx() - 10.dp.toPx() - text.size.width, y - text.size.height / 2f))
         }
+    }
+}
+
+/** The time being chosen for a new event. */
+@Composable
+private fun Picked(scale: GridScale, minutes: IntRange, modifier: Modifier) {
+    val theme = LocalTheme.current
+    val (from, to) = scale.y(minutes.first) to scale.y(minutes.last)
+    val shape = RoundedCornerShape(8.dp)
+    fun clock(minute: Int) = "%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
+    Box(
+        Modifier.offset(y = TOP + from.dp).then(modifier).fillMaxWidth().height((to - from).dp).testTag("picked-time")
+            .clip(shape).background(theme.surface.copy(alpha = 1f)).background(theme.gold.copy(alpha = 0.18f)).border(1.5.dp, theme.gold, shape),
+    ) {
+        Text(
+            "${clock(minutes.first)}–${clock(minutes.last)} · ${durationText(minutes.last - minutes.first)}", Modifier.padding(horizontal = 10.dp),
+            style = ui(13, 600, theme.goldText).copy(lineHeight = ui(15).fontSize), maxLines = 1,
+        )
     }
 }
 

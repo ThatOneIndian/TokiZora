@@ -53,6 +53,8 @@ enum CivilTime {
 
     static func clock(_ date: Date, in tz: TimeZone) -> String { format(date, "HH:mm", tz) }
 
+    static func clock(minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
+
     static func duration(_ minutes: Int) -> String {
         let (h, m) = (minutes / 60, minutes % 60)
         return h == 0 ? "\(m)m" : m == 0 ? "\(h)h" : "\(h)h \(m)m"

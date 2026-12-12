@@ -154,6 +154,7 @@ All public types derive `Debug, Clone, PartialEq, Serialize, Deserialize` with `
    - **Event Cards** with solid `3px` left accent bar (periwinkle for `FixedUtc`, teal for `FloatingLocal` with subtle `LOCAL` badge, rose for personal) + flush diagonally hatched **Buffer Wings** above/below.
    - Gold `1.5px` **Current-Time Horizon** with `✦` gutter anchor.
    - Interactive time adjustment (click-to-inspect/move/resize or quick +/-15m nudge controls + click empty slot to create).
+   - **Drag to choose a time:** dragging over empty time, up or down, highlights it in quarter hours with its times and opens the new-item form with that start and end. A mouse drags at once; a finger holds first, so swiping still scrolls. Near the top or bottom edge the day scrolls; folded quiet hours stop the drag; Escape cancels. The iPhone and Android day views do the same.
 3. **Continuous Rolling 4-Week View:** Scrollable multi-week calendar grid with **scannable event title pills** (no mystery dots), showing context ribbons and floating/fixed color coding.
 4. **Collapsible TBD & Tasks Drawer:** Right-hand glass drawer showing dashed-border `TbdDraft` items and checkable `Task` items with one-click or drag-to-schedule onto the grid.
 5. **`Cmd/Ctrl+K` Quick-Add Modal:** Live calls `tokizora-wasm`'s `parse_quick_add` on every keystroke, rendering parsed badges (time, duration, buffer, `Floating` vs `Fixed`) before hitting Enter.

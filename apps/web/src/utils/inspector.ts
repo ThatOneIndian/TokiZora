@@ -1,6 +1,8 @@
 import type { Buffers, CalendarItem, TimeMode } from '../bridge';
 import {
+  addDays,
   buildTimeModeForSlot,
+  diffDateDays,
   formatMinutes,
   parseDateParts,
   parseTimeToMinutes,
@@ -77,6 +79,47 @@ export function extractEditableDates(
   };
 }
 
+/** How a timed item's end relates to its start day; the form shows one date for both. */
+export interface TimedSpan {
+  days: number;
+  /** Ends on the next day before the clock comes round again (23:00–01:30), as opposed to 24h+. */
+  overnight: boolean;
+}
+
+export function timedSpanOf(
+  fields: Pick<
+    InspectorTimeFields,
+    'scheduleKind' | 'dateStr' | 'endDateStr' | 'startTimeStr' | 'endTimeStr'
+  >,
+): TimedSpan {
+  if (fields.scheduleKind !== 'fixedUtc' && fields.scheduleKind !== 'floatingLocal') {
+    return { days: 0, overnight: false };
+  }
+  const days = Math.max(0, diffDateDays(fields.dateStr, fields.endDateStr));
+  return { days, overnight: days === 1 && fields.endTimeStr <= fields.startTimeStr };
+}
+
+/** End date of a timed item after its date or clock times were edited. */
+export function timedEndDate(
+  dateStr: string,
+  span: TimedSpan,
+  startTimeStr: string,
+  endTimeStr: string,
+): string {
+  if (span.days === 0 || !isValidDateStr(dateStr)) {
+    return dateStr;
+  }
+  const start = parseTimeToMinutes(normalizeHhMm(startTimeStr, '09:00'));
+  const end = parseTimeToMinutes(normalizeHhMm(endTimeStr, '10:00'));
+  const days = span.overnight && end > start ? 0 : span.days;
+  return addDays(dateStr.trim(), days);
+}
+
+/** Minutes from start to end by the clock; zero or less when the end comes first. */
+function clockSpanMin(dateStr: string, endDateStr: string, startMin: number, endMin: number): number {
+  return Math.max(0, diffDateDays(dateStr, endDateStr)) * 1440 + endMin - startMin;
+}
+
 export function normalizeHhMm(raw: string, fallback: string): string {
   const m = /^(\d{1,2}):(\d{2})$/.exec(raw.trim());
   if (!m) {
@@ -139,7 +182,8 @@ export function validateInspectorFields(
   }
   const startMin = parseTimeToMinutes(startNorm);
   const endMin = parseTimeToMinutes(endNorm);
-  if (endMin <= startMin) {
+  const endDateStr = isValidDateStr(fields.endDateStr) ? fields.endDateStr : fields.dateStr;
+  if (clockSpanMin(fields.dateStr, endDateStr, startMin, endMin) <= 0) {
     return 'End time must be after start time; saving will default to a 1h duration.';
   }
   return null;
@@ -171,7 +215,8 @@ export function buildTimeModeFromInspectorFields(
 
   const startMin = parseTimeToMinutes(normalizeHhMm(fields.startTimeStr, '09:00'));
   const rawEndMin = parseTimeToMinutes(normalizeHhMm(fields.endTimeStr, '10:00'));
-  const durationMin = rawEndMin > startMin ? rawEndMin - startMin : 60;
+  const spanMin = clockSpanMin(validStartDate, validEndDate, startMin, rawEndMin);
+  const durationMin = spanMin > 0 ? spanMin : 60;
 
   if (fields.scheduleKind === 'floatingLocal') {
     return buildTimeModeForSlot(

@@ -485,15 +485,14 @@ export function minuteToGridY(
   return prePx + quietHours.seamPx + ((clamped - qhEnd) / 60) * safePxPerHour;
 }
 
-export function gridYToMinute(
+/** Exact minute (0–1440) at a grid position, without snapping. */
+export function gridYToRawMinute(
   y: number,
   quietHours: QuietHoursSummary,
   pxPerHour: number,
-  snapMin: number = 15,
 ): number {
   const safeY = Number.isFinite(y) ? Math.max(0, y) : 0;
   const safePxPerHour = Number.isFinite(pxPerHour) && pxPerHour > 0 ? pxPerHour : 64;
-  const safeSnap = Number.isFinite(snapMin) && snapMin > 0 ? snapMin : 15;
   let rawMin: number;
 
   if (!quietHours.collapsed) {
@@ -517,9 +516,63 @@ export function gridYToMinute(
     }
   }
 
-  const clamped = Math.max(0, Math.min(1425, rawMin));
+  return Math.max(0, Math.min(1440, rawMin));
+}
+
+export function gridYToMinute(
+  y: number,
+  quietHours: QuietHoursSummary,
+  pxPerHour: number,
+  snapMin: number = 15,
+): number {
+  const safeSnap = Number.isFinite(snapMin) && snapMin > 0 ? snapMin : 15;
+  const clamped = Math.min(1425, gridYToRawMinute(y, quietHours, pxPerHour));
   const snapped = Math.round(clamped / safeSnap) * safeSnap;
   return Math.max(0, Math.min(1425, snapped));
+}
+
+const DRAG_STEP_MIN = 15;
+
+/**
+ * The time span between where a drag began and where it is now, in whole quarter hours and either
+ * direction. Folded quiet hours are a wall: their few pixels stand for hours nobody can aim at.
+ * The phone apps follow the same rule (`GridScale.span`).
+ */
+export function dragSpan(
+  anchorMin: number,
+  currentMin: number,
+  quietHours: QuietHoursSummary,
+): { startMin: number; endMin: number } {
+  let low = 0;
+  let high = 1440;
+  if (quietHours.collapsed) {
+    if (anchorMin >= quietHours.startMin) {
+      low = quietHours.endMin;
+    } else {
+      high = quietHours.startMin;
+    }
+  }
+  const clamp = (m: number): number => Math.max(low, Math.min(high, m));
+  const from = clamp(Math.min(anchorMin, currentMin));
+  const to = clamp(Math.max(anchorMin, currentMin));
+  const startMin = Math.min(
+    Math.floor(from / DRAG_STEP_MIN) * DRAG_STEP_MIN,
+    high - DRAG_STEP_MIN,
+  );
+  const endMin = Math.max(
+    Math.ceil(to / DRAG_STEP_MIN) * DRAG_STEP_MIN,
+    startMin + DRAG_STEP_MIN,
+  );
+  return { startMin, endMin };
+}
+
+/** A finger that held still has chosen only a start: one hour, as a tap gives. */
+export function holdSpan(
+  anchorMin: number,
+  quietHours: QuietHoursSummary,
+): { startMin: number; endMin: number } {
+  const { startMin } = dragSpan(anchorMin, anchorMin, quietHours);
+  return { startMin, endMin: Math.min(startMin + 60, 1440) };
 }
 
 let idCounter = 0;

@@ -11,7 +11,7 @@
 | Build script | `scripts/build-android.sh` | Builds the engine for `arm64-v8a` and `x86_64` with the NDK's own compiler (no `cargo-ndk`), aligned for 16 KB pages, plus a copy for this computer that the unit tests use. `jniLibs/` and `kotlin/uniffi/` are build output and not committed. |
 | Engine wrapper | `core/` in `apps/android/app/src/main/kotlin/app/hoshizora/tokizora` | `Models.kt` mirrors the JSON types, `Engine.kt` is the typed wrapper. |
 | App | `model/`, `ui/` in the same folder | Compose, Android 9+ (UniFFI calls a method older versions lack). Day, 4 Weeks, To do, Settings, Quick Add, editor. |
-| Tests | `app/src/test`, `app/src/androidTest` | Model, storage and alert tests run the real engine without an emulator; one Quick Add → edit → undo run through the screens. |
+| Tests | `app/src/test`, `app/src/androidTest` | Model, storage and alert tests run the real engine without an emulator; two runs through the screens (Quick Add → edit → undo, and hold-and-drag to choose a time). |
 
 **Decisions that differ from the blueprint below**
 - **JSON, one snapshot file, no Room or Hilt**, for the same reasons as iOS. The file (`tokizora.json` in the app's private storage) is replaced in one step; a damaged one is set aside, never overwritten. `everyEngineFieldSurvivesAKotlinEdit` fails if a field is lost in Kotlin.
@@ -21,6 +21,8 @@
 **Fonts:** `res/font` holds the same variable Outfit and Cormorant Garamond files as iOS (SIL Open Font License, stated inside each file). `時空` uses the phone's serif because Cormorant has no kanji.
 
 **Event alerts** (`model/Alerts.kt`, off by default): which alerts exist and when is decided by `tokizora_core::alerts`, as on the Mac and iPhone. Android runs our code when an alarm goes off, so only the *next* alert is set (`setExactAndAllowWhileIdle`, allowed for calendar apps through `USE_EXACT_ALARM`); when it fires, the calendar file is read again, what is due is shown and the following alert is set. The same check runs after every change, when the app opens, and after a restart, an app update, or a clock or time-zone change. Alerts missed while the phone was off still appear if the event has not started. Force-stopping the app silences alerts until it is opened again; that is Android's rule. In deep sleep Android may space alarms of one app about nine minutes apart.
+
+**Choosing a time by dragging** (`HourGrid` in `ui/DayTimeline.kt`): hold, then drag. The drag detector comes after the tap detector in the modifier chain so that a hold does not also count as a tap.
 
 **Checked in an emulator** (Pixel 6a, Android 16): all screens, both themes, the largest text size, turning the phone mid-edit, an alert with the app closed, after a restart, opening its event, and a floating alert following a time-zone change. Not run on a physical phone yet.
 

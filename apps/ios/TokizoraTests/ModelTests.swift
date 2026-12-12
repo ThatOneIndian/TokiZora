@@ -42,6 +42,14 @@ final class ModelTests: XCTestCase {
         let scale = GridScale(quiet: day.quietHours, hour: 64)
         XCTAssertEqual(scale.y(14 * 60), day.timedItems[0].coreSpan.topPx, accuracy: 0.01, "grid lines must match the engine's layout")
         XCTAssertEqual(scale.minute(scale.y(14 * 60) + 1), 14 * 60)
+
+        // Dragging: whole quarter hours, both ways, at least one, and never into the folded hours.
+        func drag(_ from: Int, _ to: Int) -> Range<Int> { scale.span(from: scale.y(from), to: scale.y(to)) }
+        XCTAssertEqual(drag(842, 927), 840..<930)
+        XCTAssertEqual(drag(927, 842), 840..<930)
+        XCTAssertEqual(drag(1440, 1440), 1425..<1440)
+        XCTAssertEqual(drag(480, 100), 360..<480)
+        XCTAssertEqual(scale.holdSpan(at: scale.y(847)), 840..<900)
     }
 
     func testEditingAndDeletingOneOccurrenceLeavesTheSeries() throws {

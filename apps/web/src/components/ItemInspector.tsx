@@ -21,6 +21,7 @@ import { useTheme } from '../theme/ThemeContext';
 import {
   convertItemTimeMode,
   createItemId,
+  diffDateDays,
   formatFixedUtcInTimezone,
   getTimezoneOption,
 } from '../utils/dates';
@@ -29,8 +30,11 @@ import {
   extractEditableDates,
   MAX_BUFFER_MIN,
   prepareInspectorSaveItem,
+  timedEndDate,
+  timedSpanOf,
   validateInspectorFields,
   type InspectorScheduleKind,
+  type TimedSpan,
 } from '../utils/inspector';
 import {
   isLayerReadOnly,
@@ -115,6 +119,7 @@ export function ItemInspector({
   const [entryTz, setEntryTz] = useState(viewTz);
   const [dateStr, setDateStr] = useState(defaultDateStr);
   const [endDateStr, setEndDateStr] = useState(defaultDateStr);
+  const [timedSpan, setTimedSpan] = useState<TimedSpan>({ days: 0, overnight: false });
   const [startTimeStr, setStartTimeStr] = useState('09:00');
   const [endTimeStr, setEndTimeStr] = useState('10:00');
   const [newChecklistText, setNewChecklistText] = useState('');
@@ -195,6 +200,7 @@ export function ItemInspector({
     setScheduleKind(extracted.scheduleKind);
     setDateStr(extracted.dateStr);
     setEndDateStr(extracted.endDateStr);
+    setTimedSpan(timedSpanOf(extracted));
     setStartTimeStr(extracted.startTimeStr);
     setEndTimeStr(extracted.endTimeStr);
     setNewChecklistText('');
@@ -204,6 +210,10 @@ export function ItemInspector({
     return <></>;
   }
 
+  const timedEndDateStr = timedEndDate(dateStr, timedSpan, startTimeStr, endTimeStr);
+  const endDateFor = (kind: InspectorScheduleKind): string =>
+    kind === 'allDay' ? endDateStr : timedEndDateStr;
+
   const buildCurrentTimeMode = (
     targetKind: InspectorScheduleKind,
     targetTz: string = entryTz,
@@ -211,7 +221,7 @@ export function ItemInspector({
     buildTimeModeFromInspectorFields({
       scheduleKind: targetKind,
       dateStr,
-      endDateStr,
+      endDateStr: endDateFor(targetKind),
       startTimeStr,
       endTimeStr,
       viewTz: targetTz,
@@ -234,6 +244,7 @@ export function ItemInspector({
       );
       setDateStr(reprojected.dateStr);
       setEndDateStr(reprojected.endDateStr);
+      setTimedSpan(timedSpanOf(reprojected));
       setStartTimeStr(reprojected.startTimeStr);
       setEndTimeStr(reprojected.endTimeStr);
     }
@@ -243,7 +254,7 @@ export function ItemInspector({
   const validationHint = validateInspectorFields({
     scheduleKind,
     dateStr,
-    endDateStr,
+    endDateStr: endDateFor(scheduleKind),
     startTimeStr,
     endTimeStr,
   });
@@ -340,7 +351,7 @@ export function ItemInspector({
     const prepared = prepareInspectorSaveItem(draft, {
       scheduleKind,
       dateStr,
-      endDateStr,
+      endDateStr: endDateFor(scheduleKind),
       startTimeStr,
       endTimeStr,
       viewTz: entryTz,
@@ -837,7 +848,9 @@ export function ItemInspector({
                             },
                           ]}
                         >
-                          End
+                          {timedEndDateStr === dateStr
+                            ? 'End'
+                            : `End (+${diffDateDays(dateStr, timedEndDateStr)}d)`}
                         </Text>
                         <TextInput
                           value={endTimeStr}
