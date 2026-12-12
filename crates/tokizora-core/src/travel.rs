@@ -399,7 +399,7 @@ fn resolve_origin(
                         && !p.item.location.trim().is_empty()
                         && !p.item.is_cancelled
                 })
-                .max_by_key(|p| (p.end, p.start));
+                .max_by(|a, b| (a.end, a.start, &b.item.id).cmp(&(b.end, b.start, &a.item.id)));
             match prev {
                 Some(p) => (
                     Some(p.item.location.trim().to_string()),
@@ -474,4 +474,29 @@ pub(crate) fn expected_fingerprints(
 
 pub(crate) fn clamp_minutes(minutes: u32) -> u16 {
     minutes.min(u32::from(MAX_TRAVEL_MINUTES)) as u16
+}
+
+/// Lenient snapshot field: unreadable settings fall back to defaults instead of failing the load.
+pub(crate) fn lenient_settings<'de, D>(d: D) -> Result<TravelSettings, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
+/// Lenient snapshot field: unreadable plan entries are dropped one by one (the calendar itself
+/// must stay loadable when this personal sidecar data is damaged).
+pub(crate) fn lenient_plans<'de, D>(d: D) -> Result<BTreeMap<String, TravelPlan>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(d)?;
+    let serde_json::Value::Object(map) = value else {
+        return Ok(BTreeMap::new());
+    };
+    Ok(map
+        .into_iter()
+        .filter_map(|(k, v)| serde_json::from_value::<TravelPlan>(v).ok().map(|p| (k, p)))
+        .collect())
 }

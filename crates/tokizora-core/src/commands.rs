@@ -125,10 +125,10 @@ pub struct EngineSnapshot {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pending_sync: Vec<PersistedPendingSync>,
     /// Personal auto-travel settings (omitted when default; legacy snapshots load with defaults).
-    #[serde(default, skip_serializing_if = "TravelSettings::is_default")]
+    #[serde(default, skip_serializing_if = "TravelSettings::is_default", deserialize_with = "crate::travel::lenient_settings")]
     pub travel_settings: TravelSettings,
     /// Personal per-item travel plans (omitted when empty).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "crate::travel::lenient_plans")]
     pub travel_plans: BTreeMap<String, TravelPlan>,
 }
 

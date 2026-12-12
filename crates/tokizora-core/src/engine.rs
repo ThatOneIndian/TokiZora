@@ -625,9 +625,33 @@ impl TokizoraEngine {
             && self.travel_plans.values().any(|p| p.estimate.is_some())
     }
 
-    /// The estimate that overrides `item`'s manual travel buffer, if any.
+    /// Items as the planner may see them: `free_busy` layers are redacted exactly like the
+    /// projection, so their location/title can never become a lookup address or origin label.
+    fn travel_planner_items(&self) -> Cow<'_, [CalendarItem]> {
+        let has_busy = self.layers.iter().any(|l| l.my_role() == Some(LayerRole::FreeBusy));
+        if !has_busy {
+            return Cow::Borrowed(&self.items);
+        }
+        Cow::Owned(
+            self.items
+                .iter()
+                .map(|i| {
+                    if self.layer(&i.calendar_id).and_then(Layer::my_role) == Some(LayerRole::FreeBusy) {
+                        redact_busy(i)
+                    } else {
+                        i.clone()
+                    }
+                })
+                .collect(),
+        )
+    }
+
+    /// The estimate that overrides `item`'s manual travel buffer, if any. Never for `free_busy`
+    /// items: they are someone else's redacted busy blocks.
     fn travel_estimate_for(&self, item: &CalendarItem) -> Option<&TravelEstimateValue> {
-        if !self.travel_settings.enabled {
+        if !self.travel_settings.enabled
+            || self.layer(&item.calendar_id).and_then(Layer::my_role) == Some(LayerRole::FreeBusy)
+        {
             return None;
         }
         let key = travel::plan_key(&self.travel_plans, item)?;
@@ -651,7 +675,7 @@ impl TokizoraEngine {
             return HashMap::new();
         }
         travel::expected_fingerprints(
-            &self.items,
+            &self.travel_planner_items(),
             &self.travel_settings,
             &self.travel_plans,
             start_date,
@@ -785,7 +809,7 @@ impl TokizoraEngine {
         now_ms: i64,
     ) -> Result<Vec<TravelRequest>, CoreError> {
         travel::plan_requests(
-            &self.items,
+            &self.travel_planner_items(),
             &self.travel_settings,
             &self.travel_plans,
             start_date,
@@ -831,7 +855,7 @@ impl TokizoraEngine {
         }
         let current: HashMap<String, String> = match &self.travel_window {
             Some(w) => travel::compute_requests(
-                &self.items,
+                &self.travel_planner_items(),
                 &self.travel_settings,
                 &self.travel_plans,
                 &w.start_date,
@@ -938,6 +962,14 @@ impl TokizoraEngine {
         engine.prefs = snapshot.preferences.unwrap_or_default();
         engine.travel_settings = snapshot.travel_settings.normalized();
         engine.travel_plans = snapshot.travel_plans;
+        // Orphans (item gone) and absurd minutes from damaged/hand-edited data.
+        let live: HashSet<&str> = engine.items.iter().map(|i| i.id.as_str()).collect();
+        engine.travel_plans.retain(|id, _| live.contains(id.as_str()));
+        for plan in engine.travel_plans.values_mut() {
+            if let Some(est) = plan.estimate.as_mut() {
+                est.minutes = est.minutes.min(travel::MAX_TRAVEL_MINUTES);
+            }
+        }
         engine.pending_sync = snapshot
             .pending_sync
             .into_iter()
