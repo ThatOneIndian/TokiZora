@@ -47,6 +47,8 @@ struct ItemDraft: Identifiable {
 
     var id: String { item.id }
     var item: CalendarItem
+    /// As it was when the form opened.
+    let original: CalendarItem
     let isNew: Bool
     let viewZone: TimeZone
     private(set) var when: When
@@ -59,6 +61,7 @@ struct ItemDraft: Identifiable {
 
     init(item: CalendarItem, isNew: Bool, viewZone: TimeZone, now: Date = .now) {
         self.item = item
+        original = item
         self.isNew = isNew
         self.viewZone = viewZone
         let nextHour = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 3600).rounded(.up) * 3600)
@@ -107,8 +110,8 @@ struct ItemDraft: Identifiable {
         switch when {
         case .fixed:
             result.timeMode = .fixedUtc(startUtc: CivilTime.instant(start), endUtc: CivilTime.instant(end))
-            // A repeating series stays anchored to the zone it was made in.
-            if result.rrule != nil, result.originTz == nil { result.originTz = viewZone.identifier }
+            // A repeating series stays anchored to the zone it was made in; older ones without one keep their times.
+            if original.rrule == nil || isNew, result.rrule != nil, result.originTz == nil { result.originTz = viewZone.identifier }
         case .floating:
             var origin: String? = viewZone.identifier
             if case let .floatingLocal(_, _, existing) = item.timeMode { origin = existing }

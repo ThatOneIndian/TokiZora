@@ -100,6 +100,22 @@ final class CalendarStore {
     /// The stored item for an id, e.g. the series behind one occurrence.
     func stored(_ id: String) -> CalendarItem? { (try? engine.item(id)) ?? nil }
 
+    /// A form for an item. An occurrence shows its series' rule, so that the form can change it.
+    func draft(_ item: CalendarItem) -> ItemDraft {
+        var item = item
+        if let series = series(of: item) { item.rrule = series.rrule }
+        return ItemDraft(item: item, isNew: false, viewZone: settings.viewZone)
+    }
+
+    /// The repeating item an occurrence belongs to.
+    func series(of item: CalendarItem) -> CalendarItem? { item.recurrenceMasterId.flatMap(stored) }
+
+    func search(_ query: String) -> [SearchHit] {
+        _ = revision
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
+        return (try? engine.search(query, tz: settings.viewZone.identifier)) ?? []
+    }
+
     func parse(_ text: String, now: Date = .now) -> ParsedQuickAdd? {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let zone = settings.viewZone
@@ -110,6 +126,22 @@ final class CalendarStore {
 
     @discardableResult
     func save(_ item: CalendarItem) -> Bool { change { try $0.save(item) } }
+
+    @discardableResult
+    func save(_ item: CalendarItem, from base: CalendarItem, scope: SeriesScope) -> Bool {
+        change { try $0.editSeries(base, to: item, scope: scope, tz: settings.viewZone.identifier) }
+    }
+
+    /// The item as it would be after a drag, for `save`.
+    func adjusted(_ item: CalendarItem, minutes: Int, lengthDeltaMin: Int) -> CalendarItem? {
+        var next = item
+        guard let time = try? engine.adjusted(item.timeMode, tz: settings.viewZone.identifier, minutes: minutes, lengthDeltaMin: lengthDeltaMin) else { return nil }
+        next.timeMode = time
+        return next
+    }
+
+    @discardableResult
+    func removeFollowing(_ item: CalendarItem) -> Bool { change { try $0.removeFollowing(item, tz: settings.viewZone.identifier) } }
 
     @discardableResult
     func remove(_ item: CalendarItem) -> Bool { change { try $0.remove(item) } }
@@ -165,6 +197,7 @@ final class CalendarStore {
         case "itemNotFound": "That item no longer exists."
         case "layerReadOnly": "This calendar is read-only for you."
         case "invalidTimeRange": "The end is before the start."
+        case "seriesDaysFixed": "These repeat on set days, so they can’t all move to another day. Move only this one."
         case "invalidRecurrenceRule": "That repeat setting isn’t supported."
         default: "That change couldn’t be made."
         }

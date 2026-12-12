@@ -54,4 +54,29 @@ final class StoreTests: XCTestCase {
         XCTAssertFalse(store.removeSeries(of: CalendarItem(id: "ghost")))
         XCTAssertEqual(store.toast?.text, "That item no longer exists.")
     }
+
+    func testChangingAndEndingASeriesFromOneOccurrenceOn() throws {
+        let store = store()
+        store.settings.fixedZone = "UTC"
+        var series = CalendarItem(id: "s", title: "Standup", timeMode: .fixedUtc(startUtc: "2026-12-07T09:00:00Z", endUtc: "2026-12-07T10:00:00Z"))
+        (series.rrule, series.originTz) = ("FREQ=DAILY", "UTC")
+        XCTAssertTrue(store.save(series))
+        func shown() -> [String] {
+            store.range(from: "2026-12-07", to: "2026-12-10")!.days.flatMap(\.timedItems).map { "\($0.date.suffix(2)) \($0.startLabel) \($0.item.title)" }
+        }
+        func on(_ day: String) -> CalendarItem { store.range(from: day, to: day)!.days[0].timedItems[0].item }
+
+        let draft = store.draft(on("2026-12-09"))
+        XCTAssertEqual(draft.item.rrule, "FREQ=DAILY")
+        let later = try XCTUnwrap(store.adjusted(draft.item, minutes: 60, lengthDeltaMin: 0))
+        XCTAssertTrue(store.save(later, from: draft.original, scope: .following))
+        XCTAssertEqual(shown(), ["07 09:00 Standup", "08 09:00 Standup", "09 10:00 Standup", "10 10:00 Standup"])
+
+        XCTAssertTrue(store.removeFollowing(on("2026-12-10")))
+        XCTAssertEqual(shown().count, 3)
+        store.undo()
+        XCTAssertEqual(shown().count, 4)
+        XCTAssertEqual(Set(store.search("stand").map(\.isRepeating)), [true])
+        XCTAssertEqual(store.search(" "), [])
+    }
 }

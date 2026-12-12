@@ -50,7 +50,7 @@ struct TodoView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.isCompleted ? "Mark \(item.shownTitle) not done" : "Mark \(item.shownTitle) done")
             }
-            Button { openDraft(ItemDraft(item: item, isNew: false, viewZone: store.settings.viewZone)) } label: {
+            Button { openDraft(store.draft(item)) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.shownTitle).font(.ui(16, .medium)).strikethrough(item.isCompleted)
                         .foregroundStyle(item.isCompleted ? theme.textTertiary : theme.textPrimary)
@@ -60,7 +60,7 @@ struct TodoView: View {
             }
             .buttonStyle(.plain)
             if !item.isCompleted { Button("Schedule") {
-                var draft = ItemDraft(item: item, isNew: false, viewZone: store.settings.viewZone)
+                var draft = store.draft(item)
                 draft.setWhen(.fixed)
                 openDraft(draft)
             }

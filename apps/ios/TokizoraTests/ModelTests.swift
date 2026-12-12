@@ -74,6 +74,36 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(try occurrence("2026-12-11")?.title, "Standup")
     }
 
+    func testDraggingAnEventSnapsAndStopsAtQuietHours() throws {
+        let engine = Engine()
+        _ = try engine.create(event("Lunch", "2026-12-12T20:10:00Z", "2026-12-12T21:10:00Z"))
+        let day = try engine.day("2026-12-12", tz: la.identifier, quiet: .init(collapsed: true, pxPerHour: 64, seamPx: 36))
+        let (scale, lunch) = (GridScale(quiet: day.quietHours, hour: 64), day.timedItems[0])
+        XCTAssertTrue(scale.move(lunch, toY: scale.y(12 * 60 + 13)).isUnchanged)
+        let later = scale.move(lunch, toY: scale.y(13 * 60 + 20))
+        XCTAssertEqual([later.start, later.end, later.minutes, later.lengthDelta], [795, 855, 65, 0])
+        XCTAssertEqual(later.label, "13:15–14:15")
+        XCTAssertEqual(scale.move(lunch, toY: 0).start, 6 * 60)
+        XCTAssertEqual(scale.move(lunch, toY: 5000).label, "23:45–00:45")
+        XCTAssertEqual(scale.resize(lunch, toY: scale.y(14 * 60 + 2)).lengthDelta, 50)
+        XCTAssertEqual(scale.resize(lunch, toY: 0).end, 12 * 60 + 25)
+        XCTAssertEqual(try engine.adjusted(lunch.item.timeMode, tz: la.identifier, minutes: 65, lengthDeltaMin: -30),
+                       .fixedUtc(startUtc: "2026-12-12T21:15:00Z", endUtc: "2026-12-12T21:45:00Z"))
+    }
+
+    func testOpeningAnOccurrenceAndSavingItUnchangedAsksNothing() {
+        var base = event("Standup", "2026-12-12T17:00:00Z", "2026-12-12T18:00:00Z")
+        (base.rrule, base.recurrenceMasterId, base.originalStartUtc) = ("FREQ=DAILY", "s", "2026-12-12T17:00:00Z")
+        var draft = ItemDraft(item: base, isNew: false, viewZone: la)
+        XCTAssertEqual(SeriesScope.choices(from: draft.original, to: draft.build()), [])
+        draft.item.isCompleted = true
+        XCTAssertEqual(SeriesScope.choices(from: draft.original, to: draft.build()), [.one])
+        draft.item.title = "Sync"
+        XCTAssertEqual(SeriesScope.choices(from: draft.original, to: draft.build()), [.one, .following, .all])
+        draft.item.rrule = nil
+        XCTAssertEqual(SeriesScope.choices(from: draft.original, to: draft.build()), [.following])
+    }
+
     func testDraftRoundTripsAndKeepsClockTimeWhenSwitching() {
         let modes: [TimeMode] = [
             .fixedUtc(startUtc: "2026-12-12T17:00:00Z", endUtc: "2026-12-12T18:00:00Z"),

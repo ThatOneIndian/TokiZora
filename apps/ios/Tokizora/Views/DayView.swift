@@ -4,6 +4,7 @@ import TokizoraCoreKit
 /// One day at a time: month hero, week strip, and swipeable timelines.
 struct DayView: View {
     let openDraft: (ItemDraft) -> Void
+    let openSearch: () -> Void
 
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
@@ -37,6 +38,10 @@ struct DayView: View {
                     .font(.ui(15, .semibold)).foregroundStyle(theme.goldText)
                     .padding(.horizontal, 12).frame(minHeight: 44)
             }
+            Button(action: openSearch) {
+                Image(systemName: "magnifyingglass").font(.title3).foregroundStyle(theme.textSecondary).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Search").accessibilityIdentifier("search")
             Menu {
                 Button("Undo", systemImage: "arrow.uturn.backward") { store.undo() }.disabled(!store.canUndo)
                 Button("Redo", systemImage: "arrow.uturn.forward") { store.redo() }.disabled(!store.canRedo)

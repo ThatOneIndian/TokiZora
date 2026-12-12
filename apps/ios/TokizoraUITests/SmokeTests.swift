@@ -58,4 +58,46 @@ final class SmokeTests: XCTestCase {
         // About 130 points at 64 to the hour: a tap would have given exactly one hour.
         XCTAssertGreaterThan(card.frame.height, 90)
     }
+
+    func testHoldingAnEventMovesItAndItsLowerEdgeResizesIt() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTesting"]
+        app.launch()
+        XCTAssertTrue(app.buttons["quick-add"].waitForExistence(timeout: 10))
+        app.swipeLeft()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
+        let title = app.descendants(matching: .any)["editor-title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        title.typeText("Workshop")
+        app.buttons["editor-save"].tap()
+        let card = app.buttons["event-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+        // The closing form also moves the page behind it.
+        Thread.sleep(forTimeInterval: 1)
+
+        let before = card.frame
+        let hold = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        hold.press(forDuration: 0.8, thenDragTo: hold.withOffset(CGVector(dx: 0, dy: 130)))
+        XCTAssertTrue(app.buttons["toast-action"].waitForExistence(timeout: 5))
+        XCTAssertFalse(title.exists)
+        XCTAssertEqual(card.frame.minY - before.minY, 128, accuracy: 9, "before \(before) after \(card.frame)")
+        XCTAssertEqual(card.frame.height, before.height, accuracy: 1)
+
+        let moved = card.frame
+        let edge = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+        edge.press(forDuration: 0.8, thenDragTo: edge.withOffset(CGVector(dx: 0, dy: 66)))
+        XCTAssertEqual(card.frame.minY, moved.minY, accuracy: 1)
+        XCTAssertEqual(card.frame.height - moved.height, 64, accuracy: 17)
+
+        app.buttons["search"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("work")
+        app.buttons["search-hit"].firstMatch.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, "Workshop")
+    }
 }

@@ -200,6 +200,32 @@ public struct EventAlert: Codable, Equatable, Sendable {
     public var startMs: Int64
 }
 
+/// Which occurrences of a repeating item a change is for.
+public enum SeriesScope: String, Codable, CaseIterable, Sendable {
+    case one, following, all
+
+    /// What the edit of one occurrence can apply to. Empty when nothing changed; a single `one` needs
+    /// no question. Mirrors scopesForEdit in apps/web/src/utils/seriesEdit.ts.
+    public static func choices(from base: CalendarItem, to item: CalendarItem) -> [SeriesScope] {
+        if base == item { return [] }
+        var undone = item
+        undone.isCompleted = base.isCompleted
+        // Done or without a date is about this one only.
+        if item.timeMode == .unscheduled || undone == base { return [.one] }
+        if base.rrule != item.rrule { return item.rrule == nil ? [.following] : [.following, .all] }
+        return allCases
+    }
+}
+
+/// A search result, ready to open: for a repeating item, its next occurrence (or the last one).
+public struct SearchHit: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { item.id }
+    public var item: CalendarItem
+    public var date: String?
+    public var isPast: Bool
+    public var isRepeating: Bool
+}
+
 public struct MutationResult: Codable, Equatable, Sendable {
     public var undoLabel: String
     public var affectedIds: [String]

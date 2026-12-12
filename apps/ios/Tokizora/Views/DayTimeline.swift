@@ -42,10 +42,57 @@ struct GridScale {
         return start..<max(Int((to / Double(step)).rounded(.up)) * step, start + step)
     }
 
+    /// Where a dragged event would land, starting near `y`. Closer than 8 minutes to where it was, it
+    /// keeps its exact time. Mirrors dragMove in apps/web/src/utils/eventDrag.ts.
+    func move(_ timed: TimedItem, toY y: Double) -> Landing {
+        let beforeFold = quiet.collapsed && timed.startMin < quiet.startMin
+        let low = quiet.collapsed && !beforeFold ? quiet.endMin : 0
+        let high = (beforeFold ? quiet.startMin : 1440) - 15
+        let start = snap(min(max(exact(y), Double(low)), Double(high)), timed.startMin)
+        return Landing(timed: timed, start: start, end: timed.endMin + start - timed.startMin)
+    }
+
+    /// Mirrors dragResize in apps/web/src/utils/eventDrag.ts.
+    func resize(_ timed: TimedItem, toY y: Double) -> Landing {
+        let high = quiet.collapsed && timed.endMin <= quiet.startMin ? quiet.startMin : 1440
+        let end = min(max(snap(exact(y), timed.endMin), min(timed.startMin + 15, high)), high)
+        return Landing(timed: timed, start: timed.startMin, end: end)
+    }
+
+    private func snap(_ raw: Double, _ original: Int) -> Int {
+        abs(raw - Double(original)) < 8 ? original : Int((raw / 15).rounded()) * 15
+    }
+
     /// A finger that held still has chosen only a start: one hour, as a tap gives.
     func holdSpan(at y: Double) -> Range<Int> {
         let start = span(from: y, to: y).lowerBound
         return start..<min(start + 60, 1440)
+    }
+}
+
+/// Where a dragged event would land. `end` passes 1440 when it runs past midnight.
+struct Landing: Equatable {
+    let timed: TimedItem
+    let start: Int
+    let end: Int
+
+    var minutes: Int { start - timed.startMin }
+    var lengthDelta: Int { end - start - (timed.endMin - timed.startMin) }
+    var isUnchanged: Bool { minutes == 0 && lengthDelta == 0 }
+    var label: String { "\(CivilTime.clock(minute: start))–\(CivilTime.clock(minute: end > 1440 ? end - 1440 : end))" }
+}
+
+extension TimedItem {
+    /// False when the card is cut at midnight: its lower edge is not where the event ends.
+    var endsHere: Bool {
+        let ends: (Date?, Date?)
+        switch item.timeMode {
+        case let .fixedUtc(start, end): ends = (CivilTime.parseInstant(start), CivilTime.parseInstant(end))
+        case let .floatingLocal(start, end, _): ends = (CivilTime.parseLocal(start, in: CivilTime.utc), CivilTime.parseLocal(end, in: CivilTime.utc))
+        default: return false
+        }
+        guard let start = ends.0, let end = ends.1 else { return false }
+        return endMin < 1440 || end.timeIntervalSince(start) <= Double(endMin - startMin) * 60
     }
 }
 
@@ -58,6 +105,10 @@ struct DayTimeline: View {
     @ScaledMetric(relativeTo: .body) private var hour = 64.0
     @State private var position = ScrollPosition()
     @State private var picked: Range<Int>?
+    @State private var landing: Landing?
+    @State private var isResizing = false
+    @State private var dropped: (base: CalendarItem, item: CalendarItem)?
+    @State private var askScope: [SeriesScope] = []
 
     @ScaledMetric(relativeTo: .caption) private var gutter = 56.0
     @ScaledMetric(relativeTo: .caption) private var seam = 36.0
@@ -70,7 +121,11 @@ struct DayTimeline: View {
                 ScrollView {
                     ZStack(alignment: .topLeading) {
                         grid(scale)
-                        ForEach(projected.timedItems.filter { !folded($0, projected.quietHours) }) { eventCard($0) }
+                        ForEach(projected.timedItems.filter { !folded($0, projected.quietHours) }) { eventCard($0, scale) }
+                        if let landing {
+                            PickedTime(minutes: landing.start..<min(landing.end, 1440), scale: scale, label: landing.label, title: landing.timed.item.shownTitle)
+                                .padding(.leading, gutter).padding(.trailing, 12).accessibilityIdentifier("landing-time")
+                        }
                         if let picked { PickedTime(minutes: picked, scale: scale).padding(.leading, gutter).padding(.trailing, 12) }
                         if day == store.today { NowLine(scale: scale, zone: store.settings.viewZone) }
                         if projected.quietHours.collapsed { seamButton(projected, scale) }
@@ -79,6 +134,10 @@ struct DayTimeline: View {
                     .padding(.top, 10).padding(.bottom, 24)
                 }
                 .scrollPosition($position)
+                .sensoryFeedback(trigger: landing) { old, new in new == nil ? nil : old == nil ? .impact : .selection }
+                .scopeDialog("Move repeating item?", scopes: $askScope) { scope in
+                    if let dropped { store.save(dropped.item, from: dropped.base, scope: scope) }
+                }
                 .onAppear { position.scrollTo(y: firstOffset(projected, scale)) }
                 .overlay(alignment: .center) { if projected.timedItems.isEmpty, picked == nil { emptyNote } }
             }
@@ -201,12 +260,39 @@ struct DayTimeline: View {
     }
 
     private func open(_ item: CalendarItem) {
-        openDraft(ItemDraft(item: item, isNew: false, viewZone: store.settings.viewZone))
+        openDraft(store.draft(item))
     }
 
     // MARK: Events
 
-    private func eventCard(_ timed: TimedItem) -> some View {
+    /// Hold a card and drag to move it; hold its lower part to change when it ends.
+    private func drag(_ timed: TimedItem, _ phase: HoldAndDrag.Phase, height: Double, scale: GridScale) {
+        guard !timed.readOnly, !timed.busyOnly else { return }
+        switch phase {
+        case let .changed(anchor, current, _):
+            if landing == nil {
+                isResizing = height >= 44 && anchor > height - min(24, height / 3) && timed.endsHere
+            }
+            let moved = current - anchor
+            let next = isResizing ? scale.resize(timed, toY: scale.y(timed.endMin) + moved) : scale.move(timed, toY: scale.y(timed.startMin) + moved)
+            if next != landing { landing = next }
+        case .cancelled: landing = nil
+        case .ended:
+            guard let drop = landing else { return }
+            landing = nil
+            if drop.isUnchanged { return open(timed.item) }
+            let base = store.stored(timed.item.id) ?? timed.item
+            guard let item = store.adjusted(base, minutes: drop.minutes, lengthDeltaMin: drop.lengthDelta) else { return }
+            if store.series(of: base) == nil {
+                store.save(item)
+            } else {
+                dropped = (base, item)
+                askScope = SeriesScope.choices(from: base, to: item)
+            }
+        }
+    }
+
+    private func eventCard(_ timed: TimedItem, _ scale: GridScale) -> some View {
         GeometryReader { geo in
             let width = (geo.size.width - gutter - 12) / Double(max(timed.columnCount, 1))
             let x = gutter + Double(timed.columnIndex) * width
@@ -216,6 +302,8 @@ struct DayTimeline: View {
                 }
                 EventCard(timed: timed, companion: store.settings.companion) { if !timed.busyOnly { open(timed.item) } }
                     .frame(width: width - 3, height: max(timed.coreSpan.heightPx - 2, 18))
+                    .opacity(landing?.timed.id == timed.id ? 0.35 : 1)
+                    .gesture(HoldAndDrag { drag(timed, $0, height: max(timed.coreSpan.heightPx - 2, 18), scale: scale) })
                     .offset(x: x, y: timed.coreSpan.topPx)
             }
         }
@@ -232,17 +320,22 @@ struct DayTimeline: View {
     }
 }
 
-/// The time being chosen for a new event.
+/// The time being chosen for a new event, or for one being dragged.
 private struct PickedTime: View {
     let minutes: Range<Int>
     let scale: GridScale
+    var label: String?
+    var title: String?
     @Environment(\.theme) private var theme
 
     var body: some View {
         let top = scale.y(minutes.lowerBound)
         let shape = RoundedRectangle(cornerRadius: 8)
-        Text(label).font(.ui(13, .semibold, relativeTo: .caption)).monospacedDigit().lineLimit(1)
-            .foregroundStyle(theme.goldText).padding(.horizontal, 10)
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label ?? ownLabel).font(.ui(13, .semibold, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.goldText)
+            if let title { Text(title).font(.ui(13, .medium, relativeTo: .caption)).foregroundStyle(theme.textPrimary) }
+        }
+            .lineLimit(1).padding(.horizontal, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: scale.y(minutes.upperBound) - top, alignment: .top)
             .background(theme.gold.opacity(0.18)).background(theme.sky.opacity(0.9))
@@ -251,7 +344,7 @@ private struct PickedTime: View {
             .allowsHitTesting(false).accessibilityIdentifier("picked-time")
     }
 
-    private var label: String {
+    private var ownLabel: String {
         "\(CivilTime.clock(minute: minutes.lowerBound))–\(CivilTime.clock(minute: minutes.upperBound)) · \(CivilTime.duration(minutes.count))"
     }
 }
@@ -264,7 +357,8 @@ struct EventCard: View {
 
     var body: some View {
         let accent = theme.accent(for: timed)
-        Button(action: action) {
+        // Not a Button: it would take the touch before a hold can become a drag.
+        Group {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.ui(14, .semibold)).foregroundStyle(theme.textPrimary)
                     .strikethrough(timed.item.isCompleted).lineLimit(timed.coreSpan.heightPx >= 60 ? 2 : 1)
@@ -280,11 +374,20 @@ struct EventCard: View {
             .background(accent.opacity(theme.isDark ? 0.20 : 0.14))
             .background(theme.surface)
             .overlay(alignment: .leading) { accent.frame(width: 4) }
+            .overlay(alignment: .bottom) {
+                if timed.coreSpan.heightPx >= 46, !timed.readOnly, !timed.busyOnly, timed.endsHere {
+                    Capsule().fill(theme.textTertiary.opacity(0.7)).frame(width: 22, height: 2).padding(.bottom, 3)
+                }
+            }
             .clipShape(.rect(cornerRadius: 8))
             .overlay { if timed.hasCoreConflict { RoundedRectangle(cornerRadius: 8).strokeBorder(theme.coral, lineWidth: 1.5) } }
             .opacity(timed.item.isCompleted ? 0.6 : 1)
         }
-        .buttonStyle(.plain)
+        .contentShape(.rect)
+        .onTapGesture(perform: action)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, action)
         .accessibilityLabel(spoken)
         .accessibilityIdentifier("event-card")
     }

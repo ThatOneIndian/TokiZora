@@ -11,6 +11,8 @@ struct RootView: View {
     @State private var tab = Tab.day
     @State private var draft: ItemDraft?
     @State private var quickAddOpen = false
+    @State private var searchOpen = false
+    @State private var found: ItemDraft?
 
     private var theme: Theme {
         switch store.settings.appearance {
@@ -22,7 +24,7 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            page { DayView(openDraft: { draft = $0 }) }
+            page { DayView(openDraft: { draft = $0 }, openSearch: { searchOpen = true }) }
                 .tabItem { Label("Day", systemImage: "calendar.day.timeline.left") }.tag(Tab.day)
             page {
                 WeeksView { day in
@@ -38,6 +40,13 @@ struct RootView: View {
         }
         .tint(theme.goldText)
         .sheet(isPresented: $quickAddOpen) { QuickAddSheet().themed(theme) }
+        .sheet(isPresented: $searchOpen, onDismiss: { (draft, found) = (found, nil) }) {
+            SearchView { hit in
+                if let day = hit.date { store.selectedDay = day }
+                found = store.draft(hit.item)
+            }
+            .themed(theme)
+        }
         .sheet(item: $draft) { EditorView(draft: $0).themed(theme) }
         .environment(\.theme, theme)
         .preferredColorScheme(store.settings.appearance == .system ? nil : theme.isDark ? .dark : .light)
@@ -62,8 +71,8 @@ struct RootView: View {
         store.selectedDay = event?.date ?? CivilTime.day(opened.start, in: store.settings.viewZone)
         tab = .day
         // Never replace something being written.
-        if let event, draft == nil, !quickAddOpen {
-            draft = ItemDraft(item: event.item, isNew: false, viewZone: store.settings.viewZone)
+        if let event, draft == nil, !quickAddOpen, !searchOpen {
+            draft = store.draft(event.item)
         }
     }
 

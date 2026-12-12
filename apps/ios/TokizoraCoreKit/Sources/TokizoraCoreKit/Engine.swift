@@ -48,6 +48,16 @@ public final class Engine {
         try call(Request(method: "parseQuickAdd", viewTz: tz, input: input, referenceLocal: nowLocal))
     }
 
+    /// Upcoming first, then undated, then past.
+    public func search(_ query: String, tz: String) throws -> [SearchHit] {
+        try call(Request(method: "searchItems", viewTz: tz, query: query))
+    }
+
+    /// The time an item gets when it is dragged. Nothing is stored yet.
+    public func adjusted(_ time: TimeMode, tz: String, minutes: Int, lengthDeltaMin: Int) throws -> TimeMode {
+        try call(Request(method: "adjustTime", viewTz: tz, timeMode: time, minutes: minutes, lengthDeltaMin: lengthDeltaMin))
+    }
+
     public func snapshot() throws -> String { try raw(Request(method: "exportSnapshot")) }
 
     // MARK: Changes
@@ -55,6 +65,16 @@ public final class Engine {
     public func create(_ item: CalendarItem) throws -> MutationResult { try apply(Command(kind: "createItem", item: item)) }
     public func update(_ item: CalendarItem) throws -> MutationResult { try apply(Command(kind: "updateItem", item: item)) }
     public func delete(_ id: String) throws -> MutationResult { try apply(Command(kind: "deleteItem", itemId: id)) }
+
+    /// Changes one occurrence (`base` as it was shown), it and the following ones, or the whole series.
+    public func editSeries(_ base: CalendarItem, to item: CalendarItem, scope: SeriesScope, tz: String) throws -> MutationResult {
+        try apply(Command(kind: "editSeries", item: item, base: base, scope: scope, newId: Self.newId(), viewTz: tz))
+    }
+
+    /// Ends a series just before this occurrence.
+    public func removeFollowing(_ item: CalendarItem, tz: String) throws -> MutationResult {
+        try apply(Command(kind: "deleteFollowing", itemId: item.recurrenceMasterId, originalStart: item.originalStartUtc, viewTz: tz))
+    }
 
     /// Moves everything still ahead today by `deltaMin`.
     public func shiftRemaining(date: String, afterMinute: Int, deltaMin: Int, tz: String) throws -> MutationResult {
@@ -111,6 +131,11 @@ public final class Engine {
         var kind: String
         var item: CalendarItem?
         var itemId: String?
+        var base: CalendarItem?
+        var scope: SeriesScope?
+        var newId: String?
+        var originalStart: String?
+        var viewTz: String?
     }
 
     private struct Request: Encodable {
@@ -127,6 +152,10 @@ public final class Engine {
         var deltaMin: Int?
         var leadMin: Int?
         var days: Int?
+        var query: String?
+        var timeMode: TimeMode?
+        var minutes: Int?
+        var lengthDeltaMin: Int?
         var command: Command?
     }
 

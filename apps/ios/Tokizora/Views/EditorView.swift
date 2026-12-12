@@ -7,6 +7,7 @@ struct EditorView: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var askDelete = false
+    @State private var askScope: [SeriesScope] = []
     @State private var newStep = ""
     @State private var failure: String?
     @FocusState private var titleFocused: Bool
@@ -33,6 +34,7 @@ struct EditorView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save).disabled(draft.problem != nil).accessibilityIdentifier("editor-save")
+                        .scopeDialog("Change repeating item?", scopes: $askScope) { save($0) }
                 }
             }
         }
@@ -41,8 +43,17 @@ struct EditorView: View {
     }
 
     private func save() {
-        if store.save(draft.build()) { dismiss() } else { failure = store.toast?.text ?? "That change couldn’t be made." }
+        let item = draft.build()
+        guard store.series(of: item) != nil else { return finish(store.save(item)) }
+        let scopes = SeriesScope.choices(from: draft.original, to: item)
+        switch scopes {
+        case []: dismiss()
+        case [.one]: save(.one)
+        default: askScope = scopes
+        }
     }
+
+    private func save(_ scope: SeriesScope) { finish(store.save(draft.build(), from: draft.original, scope: scope)) }
 
     private var mainSection: some View {
         Section {
@@ -57,7 +68,7 @@ struct EditorView: View {
             if draft.item.kind == .task { Toggle("Done", isOn: $draft.item.isCompleted).tint(theme.gold) }
         } footer: {
             if let message = failure { FormNote(message, isError: true) }
-            else if draft.isOccurrence { FormNote("Part of a repeating series. Changes here apply to this one only.") }
+            else if draft.isOccurrence { FormNote("Part of a repeating series. You choose which ones change when you save.") }
         }
     }
 
@@ -75,7 +86,7 @@ struct EditorView: View {
                 }
                 .environment(\.timeZone, draft.pickerZone)
                 .environment(\.calendar, CivilTime.calendar(draft.pickerZone))
-                if !draft.isOccurrence { repeatPicker }
+                if !draft.isOccurrence || draft.original.rrule != nil { repeatPicker }
             }
         } footer: {
             FormNote(draft.when.explanation)
@@ -144,7 +155,7 @@ struct EditorView: View {
     private var deleteSection: some View {
         Section {
             if let id = draft.item.recurrenceMasterId, let series = store.stored(id) {
-                Button("Edit the whole series") { draft = ItemDraft(item: series, isNew: false, viewZone: store.settings.viewZone) }
+                Button("Edit the whole series") { draft = store.draft(series) }
                     .foregroundStyle(theme.goldText)
             }
             Button("Delete", role: .destructive) {
@@ -153,13 +164,29 @@ struct EditorView: View {
             .foregroundStyle(theme.coralText)
             .accessibilityIdentifier("editor-delete")
             .confirmationDialog("Delete repeating item?", isPresented: $askDelete, titleVisibility: .visible) {
-                if draft.isOccurrence { Button("Delete this one only", role: .destructive) { finish(store.remove(draft.item)) } }
+                if draft.isOccurrence {
+                    Button("Delete this one only", role: .destructive) { finish(store.remove(draft.original)) }
+                    if draft.original.rrule != nil {
+                        Button("Delete this and following", role: .destructive) { finish(store.removeFollowing(draft.original)) }
+                    }
+                }
                 Button("Delete the whole series", role: .destructive) { finish(store.removeSeries(of: draft.item)) }
             }
         }
     }
 
     private func finish(_ done: Bool) {
-        if done { dismiss() } else { failure = store.toast?.text }
+        if done { dismiss() } else { failure = store.toast?.text ?? "That change couldn’t be made." }
+    }
+}
+
+extension View {
+    /// Asks which occurrences a change is for while `scopes` is not empty.
+    func scopeDialog(_ title: String, scopes: Binding<[SeriesScope]>, choose: @escaping (SeriesScope) -> Void) -> some View {
+        confirmationDialog(title, isPresented: Binding(get: { !scopes.wrappedValue.isEmpty }, set: { if !$0 { scopes.wrappedValue = [] } }), titleVisibility: .visible) {
+            ForEach(scopes.wrappedValue, id: \.self) { scope in
+                Button(scope == .one ? "Only this one" : scope == .following ? "This and following" : "All of them") { choose(scope) }
+            }
+        }
     }
 }
