@@ -267,7 +267,7 @@ test('Inspector: only the chosen mode and origin look selected, and both rows ar
     ['travel-mode-driving', 'travel-mode-transit', 'travel-mode-walking', 'travel-mode-cycling'],
     ['travel-origin-auto', 'travel-origin-home', 'travel-origin-work', 'travel-origin-custom'],
   ]) {
-    const selected = [];
+    const selected: string[] = [];
     for (const id of group) {
       if ((await page.getByTestId(id).getAttribute('aria-selected')) === 'true') selected.push(id);
     }
@@ -308,3 +308,41 @@ for (const how of ['inspector-close', 'inspector-cancel'] as const) {
     await expect(page.getByRole('button', { name: /^Unsaved rename/ })).toHaveCount(0);
   });
 }
+
+test('recurring occurrence: a typed custom address is flushed once on close and keys the series plan', async ({ page }) => {
+  await openApp(page, {
+    snapshot: {
+      version: 1,
+      items: [
+        fixedEvent('weekly', 'Weekly Sync', '2026-12-09T15:00:00Z', '2026-12-09T16:00:00Z', {
+          location: 'Hoshizora Studio',
+          rrule: 'FREQ=WEEKLY',
+        }),
+      ],
+    },
+  });
+  await enableInSettings(page, '1 Home Street, Tokyo');
+  await enableOnEvent(page, /^Weekly Sync/);
+  await expect(page.getByTestId('travel-estimate-line')).toContainText('estimated (demo)');
+  await page.getByTestId('travel-origin-custom').click();
+  const field = page.getByTestId('travel-custom-address');
+  await field.fill('9 Typed Lane'); // no blur, no Enter
+  await page.getByTestId('inspector-close').click();
+  await expect(page.getByTestId('inspector-travel')).toBeHidden();
+
+  await openCard(page, /^Weekly Sync/);
+  await expect(page.getByTestId('travel-custom-address')).toHaveValue('9 Typed Lane');
+  await expect(page.getByTestId('travel-origin-custom')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('travel-estimate-line')).toContainText('From 9 Typed Lane');
+  await closeInspector(page);
+
+  // Exactly one undoable step: one Undo reverts the address, the next turns travel off.
+  await undo(page);
+  await openCard(page, /^Weekly Sync/);
+  await expect(page.getByTestId('toggle-item-travel')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('travel-origin-custom')).toHaveAttribute('aria-selected', 'false');
+  await closeInspector(page);
+  await undo(page);
+  await openCard(page, /^Weekly Sync/);
+  await expect(page.getByTestId('toggle-item-travel')).toHaveAttribute('aria-checked', 'false');
+});
