@@ -428,3 +428,42 @@ impl CalendarSnapshotJson for tokizora_core::TokizoraEngine {
         serde_json::to_string(&snapshot)
     }
 }
+
+/// Splitting a series adds, rewrites and removes rows in one step; the database has to follow.
+#[test]
+fn splitting_and_ending_a_series_survives_a_restart_and_undo() {
+    let path = temp_db("series");
+    let state = DesktopState::from_connection_default(db::open_db(&path).unwrap()).unwrap();
+    let check = |step: &str| {
+        let fresh = DesktopState::from_connection_default(db::open_db(&path).unwrap()).unwrap();
+        let shown = |s: &DesktopState| s.engine.read().unwrap().calendar_snapshot_json().unwrap();
+        assert_eq!(shown(&fresh), shown(&state), "{step}");
+    };
+    let run = |command: serde_json::Value| {
+        state.apply_command_inner(serde_json::from_value(command).unwrap(), 1_000).unwrap();
+    };
+    let on = |date: &str| {
+        let engine = state.engine.read().unwrap();
+        let day = engine.project_day(date, "America/New_York", QuietHoursConfig::default()).unwrap();
+        serde_json::to_value(&day.timed_items[0].item).unwrap()
+    };
+    run(json!({"kind": "createItem", "item": ny_weekly()}));
+    run(json!({"kind": "setTravelPlan", "itemId": "ny", "plan": {"enabled": true, "mode": "walking"}}));
+    for (date, scope) in [("2026-03-30", "one"), ("2026-03-16", "following")] {
+        let base = on(date);
+        let mut item = base.clone();
+        item["title"] = json!(format!("Changed {scope}"));
+        run(json!({"kind": "editSeries", "base": base, "item": item, "scope": scope,
+            "newId": "ny2", "viewTz": "America/New_York"}));
+        check(scope);
+    }
+    assert_eq!(state.engine.read().unwrap().travel_plans().len(), 2);
+    let cut = on("2026-03-23");
+    run(json!({"kind": "deleteFollowing", "itemId": "ny2", "originalStart": cut["originalStartUtc"],
+        "viewTz": "America/New_York"}));
+    check("ended");
+    state.undo_inner(2_000).unwrap();
+    check("undo end");
+    state.undo_inner(2_000).unwrap();
+    check("undo split");
+}

@@ -49,6 +49,7 @@ import {
   stampOriginTz,
   withFluidTimezone,
 } from '../utils/recurrenceTz';
+import { REPEAT_OPTIONS } from '../utils/seriesEdit';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { ChipButton, Toggle } from './SheetKit';
 import {
@@ -66,6 +67,7 @@ export interface ItemInspectorProps {
   defaultDateStr: string;
   /** Known layers: drives the calendar picker for new items and the read-only state. */
   layers?: Layer[];
+  /** Saving or deleting a repeating item may ask a question first, so the owner closes the form. */
   onSave: (item: CalendarItem, isNew: boolean) => void;
   onDelete: (item: CalendarItem) => void;
   onClose: () => void;
@@ -357,10 +359,17 @@ export function ItemInspector({
       viewTz: entryTz,
       fallbackDate: defaultDateStr,
     });
-    const finalItem = isNew ? stampOriginTz(prepared, entryTz) : prepared;
+    // Only when the rule is new: older series without an origin keep their times.
+    const finalItem = initialItem?.rrule ? prepared : stampOriginTz(prepared, entryTz);
     onSave(finalItem, isNew);
-    onClose();
   };
+
+  const canRepeat =
+    scheduleKind !== 'unscheduled' && (!draft.recurrenceMasterId || seriesMaster !== null);
+  const ownRule = initialItem?.rrule ?? null;
+  const repeatOptions = REPEAT_OPTIONS.some((opt) => opt.rrule === ownRule)
+    ? REPEAT_OPTIONS
+    : [...REPEAT_OPTIONS, { rrule: ownRule, label: 'Custom' }];
 
   const showTimedFields =
     scheduleKind === 'fixedUtc' || scheduleKind === 'floatingLocal';
@@ -1026,6 +1035,33 @@ export function ItemInspector({
               )}
             </View>
 
+            {canRepeat ? (
+              <View style={styles.fieldGroup} testID="inspector-repeats">
+                <Text
+                  style={[
+                    styles.fieldLabel,
+                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
+                  ]}
+                >
+                  REPEATS
+                </Text>
+                <View style={styles.segmentRow}>
+                  {repeatOptions.map((opt) => (
+                    <ChipButton
+                      key={opt.label}
+                      label={opt.label}
+                      tone="neutral"
+                      active={opt.rrule === (draft.rrule ?? null)}
+                      accessibilityLabel={`Repeats: ${opt.label}`}
+                      onPress={() =>
+                        setDraft((prev) => (prev ? { ...prev, rrule: opt.rrule } : prev))
+                      }
+                    />
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
             {/* Attached Commute & Prep Buffers */}
             <View style={styles.fieldGroup}>
               <Text
@@ -1519,10 +1555,7 @@ export function ItemInspector({
             {!isNew && !readOnly ? (
               <Pressable
                 accessibilityRole="button"
-                onPress={() => {
-                  onDelete(draft);
-                  onClose();
-                }}
+                onPress={() => onDelete(draft)}
                 style={[
                   styles.deleteBtn,
                   webViewStyle({ cursor: 'pointer' }),

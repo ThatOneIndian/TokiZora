@@ -12,6 +12,9 @@ import type {
   ProjectedDay,
   ProjectedRange,
   QuietHoursConfig,
+  SearchHit,
+  TimeAdjustment,
+  TimeMode,
   TravelApplyResult,
   TravelEstimate,
   TravelRequest,
@@ -65,6 +68,18 @@ export interface CoreBridgeTransportShape<
     referenceLocal: string,
     viewTz: string,
   ): TransportResult<Mode, ParsedQuickAdd>;
+  /** Finds items by title, place, checklist or notes: upcoming first, then undated, then past. */
+  searchItems(
+    query: string,
+    viewTz: string,
+    nowMs?: number,
+  ): TransportResult<Mode, SearchHit[]>;
+  /** The time an item gets when dragged; pass it on in a command to store it. */
+  adjustTime(
+    timeMode: TimeMode,
+    viewTz: string,
+    by: TimeAdjustment,
+  ): TransportResult<Mode, TimeMode>;
 
   /**
    * Personal auto-travel settings and per-item plans (docs/TRAVEL.md). Change them with the
@@ -160,6 +175,8 @@ export const CORE_BRIDGE_TRANSPORT_METHODS = [
   'applyTravelEstimates',
   'getItem',
   'parseQuickAdd',
+  'searchItems',
+  'adjustTime',
   'applyCommand',
   'bulkShiftRemaining',
   'importIcs',

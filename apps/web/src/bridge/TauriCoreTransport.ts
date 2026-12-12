@@ -6,6 +6,7 @@ import type {
   CoreErrorKind,
   EngineMutationResult,
   EnginePreferences,
+  EngineRequest,
   EngineSnapshot,
   ImportIcsOptions,
   ImportIcsSummary,
@@ -15,6 +16,9 @@ import type {
   ProjectedDay,
   ProjectedRange,
   QuietHoursConfig,
+  SearchHit,
+  TimeAdjustment,
+  TimeMode,
   TravelApplyResult,
   TravelEstimate,
   TravelRequest,
@@ -65,6 +69,7 @@ const VALID_ERROR_KINDS: ReadonlySet<string> = new Set<CoreErrorKind>([
   'layerReadOnly',
   'layerNotFound',
   'invalidLayer',
+  'seriesDaysFixed',
   'invalidArgument',
 ]);
 
@@ -126,7 +131,7 @@ export function normalizeTauriError(raw: unknown): TokizoraIpcError {
 }
 
 /**
- * Tauri v2 desktop transport: routes all 23 coarse-grained `CoreBridgeTransport`
+ * Tauri v2 desktop transport: routes the coarse-grained `CoreBridgeTransport`
  * calls to `apps/desktop/src-tauri` IPC commands (`tokizora_*`), backed by
  * `tokizora-core` in-process and WAL SQLite persistence.
  */
@@ -282,6 +287,22 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
       referenceLocal,
       viewTz,
     });
+  }
+
+  private async request<T>(request: EngineRequest, nowMs?: number): Promise<T> {
+    const json = await this.call<string>('tokizora_dispatch_json', {
+      requestJson: JSON.stringify(request),
+      nowMs: nowMs ?? null,
+    });
+    return JSON.parse(json) as T;
+  }
+
+  searchItems(query: string, viewTz: string, nowMs?: number): Promise<SearchHit[]> {
+    return this.request({ method: 'searchItems', query, viewTz }, nowMs);
+  }
+
+  adjustTime(timeMode: TimeMode, viewTz: string, by: TimeAdjustment): Promise<TimeMode> {
+    return this.request({ method: 'adjustTime', timeMode, viewTz, ...by });
   }
 
   // Mutations

@@ -15,6 +15,7 @@ use crate::model::{
     ProjectedDay, ProjectedRange, QuietHoursConfig, RecurrenceTzMode, SyncState, TimeMode,
 };
 use crate::recurrence::{expand_items_in_window, validate_rrule};
+use crate::series::{self, delete_following, edit_series};
 use crate::time::{project_day_items, project_range};
 use crate::travel::{
     self, clamp_minutes, TravelApplyResult, TravelAuto, TravelEstimate, TravelEstimateValue,
@@ -569,8 +570,12 @@ impl TokizoraEngine {
         Ok(range)
     }
 
+    pub(crate) fn role_of(&self, calendar_id: &str) -> Option<LayerRole> {
+        self.layer(calendar_id).and_then(Layer::my_role)
+    }
+
     /// Items as the home calendar sees them: layer visibility, `free_busy` redaction and colours.
-    fn projection_items(&self, options: ProjectionOptions) -> Cow<'_, [CalendarItem]> {
+    pub(crate) fn projection_items(&self, options: ProjectionOptions) -> Cow<'_, [CalendarItem]> {
         let travel = self.travel_active();
         if self.layers.is_empty() && !travel {
             return Cow::Borrowed(&self.items);
@@ -1131,7 +1136,7 @@ fn layer_of<'a>(layers: &'a [Layer], calendar_id: &str) -> Option<&'a Layer> {
 
 /// Rejects writes to a layer where the local member is a `viewer` or `free_busy` member. Layers
 /// the engine does not know (legacy data) are local and writable.
-fn require_writable(layers: &[Layer], calendar_id: &str) -> Result<(), CoreError> {
+pub(crate) fn require_writable(layers: &[Layer], calendar_id: &str) -> Result<(), CoreError> {
     if let Some(role) = layer_of(layers, calendar_id).and_then(Layer::my_role) {
         if !role.can_write() {
             return Err(CoreError::LayerReadOnly {
@@ -1338,7 +1343,7 @@ fn validate_floating_wall_clock(value: &str) -> Result<(), CoreError> {
     }
 }
 
-fn validate_item(item: &CalendarItem) -> Result<(), CoreError> {
+pub(crate) fn validate_item(item: &CalendarItem) -> Result<(), CoreError> {
     validate_time_mode(&item.time_mode)?;
     if let Some(tz_name) = &item.origin_tz {
         TimeZone::get(tz_name)
@@ -1376,7 +1381,7 @@ fn require_master_writable(
 
 /// Stamps the "default for new items" recurrence mode onto a recurring `FixedUtc` master that has
 /// no explicit mode. Existing series are never re-stamped, so flipping the preference moves nothing.
-fn stamp_recurrence_mode(item: &mut CalendarItem, default: RecurrenceTzMode) {
+pub(crate) fn stamp_recurrence_mode(item: &mut CalendarItem, default: RecurrenceTzMode) {
     if item.rrule.is_some()
         && item.recurrence_master_id.is_none()
         && item.recurrence_tz_mode.is_none()
@@ -1387,6 +1392,18 @@ fn stamp_recurrence_mode(item: &mut CalendarItem, default: RecurrenceTzMode) {
 }
 
 fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>), CoreError> {
+    let cmd = match cmd {
+        Command::EditSeries { base, item, scope, new_id, view_tz } => {
+            return edit_series(w, &base, &item, scope, &new_id, &view_tz);
+        }
+        Command::DeleteFollowing { item_id, original_start, view_tz } => {
+            match delete_following(w, &item_id, &original_start, &view_tz)? {
+                Some(done) => return Ok(done),
+                None => Command::DeleteItem { item_id },
+            }
+        }
+        other => other,
+    };
     let Working {
         items,
         layers,
@@ -1432,8 +1449,10 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
             item.sync_state = dirty_sync_state(item.sync_state);
             let id = item.id.clone();
             let label = format!("Update \"{}\"", item.title);
-            items[pos] = item;
-            Ok((label, vec![id]))
+            let mut affected = vec![id];
+            let before = std::mem::replace(&mut items[pos], item.clone());
+            series::retie_exceptions(items, &before, &item, &mut affected)?;
+            Ok((label, affected))
         }
         Command::DeleteItem { item_id } => {
             let Some(pos) = items.iter().position(|existing| existing.id == item_id) else {
@@ -1619,6 +1638,9 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
                 }
             }
             Ok((label, Vec::new()))
+        }
+        Command::EditSeries { .. } | Command::DeleteFollowing { .. } => {
+            unreachable!("handled above")
         }
     }
 }

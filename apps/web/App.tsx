@@ -4,6 +4,8 @@ import type {
   CalendarItem,
   ItemKind,
   ProjectedTimedItem,
+  SeriesScope,
+  TimeAdjustment,
   TravelAuto,
 } from './src/bridge';
 import { BulkShiftBar } from './src/components/BulkShiftBar';
@@ -16,9 +18,11 @@ import { ItemInspector } from './src/components/ItemInspector';
 import type { InspectorTravel } from './src/components/TravelInspectorSection';
 import { QuickAddModal } from './src/components/QuickAddModal';
 import { RollingWeeks } from './src/components/RollingWeeks';
+import { SearchModal } from './src/components/SearchModal';
 import { SettingsSheet } from './src/components/SettingsSheet';
 import { SheetToastContext } from './src/components/SheetToast';
 import type { UndoToastProps } from './src/components/UndoToast';
+import { ScopeDialog, type ScopeQuestion } from './src/components/ScopeDialog';
 import { TbdDrawer } from './src/components/TbdDrawer';
 import { TimeGrid } from './src/components/TimeGrid';
 import { TokizoraIcon } from './src/components/TokizoraIcon';
@@ -36,6 +40,7 @@ import { ICS_HELP_TEXT, pickIcsFile } from './src/utils/icsImport';
 import { buildLayerColorMap } from './src/utils/layerStyle';
 import { resolveSelectedItem } from './src/utils/occurrenceOps';
 import { withFluidTimezone } from './src/utils/recurrenceTz';
+import { scopesForEdit } from './src/utils/seriesEdit';
 import { webViewStyle } from './src/utils/webStyle';
 
 interface InspectorSession {
@@ -193,12 +198,6 @@ function TokizoraBoundView({
     !engine.loading,
   );
 
-  useKeyboardShortcuts({
-    onToggleQuickAdd: handleToggleQuickAdd,
-    onUndo: engine.undo,
-    onRedo: engine.redo,
-  });
-
   const handleEmptySlotClick = useCallback(
     (dateStr: string, startMin: number, durationMin?: number) => {
       const draft = makeDraftItem(
@@ -213,21 +212,93 @@ function TokizoraBoundView({
     [engine.preferences.viewTz, setInspector],
   );
 
+  const masterOf = useCallback(
+    (item: CalendarItem): CalendarItem | null =>
+      engine.allItems.find((candidate) => candidate.id === item.recurrenceMasterId) ?? null,
+    [engine.allItems],
+  );
+
+  const [scopeQuestion, setScopeQuestion] = useState<ScopeQuestion | null>(null);
+
+  /** Stores an edit, first asking which occurrences it is for when the item repeats. */
+  const saveEdit = useCallback(
+    (base: CalendarItem, item: CalendarItem, onSaved?: () => void) => {
+      const finish = async (saving: Promise<unknown>): Promise<void> => {
+        if (await saving) {
+          onSaved?.();
+        }
+      };
+      if (!masterOf(item)) {
+        void finish(engine.updateItem(item));
+        return;
+      }
+      const scopes = scopesForEdit(base, item);
+      const apply = (scope: SeriesScope): void => void finish(engine.editSeries(base, item, scope));
+      if (scopes.length === 0) {
+        onSaved?.();
+      } else if (scopes.length === 1 && scopes[0] === 'one') {
+        apply('one');
+      } else {
+        setScopeQuestion({ title: `Change “${base.title}”`, scopes, onChoose: apply });
+      }
+    },
+    [engine, masterOf],
+  );
+
+  const handleDelete = useCallback(
+    (item: CalendarItem) => {
+      const master = masterOf(item);
+      const remove = (scope: SeriesScope): void => {
+        setInspector(null);
+        if (scope === 'following') {
+          void engine.deleteFollowing(item);
+        } else if (scope === 'all' && master) {
+          void engine.deleteItem(master.id);
+        } else {
+          void engine.deleteItem(item.id, item);
+        }
+      };
+      if (master) {
+        setScopeQuestion({
+          title: `Delete “${item.title}”`,
+          scopes: ['one', 'following', 'all'],
+          destructive: true,
+          onChoose: remove,
+        });
+      } else {
+        remove('one');
+      }
+    },
+    [engine, masterOf, setInspector],
+  );
+
   const handleSelectItem = useCallback(
     (item: CalendarItem) => {
       const canonical = engine.bridge
         ? resolveSelectedItem(engine.bridge, item)
         : (engine.allItems.find((candidate) => candidate.id === item.id) ?? item);
-      setInspector({ item: canonical, isNew: false });
+      // An occurrence shows its series' rule, so that the form can change it.
+      const rrule = masterOf(canonical)?.rrule ?? canonical.rrule;
+      setInspector({ item: { ...canonical, rrule }, isNew: false });
     },
-    [engine.bridge, engine.allItems, setInspector],
+    [engine.bridge, engine.allItems, masterOf, setInspector],
   );
+
+  const [searchOpen, setSearchOpen] = useState(false);
+  const openSearch = useCallback(() => setSearchOpen(true), []);
+  useKeyboardShortcuts({
+    onToggleQuickAdd: handleToggleQuickAdd,
+    onSearch: openSearch,
+    onUndo: engine.undo,
+    onRedo: engine.redo,
+  });
 
   const [openTarget, setOpenTarget] = useState<OpenItemTarget | null>(null);
   useDesktopShell({
     actions: {
       settings: () => setSettingsOpen(true),
       quickAdd: handleToggleQuickAdd,
+      search: openSearch,
       importIcs: openImportPicker,
       calendars: () => setCalendarsOpen(true),
       undo: engine.undo,
@@ -306,6 +377,15 @@ function TokizoraBoundView({
       engine.scheduleItemOnGrid(itemId, dateStr, startMin, 60, modeKind);
     },
     [engine],
+  );
+
+  const handleAdjustItem = useCallback(
+    (projected: ProjectedTimedItem, by: TimeAdjustment) => {
+      const base =
+        engine.allItems.find((candidate) => candidate.id === projected.item.id) ?? projected.item;
+      void engine.adjustItem(base, by).then((item) => item && saveEdit(base, item));
+    },
+    [engine, saveEdit],
   );
 
   const handleNudgeProjected = useCallback(
@@ -462,6 +542,7 @@ function TokizoraBoundView({
         onToggleSecondaryTz={engine.toggleSecondaryTimeZone}
         onSwapPrimaryWithSecondary={engine.swapPrimaryWithSecondary}
         onOpenQuickAdd={() => setQuickAddOpen(true)}
+        onOpenSearch={openSearch}
         onUndo={engine.undo}
         onRedo={engine.redo}
         onToggleTbdDrawer={engine.toggleTbdDrawer}
@@ -510,6 +591,7 @@ function TokizoraBoundView({
             onToggleComplete={handleToggleProjectedComplete}
             onEmptySlotClick={handleEmptySlotClick}
             onDropScheduleItem={handleDropScheduleItem}
+            onAdjustItem={handleAdjustItem}
             layerColors={layerColors}
           />
         )}
@@ -585,6 +667,21 @@ function TokizoraBoundView({
         onClose={() => setQuickAddOpen(false)}
       />
 
+      <SearchModal
+        visible={searchOpen}
+        viewTz={engine.preferences.viewTz}
+        todayDateStr={engine.todayDateStr}
+        layerColors={layerColors}
+        search={engine.searchItems}
+        onOpen={(hit) => {
+          if (hit.date) {
+            engine.selectDate(hit.date);
+          }
+          handleSelectItem(hit.item);
+        }}
+        onClose={() => setSearchOpen(false)}
+      />
+
       <ItemInspector
         visible={inspector !== null}
         isNew={inspector?.isNew ?? false}
@@ -594,15 +691,14 @@ function TokizoraBoundView({
         defaultDateStr={engine.anchorDate}
         layers={engine.layers}
         onSave={(savedItem, isNew) => {
-          if (isNew) {
-            engine.createItem(savedItem);
+          if (isNew || !inspector) {
+            void engine.createItem(savedItem);
+            setInspector(null);
           } else {
-            engine.updateItem(savedItem);
+            saveEdit(inspector.item, savedItem, () => setInspector(null));
           }
         }}
-        onDelete={(item) => {
-          engine.deleteItem(item.id, item);
-        }}
+        onDelete={handleDelete}
         onClose={() => setInspector(null)}
         seriesMaster={inspectorSeriesMaster}
         travel={inspectorTravel}
@@ -614,6 +710,8 @@ function TokizoraBoundView({
           }
         }}
       />
+
+      <ScopeDialog question={scopeQuestion} onClose={() => setScopeQuestion(null)} />
 
       <ImportResultSheet
         report={engine.importReport}

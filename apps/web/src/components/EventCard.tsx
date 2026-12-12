@@ -10,6 +10,7 @@ import type { CalendarItem, LayoutSpan, ProjectedTimedItem } from '../bridge';
 import { resolveCardAccent } from '../utils/layerStyle';
 import { useTheme } from '../theme/ThemeContext';
 import { formatFixedUtcStartShortInTimezone } from '../utils/dates';
+import { canResize } from '../utils/eventDrag';
 import { computeEventCardGeometry, eventCardDensity } from '../utils/eventLayout';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 
@@ -20,7 +21,13 @@ export interface EventCardProps {
   onPress: (item: CalendarItem) => void;
   onNudge: (projected: ProjectedTimedItem, deltaMin: number) => void;
   onToggleComplete: (projected: ProjectedTimedItem) => void;
+  /** Its landing place is shown elsewhere; this is where it came from. */
+  isDragged?: boolean;
 }
+
+/** Fingers cannot hover, so the grip stays visible for them. */
+const TOUCH_ONLY =
+  typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none)').matches;
 
 interface WingBlockProps {
   span: LayoutSpan & { topOffset: number };
@@ -113,6 +120,7 @@ export function EventCard({
   onPress,
   onNudge,
   onToggleComplete,
+  isDragged = false,
 }: EventCardProps): React.ReactElement {
   const { tokens, typography } = useTheme();
   const [hovered, setHovered] = useState(false);
@@ -225,6 +233,7 @@ export function EventCard({
       )}
 
       <Pressable
+        {...({ dataSet: { eventCard: projected.occurrenceId } } as object)}
         accessibilityRole="button"
         accessibilityLabel={`${busyOnly ? 'Busy' : item.title} ${startLabel} to ${endLabel}${readOnly ? ', read-only' : ''}`}
         onHoverIn={() => setHovered(true)}
@@ -249,7 +258,7 @@ export function EventCard({
             backgroundColor: tokens.glass,
             borderColor: coreBorderColor,
             borderLeftColor: accent,
-            opacity: item.isCompleted ? 0.62 : 1,
+            opacity: isDragged ? 0.35 : item.isCompleted ? 0.62 : 1,
           },
         ]}
       >
@@ -487,6 +496,16 @@ export function EventCard({
             )}
           </View>
         )}
+        {!readOnly && canResize(projected) && (
+          <View
+            {...({ dataSet: { resizeEdge: 'true' } } as object)}
+            style={[styles.resizeEdge, webViewStyle({ cursor: 'ns-resize' })]}
+          >
+            {(showControls || TOUCH_ONLY) && renderedCoreHeight >= 44 && (
+              <View style={[styles.resizeGrip, { backgroundColor: tokens.textTertiary }]} />
+            )}
+          </View>
+        )}
       </Pressable>
 
       {recoverySpan && (
@@ -504,6 +523,20 @@ export function EventCard({
 }
 
 const styles = StyleSheet.create({
+  resizeEdge: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resizeGrip: {
+    width: 22,
+    height: 2,
+    borderRadius: 1,
+  },
   lockGlyph: {
     fontSize: 10,
   },

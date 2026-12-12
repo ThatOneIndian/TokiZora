@@ -4,6 +4,7 @@ import type {
   Command,
   EngineMutationResult,
   EnginePreferences,
+  EngineRequest,
   EngineSnapshot,
   ImportIcsOptions,
   ImportIcsSummary,
@@ -13,6 +14,9 @@ import type {
   ProjectedDay,
   ProjectedRange,
   QuietHoursConfig,
+  SearchHit,
+  TimeAdjustment,
+  TimeMode,
   TravelApplyResult,
   TravelEstimate,
   TravelRequest,
@@ -288,6 +292,18 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
     viewTz: string,
   ): ParsedQuickAdd {
     return this.engine.parseQuickAdd(input, referenceLocal, viewTz);
+  }
+
+  private request<T>(request: EngineRequest, nowMs?: number): T {
+    return JSON.parse(this.engine.dispatchJson(JSON.stringify(request), nowMs ?? null)) as T;
+  }
+
+  searchItems(query: string, viewTz: string, nowMs?: number): SearchHit[] {
+    return this.request({ method: 'searchItems', query, viewTz }, nowMs);
+  }
+
+  adjustTime(timeMode: TimeMode, viewTz: string, by: TimeAdjustment): TimeMode {
+    return this.request({ method: 'adjustTime', timeMode, viewTz, ...by });
   }
 
   applyCommand(command: Command, nowMs?: number): EngineMutationResult {

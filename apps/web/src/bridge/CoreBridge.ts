@@ -28,8 +28,11 @@ import type {
   QuietHoursConfig,
   QuietHoursSummary,
   RecurrenceTzMode,
+  SearchHit,
+  SeriesScope,
   SyncOperationKind,
   SyncState,
+  TimeAdjustment,
   TimeMode,
   TokizoraWasmError,
   TravelApplyResult,
@@ -93,9 +96,12 @@ export type {
   QuietHoursConfig,
   QuietHoursSummary,
   RecurrenceTzMode,
+  SearchHit,
+  SeriesScope,
   SyncOperationKind,
   SyncState,
   ThemeMode,
+  TimeAdjustment,
   TimeMode,
   TokizoraWasmError,
   TravelApplyResult,
@@ -266,6 +272,14 @@ export class CoreBridge {
     viewTz: string,
   ): ParsedQuickAdd {
     return this.active().parseQuickAdd(input, referenceLocal, viewTz);
+  }
+
+  searchItems(query: string, viewTz: string, nowMs?: number): SearchHit[] {
+    return this.active().searchItems(query, viewTz, nowMs);
+  }
+
+  adjustTime(timeMode: TimeMode, viewTz: string, by: TimeAdjustment): TimeMode {
+    return this.active().adjustTime(timeMode, viewTz, by);
   }
 
   applyCommand(command: Command, nowMs?: number): EngineMutationResult {

@@ -35,6 +35,7 @@ export interface TopBarProps {
   onToggleSecondaryTz: (tz: string) => void;
   onSwapPrimaryWithSecondary: (tz: string) => void;
   onOpenQuickAdd: () => void;
+  onOpenSearch: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onToggleTbdDrawer: () => void;
@@ -71,6 +72,7 @@ export function TopBar({
   onToggleSecondaryTz,
   onSwapPrimaryWithSecondary,
   onOpenQuickAdd,
+  onOpenSearch,
   onUndo,
   onRedo,
   onToggleTbdDrawer,
@@ -652,6 +654,29 @@ export function TopBar({
             </View>
           )}
         </View>
+
+        {/* Search */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Search"
+          onPress={onOpenSearch}
+          style={({ pressed }) => [
+            styles.pillButton,
+            webViewStyle({ cursor: 'pointer' }),
+            { backgroundColor: tokens.surface, borderColor: tokens.border },
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Text
+            style={[
+              styles.pillLabel,
+              { fontFamily: typography.uiFont, color: tokens.textPrimary },
+              compact && { fontSize: 20, lineHeight: 18 },
+            ]}
+          >
+            {compact ? '⌕' : '⌕ Search'}
+          </Text>
+        </Pressable>
 
         {/* Quick Add Cmd+K */}
         <Pressable

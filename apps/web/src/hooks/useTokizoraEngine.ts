@@ -16,8 +16,11 @@ import {
   type ParsedQuickAdd,
   type ProjectedRange,
   type QuietHoursConfig,
+  type SearchHit,
+  type SeriesScope,
   type StartupRecovery,
   type ThemeMode,
+  type TimeAdjustment,
   type TravelMode,
   type TravelPlan,
   type TravelSettings,
@@ -199,6 +202,14 @@ export interface UseTokizoraEngineResult {
     itemId: string,
     occurrenceFallback?: CalendarItem,
   ) => Promise<EngineMutationResult | null>;
+  editSeries: (
+    base: CalendarItem,
+    item: CalendarItem,
+    scope: SeriesScope,
+  ) => Promise<EngineMutationResult | null>;
+  deleteFollowing: (occurrence: CalendarItem) => Promise<EngineMutationResult | null>;
+  adjustItem: (item: CalendarItem, by: TimeAdjustment) => Promise<CalendarItem | null>;
+  searchItems: (query: string) => Promise<SearchHit[]>;
   scheduleItemOnGrid: (
     itemId: string,
     dateStr: string,
@@ -881,6 +892,86 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [guarded, pushToastFromMutation],
   );
 
+  /** Changes one occurrence (`base` as shown, `item` as edited), it and the following ones, or all. */
+  const editSeries = useCallback(
+    async (
+      base: CalendarItem,
+      item: CalendarItem,
+      scope: SeriesScope,
+    ): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
+        return null;
+      }
+      return guarded(async () => {
+        const res = await transport.applyCommand(
+          {
+            kind: 'editSeries',
+            base,
+            item,
+            scope,
+            newId: createItemId('item'),
+            viewTz: preferences.viewTz,
+          },
+          Date.now(),
+        );
+        setRevision((r) => r + 1);
+        pushToastFromMutation(res);
+        return res;
+      });
+    },
+    [guarded, preferences.viewTz, pushToastFromMutation],
+  );
+
+  const deleteFollowing = useCallback(
+    async (occurrence: CalendarItem): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      const { recurrenceMasterId, originalStartUtc } = occurrence;
+      if (!transport || !recurrenceMasterId || !originalStartUtc) {
+        return null;
+      }
+      return guarded(async () => {
+        const res = await transport.applyCommand(
+          {
+            kind: 'deleteFollowing',
+            itemId: recurrenceMasterId,
+            originalStart: originalStartUtc,
+            viewTz: preferences.viewTz,
+          },
+          Date.now(),
+        );
+        setRevision((r) => r + 1);
+        pushToastFromMutation(res);
+        return res;
+      });
+    },
+    [guarded, preferences.viewTz, pushToastFromMutation],
+  );
+
+  /** The item as it would be after a drag; nothing is stored yet. */
+  const adjustItem = useCallback(
+    async (item: CalendarItem, by: TimeAdjustment): Promise<CalendarItem | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
+        return null;
+      }
+      return guarded(async () => ({
+        ...item,
+        timeMode: await transport.adjustTime(item.timeMode, preferences.viewTz, by),
+      }));
+    },
+    [guarded, preferences.viewTz],
+  );
+
+  const searchItems = useCallback(
+    async (query: string): Promise<SearchHit[]> =>
+      (await guarded(
+        async () =>
+          (await transportRef.current?.searchItems(query, preferences.viewTz, Date.now())) ?? [],
+      )) ?? [],
+    [guarded, preferences.viewTz],
+  );
+
   const scheduleItemOnGrid = useCallback(
     async (
       itemId: string,
@@ -1349,6 +1440,10 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     createItem,
     updateItem,
     deleteItem,
+    editSeries,
+    deleteFollowing,
+    adjustItem,
+    searchItems,
     scheduleItemOnGrid,
     nudgeItem,
     toggleComplete,

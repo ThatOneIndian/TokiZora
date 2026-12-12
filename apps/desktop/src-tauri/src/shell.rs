@@ -274,6 +274,8 @@ fn install_app_menu(app: &AppHandle) -> tauri::Result<()> {
             &PredefinedMenuItem::copy(app, None)?,
             &PredefinedMenuItem::paste(app, None)?,
             &PredefinedMenuItem::select_all(app, None)?,
+            &sep()?,
+            &item("menu:search", "Find…", Some("Cmd+F"))?,
         ])?,
         &Submenu::with_items(app, "View", true, &[
             &item("menu:viewDay", "Day", Some("Cmd+1"))?,

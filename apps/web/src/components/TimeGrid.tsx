@@ -6,10 +6,12 @@ import type {
   ProjectedRange,
   ProjectedTimedItem,
   QuietHoursSummary,
+  TimeAdjustment,
 } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import {
   convertZonedHourToTimezone,
+  dragSpan,
   formatDayDeltaShort,
   formatDayHeaderParts,
   formatDuration,
@@ -19,9 +21,19 @@ import {
   getTimezoneOption,
   getUtcOffsetShort,
   gridYToMinute,
+  gridYToRawMinute,
+  holdSpan,
   minuteToGridY,
 } from '../utils/dates';
-import { useDragToCreate } from '../hooks/useDragToCreate';
+import { useGridDrag } from '../hooks/useGridDrag';
+import {
+  canResize,
+  dragLabel,
+  dragMove,
+  dragResize,
+  isUnchanged,
+  type EventDrag,
+} from '../utils/eventDrag';
 import { planGridWidth } from '../utils/gridWidth';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
@@ -45,6 +57,14 @@ export interface TimeGridProps {
   /** `durationMin` is set when the time was chosen by dragging. */
   onEmptySlotClick: (dateStr: string, startMin: number, durationMin?: number) => void;
   onDropScheduleItem: (itemId: string, dateStr: string, startMin: number) => void;
+  /** An event was dragged to another time, or made longer or shorter. */
+  onAdjustItem: (projected: ProjectedTimedItem, by: TimeAdjustment) => void;
+}
+
+interface DragSelection {
+  dateStr: string;
+  startMin: number;
+  endMin: number;
 }
 
 interface DragPreviewState {
@@ -56,6 +76,60 @@ interface DragPreviewState {
 const EMPTY_SLOT = { dataSet: { emptySlot: 'true' } } as object;
 
 const ALL_HOURS = Array.from({ length: 24 }, (_, i) => i);
+
+/** The gold block that follows a drag. */
+function TimeSelection({
+  testID,
+  topPx,
+  bottomPx,
+  label,
+  title,
+}: {
+  testID: string;
+  topPx: number;
+  bottomPx: number;
+  label: string;
+  title?: string;
+}): React.ReactElement {
+  const { tokens, typography } = useTheme();
+  return (
+    <View
+      testID={testID}
+      pointerEvents="none"
+      style={[
+        styles.dragSelection,
+        {
+          top: topPx,
+          height: Math.max(bottomPx - topPx, 16),
+          backgroundColor: tokens.elevated,
+          borderColor: tokens.gold,
+        },
+      ]}
+    >
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.dragSelectionText,
+          typography.tabularNumsStyle,
+          { fontFamily: typography.uiFont, color: tokens.goldText },
+        ]}
+      >
+        {label}
+      </Text>
+      {title && bottomPx - topPx >= 32 ? (
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.dragSelectionText,
+            { fontFamily: typography.uiFont, color: tokens.textPrimary },
+          ]}
+        >
+          {title}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
 
 export function TimeGrid({
   projectedRange,
@@ -73,6 +147,7 @@ export function TimeGrid({
   onToggleComplete,
   onEmptySlotClick,
   onDropScheduleItem,
+  onAdjustItem,
 }: TimeGridProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
   const [dragPreview, setDragPreview] = useState<DragPreviewState | null>(null);
@@ -139,12 +214,71 @@ export function TimeGrid({
   const nowTopPx = minuteToGridY(nowMinuteOfDay, quietHours, pxPerHour);
   const showNowInGutter = days.some((d) => d.date === todayDateStr);
 
-  const dragCreate = useDragToCreate({
-    quietHours,
-    pxPerHour,
-    onSelect: ({ dateStr, startMin, endMin }) =>
-      onEmptySlotClick(dateStr, startMin, endMin - startMin),
+  const createDrag = useGridDrag<DragSelection>(({ dateStr, startMin, endMin }) =>
+    onEmptySlotClick(dateStr, startMin, endMin - startMin),
+  );
+  const eventDrag = useGridDrag<EventDrag & { dragged: boolean }>((drop) => {
+    if (!isUnchanged(drop)) {
+      onAdjustItem(drop.projected, drop.by);
+    } else if (!drop.dragged) {
+      onSelectItem(drop.projected.item); // A long press that went nowhere.
+    }
   });
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>, day: ProjectedDay): void => {
+    const column = e.currentTarget;
+    const target = e.target as HTMLElement;
+    const minuteAt = (y: number): number =>
+      gridYToRawMinute(y - column.getBoundingClientRect().top, quietHours, pxPerHour);
+    const pressed = minuteAt(e.clientY);
+
+    const card = target.closest<HTMLElement>('[data-event-card]');
+    if (!card) {
+      if (target.closest('[data-empty-slot]')) {
+        createDrag.begin(e, ({ y, dragged }) => ({
+          dateStr: day.date,
+          ...(dragged
+            ? dragSpan(pressed, minuteAt(y), quietHours)
+            : holdSpan(pressed, quietHours)),
+        }));
+      }
+      return;
+    }
+    const projected = day.timedItems.find((t) => t.occurrenceId === card.dataset.eventCard);
+    if (!projected || projected.readOnly || projected.busyOnly) {
+      return;
+    }
+    // A finger cannot hit the thin edge a mouse uses: the lower part of a tall enough card does.
+    const box = card.getBoundingClientRect();
+    const onEdge =
+      e.pointerType === 'mouse'
+        ? !!target.closest('[data-resize-edge]')
+        : box.height >= 44 && e.clientY > box.bottom - Math.min(24, box.height / 3);
+    if (onEdge && canResize(projected)) {
+      const grab = pressed - projected.endMin;
+      eventDrag.begin(e, ({ y, dragged }) => ({
+        ...dragResize(projected, minuteAt(y) - grab, quietHours),
+        dragged,
+      }));
+      return;
+    }
+    const grab = pressed - projected.startMin;
+    const columns = Array.from(
+      column.parentElement?.querySelectorAll<HTMLElement>(':scope > [data-day]') ?? [],
+    );
+    eventDrag.begin(
+      e,
+      ({ x, y, dragged }) => {
+        const under = columns.find((c) => {
+          const { left, right } = c.getBoundingClientRect();
+          return x >= left && x < right;
+        });
+        const dateStr = under?.dataset.day ?? day.date;
+        return { ...dragMove(projected, minuteAt(y) - grab, dateStr, quietHours), dragged };
+      },
+      true,
+    );
+  };
 
   const computeDropMinute = (e: React.DragEvent<HTMLDivElement>): number => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -678,12 +812,15 @@ export function TimeGrid({
               const isToday = day.date === todayDateStr;
               const isDropActive = dragPreview?.dateStr === day.date;
               const picked =
-                dragCreate.selection?.dateStr === day.date ? dragCreate.selection : null;
+                createDrag.value?.dateStr === day.date ? createDrag.value : null;
+              const landing =
+                eventDrag.value?.dateStr === day.date ? eventDrag.value : null;
 
               return (
                 <div
                   key={day.date}
-                  onPointerDown={(e) => dragCreate.onPointerDown(e, day.date)}
+                  data-day={day.date}
+                  onPointerDown={(e) => handlePointerDown(e, day)}
                   onDragOver={(e) => {
                     e.preventDefault();
                     e.dataTransfer.dropEffect = 'move';
@@ -818,38 +955,31 @@ export function TimeGrid({
                       onPress={onSelectItem}
                       onNudge={onNudgeItem}
                       onToggleComplete={onToggleComplete}
+                      isDragged={
+                        eventDrag.value?.projected.occurrenceId === projected.occurrenceId
+                      }
                     />
                   ))}
 
                   {/* Time being chosen for a new event */}
                   {picked && (
-                    <View
+                    <TimeSelection
                       testID="drag-selection"
-                      pointerEvents="none"
-                      style={[
-                        styles.dragSelection,
-                        {
-                          top: minuteToGridY(picked.startMin, quietHours, pxPerHour),
-                          height:
-                            minuteToGridY(picked.endMin, quietHours, pxPerHour) -
-                            minuteToGridY(picked.startMin, quietHours, pxPerHour),
-                          backgroundColor: tokens.elevated,
-                          borderColor: tokens.gold,
-                        },
-                      ]}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.dragSelectionText,
-                          typography.tabularNumsStyle,
-                          { fontFamily: typography.uiFont, color: tokens.goldText },
-                        ]}
-                      >
-                        {formatMinutes(picked.startMin)}–{formatMinutes(picked.endMin)} ·{' '}
-                        {formatDuration(picked.endMin - picked.startMin)}
-                      </Text>
-                    </View>
+                      topPx={minuteToGridY(picked.startMin, quietHours, pxPerHour)}
+                      bottomPx={minuteToGridY(picked.endMin, quietHours, pxPerHour)}
+                      label={`${formatMinutes(picked.startMin)}–${formatMinutes(picked.endMin)} · ${formatDuration(picked.endMin - picked.startMin)}`}
+                    />
+                  )}
+
+                  {/* Where the dragged event would land */}
+                  {landing && (
+                    <TimeSelection
+                      testID="drag-landing"
+                      topPx={minuteToGridY(landing.startMin, quietHours, pxPerHour)}
+                      bottomPx={minuteToGridY(Math.min(landing.endMin, 1440), quietHours, pxPerHour)}
+                      label={dragLabel(landing)}
+                      title={landing.projected.item.title}
+                    />
                   )}
 
                   {/* Gold 1.5px Current-Time Horizon */}

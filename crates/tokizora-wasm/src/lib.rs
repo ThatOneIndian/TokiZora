@@ -24,6 +24,7 @@ export type CoreErrorKind =
   | 'serializationError'
   | 'invalidIcs'
   | 'layerReadOnly'
+  | 'seriesDaysFixed'
   | 'layerNotFound'
   | 'invalidLayer'
   | 'invalidArgument';
@@ -258,10 +259,39 @@ export interface ParsedQuickAdd {
   summary: string;
 }
 
+export type SeriesScope = 'one' | 'following' | 'all';
+
+/** How far a dragged item moved, and how much longer (or shorter) it became. */
+export interface TimeAdjustment {
+  days?: number;
+  minutes?: number;
+  lengthDeltaMin?: number;
+}
+
+export interface SearchHit {
+  /** Ready to open: for a repeating item, its next occurrence (or the last one). */
+  item: CalendarItem;
+  date: string | null;
+  isPast: boolean;
+  isRepeating: boolean;
+  matched: 'title' | 'location' | 'checklist' | 'notes';
+}
+
 export type Command =
   | { kind: 'createItem'; item: CalendarItem }
   | { kind: 'updateItem'; item: CalendarItem }
   | { kind: 'deleteItem'; itemId: string }
+  | {
+      kind: 'editSeries';
+      /** The occurrence as it was shown; only differences to `item` reach the series. */
+      base: CalendarItem;
+      item: CalendarItem;
+      scope: SeriesScope;
+      /** Id for the second half when `following` splits the series. */
+      newId?: string;
+      viewTz: string;
+    }
+  | { kind: 'deleteFollowing'; itemId: string; originalStart: string; viewTz: string }
   | { kind: 'scheduleItem'; itemId: string; timeMode: TimeMode }
   | { kind: 'bulkShift'; itemIds: string[]; deltaMin: number }
   | { kind: 'setPreferences'; preferences: EnginePreferences }
@@ -389,6 +419,8 @@ export type EngineRequest =
   | { method: 'applyCommand'; command: Command }
   | { method: 'bulkShiftRemaining'; date: string; afterMinute: number; deltaMin: number; viewTz: string }
   | { method: 'upcomingAlerts'; viewTz: string; leadMin: number; days: number }
+  | { method: 'searchItems'; query: string; viewTz: string; limit?: number }
+  | { method: 'adjustTime'; timeMode: TimeMode; viewTz: string } & TimeAdjustment
   | { method: 'importIcs'; text: string; options?: ImportIcsOptions | null }
   | { method: 'undo' }
   | { method: 'redo' }
@@ -417,6 +449,7 @@ pub fn core_error_kind(err: &CoreError) -> &'static str {
         CoreError::LayerReadOnly { .. } => "layerReadOnly",
         CoreError::LayerNotFound(_) => "layerNotFound",
         CoreError::InvalidLayer(_) => "invalidLayer",
+        CoreError::SeriesDaysFixed(_) => "seriesDaysFixed",
     }
 }
 

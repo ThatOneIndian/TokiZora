@@ -39,6 +39,9 @@ pub enum CoreError {
     LayerNotFound(String),
     #[error("invalid layer: {0}")]
     InvalidLayer(String),
+    /// The rule names several fixed days, so the series cannot follow one occurrence to a new day.
+    #[error("this series repeats on fixed days and cannot move to another day: {0}")]
+    SeriesDaysFixed(String),
 }
 
 /// Semantic layer classification for a calendar item.

@@ -10,9 +10,14 @@ use serde_json::Value;
 use crate::commands::Command;
 use crate::engine::{ProjectionOptions, TokizoraEngine};
 use crate::ics::ImportIcsOptions;
-use crate::model::{CoreError, QuietHoursConfig};
+use crate::model::{CoreError, QuietHoursConfig, TimeMode};
 use crate::nlp::parse_quick_add;
+use crate::series::adjust_time;
 use crate::travel::TravelEstimate;
+
+fn default_search_limit() -> usize {
+    50
+}
 
 /// One coarse-grained engine call. Serialized as `{"method": "projectDay", ...fields}` (camelCase).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -63,6 +68,24 @@ pub enum EngineRequest {
         view_tz: String,
         lead_min: u16,
         days: u16,
+    },
+    /// Items whose text holds every word of `query` (see [`TokizoraEngine::search`]).
+    SearchItems {
+        query: String,
+        view_tz: String,
+        #[serde(default = "default_search_limit")]
+        limit: usize,
+    },
+    /// Where a timed item lands after being dragged (see [`adjust_time`]). Changes nothing.
+    AdjustTime {
+        time_mode: TimeMode,
+        view_tz: String,
+        #[serde(default)]
+        days: i32,
+        #[serde(default)]
+        minutes: i32,
+        #[serde(default)]
+        length_delta_min: i32,
     },
     ImportIcs {
         text: String,
@@ -158,6 +181,12 @@ impl TokizoraEngine {
                 lead_min,
                 days,
             } => to_value(&self.upcoming_alerts(&view_tz, lead_min, days, now_ms)?),
+            EngineRequest::SearchItems { query, view_tz, limit } => {
+                to_value(&self.search(&query, &view_tz, limit, now_ms)?)
+            }
+            EngineRequest::AdjustTime { time_mode, view_tz, days, minutes, length_delta_min } => {
+                to_value(&adjust_time(&time_mode, &view_tz, days, minutes, length_delta_min)?)
+            }
             EngineRequest::ImportIcs { text, options } => {
                 to_value(&self.import_ics(&text, &options.unwrap_or_default(), now_ms)?)
             }

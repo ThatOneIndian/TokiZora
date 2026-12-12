@@ -13,6 +13,7 @@ export const ENGINE_CHANGED_EVENT = 'tokizora://engine-changed';
 export type MenuAction =
   | 'settings'
   | 'quickAdd'
+  | 'search'
   | 'importIcs'
   | 'calendars'
   | 'undo'

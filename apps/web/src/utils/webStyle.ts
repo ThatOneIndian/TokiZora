@@ -11,7 +11,7 @@ export interface WebExtraCss {
     | 'default'
     | 'text'
     | 'not-allowed'
-    | 'ew-resize';
+    | 'ew-resize' | 'ns-resize';
   boxShadow?: string;
   transition?: string;
   userSelect?: 'none' | 'text' | 'auto';

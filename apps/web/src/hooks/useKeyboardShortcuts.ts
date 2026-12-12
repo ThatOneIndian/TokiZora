@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 
 export interface KeyboardShortcutHandlers {
   onToggleQuickAdd: () => void;
+  /** The `/` key; ⌘F stays with the browser's own find. */
+  onSearch: () => void;
   onUndo: () => void;
   onRedo: () => void;
   /** Optional: modals close themselves via the modal-layer stack, so most callers omit this. */
@@ -24,7 +26,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function useKeyboardShortcuts(handlers: KeyboardShortcutHandlers): void {
-  const { onToggleQuickAdd, onUndo, onRedo, onEscape } = handlers;
+  const { onToggleQuickAdd, onSearch, onUndo, onRedo, onEscape } = handlers;
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -50,6 +52,12 @@ export function useKeyboardShortcuts(handlers: KeyboardShortcutHandlers): void {
         return;
       }
 
+      if (!mod && !event.altKey && key === '/') {
+        event.preventDefault();
+        onSearch();
+        return;
+      }
+
       if (mod && key === 'z') {
         event.preventDefault();
         if (event.shiftKey) {
@@ -70,5 +78,5 @@ export function useKeyboardShortcuts(handlers: KeyboardShortcutHandlers): void {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onToggleQuickAdd, onUndo, onRedo, onEscape]);
+  }, [onToggleQuickAdd, onSearch, onUndo, onRedo, onEscape]);
 }

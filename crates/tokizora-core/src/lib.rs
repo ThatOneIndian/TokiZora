@@ -11,6 +11,8 @@ pub mod layout;
 pub mod model;
 pub mod nlp;
 pub mod recurrence;
+pub mod search;
+pub mod series;
 pub mod time;
 pub mod travel;
 
@@ -22,6 +24,8 @@ pub use ics::{parse_ics, windows_zone_to_iana, IcsImportSummary, ImportIcsOption
 pub use layout::pack_day_timed_items;
 pub use model::*;
 pub use nlp::*;
+pub use search::{SearchHit, SearchMatch};
+pub use series::{adjust_time, SeriesScope};
 pub use time::{project_day_items, project_range};
 pub use travel::{
     TravelApplyResult, TravelAuto, TravelEstimate, TravelEstimateValue, TravelMode, TravelOrigin,

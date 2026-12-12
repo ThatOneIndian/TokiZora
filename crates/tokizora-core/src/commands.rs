@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::model::{
     CalendarItem, CoreError, EnginePreferences, Layer, LayerSubscription, SyncState, TimeMode,
 };
+use crate::series::SeriesScope;
 use crate::travel::{TravelPlan, TravelSettings};
 use std::collections::BTreeMap;
 
@@ -26,6 +27,23 @@ pub enum Command {
     },
     DeleteItem {
         item_id: String,
+    },
+    /// Applies an edited occurrence (`item`, with `base` as it was shown) to that occurrence, to
+    /// this and the following ones, or to all. `following` splits the series; `new_id` names the
+    /// second half.
+    EditSeries {
+        base: Box<CalendarItem>,
+        item: Box<CalendarItem>,
+        scope: SeriesScope,
+        #[serde(default)]
+        new_id: String,
+        view_tz: String,
+    },
+    /// Ends the series `item_id` just before the occurrence that started at `original_start`.
+    DeleteFollowing {
+        item_id: String,
+        original_start: String,
+        view_tz: String,
     },
     ScheduleItem {
         item_id: String,

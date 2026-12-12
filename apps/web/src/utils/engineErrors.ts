@@ -45,6 +45,12 @@ export function describeEngineError(err: unknown): EngineFailure {
         detail:
           'It does not look like an iCalendar (.ics) export. Try the file you downloaded from Google, Apple, Outlook, Proton or Fastmail.',
       };
+    case 'seriesDaysFixed':
+      return {
+        kind,
+        title: 'This repeats on set days',
+        detail: 'All of them can’t move to another day together. Move only this one instead.',
+      };
     case 'itemNotFound':
       return {
         kind,

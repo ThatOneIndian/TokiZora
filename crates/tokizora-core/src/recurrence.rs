@@ -10,7 +10,7 @@ const MAX_OCCURRENCE_ITERATIONS: usize = 10_000;
 const MAX_EMPTY_PERIODS: usize = 20_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Freq {
+pub(crate) enum Freq {
     Daily,
     Weekly,
     Monthly,
@@ -18,34 +18,34 @@ enum Freq {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct ByDaySpec {
-    ord: Option<i8>,
-    weekday: Weekday,
+pub(crate) struct ByDaySpec {
+    pub(crate) ord: Option<i8>,
+    pub(crate) weekday: Weekday,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum UntilBound {
+pub(crate) enum UntilBound {
     Timestamp(Timestamp),
     Floating(DateTime),
     Date(Date),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct ParsedRRule {
-    freq: Freq,
-    interval: i64,
-    count: Option<usize>,
-    until: Option<UntilBound>,
-    by_day: Vec<ByDaySpec>,
-    by_month_day: Vec<i8>,
-    by_month: Vec<i8>,
-    by_set_pos: Vec<i16>,
-    wkst: Weekday,
-    tzid: Option<TimeZone>,
+pub(crate) struct ParsedRRule {
+    pub(crate) freq: Freq,
+    pub(crate) interval: i64,
+    pub(crate) count: Option<usize>,
+    pub(crate) until: Option<UntilBound>,
+    pub(crate) by_day: Vec<ByDaySpec>,
+    pub(crate) by_month_day: Vec<i8>,
+    pub(crate) by_month: Vec<i8>,
+    pub(crate) by_set_pos: Vec<i16>,
+    pub(crate) wkst: Weekday,
+    pub(crate) tzid: Option<TimeZone>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum OverrideKey {
+pub(crate) enum OverrideKey {
     Utc(Timestamp),
     Floating(DateTime),
     Date(Date),
@@ -150,7 +150,6 @@ pub fn expand_items_in_window(
                 .get(&item.id)
                 .map(Vec::as_slice)
                 .unwrap_or(&[]);
-            let origin_tz = master_origin_tz(item)?;
             expand_master(
                 item,
                 &rule,
@@ -158,7 +157,6 @@ pub fn expand_items_in_window(
                 window_start,
                 window_end,
                 &tz,
-                origin_tz,
                 &mut result,
             )?;
         } else if let Some(master_id) = &item.recurrence_master_id {
@@ -178,7 +176,7 @@ pub fn expand_items_in_window(
 }
 
 #[derive(Debug, Clone)]
-enum MasterTiming {
+pub(crate) enum MasterTiming {
     FixedUtc {
         master_date: Date,
         master_time: Time,
@@ -198,16 +196,16 @@ enum MasterTiming {
     },
 }
 
-struct GeneratedOccurrence {
-    time_mode: TimeMode,
-    canonical_key: String,
-    match_key: OverrideKey,
-    occ_date: Date,
-    occ_ts: Option<Timestamp>,
-    occ_dt: Option<DateTime>,
+pub(crate) struct GeneratedOccurrence {
+    pub(crate) time_mode: TimeMode,
+    pub(crate) canonical_key: String,
+    pub(crate) match_key: OverrideKey,
+    pub(crate) occ_date: Date,
+    pub(crate) occ_ts: Option<Timestamp>,
+    pub(crate) occ_dt: Option<DateTime>,
 }
 
-fn build_master_timing(item: &CalendarItem, tz: &TimeZone) -> Result<MasterTiming, CoreError> {
+pub(crate) fn build_master_timing(item: &CalendarItem, tz: &TimeZone) -> Result<MasterTiming, CoreError> {
     match &item.time_mode {
         TimeMode::FixedUtc { start_utc, end_utc } => {
             let start_ts = parse_timestamp(start_utc)?;
@@ -275,7 +273,7 @@ fn build_master_timing(item: &CalendarItem, tz: &TimeZone) -> Result<MasterTimin
     }
 }
 
-fn build_occurrence(
+pub(crate) fn build_occurrence(
     timing: &MasterTiming,
     occ_date: Date,
     tz: &TimeZone,
@@ -389,8 +387,77 @@ fn master_origin_tz(master: &CalendarItem) -> Result<Option<TimeZone>, CoreError
         .map_err(|e| CoreError::InvalidTimeZone(format!("{name}: {e}")))
 }
 
-/// Zone the master's series is generated in. `FollowCurrent` masters with an `origin_tz` ignore
-/// any RRULE `TZID=` prefix; legacy masters (no `origin_tz`) keep the prefix-or-view behaviour.
+/// Zone the master's series is generated in, and whether that is the viewer's own. `FollowCurrent`
+/// masters with an `origin_tz` ignore any RRULE `TZID=` prefix; legacy masters (no `origin_tz`)
+/// keep the prefix-or-view behaviour.
+pub(crate) fn rule_zone(
+    master: &CalendarItem,
+    rule: &ParsedRRule,
+    view_tz: &TimeZone,
+) -> Result<(TimeZone, bool), CoreError> {
+    if let Some(tz) = master_origin_tz(master)? {
+        return Ok((tz, false));
+    }
+    let anchored_follow =
+        master.origin_tz.is_some() && matches!(master.time_mode, TimeMode::FixedUtc { .. });
+    Ok(match &rule.tzid {
+        Some(tz) if !anchored_follow => (tz.clone(), false),
+        _ => (view_tz.clone(), true),
+    })
+}
+
+/// Dates of a series' occurrences from its start, exceptions included. Stops after `through`; with
+/// `None` the rule must end by itself (`COUNT` or `UNTIL`).
+pub(crate) fn series_dates(
+    rule: &ParsedRRule,
+    timing: &MasterTiming,
+    tz: &TimeZone,
+    through: Option<Date>,
+) -> Result<Vec<Date>, CoreError> {
+    let first = match timing {
+        MasterTiming::FixedUtc { master_date, .. }
+        | MasterTiming::FloatingLocal { master_date, .. }
+        | MasterTiming::AllDay { master_date, .. } => *master_date,
+    };
+    let last = through.unwrap_or(Date::MAX);
+    let mut dates = Vec::new();
+    let mut empty_periods = 0;
+    for period in 0.. {
+        let candidates = period_candidates(rule, first, period)?;
+        empty_periods = if candidates.is_empty() { empty_periods + 1 } else { 0 };
+        for date in candidates.into_iter().filter(|d| *d >= first) {
+            let ended = match &rule.until {
+                Some(until) => exceeds_until(&build_occurrence(timing, date, tz)?, until, tz),
+                None => false,
+            };
+            if ended || date > last || rule.count.is_some_and(|c| dates.len() >= c)
+                || dates.len() >= MAX_OCCURRENCE_ITERATIONS
+            {
+                return Ok(dates);
+            }
+            dates.push(date);
+        }
+        if empty_periods >= MAX_EMPTY_PERIODS
+            || period_exceeds_bounds(rule, first, period + 1, last, tz)?
+        {
+            break;
+        }
+    }
+    Ok(dates)
+}
+
+pub(crate) fn weekday_code(day: Weekday) -> &'static str {
+    match day {
+        Weekday::Monday => "MO",
+        Weekday::Tuesday => "TU",
+        Weekday::Wednesday => "WE",
+        Weekday::Thursday => "TH",
+        Weekday::Friday => "FR",
+        Weekday::Saturday => "SA",
+        Weekday::Sunday => "SU",
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn expand_master(
     master: &CalendarItem,
@@ -399,19 +466,10 @@ fn expand_master(
     window_start: Date,
     window_end: Date,
     view_tz: &TimeZone,
-    origin_tz: Option<TimeZone>,
     out: &mut Vec<CalendarItem>,
 ) -> Result<(), CoreError> {
-    let anchored_follow = master.origin_tz.is_some()
-        && matches!(master.time_mode, TimeMode::FixedUtc { .. })
-        && origin_tz.is_none();
-    let rule_tz = if let Some(tz) = origin_tz.as_ref() {
-        tz
-    } else if anchored_follow {
-        view_tz
-    } else {
-        rule.tzid.as_ref().unwrap_or(view_tz)
-    };
+    let (rule_tz, _) = rule_zone(master, rule, view_tz)?;
+    let rule_tz = &rule_tz;
     let timing = build_master_timing(master, rule_tz)?;
     let (master_date, duration_days) = match &timing {
         MasterTiming::FixedUtc {
@@ -959,7 +1017,7 @@ pub(crate) fn validate_rrule(raw: &str) -> Result<(), CoreError> {
     parse_rrule(raw).map(|_| ())
 }
 
-fn parse_rrule(raw: &str) -> Result<ParsedRRule, CoreError> {
+pub(crate) fn parse_rrule(raw: &str) -> Result<ParsedRRule, CoreError> {
     let trimmed = raw.trim();
     let body = if trimmed
         .get(..6)
@@ -1272,7 +1330,7 @@ fn add_days_clamped(date: Date, days: i64) -> Option<Date> {
     date.checked_add(span).ok()
 }
 
-fn days_between(a: Date, b: Date) -> Result<i64, CoreError> {
+pub(crate) fn days_between(a: Date, b: Date) -> Result<i64, CoreError> {
     a.until(b)
         .map(|s| s.get_days() as i64)
         .map_err(|e| CoreError::InvalidDate(format!("date difference error ({a}..{b}): {e}")))
