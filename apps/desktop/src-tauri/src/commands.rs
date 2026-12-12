@@ -10,7 +10,9 @@ use tokizora_core::{
 use crate::clock;
 use crate::db::{UserPreferences, UserPreferencesPatch};
 use crate::error::IpcError;
+use crate::settings::{DesktopSettings, DesktopSettingsPatch};
 use crate::state::DesktopState;
+use crate::{alerts, shell};
 
 /// Accepts either a JSON string or a structured `EngineSnapshot` object, matching `WasmEngine.fromSnapshot`.
 #[derive(Debug, Clone, Deserialize)]
@@ -363,4 +365,31 @@ pub fn tokizora_dispatch_json(
     let (out, next_deadline) = state.dispatch_json_inner(&request_json, resolve_now(now_ms))?;
     state.debounce.rearm(&app, next_deadline);
     Ok(out)
+}
+
+#[tauri::command]
+pub fn tokizora_get_desktop_settings(
+    state: State<'_, DesktopState>,
+) -> Result<DesktopSettings, IpcError> {
+    state.desktop_settings_inner()
+}
+
+/// Applies the OS side first (shortcut registration, the first notification, which is what makes
+/// macOS ask for permission) and saves only what actually worked.
+#[tauri::command]
+pub fn tokizora_update_desktop_settings(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+    patch: DesktopSettingsPatch,
+) -> Result<DesktopSettings, IpcError> {
+    let before = state.desktop_settings_inner()?;
+    let next = before.merged(&patch);
+    if next.quick_add_shortcut != before.quick_add_shortcut {
+        shell::set_quick_add_shortcut(&app, next.quick_add_shortcut)?;
+    }
+    if next.alerts_enabled && !before.alerts_enabled {
+        alerts::notify(&app, "Event alerts are on", "Tokizora will tell you when it’s time to leave.")?;
+    }
+    state.save_desktop_settings_inner(&next)?;
+    Ok(next)
 }

@@ -13,7 +13,7 @@
 | Persistence | `rusqlite` (bundled SQLite), WAL, one DB file in `app_data_dir()` | R2 |
 | Workspace | `apps/desktop/src-tauri` is **excluded** from the root Cargo workspace (own `Cargo.lock`) so `cargo test --workspace` stays pure-Rust and never needs WebKitGTK. Root `Cargo.toml` gets `exclude = ["apps/desktop/src-tauri"]` | R2 |
 | Sync providers | None in R2. A `SyncSink` trait with a no-op implementation is wired to the 5s debounce hook; `tokizora-sync` plugs in later | R2 hook / LATER impl |
-| Native extras (tray agenda, global quick-add, notifications, deep links, `.ics`) | Designed here; build after the R2 core loop passes | LATER |
+| Native extras (Mac menu, tray agenda, system-wide Quick Add, alerts) | Built: section 7 | DONE (deep links, keychain, auto-update LATER) |
 | Updater, installers, signing in CI | Documented in section 8; first signed build is an R2 stretch, CI automation is LATER | R2 stretch / LATER |
 
 ## 1. Target Layout
@@ -289,18 +289,26 @@ Rust side (`debounce.rs`), mirroring `useTokizoraEngine`'s timer (`setTimeout(ne
 
 Acceptance tests (Rust, in `src-tauri`): apply, then `pending_sync_count == 1`; `undo` inside the window gives `pending_sync_count == 0` and the outbox row has `cancelled_at_ms`; apply again, advance the clock 5 s, exactly one `upsert` flushes and the item is `clean`.
 
-## 7. Native OS Integrations (LATER, after the R2 core loop)
+## 7. Native OS Integrations
+
+Code: `src-tauri/src/shell.rs` (menu, tray, panel, shortcut, window behaviour), `alerts.rs`, `settings.rs`; web side in `apps/web/src/desktop/`.
+
+- **Two windows.** `main` is the calendar. `panel` is a small frameless window used by both the tray and the shortcut. Both load the same bundle; `App.tsx` picks the root by window label. The panel talks to `TauriCoreTransport` directly (never `useTokizoraEngine`, which seeds demo data) and emits `tokizora://engine-changed` after adding, so `main` refreshes.
+- **Menu events.** Native menu items emit `tokizora://menu` with an action id. Undo/Redo edit text when a field has focus, otherwise the calendar. A shortcut the page handles is `preventDefault`ed, so WebKit does not also run the menu item.
+- **Closing `main` hides it.** Alerts, the tray and the shortcut keep working; the Dock icon brings it back; Quit exits.
+- **Settings** (`desktop_settings` JSON in `meta`): alerts on/off (default off), alert lead time, shortcut on/off (default on). A change is saved only if the OS accepted it.
+- `macOSPrivateApi` is on for the panel's transparent corners. This rules out the Mac App Store; direct notarized distribution (section 8) is unaffected.
 
 | Capability | Plugin / crate | Behaviour |
 | :--- | :--- | :--- |
-| Global quick-add | `tauri-plugin-global-shortcut` | `CmdOrCtrl+Shift+K` opens a frameless translucent quick-add window (`transparent`, macOS vibrancy): `tokizora_parse_quick_add` per keystroke, `tokizora_apply_command({ kind: "createItem" })` on Enter |
-| Menu-bar / tray agenda | Tauri `TrayIconBuilder` (+ positioner) | monochrome `時空` template icon; popover calls `tokizora_project_day` for today and renders context ribbons, the `✦ 6 quiet hours` seam, and title pills (BRAND.md) |
-| Departure alerts | `tauri-plugin-notification` + timer | project the next 24h with `tokizora_project_range`; fire at `effectiveStartMin` (`startMin - (prepMin + travelMin)`); action "Running late +15m" calls `tokizora_bulk_shift_remaining` |
-| Secrets | `keyring` | Supabase refresh token / local encryption key; provider tokens live in Supabase Vault (`connected_accounts.vault_secret_id`) |
-| Deep links, `.ics` import | `tauri-plugin-deep-link`, file association | `tokizora://` callbacks; `.ics` `VEVENT` to `createItem` commands |
-| Auto-update | `tauri-plugin-updater` | signed update manifests (section 8) |
+| System-wide Quick Add (built) | `tauri-plugin-global-shortcut` | `CmdOrCtrl+Alt+K` opens the panel near the top of the screen the pointer is on. `Cmd+Shift+K` was dropped because common editors and chat apps use it |
+| Menu-bar / tray agenda (built) | Tauri `TrayIconBuilder` | monochrome calendar-and-spark template icon; left click opens the panel under it (context ribbons, all-day items, today's events as titled rows; a row opens the event in `main`); right click shows the menu |
+| Departure alerts (built) | `tauri-plugin-notification` + 15 s timer | one alert per occurrence at `start - prep - travel - lead`. Skips completed, muted, hidden and busy-only events. Catches up after sleep if the event has not started. LATER: a "Running late +15m" button (action buttons are not wired yet) |
+| Secrets (LATER) | `keyring` | Supabase refresh token / local encryption key; provider tokens live in Supabase Vault (`connected_accounts.vault_secret_id`) |
+| Deep links, `.ics` file association (LATER) | `tauri-plugin-deep-link` | `tokizora://` callbacks; opening an `.ics` file from Finder (import from inside the app already works) |
+| Auto-update (LATER) | `tauri-plugin-updater` | signed update manifests (section 8) |
 
-Capabilities (`capabilities/default.json`): grant `core:default` plus only the plugins in use. App commands from section 3 are allowed for the main window. No `fs`, `shell`, or `http` plugin in R2.
+Capabilities (`capabilities/default.json`): `core:default` for `main` and `panel`. Notifications and the shortcut are driven from Rust, so neither plugin is exposed to the page. No `fs`, `shell`, or `http` plugin.
 
 ## 8. Packaging, Signing, Notarization
 
@@ -312,7 +320,7 @@ Verify flag names against the Tauri v2 docs of the pinned version when implement
 | Windows (x64, arm64 optional) | NSIS `.exe` (default) and/or WiX `.msi` | Authenticode: `bundle.windows.certificateThumbprint` or a custom `signCommand` (Azure Trusted Signing / HSM-backed cert), with timestamp URL. WebView2: `bundle.windows.webviewInstallMode` = `downloadBootstrapper` (default) or `offlineInstaller` for air-gapped installs. | MSVC build tools, WebView2 runtime |
 | Linux (x64, arm64) | `.deb`, `.rpm`, `.AppImage` | no OS-level signing; sign update artifacts with the Tauri updater key (`TAURI_SIGNING_PRIVATE_KEY` + password) and publish checksums | `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libssl-dev`, `build-essential`, `patchelf` |
 
-- App identifier `app.hoshizora.tokizora`; product name `Tokizora`; window title `Tokizora 時空`; default size 1280x820, minimum 960x640; `transparent` only for the quick-add window (LATER).
+- App identifier `app.hoshizora.tokizora`; product name `Tokizora`; window title `Tokizora 時空`; default size 1280x820, minimum 960x640; `transparent` only for the `panel` window.
 - Icons: export from the `TokizoraIcon` geometry (BRAND.md section 4) with `npx tauri icon <1024.png>`; the macOS tray uses a separate monochrome template asset.
 - CI (LATER): GitHub Actions matrix (`macos-latest`, `windows-latest`, `ubuntu-22.04`), `tauri-apps/tauri-action`, draft releases, updater JSON.
 

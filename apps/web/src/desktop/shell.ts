@@ -1,0 +1,94 @@
+import { invoke } from '@tauri-apps/api/core';
+import { emitTo, listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { isTauriRuntime } from '../bridge';
+
+/** Mirrors `apps/desktop/src-tauri/src/shell.rs` and `settings.rs`. */
+export const MENU_EVENT = 'tokizora://menu';
+export const PANEL_SHOWN_EVENT = 'tokizora://panel-shown';
+export const OPEN_ITEM_EVENT = 'tokizora://open-item';
+/** Panel → main: the engine changed outside the main window, refresh. */
+export const ENGINE_CHANGED_EVENT = 'tokizora://engine-changed';
+
+export type MenuAction =
+  | 'settings'
+  | 'quickAdd'
+  | 'importIcs'
+  | 'calendars'
+  | 'undo'
+  | 'redo'
+  | 'viewDay'
+  | 'viewWeek'
+  | 'viewRolling'
+  | 'today'
+  | 'toggleDrawer'
+  | 'toggleTheme';
+
+export type PanelMode = 'agenda' | 'quickAdd';
+
+export interface OpenItemTarget {
+  itemId: string | null;
+  date: string;
+}
+
+export interface DesktopSettings {
+  alertsEnabled: boolean;
+  alertLeadMin: number;
+  quickAddShortcut: boolean;
+}
+
+/** Which surface this page renders: the floating panel is its own desktop window. */
+export function isPanelWindow(): boolean {
+  if (!isTauriRuntime()) {
+    return false;
+  }
+  try {
+    return getCurrentWindow().label === 'panel';
+  } catch {
+    return false;
+  }
+}
+
+/** Rejects with the raw `{ kind, message }`: shell errors have kinds the engine does not know. */
+const call = <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => invoke<T>(cmd, args);
+
+export const desktopShell = {
+  panelMode: () => call<PanelMode>('tokizora_panel_mode'),
+  dismissPanel: () => call<void>('tokizora_dismiss_panel'),
+  openMain: (target: OpenItemTarget | null) => call<void>('tokizora_open_main', { target }),
+  getSettings: () => call<DesktopSettings>('tokizora_get_desktop_settings'),
+  updateSettings: (patch: Partial<DesktopSettings>) =>
+    call<DesktopSettings>('tokizora_update_desktop_settings', { patch }),
+  notifyEngineChanged: () => emitTo('main', ENGINE_CHANGED_EVENT),
+};
+
+/** Subscribes for an effect's lifetime, also when cleanup runs before `listen` resolves. */
+export function subscribe<T>(event: string, handler: (payload: T) => void): () => void {
+  let stopped = false;
+  let stop: (() => void) | null = null;
+  void listen<T>(event, (e) => {
+    if (!stopped) {
+      handler(e.payload);
+    }
+  }).then((unlisten) => {
+    if (stopped) {
+      unlisten();
+    } else {
+      stop = unlisten;
+    }
+  });
+  return () => {
+    stopped = true;
+    stop?.();
+  };
+}
+
+/** Undo/redo typing when a text field has focus. Returns false when the calendar should handle it. */
+export function editFocusedText(action: 'undo' | 'redo'): boolean {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el || !(el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName))) {
+    return false;
+  }
+  document.execCommand(action);
+  return true;
+}

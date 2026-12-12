@@ -1,17 +1,23 @@
 //! Tokizora Desktop (`時空`) — Tauri v2 host linking `tokizora-core` in-process.
 
+pub mod alerts;
 pub mod clock;
 pub mod commands;
 pub mod db;
 pub mod debounce;
 pub mod error;
+pub mod settings;
+pub mod shell;
 pub mod state;
 
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .plugin(shell::shortcut_plugin())
+        .on_window_event(shell::on_window_event)
         .setup(|app| {
             let app_data = app
                 .path()
@@ -20,7 +26,17 @@ pub fn run() {
             let db_path = app_data.join("tokizora.db");
             let conn = db::open_db(&db_path)?;
             let desktop_state = state::DesktopState::from_connection_default(conn)?;
+            let quick_add_shortcut = desktop_state.desktop_settings_inner()?.quick_add_shortcut;
             app.manage(desktop_state);
+            let handle = app.handle();
+            shell::install(handle)?;
+            if quick_add_shortcut {
+                // Another app may own the combination; the calendar must still open.
+                if let Err(err) = shell::set_quick_add_shortcut(handle, true) {
+                    eprintln!("tokizora: Quick Add shortcut unavailable: {err}");
+                }
+            }
+            alerts::spawn(handle.clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -54,7 +70,20 @@ pub fn run() {
             commands::tokizora_update_preferences,
             commands::tokizora_import_ics,
             commands::tokizora_dispatch_json,
+            commands::tokizora_get_desktop_settings,
+            commands::tokizora_update_desktop_settings,
+            shell::tokizora_panel_mode,
+            shell::tokizora_dismiss_panel,
+            shell::tokizora_open_main,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Tokizora desktop application");
+        .build(tauri::generate_context!())
+        .expect("error while building Tokizora desktop application");
+
+    app.run(|_app, _event| {
+        // Clicking the Dock icon brings the calendar back after its window was closed.
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = _event {
+            shell::show_main(_app);
+        }
+    });
 }

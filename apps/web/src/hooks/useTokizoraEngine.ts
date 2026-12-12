@@ -178,6 +178,8 @@ export interface UseTokizoraEngineResult {
     patch: Partial<LayerSubscription>,
   ) => Promise<EngineMutationResult | null>;
   showError: (err: unknown) => void;
+  /** Re-reads the engine after a change made outside this window (desktop quick panel). */
+  refresh: () => void;
   goPrev: () => void;
   goNext: () => void;
   goToday: () => void;
@@ -695,6 +697,8 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     },
     [showError],
   );
+
+  const refresh = useCallback(() => setRevision((r) => r + 1), []);
 
   const goPrev = useCallback(() => {
     const step = preferences.viewMode === 'day' ? -1 : -7;
@@ -1328,6 +1332,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     applyLayerCommand,
     patchLayerSubscription,
     showError,
+    refresh,
     goPrev,
     goNext,
     goToday,

@@ -10,6 +10,7 @@ use tokizora_core::{
 use crate::db::{self, UserPreferences, UserPreferencesPatch};
 use crate::debounce::{DebounceHandle, NoopSink, SyncSink};
 use crate::error::IpcError;
+use crate::settings::{self, DesktopSettings};
 
 /// Shared desktop host state owned by Tauri (`tauri::State<DesktopState>`).
 pub struct DesktopState {
@@ -268,6 +269,16 @@ impl DesktopState {
         }
         let next_deadline = engine.next_sync_deadline_ms();
         Ok((summary, next_deadline))
+    }
+
+    pub fn desktop_settings_inner(&self) -> Result<DesktopSettings, IpcError> {
+        let db = self.db.lock().map_err(IpcError::poisoned)?;
+        settings::load(&db)
+    }
+
+    pub fn save_desktop_settings_inner(&self, next: &DesktopSettings) -> Result<(), IpcError> {
+        let db = self.db.lock().map_err(IpcError::poisoned)?;
+        settings::save(&db, next)
     }
 
     pub fn get_preferences_inner(&self) -> Result<UserPreferences, IpcError> {

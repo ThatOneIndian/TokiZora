@@ -72,8 +72,8 @@
 
 ## 3. Desktop Follow-ups (`docs/DESKTOP.md`)
 - **macOS (Apple silicon): launch-verified** 2026-12-12 with `tauri build --bundles app`: v1 database upgraded to v3, Quick Add, edit, auto travel, Undo/Redo shortcuts, both themes, and data surviving a restart. Still to verify: `.ics` drag-and-drop in the native window, `tauri dev`, the `.dmg` installer, Windows and Linux.
-- The native Edit menu's Undo/Redo items are the default text-editing ones; wire them to calendar undo (the keyboard shortcuts already work).
-- Native OS integrations: global `Cmd+K` quick capture, menu-bar agenda popover, native notifications, OS keychain for future provider tokens.
+- **Desktop extras: done** 2026-12-12 and checked in the running macOS app: Mac menu bar (calendar/text Undo), menu-bar agenda, system-wide Quick Add (`⌥⌘K`), event alerts. See DESKTOP.md section 7. Not yet seen: an alert banner on screen (macOS received the alert on time, but notification permission was still unanswered), and all of it on Windows and Linux.
+- Still to build: a "Running late" button on alerts, launch at login, opening `.ics` files from Finder, OS keychain for future provider tokens, auto-update.
 - Packaging, signing and notarization per DESKTOP.md section 8.
 
 ---

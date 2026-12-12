@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Default capability for Tokizora main window (R2: core only, no fs/shell/http plugins)","local":true,"windows":["main"],"permissions":["core:default"]}}
+{"default":{"identifier":"default","description":"Main window and quick panel (core only; notifications and the global shortcut are driven from Rust, no fs/shell/http plugins)","local":true,"windows":["main","panel"],"permissions":["core:default"]}}

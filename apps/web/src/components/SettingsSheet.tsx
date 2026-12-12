@@ -4,6 +4,7 @@ import type { EnginePreferences, RecurrenceTzMode } from '../bridge';
 import type { TravelController } from '../hooks/useTokizoraEngine';
 import { DEMO_PROVIDER_LINE, TRAVEL_MODES } from '../travel';
 import { TravelAddressField } from './TravelAddressField';
+import { DesktopSettingsSection } from '../desktop/DesktopSettingsSection';
 import { useTheme } from '../theme/ThemeContext';
 import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
 
@@ -232,6 +233,8 @@ export function SettingsSheet({
           </View>
         </View>
       ) : null}
+
+      <DesktopSettingsSection visible={visible} />
 
       <View style={styles.section}>
         <SectionLabel>Appearance</SectionLabel>

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type {
   CalendarItem,
@@ -23,6 +23,9 @@ import { TbdDrawer } from './src/components/TbdDrawer';
 import { TimeGrid } from './src/components/TimeGrid';
 import { TokizoraIcon } from './src/components/TokizoraIcon';
 import { TopBar } from './src/components/TopBar';
+import { DesktopPanel } from './src/desktop/DesktopPanel';
+import { isPanelWindow, type OpenItemTarget } from './src/desktop/shell';
+import { useDesktopShell } from './src/desktop/useDesktopShell';
 import { useIcsDropTarget } from './src/hooks/useIcsDropTarget';
 import { useKeyboardShortcuts } from './src/hooks/useKeyboardShortcuts';
 import { PX_PER_HOUR, useTokizoraEngine } from './src/hooks/useTokizoraEngine';
@@ -84,7 +87,7 @@ function makeDraftItem(
 }
 
 export default function App(): React.ReactElement {
-  return <TokizoraShellWithSyncedTheme />;
+  return isPanelWindow() ? <DesktopPanel /> : <TokizoraShellWithSyncedTheme />;
 }
 
 function TokizoraShellWithSyncedTheme(): React.ReactElement {
@@ -217,6 +220,46 @@ function TokizoraBoundView({
     },
     [engine.bridge, engine.allItems, setInspector],
   );
+
+  const [openTarget, setOpenTarget] = useState<OpenItemTarget | null>(null);
+  useDesktopShell({
+    actions: {
+      settings: () => setSettingsOpen(true),
+      quickAdd: handleToggleQuickAdd,
+      importIcs: openImportPicker,
+      calendars: () => setCalendarsOpen(true),
+      undo: engine.undo,
+      redo: engine.redo,
+      viewDay: () => engine.setViewMode('day'),
+      viewWeek: () => engine.setViewMode('week'),
+      viewRolling: () => engine.setViewMode('rolling4w'),
+      today: engine.goToday,
+      toggleDrawer: engine.toggleTbdDrawer,
+      toggleTheme: engine.toggleTheme,
+    },
+    onEngineChanged: engine.refresh,
+    onOpenItem: (target) => {
+      engine.selectDate(target.date);
+      setOpenTarget(target.itemId ? target : null);
+    },
+  });
+
+  // An event picked in the desktop panel opens once its day is projected here.
+  useEffect(() => {
+    const day = engine.projectedRange?.days.find((d) => d.date === openTarget?.date);
+    if (!openTarget || !day) {
+      return;
+    }
+    const item = [
+      ...day.timedItems.map((t) => t.item),
+      ...day.allDayItems,
+      ...day.contextRibbons,
+    ].find((candidate) => candidate.id === openTarget.itemId);
+    if (item) {
+      handleSelectItem(item);
+    }
+    setOpenTarget(null);
+  }, [engine.projectedRange, handleSelectItem, openTarget]);
 
   const handleScheduleFromDrawer = useCallback(
     (item: CalendarItem) => {
