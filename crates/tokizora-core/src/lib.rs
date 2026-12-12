@@ -2,6 +2,7 @@
 
 //! Tokizora Core — Pure Rust dual-time, buffer-aware calendar engine (`時空`).
 
+pub mod alerts;
 pub mod api;
 pub mod commands;
 pub mod engine;
@@ -13,6 +14,7 @@ pub mod recurrence;
 pub mod time;
 pub mod travel;
 
+pub use alerts::Alert;
 pub use api::EngineRequest;
 pub use commands::*;
 pub use engine::*;

@@ -388,6 +388,7 @@ export type EngineRequest =
   | { method: 'parseQuickAdd'; input: string; referenceLocal: string; viewTz: string }
   | { method: 'applyCommand'; command: Command }
   | { method: 'bulkShiftRemaining'; date: string; afterMinute: number; deltaMin: number; viewTz: string }
+  | { method: 'upcomingAlerts'; viewTz: string; leadMin: number; days: number }
   | { method: 'importIcs'; text: string; options?: ImportIcsOptions | null }
   | { method: 'undo' }
   | { method: 'redo' }

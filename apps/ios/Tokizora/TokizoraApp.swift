@@ -3,9 +3,13 @@ import SwiftUI
 @main
 struct TokizoraApp: App {
     @State private var store: CalendarStore
+    @State private var alerts: Alerts
 
     init() {
         Self.useBrandFontInSystemControls()
+        let alerts = Alerts()
+        alerts.listen()
+        _alerts = State(initialValue: alerts)
         #if DEBUG
         // UI tests start from an empty calendar that never touches the real one.
         if CommandLine.arguments.contains("-uiTesting") {
@@ -29,6 +33,6 @@ struct TokizoraApp: App {
     }
 
     var body: some Scene {
-        WindowGroup { RootView().environment(store) }
+        WindowGroup { RootView().environment(store).environment(alerts) }
     }
 }

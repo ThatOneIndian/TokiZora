@@ -1,0 +1,247 @@
+//! "Time to leave" and "starting soon" alerts: which ones are due and when. Pure and shared; the
+//! host decides how to deliver them (desktop watches the clock, phones schedule them ahead).
+
+use std::collections::HashSet;
+
+use jiff::{civil, tz::TimeZone, Timestamp, ToSpan};
+use serde::{Deserialize, Serialize};
+
+use crate::engine::TokizoraEngine;
+use crate::model::{CoreError, QuietHoursConfig, TimeMode};
+
+/// Longest look-ahead a host may ask for.
+pub const MAX_ALERT_DAYS: u16 = 60;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Alert {
+    /// Occurrence id + start instant, so moving an event re-arms its alert.
+    pub key: String,
+    pub occurrence_id: String,
+    pub title: String,
+    /// What to do first ("Time to leave soon · 20 min travel"); absent without prep or travel.
+    pub lead_text: Option<String>,
+    pub location: String,
+    /// Start as `HH:MM` in the view timezone.
+    pub starts_at: String,
+    /// The start is a wall-clock time that moves with the traveller.
+    pub is_floating: bool,
+    pub fire_at_ms: i64,
+    pub start_ms: i64,
+}
+
+impl Alert {
+    pub fn body(&self) -> String {
+        let mut parts: Vec<String> = self.lead_text.iter().cloned().collect();
+        parts.push(format!("Starts {}", self.starts_at));
+        if !self.location.is_empty() {
+            parts.push(self.location.clone());
+        }
+        parts.join(" · ")
+    }
+}
+
+fn start_instant(mode: &TimeMode, tz: &TimeZone) -> Option<Timestamp> {
+    match mode {
+        TimeMode::FixedUtc { start_utc, .. } => start_utc.parse().ok(),
+        TimeMode::FloatingLocal { start_local, .. } => {
+            let local: civil::DateTime = start_local.parse().ok()?;
+            tz.to_ambiguous_zoned(local).compatible().ok().map(|z| z.timestamp())
+        }
+        TimeMode::AllDay { .. } | TimeMode::Unscheduled => None,
+    }
+}
+
+fn lead_text(prep_min: u16, travel_min: u16) -> Option<String> {
+    if travel_min > 0 {
+        Some(format!("Time to leave soon · {travel_min} min travel"))
+    } else if prep_min > 0 {
+        Some(format!("Time to get ready · {prep_min} min prep"))
+    } else {
+        None
+    }
+}
+
+impl TokizoraEngine {
+    /// Alerts for events that have not started yet, from today until `days` ahead, soonest first.
+    /// Fires `lead_min` before prep and travel begin. Skips completed, muted and busy-only events.
+    /// An alert whose moment has passed is included: whether to still show it is the host's call.
+    pub fn upcoming_alerts(
+        &self,
+        view_tz: &str,
+        lead_min: u16,
+        days: u16,
+        now_ms: i64,
+    ) -> Result<Vec<Alert>, CoreError> {
+        let tz = TimeZone::get(view_tz)
+            .map_err(|_| CoreError::InvalidTimeZone(view_tz.to_string()))?;
+        let today = Timestamp::from_millisecond(now_ms)
+            .map_err(|e| CoreError::InvalidTimestamp(e.to_string()))?
+            .to_zoned(tz.clone())
+            .date();
+        let until = today.saturating_add(i64::from(days.min(MAX_ALERT_DAYS)).days());
+        let range = self.project_range(
+            &today.to_string(),
+            &until.to_string(),
+            view_tz,
+            QuietHoursConfig::default(),
+        )?;
+        let muted: HashSet<String> = self
+            .list_layers()
+            .into_iter()
+            .filter(|l| l.subscription.muted)
+            .map(|l| l.id)
+            .collect();
+
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for timed in range.days.iter().flat_map(|d| &d.timed_items) {
+            let item = &timed.item;
+            // Busy blocks are somebody else's event with its details hidden: nothing to leave for.
+            if timed.busy_only || item.is_completed || muted.contains(&item.calendar_id) {
+                continue;
+            }
+            let Some(start) = start_instant(&item.time_mode, &tz) else { continue };
+            let start_ms = start.as_millisecond();
+            if start_ms <= now_ms {
+                continue;
+            }
+            let key = format!("{}@{start_ms}", timed.occurrence_id);
+            // An event crossing midnight is projected on both days.
+            if !seen.insert(key.clone()) {
+                continue;
+            }
+            let ready_min = i64::from(item.buffers.prep_min) + i64::from(item.buffers.travel_min);
+            out.push(Alert {
+                key,
+                occurrence_id: timed.occurrence_id.clone(),
+                title: if item.title.trim().is_empty() { "Untitled event".into() } else { item.title.clone() },
+                lead_text: lead_text(item.buffers.prep_min, item.buffers.travel_min),
+                location: item.location.trim().to_string(),
+                starts_at: start.to_zoned(tz.clone()).strftime("%H:%M").to_string(),
+                is_floating: timed.is_floating,
+                fire_at_ms: start_ms - (ready_min + i64::from(lead_min)) * 60_000,
+                start_ms,
+            });
+        }
+        out.sort_by_key(|a| a.fire_at_ms);
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::EngineRequest;
+    use serde_json::{json, Value};
+
+    const TZ: &str = "America/Los_Angeles";
+
+    fn ms(utc: &str) -> i64 {
+        utc.parse::<Timestamp>().unwrap().as_millisecond()
+    }
+
+    fn event(id: &str, start: &str, end: &str, extra: Value) -> Value {
+        let mut base = json!({
+            "id": id, "calendarId": "tokizora-local", "kind": "event", "title": id, "location": "",
+            "buffers": {"prepMin": 0, "travelMin": 0, "recoveryMin": 0},
+            "timeMode": {"kind": "fixedUtc", "startUtc": start, "endUtc": end}, "syncState": "localOnly"
+        });
+        for (k, v) in extra.as_object().unwrap() {
+            base[k] = v.clone();
+        }
+        base
+    }
+
+    fn engine(items: Vec<Value>, layers: Value) -> TokizoraEngine {
+        TokizoraEngine::from_snapshot(
+            serde_json::from_value(json!({"version": 1, "items": items, "layers": layers})).unwrap(),
+        )
+    }
+
+    #[test]
+    fn fires_at_leave_time_minus_lead_with_readable_text() {
+        let e = engine(
+            vec![event("Dentist", "2026-12-12T18:00:00Z", "2026-12-12T19:00:00Z", json!({
+                "location": "Main St", "buffers": {"prepMin": 10, "travelMin": 20, "recoveryMin": 0}
+            }))],
+            json!([]),
+        );
+        let alerts = e.upcoming_alerts(TZ, 5, 2, ms("2026-12-12T15:00:00Z")).unwrap();
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].fire_at_ms, ms("2026-12-12T17:25:00Z"));
+        assert_eq!(alerts[0].body(), "Time to leave soon · 20 min travel · Starts 10:00 · Main St");
+    }
+
+    #[test]
+    fn skips_started_completed_muted_and_busy_only_events() {
+        let layer = |id: &str, role: &str, muted: bool| json!({
+            "id": id, "name": id, "colorHex": "#7C9EF8",
+            "sharing": {"ownerId": "o", "ownerDisplayName": "O", "myRole": role},
+            "subscription": {"showOnHome": true, "muted": muted}
+        });
+        let later = ("2026-12-12T20:00:00Z", "2026-12-12T21:00:00Z");
+        let e = engine(
+            vec![
+                event("running", "2026-12-12T17:00:00Z", "2026-12-12T20:00:00Z", json!({})),
+                event("done", later.0, later.1, json!({"isCompleted": true})),
+                event("quiet", later.0, later.1, json!({"calendarId": "muted"})),
+                event("secret", later.0, later.1, json!({"calendarId": "busy"})),
+                event("trip", later.0, later.1, json!({"calendarId": "viewer"})),
+            ],
+            json!([layer("muted", "editor", true), layer("busy", "free_busy", false), layer("viewer", "viewer", false)]),
+        );
+        let titles: Vec<_> = e.upcoming_alerts(TZ, 5, 2, ms("2026-12-12T18:00:00Z"))
+            .unwrap().into_iter().map(|a| a.title).collect();
+        assert_eq!(titles, ["trip"]);
+    }
+
+    #[test]
+    fn floating_and_recurring_events_resolve_per_occurrence() {
+        let e = engine(
+            vec![
+                event("Breakfast", "", "", json!({"timeMode": {
+                    "kind": "floatingLocal", "startLocal": "2026-12-12T09:00:00", "endLocal": "2026-12-12T09:30:00"
+                }})),
+                event("Standup", "2026-12-10T16:30:00Z", "2026-12-10T17:00:00Z", json!({"rrule": "FREQ=DAILY"})),
+            ],
+            json!([]),
+        );
+        let alerts = e.upcoming_alerts(TZ, 0, 2, ms("2026-12-12T15:00:00Z")).unwrap();
+        let of = |t: &str| alerts.iter().filter(|a| a.title == t).map(|a| a.start_ms).collect::<Vec<_>>();
+        assert_eq!(of("Breakfast"), [ms("2026-12-12T17:00:00Z")]);
+        assert_eq!(of("Standup"), [
+            ms("2026-12-12T16:30:00Z"), ms("2026-12-13T16:30:00Z"), ms("2026-12-14T16:30:00Z"),
+        ]);
+    }
+
+    #[test]
+    fn an_event_crossing_midnight_alerts_once() {
+        let e = engine(
+            vec![event("Late flight", "2026-12-13T06:00:00Z", "2026-12-13T12:00:00Z", json!({}))],
+            json!([]),
+        );
+        assert_eq!(e.upcoming_alerts(TZ, 5, 2, ms("2026-12-12T15:00:00Z")).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn dispatch_returns_soonest_first_within_the_horizon() {
+        let mut e = engine(
+            vec![
+                event("early but far drive", "2026-12-12T20:00:00Z", "2026-12-12T21:00:00Z", json!({
+                    "buffers": {"prepMin": 0, "travelMin": 120, "recoveryMin": 0}
+                })),
+                event("soon", "2026-12-12T19:00:00Z", "2026-12-12T19:30:00Z", json!({})),
+                event("next month", "2027-01-20T19:00:00Z", "2027-01-20T19:30:00Z", json!({})),
+            ],
+            json!([]),
+        );
+        let request = EngineRequest::UpcomingAlerts { view_tz: TZ.into(), lead_min: 5, days: 30 };
+        let out = e.dispatch(request, ms("2026-12-12T15:00:00Z")).unwrap();
+        let ids: Vec<_> = out.as_array().unwrap().iter().map(|a| a["occurrenceId"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["early but far drive", "soon"]);
+        assert_eq!(out[0]["leadText"], "Time to leave soon · 120 min travel");
+        assert_eq!(out[1]["leadText"], Value::Null);
+        assert_eq!(out[1]["isFloating"], false);
+    }
+}

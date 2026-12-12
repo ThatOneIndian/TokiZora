@@ -3,6 +3,8 @@ import TokizoraCoreKit
 
 struct SettingsView: View {
     @Environment(CalendarStore.self) private var store
+    @Environment(Alerts.self) private var alerts
+    @Environment(\.openURL) private var openURL
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -16,6 +18,28 @@ struct SettingsView: View {
                         }
                         .pickerStyle(.segmented)
                     } header: { FormNote("Theme") } footer: { FormNote("Yozora is the night sky, Asazora is daylight.") }
+                    Section {
+                        Toggle("Event alerts", isOn: $settings.alertsOn).tint(theme.gold)
+                            .accessibilityIdentifier("alerts-toggle")
+                        if settings.alertsOn {
+                            Picker("Alert me", selection: $settings.alertLead) {
+                                Text("On time").tag(0)
+                                ForEach([5, 10, 15], id: \.self) { Text("\($0) min early").tag($0) }
+                            }
+                            if alerts.isBlocked {
+                                Button("Allow in iPhone Settings") {
+                                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                                }
+                                .foregroundStyle(theme.goldText)
+                            }
+                        }
+                    } footer: {
+                        if alerts.isBlocked {
+                            FormNote("Notifications are turned off for Tokizora, so alerts can’t appear.", isError: true)
+                        } else {
+                            FormNote("Tells you when to get ready or leave, counting prep and travel time.")
+                        }
+                    }
                     Section {
                         NavigationLink {
                             ZonePicker(title: "Main time zone", noneLabel: "Follow my iPhone", selection: $settings.fixedZone)

@@ -21,6 +21,10 @@ final class AppSettings {
     var fixedZone: String? { didSet { defaults.set(fixedZone, forKey: "fixedZone") } }
     /// Second time zone shown next to the main one.
     var companionZone: String? { didSet { defaults.set(companionZone, forKey: "companionZone") } }
+    /// "Time to leave" / "starting soon" notifications. Off until asked for, like on the Mac.
+    var alertsOn: Bool { didSet { defaults.set(alertsOn, forKey: "alertsOn") } }
+    /// Minutes before prep and travel begin.
+    var alertLead: Int { didSet { defaults.set(alertLead, forKey: "alertLead") } }
     private(set) var deviceZone = TimeZone.current
 
     private let defaults: UserDefaults
@@ -31,6 +35,8 @@ final class AppSettings {
         quietHoursCollapsed = defaults.object(forKey: "quietHoursCollapsed") as? Bool ?? true
         fixedZone = defaults.string(forKey: "fixedZone")
         companionZone = defaults.string(forKey: "companionZone")
+        alertsOn = defaults.bool(forKey: "alertsOn")
+        alertLead = defaults.object(forKey: "alertLead") as? Int ?? 5
     }
 
     var viewZone: TimeZone { fixedZone.flatMap(TimeZone.init(identifier:)) ?? deviceZone }

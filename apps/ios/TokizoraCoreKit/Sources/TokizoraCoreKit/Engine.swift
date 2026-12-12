@@ -39,6 +39,11 @@ public final class Engine {
         try call(Request(method: "projectRange", startDate: start, endDate: end, viewTz: tz))
     }
 
+    /// Alerts for events that have not started, soonest first.
+    public func alerts(tz: String, leadMin: Int, days: Int) throws -> [EventAlert] {
+        try call(Request(method: "upcomingAlerts", viewTz: tz, leadMin: leadMin, days: days))
+    }
+
     public func parse(_ input: String, nowLocal: String, tz: String) throws -> ParsedQuickAdd {
         try call(Request(method: "parseQuickAdd", viewTz: tz, input: input, referenceLocal: nowLocal))
     }
@@ -120,6 +125,8 @@ public final class Engine {
         var referenceLocal: String?
         var afterMinute: Int?
         var deltaMin: Int?
+        var leadMin: Int?
+        var days: Int?
         var command: Command?
     }
 

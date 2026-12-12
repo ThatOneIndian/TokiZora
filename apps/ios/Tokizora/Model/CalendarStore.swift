@@ -85,6 +85,18 @@ final class CalendarStore {
         return (try? engine.unscheduled()) ?? []
     }
 
+    func alerts(leadMin: Int, days: Int) -> [EventAlert]? {
+        guard isReady else { return nil }
+        return try? engine.alerts(tz: settings.viewZone.identifier, leadMin: leadMin, days: days)
+    }
+
+    /// One event as shown on the calendar, looked up around its start.
+    func occurrence(_ id: String, near start: Date) -> TimedItem? {
+        let day = CivilTime.day(start, in: settings.viewZone)
+        return range(from: CivilTime.addDays(day, -1), to: CivilTime.addDays(day, 1))?
+            .days.flatMap(\.timedItems).first { $0.occurrenceId == id }
+    }
+
     /// The stored item for an id, e.g. the series behind one occurrence.
     func stored(_ id: String) -> CalendarItem? { (try? engine.item(id)) ?? nil }
 

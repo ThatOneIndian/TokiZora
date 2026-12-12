@@ -19,7 +19,9 @@
 
 **Fonts:** `Tokizora/Fonts` holds the variable Outfit and Cormorant Garamond files from `google/fonts` (SIL Open Font License, stated inside each file), listed in `Info.plist` under `UIAppFonts`. `時空` uses the system serif because Cormorant has no kanji. Tab labels, date buttons and toolbar buttons keep Apple's font.
 
-**Not in this version:** widgets, notifications, EventKit, `.ics` import, shared calendars, auto travel, iPad layout, sync. Not yet run on a physical iPhone (needs a signing team).
+**Event alerts** (`Model/Alerts.swift`, off by default): which alerts exist and when is decided by `tokizora_core::alerts` (request `upcomingAlerts`), the same rules as the Mac. iOS delivers them while the app is closed, so the next 60 (up to 60 days ahead) are scheduled and rescheduled after every change and whenever the app opens. If there are more than 60, a last notification asks the user to open the app. The text says "Starts in 30m", not a clock time, because it is written ahead and the phone may change time zone; floating events use a wall-clock trigger so they move with it. Opening an alert opens its event. Keep the delegate's completion-handler methods: the `async` versions crash UIKit.
+
+**Not in this version:** widgets, EventKit, `.ics` import, shared calendars, auto travel, iPad layout, sync. Not yet run on a physical iPhone (needs a signing team).
 
 ## 2. Build and test
 

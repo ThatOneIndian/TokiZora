@@ -187,6 +187,19 @@ public struct ParsedQuickAdd: Codable, Equatable, Sendable {
     public var summary: String
 }
 
+/// A "time to leave" / "starting soon" alert (`Alert` in crates/tokizora-core/src/alerts.rs).
+public struct EventAlert: Codable, Equatable, Sendable {
+    public var key: String
+    public var occurrenceId: String
+    public var title: String
+    public var leadText: String?
+    public var location: String
+    public var startsAt: String
+    public var isFloating: Bool
+    public var fireAtMs: Int64
+    public var startMs: Int64
+}
+
 public struct MutationResult: Codable, Equatable, Sendable {
     public var undoLabel: String
     public var affectedIds: [String]

@@ -58,6 +58,12 @@ pub enum EngineRequest {
         delta_min: i32,
         view_tz: String,
     },
+    /// "Time to leave" / "starting soon" alerts (see [`TokizoraEngine::upcoming_alerts`]).
+    UpcomingAlerts {
+        view_tz: String,
+        lead_min: u16,
+        days: u16,
+    },
     ImportIcs {
         text: String,
         #[serde(default)]
@@ -147,6 +153,11 @@ impl TokizoraEngine {
                 &view_tz,
                 now_ms,
             )?),
+            EngineRequest::UpcomingAlerts {
+                view_tz,
+                lead_min,
+                days,
+            } => to_value(&self.upcoming_alerts(&view_tz, lead_min, days, now_ms)?),
             EngineRequest::ImportIcs { text, options } => {
                 to_value(&self.import_ics(&text, &options.unwrap_or_default(), now_ms)?)
             }

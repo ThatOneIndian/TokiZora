@@ -5,6 +5,7 @@ struct RootView: View {
     enum Tab: Hashable { case day, weeks, todo, settings }
 
     @Environment(CalendarStore.self) private var store
+    @Environment(Alerts.self) private var alerts
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab = Tab.day
@@ -43,6 +44,27 @@ struct RootView: View {
         .onChange(of: scenePhase) { if scenePhase == .active { refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refresh() }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in store.refreshToday() }
+        .task(id: alertTrigger) { await alerts.sync(store) }
+        .onChange(of: alerts.opened, initial: true) { showOpenedAlert() }
+    }
+
+    private var alertTrigger: Alerts.Trigger {
+        let settings = store.settings
+        return .init(revision: store.revision, isOn: settings.alertsOn, lead: settings.alertLead,
+                     zone: settings.viewZone.identifier, followsPhone: settings.fixedZone == nil, isActive: scenePhase == .active)
+    }
+
+    private func showOpenedAlert() {
+        guard let opened = alerts.opened else { return }
+        alerts.opened = nil
+        refresh()
+        let event = store.occurrence(opened.occurrenceId, near: opened.start)
+        store.selectedDay = event?.date ?? CivilTime.day(opened.start, in: store.settings.viewZone)
+        tab = .day
+        // Never replace something being written.
+        if let event, draft == nil, !quickAddOpen {
+            draft = ItemDraft(item: event.item, isNew: false, viewZone: store.settings.viewZone)
+        }
     }
 
     private func refresh() {
