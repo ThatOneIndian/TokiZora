@@ -225,8 +225,15 @@ export class CoreBridge {
     endDate: string,
     viewTz: string,
     nowMs?: number,
+    forceItemId?: string,
   ): TravelRequest[] {
-    return this.active().planTravelRequests(startDate, endDate, viewTz, nowMs);
+    return this.active().planTravelRequests(
+      startDate,
+      endDate,
+      viewTz,
+      nowMs,
+      forceItemId,
+    );
   }
 
   /**

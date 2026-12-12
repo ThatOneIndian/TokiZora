@@ -243,12 +243,14 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
     endDate: string,
     viewTz: string,
     nowMs?: number,
+    forceItemId?: string,
   ): TravelRequest[] {
     return this.engine.planTravelRequests(
       startDate,
       endDate,
       viewTz,
       nowMs ?? null,
+      forceItemId ?? null,
     );
   }
 

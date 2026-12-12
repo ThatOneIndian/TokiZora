@@ -385,7 +385,7 @@ export type EngineRequest =
 | { method: 'pendingSyncOperations' }
 | { method: 'exportSnapshot' }
 | { method: 'getTravelState' }
-| { method: 'planTravelRequests'; startDate: string; endDate: string; viewTz: string }
+| { method: 'planTravelRequests'; startDate: string; endDate: string; viewTz: string; forceItemId?: string }
 | { method: 'applyTravelEstimates'; estimates: TravelEstimate[]; recordHistory?: boolean };
 
 
@@ -428,9 +428,10 @@ export class WasmEngine {
     pendingSyncOperations(): PendingSyncOperation[];
     /**
      * Requests the host should look up now; also remembers the viewport so
-     * `applyTravelEstimates` can validate fingerprints.
+     * `applyTravelEstimates` can validate fingerprints. `force_item_id` re-requests that plan
+     * key even when fresh (user Refresh).
      */
-    planTravelRequests(start_date: string, end_date: string, view_tz: string, now_ms?: number | null): TravelRequest[];
+    planTravelRequests(start_date: string, end_date: string, view_tz: string, now_ms?: number | null, force_item_id?: string | null): TravelRequest[];
     projectDay(date_str: string, view_tz: string, quiet_hours?: QuietHoursConfig | null, include_hidden_layers?: boolean): ProjectedDay;
     projectRange(start_date: string, end_date: string, view_tz: string, quiet_hours?: QuietHoursConfig | null, include_hidden_layers?: boolean): ProjectedRange;
     redo(now_ms?: number | null): EngineMutationResult | null;
@@ -471,7 +472,7 @@ export interface InitOutput {
     readonly wasmengine_parseQuickAdd: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly wasmengine_pendingSyncCount: (a: number) => number;
     readonly wasmengine_pendingSyncOperations: (a: number) => [number, number, number];
-    readonly wasmengine_planTravelRequests: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number];
+    readonly wasmengine_planTravelRequests: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number];
     readonly wasmengine_projectDay: (a: number, b: number, c: number, d: number, e: number, f: any, g: number) => [number, number, number];
     readonly wasmengine_projectRange: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: any, i: number) => [number, number, number];
     readonly wasmengine_redo: (a: number, b: number, c: number) => [number, number, number];

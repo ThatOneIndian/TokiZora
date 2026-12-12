@@ -318,3 +318,32 @@ describe('travel parity: TauriCoreTransport vs WasmCoreTransport', () => {
     ).rejects.toMatchObject({ kind: 'itemNotFound' });
   });
 });
+
+describe('planTravelRequests forceItemId (both transports)', () => {
+  it('Wasm: forces one fresh plan as reason stale; omitting it is unchanged', async () => {
+    const t = await wasmTransport();
+    t.applyCommand({ kind: 'setTravelSettings', settings: SETTINGS }, 1000);
+    t.applyCommand({ kind: 'setTravelPlan', itemId: 'b', plan: PLAN }, 1100);
+    const [req] = t.planTravelRequests(DAY, DAY, TZ, NOW);
+    t.applyTravelEstimates([answer(req, 20)], false, NOW);
+    expect(t.planTravelRequests(DAY, DAY, TZ, NOW)).toEqual([]);
+    const forced = t.planTravelRequests(DAY, DAY, TZ, NOW, 'b');
+    expect(forced).toHaveLength(1);
+    expect(forced[0]).toMatchObject({ itemId: 'b', reason: 'stale', inputFingerprint: req.inputFingerprint });
+    expect(t.planTravelRequests(DAY, DAY, TZ, NOW, 'a')).toEqual([]);
+  });
+
+  it('Tauri: sends forceItemId only when given (existing IPC args unchanged)', async () => {
+    const calls: Array<Record<string, unknown> | undefined> = [];
+    const tauri = new TauriCoreTransport({
+      invokeFn: (async (_cmd: string, args?: Record<string, unknown>) => {
+        calls.push(args);
+        return [];
+      }) as TauriInvokeFn,
+    });
+    await tauri.planTravelRequests(DAY, DAY, TZ, 5);
+    await tauri.planTravelRequests(DAY, DAY, TZ, 5, 'b');
+    expect(calls[0]).toEqual({ startDate: DAY, endDate: DAY, viewTz: TZ, nowMs: 5 });
+    expect(calls[1]).toEqual({ startDate: DAY, endDate: DAY, viewTz: TZ, nowMs: 5, forceItemId: 'b' });
+  });
+});

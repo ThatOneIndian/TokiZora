@@ -403,3 +403,76 @@ fn huge_data_planner_is_bounded_and_correct() {
     assert!(t.elapsed().as_secs() < 20, "planner too slow: {:?}", t.elapsed());
     let _ = &mut e;
 }
+
+fn fresh_engine_with_estimates(ids: &[&str]) -> TokizoraEngine {
+    let mut e = engine();
+    settings(&mut e, enabled(Some("1 Home St")));
+    for id in ids {
+        set_plan(&mut e, id, Some(plan(TravelMode::Driving, TravelOrigin::Home)));
+    }
+    for r in reqs(&mut e, NOW) {
+        e.apply_travel_estimates(vec![ans(&r, 20, NOW)], false, NOW).unwrap();
+    }
+    e
+}
+
+#[test]
+fn forced_refresh_returns_nothing_when_the_master_switch_is_off() {
+    let mut e = fresh_engine_with_estimates(&["b"]);
+    assert_eq!(e.plan_travel_requests_with(DAY, DAY, TZ, NOW + HOUR, Some("b")).unwrap().len(), 1);
+    settings(&mut e, TravelSettings { enabled: false, ..enabled(Some("1 Home St")) });
+    assert!(e.plan_travel_requests_with(DAY, DAY, TZ, NOW + HOUR, Some("b")).unwrap().is_empty());
+}
+
+#[test]
+fn forced_refresh_returns_nothing_for_a_plan_less_item() {
+    let mut e = fresh_engine_with_estimates(&["b"]);
+    // "a" exists, has a location and a start in the window, but no plan.
+    assert!(e.plan_travel_requests_with(DAY, DAY, TZ, NOW + HOUR, Some("a")).unwrap().is_empty());
+    // And a plan removed again (Undo-style) is no longer forceable.
+    set_plan(&mut e, "b", None);
+    assert!(e.plan_travel_requests_with(DAY, DAY, TZ, NOW + HOUR, Some("b")).unwrap().is_empty());
+}
+
+#[test]
+fn forced_refresh_returns_nothing_for_a_free_busy_item_even_with_a_stored_plan() {
+    let fb = Layer {
+        id: "fb".into(), name: "Spouse".into(), color_hex: None,
+        sharing: Some(LayerSharing { owner_id: "o".into(), owner_display_name: "O".into(), my_role: LayerRole::FreeBusy, members: vec![], remote_id: None }),
+        subscription: LayerSubscription::default(),
+    };
+    let mut e = TokizoraEngine::from_snapshot(EngineSnapshot {
+        version: 1,
+        items: vec![fixed("s", "SECRET-TITLE", "SECRET-PLACE", "2026-04-10T19:00:00Z", "2026-04-10T20:00:00Z", "fb")],
+        layers: vec![fb],
+        preferences: None, pending_sync: vec![],
+        travel_settings: enabled(Some("H")),
+        travel_plans: [("s".to_string(), plan(TravelMode::Driving, TravelOrigin::Home))].into_iter().collect(),
+    });
+    let out = e.plan_travel_requests_tracked_with(DAY, DAY, TZ, NOW, Some("s")).unwrap();
+    assert!(out.is_empty(), "free_busy items are never planned, even when forced: {out:?}");
+    // A hostile answer for it is rejected and stored nowhere.
+    let forged = TravelEstimate {
+        item_id: "s".into(), minutes: 5, provider: "mock".into(), origin_label: "x".into(),
+        input_fingerprint: "anything".into(), computed_at_ms: NOW,
+    };
+    let res = e.apply_travel_estimates(vec![forged], true, NOW).unwrap();
+    assert_eq!(res.rejected, vec!["s"]);
+    assert!(e.travel_plans()["s"].estimate.is_none());
+}
+
+#[test]
+fn a_forced_answer_whose_fingerprint_went_stale_mid_flight_is_rejected_and_not_stored() {
+    let mut e = fresh_engine_with_estimates(&["b"]);
+    let before = e.travel_plans()["b"].estimate.clone().unwrap();
+    let forced = e.plan_travel_requests_tracked_with(DAY, DAY, TZ, NOW + HOUR, Some("b")).unwrap();
+    assert_eq!(forced.len(), 1);
+    // The user moves the event while the lookup is in flight.
+    e.apply(Command::BulkShift { item_ids: vec!["b".into()], delta_min: 30 }, NOW + HOUR).unwrap();
+    let res = e.apply_travel_estimates(vec![ans(&forced[0], 99, NOW + HOUR)], true, NOW + HOUR).unwrap();
+    assert_eq!(res.rejected, vec!["b"]);
+    assert!(res.accepted.is_empty());
+    assert_eq!(e.travel_plans()["b"].estimate.as_ref().unwrap(), &before);
+    // Nothing recorded: Undo reverts the move, not a phantom refresh.
+    assert_ne!(e.undo(NOW + HOUR).unwrap().undo_label, "Refresh travel times");
+}

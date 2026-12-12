@@ -1,6 +1,11 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import type { CalendarItem, ItemKind, ProjectedTimedItem } from './src/bridge';
+import type {
+  CalendarItem,
+  ItemKind,
+  ProjectedTimedItem,
+  TravelAuto,
+} from './src/bridge';
 import { BulkShiftBar } from './src/components/BulkShiftBar';
 import { CalendarsSheet } from './src/components/CalendarsSheet';
 import {
@@ -8,6 +13,7 @@ import {
   ImportResultSheet,
 } from './src/components/ImportComponents';
 import { ItemInspector } from './src/components/ItemInspector';
+import type { InspectorTravel } from './src/components/TravelInspectorSection';
 import { QuickAddModal } from './src/components/QuickAddModal';
 import { RollingWeeks } from './src/components/RollingWeeks';
 import { SettingsSheet } from './src/components/SettingsSheet';
@@ -288,6 +294,34 @@ function TokizoraBoundView({
     [engine.allItems, inspectorMasterId],
   );
 
+  const inspectorTravel = useMemo<InspectorTravel | null>(() => {
+    if (!inspector || inspector.isNew) {
+      return null;
+    }
+    const item = inspector.item;
+    const planKey =
+      engine.travel.plans[item.id] || !item.recurrenceMasterId
+        ? item.id
+        : item.recurrenceMasterId;
+    let auto: TravelAuto | null = null;
+    for (const day of engine.projectedRange?.days ?? []) {
+      const hit = day.timedItems.find((t) => t.item.id === item.id);
+      if (hit) {
+        auto = hit.travelAuto ?? null;
+        break;
+      }
+    }
+    return {
+      settings: engine.travel.settings,
+      planKey,
+      plan: engine.travel.plans[planKey] ?? null,
+      auto,
+      runner: engine.travel.runner,
+      onSetPlan: (key, plan) => void engine.travel.setPlan(key, plan),
+      onRefresh: (key) => void engine.travel.refresh(key),
+    };
+  }, [inspector, engine.travel, engine.projectedRange]);
+
   const anySheetOpen =
     settingsOpen ||
     calendarsOpen ||
@@ -526,6 +560,7 @@ function TokizoraBoundView({
         }}
         onClose={() => setInspector(null)}
         seriesMaster={inspectorSeriesMaster}
+        travel={inspectorTravel}
         onSetSeriesFluid={(fluid) => {
           if (inspectorSeriesMaster) {
             void engine.updateItem(
@@ -558,6 +593,7 @@ function TokizoraBoundView({
         pendingSyncCount={engine.pendingSyncCount}
         viewTz={engine.preferences.viewTz}
         isDark={isDark}
+        travel={engine.travel}
         onSetEnginePreferences={(patch) => void engine.setEnginePreferences(patch)}
         onToggleTheme={engine.toggleTheme}
         onClose={() => setSettingsOpen(false)}

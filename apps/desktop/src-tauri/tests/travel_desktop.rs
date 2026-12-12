@@ -87,7 +87,7 @@ fn travel_state_round_trips_through_sqlite_and_never_enqueues_sync() {
     let outbox_before = outbox_rows(&path);
 
     travel_cmds(&state);
-    let reqs = state.plan_travel_requests_inner(DAY, DAY, TZ, NOW).unwrap();
+    let reqs = state.plan_travel_requests_inner(DAY, DAY, TZ, NOW, None).unwrap();
     assert_eq!(reqs.len(), 1);
     let r = &reqs[0];
     let res = state
@@ -296,4 +296,32 @@ fn undo_of_settings_is_persisted_and_never_touches_the_outbox() {
     assert_eq!(meta, 0, "default settings are not stored");
     drop(conn);
     assert!(outbox_rows(&path) >= outbox_before);
+}
+
+#[test]
+fn force_item_id_rerequests_a_fresh_plan_over_ipc_state() {
+    let path = temp_db("force");
+    let state = state_at(&path);
+    setup(&state);
+    travel_cmds(&state);
+    let r = state.plan_travel_requests_inner(DAY, DAY, TZ, NOW, None).unwrap().remove(0);
+    state
+        .apply_travel_estimates_inner(
+            vec![TravelEstimate {
+                item_id: r.item_id.clone(),
+                minutes: 31,
+                provider: "mock".into(),
+                origin_label: r.origin_label.clone(),
+                input_fingerprint: r.input_fingerprint.clone(),
+                computed_at_ms: NOW,
+            }],
+            false,
+            NOW,
+        )
+        .unwrap();
+    assert!(state.plan_travel_requests_inner(DAY, DAY, TZ, NOW, None).unwrap().is_empty());
+    let forced = state.plan_travel_requests_inner(DAY, DAY, TZ, NOW, Some("b")).unwrap();
+    assert_eq!(forced.len(), 1);
+    assert_eq!(forced[0].item_id, "b");
+    assert!(state.plan_travel_requests_inner(DAY, DAY, TZ, NOW, Some("a")).unwrap().is_empty());
 }

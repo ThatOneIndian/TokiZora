@@ -395,7 +395,7 @@ export type EngineRequest =
   | { method: 'pendingSyncOperations' }
   | { method: 'exportSnapshot' }
   | { method: 'getTravelState' }
-  | { method: 'planTravelRequests'; startDate: string; endDate: string; viewTz: string }
+  | { method: 'planTravelRequests'; startDate: string; endDate: string; viewTz: string; forceItemId?: string }
   | { method: 'applyTravelEstimates'; estimates: TravelEstimate[]; recordHistory?: boolean };
 "#;
 
@@ -833,7 +833,8 @@ impl WasmEngine {
     }
 
     /// Requests the host should look up now; also remembers the viewport so
-    /// `applyTravelEstimates` can validate fingerprints.
+    /// `applyTravelEstimates` can validate fingerprints. `force_item_id` re-requests that plan
+    /// key even when fresh (user Refresh).
     #[wasm_bindgen(js_name = planTravelRequests, unchecked_return_type = "TravelRequest[]")]
     pub fn plan_travel_requests(
         &mut self,
@@ -841,11 +842,18 @@ impl WasmEngine {
         end_date: &str,
         view_tz: &str,
         now_ms: Option<f64>,
+        force_item_id: Option<String>,
     ) -> Result<JsValue, JsValue> {
         let ts = resolve_now_ms(now_ms).map_err(core_error_to_js)?;
         let requests = self
             .inner
-            .plan_travel_requests_tracked(start_date, end_date, view_tz, ts)
+            .plan_travel_requests_tracked_with(
+                start_date,
+                end_date,
+                view_tz,
+                ts,
+                force_item_id.as_deref(),
+            )
             .map_err(core_error_to_js)?;
         to_js_value(&requests)
     }

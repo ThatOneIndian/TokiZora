@@ -136,8 +136,15 @@ pub fn tokizora_plan_travel_requests(
     end_date: String,
     view_tz: String,
     now_ms: Option<i64>,
+    force_item_id: Option<String>,
 ) -> Result<Vec<TravelRequest>, IpcError> {
-    state.plan_travel_requests_inner(&start_date, &end_date, &view_tz, resolve_now(now_ms))
+    state.plan_travel_requests_inner(
+        &start_date,
+        &end_date,
+        &view_tz,
+        resolve_now(now_ms),
+        force_item_id.as_deref(),
+    )
 }
 
 /// Stores provider answers (fingerprint-validated). Sidecar-only: never touches the sync outbox,

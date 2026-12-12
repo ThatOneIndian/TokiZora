@@ -72,9 +72,16 @@ impl DesktopState {
         end_date: &str,
         view_tz: &str,
         now_ms: i64,
+        force_item_id: Option<&str>,
     ) -> Result<Vec<TravelRequest>, IpcError> {
         let mut engine = self.engine.write().map_err(IpcError::poisoned)?;
-        Ok(engine.plan_travel_requests_tracked(start_date, end_date, view_tz, now_ms)?)
+        Ok(engine.plan_travel_requests_tracked_with(
+            start_date,
+            end_date,
+            view_tz,
+            now_ms,
+            force_item_id,
+        )?)
     }
 
     /// Applies provider answers and persists the sidecar only (never the outbox or item rows).

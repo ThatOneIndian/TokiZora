@@ -237,12 +237,14 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
     endDate: string,
     viewTz: string,
     nowMs?: number,
+    forceItemId?: string,
   ): Promise<TravelRequest[]> {
     return this.call<TravelRequest[]>('tokizora_plan_travel_requests', {
       startDate,
       endDate,
       viewTz,
       nowMs: nowMs ?? null,
+      ...(forceItemId ? { forceItemId } : {}),
     });
   }
 
