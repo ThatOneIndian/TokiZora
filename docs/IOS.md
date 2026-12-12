@@ -17,7 +17,9 @@
 - **One snapshot file instead of SQLite.** The engine snapshot is written atomically, with file protection, to Application Support (`tokizora.json`). A damaged file is set aside, never overwritten. Section 3 is the plan for when widgets need shared storage.
 - **Single occurrences** follow the web's `occurrenceOps.ts`: editing or deleting one repeat changes only that one.
 
-**Not in this version:** widgets, notifications, EventKit, `.ics` import, shared calendars, auto travel, iPad layout, sync. Outfit and Cormorant Garamond are not bundled, so the app uses the system sans and serif; add the font files and `UIAppFonts` and `Support/Theme.swift` picks them up. Not yet run on a physical iPhone (needs a signing team).
+**Fonts:** `Tokizora/Fonts` holds the variable Outfit and Cormorant Garamond files from `google/fonts` (SIL Open Font License, stated inside each file), listed in `Info.plist` under `UIAppFonts`. `時空` uses the system serif because Cormorant has no kanji. Tab labels, date buttons and toolbar buttons keep Apple's font.
+
+**Not in this version:** widgets, notifications, EventKit, `.ics` import, shared calendars, auto travel, iPad layout, sync. Not yet run on a physical iPhone (needs a signing team).
 
 ## 2. Build and test
 

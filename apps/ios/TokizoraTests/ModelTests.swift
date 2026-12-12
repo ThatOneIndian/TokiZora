@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 import TokizoraCoreKit
 @testable import Tokizora
@@ -107,5 +108,14 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(item.firstDay(in: TimeZone(identifier: "Asia/Tokyo")!), "2026-12-13")
         item.timeMode = .unscheduled
         XCTAssertNil(item.firstDay(in: .gmt))
+    }
+
+    /// A missing font file would silently turn the whole app into Helvetica.
+    func testBrandFontsAreBundled() {
+        XCTAssertTrue(UIFont.familyNames.contains("Outfit"))
+        XCTAssertEqual(UIFont.outfit(600, 17).familyName, "Outfit")
+        let width = { (weight: Int) in ("Settings" as NSString).size(withAttributes: [.font: UIFont.outfit(weight, 17)]).width }
+        XCTAssertGreaterThan(width(600), width(100), "the weight has no effect")
+        XCTAssertTrue(UIFont.familyNames.contains("Cormorant Garamond"))
     }
 }

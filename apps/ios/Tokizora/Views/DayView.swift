@@ -26,7 +26,7 @@ struct DayView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
-            Text("時空").font(.editorial(.title2)).foregroundStyle(theme.goldText).accessibilityHidden(true)
+            Text("時空").font(.system(.title2, design: .serif, weight: .medium)).foregroundStyle(theme.goldText).accessibilityHidden(true)
             Text(CivilTime.title(store.selectedDay, "MMMM yyyy"))
                 .font(.editorial(.title)).foregroundStyle(theme.textPrimary)
                 .lineLimit(1).minimumScaleFactor(0.6)

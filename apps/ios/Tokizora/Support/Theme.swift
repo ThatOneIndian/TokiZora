@@ -68,25 +68,22 @@ extension EnvironmentValues {
 /// states). Falls back to the system's sans and serif while the font files are not bundled.
 extension Font {
     static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular, relativeTo style: TextStyle = .body) -> Font {
-        if FontFiles.hasOutfit { return .custom("Outfit", size: size, relativeTo: style).weight(weight) }
-        // Until Outfit is bundled: the nearest system style. (An unknown custom name would become Helvetica.)
-        let nearest: TextStyle = switch size {
-        case ..<11.5: .caption2
-        case ..<12.5: .caption
-        case ..<14: .footnote
-        case ..<15.5: .subheadline
-        case ..<16.5: .callout
-        case ..<18.5: .body
-        case ..<21: .title3
-        default: .title2
-        }
-        return .system(nearest, weight: weight)
+        .custom("Outfit", size: size, relativeTo: style).weight(weight)
     }
 
+    /// Month and screen titles, the mark and empty states only.
     static func editorial(_ style: TextStyle) -> Font {
-        guard FontFiles.hasCormorant else { return .system(style, design: .serif, weight: .medium) }
         let sizes: [TextStyle: CGFloat] = [.largeTitle: 38, .title: 32, .title2: 25]
-        return .custom("Cormorant Garamond", size: sizes[style] ?? 25, relativeTo: style).weight(.medium)
+        return .custom("Cormorant Garamond", size: sizes[style] ?? 25, relativeTo: style).weight(.semibold)
+    }
+}
+
+extension UIFont {
+    /// For UIKit-drawn controls. Weights are set on the variable font's own axis; iOS has no names for them.
+    static func outfit(_ weight: Int, _ size: CGFloat) -> UIFont {
+        let wght = 0x7767_6874 // "wght"
+        let variation = UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String)
+        return UIFont(descriptor: UIFontDescriptor(fontAttributes: [.family: "Outfit", variation: [wght: weight]]), size: size)
     }
 }
 
@@ -99,9 +96,4 @@ struct FormNote: View {
     var body: some View {
         Text(text).font(.ui(13)).foregroundStyle(isError ? theme.coralText : theme.textSecondary).textCase(nil)
     }
-}
-
-private enum FontFiles {
-    static let hasOutfit = UIFont.familyNames.contains("Outfit")
-    static let hasCormorant = UIFont.familyNames.contains("Cormorant Garamond")
 }

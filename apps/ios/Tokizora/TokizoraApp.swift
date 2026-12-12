@@ -5,6 +5,7 @@ struct TokizoraApp: App {
     @State private var store: CalendarStore
 
     init() {
+        Self.useBrandFontInSystemControls()
         #if DEBUG
         // UI tests start from an empty calendar that never touches the real one.
         if CommandLine.arguments.contains("-uiTesting") {
@@ -16,6 +17,15 @@ struct TokizoraApp: App {
         }
         #endif
         _store = State(initialValue: CalendarStore(settings: AppSettings()))
+    }
+
+    /// Navigation titles and segmented pickers take their font from UIKit, not SwiftUI.
+    private static func useBrandFontInSystemControls() {
+        func outfit(_ weight: Int, _ size: CGFloat) -> [NSAttributedString.Key: Any] {
+            [.font: UIFont.outfit(weight, size)]
+        }
+        UINavigationBar.appearance().titleTextAttributes = outfit(600, 17)
+        UISegmentedControl.appearance().setTitleTextAttributes(outfit(500, 13), for: .normal)
     }
 
     var body: some Scene {
