@@ -11,6 +11,7 @@ pub mod model;
 pub mod nlp;
 pub mod recurrence;
 pub mod time;
+pub mod travel;
 
 pub use api::EngineRequest;
 pub use commands::*;
@@ -20,6 +21,10 @@ pub use layout::pack_day_timed_items;
 pub use model::*;
 pub use nlp::*;
 pub use time::{project_day_items, project_range};
+pub use travel::{
+    TravelApplyResult, TravelAuto, TravelEstimate, TravelEstimateValue, TravelMode, TravelOrigin,
+    TravelPlan, TravelRequest, TravelRequestReason, TravelSettings, TravelState,
+};
 
 pub fn core_version() -> &'static str {
     env!("CARGO_PKG_VERSION")

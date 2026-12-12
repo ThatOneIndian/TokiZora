@@ -12,6 +12,7 @@ use crate::engine::{ProjectionOptions, TokizoraEngine};
 use crate::ics::ImportIcsOptions;
 use crate::model::{CoreError, QuietHoursConfig};
 use crate::nlp::parse_quick_add;
+use crate::travel::TravelEstimate;
 
 /// One coarse-grained engine call. Serialized as `{"method": "projectDay", ...fields}` (camelCase).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -67,6 +68,20 @@ pub enum EngineRequest {
     FlushDueSync,
     PendingSyncOperations,
     ExportSnapshot,
+    /// Personal auto-travel settings and per-item plans.
+    GetTravelState,
+    /// Requests the host should look up (`docs/TRAVEL.md` section 5). Also remembers the viewport
+    /// so `ApplyTravelEstimates` can validate fingerprints.
+    PlanTravelRequests {
+        start_date: String,
+        end_date: String,
+        view_tz: String,
+    },
+    ApplyTravelEstimates {
+        estimates: Vec<TravelEstimate>,
+        #[serde(default)]
+        record_history: bool,
+    },
 }
 
 impl TokizoraEngine {
@@ -137,6 +152,21 @@ impl TokizoraEngine {
             EngineRequest::FlushDueSync => to_value(&self.flush_due_sync(now_ms)),
             EngineRequest::PendingSyncOperations => to_value(&self.pending_sync_operations()),
             EngineRequest::ExportSnapshot => to_value(&self.export_snapshot()),
+            EngineRequest::GetTravelState => to_value(&self.travel_state()),
+            EngineRequest::PlanTravelRequests {
+                start_date,
+                end_date,
+                view_tz,
+            } => to_value(&self.plan_travel_requests_tracked(
+                &start_date,
+                &end_date,
+                &view_tz,
+                now_ms,
+            )?),
+            EngineRequest::ApplyTravelEstimates {
+                estimates,
+                record_history,
+            } => to_value(&self.apply_travel_estimates(estimates, record_history, now_ms)?),
         }
     }
 

@@ -444,6 +444,9 @@ pub struct ProjectedTimedItem {
     /// The item is an untitled busy block (`free_busy` layer); details are redacted.
     #[serde(default)]
     pub busy_only: bool,
+    /// Auto travel annotation when the effective travel buffer comes from a personal estimate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub travel_auto: Option<crate::travel::TravelAuto>,
 }
 
 /// Complete day projection containing context ribbons, all-day items, and timed items.
@@ -648,6 +651,7 @@ mod tests {
                 layer_color: None,
                 read_only: false,
                 busy_only: false,
+                travel_auto: None,
             }],
             quiet_hours: QuietHoursSummary {
                 start_min: 0,
