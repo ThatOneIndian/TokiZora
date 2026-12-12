@@ -10,14 +10,16 @@
 | Bridge crate | `crates/tokizora-uniffi` | UniFFI 0.33. `TokizoraFfiEngine`: `new`, `fromSnapshotJson`, `dispatchJson(request, nowMs)`, `canUndo`, `canRedo`. `nowMs` defaults to the system clock. |
 | Swift package | `apps/ios/TokizoraCoreKit` | `Models.swift` mirrors the JSON types; `Engine.swift` is the typed wrapper. The xcframework and `Generated/` are build output and not committed. |
 | App | `apps/ios/Tokizora` | SwiftUI, iOS 18+, iPhone, portrait. Day, 4 Weeks, To do, Settings, Quick Add, editor. |
-| Tests | `apps/ios/TokizoraTests`, `TokizoraUITests` | Model and storage tests, and one Quick Add → edit → undo run through the UI. |
+| Tests | `apps/ios/TokizoraTests`, `TokizoraUITests` | Model and storage tests, and runs through the UI: Quick Add → edit → undo, choosing a time by dragging, and moving, resizing and searching. |
 
 **Choosing a time by dragging** (`Views/HoldAndDrag.swift`): hold, then drag. It is a UIKit recogniser because a SwiftUI drag inside a scroll view stops the day from scrolling and the days from paging.
+
+**Moving and resizing events** uses the same recogniser on each card (`DayTimeline.drag`). `EventCard` is not a `Button`: a button takes the touch first and the hold then scrolls the day instead.
 
 **Decisions that differ from the first blueprint**
 - **JSON instead of typed UniFFI records.** Swift calls the core's existing `dispatch_json` (`EngineRequest` in `crates/tokizora-core/src/api.rs`), so there is one wire contract and no second set of Rust types to keep in step. `testEveryEngineFieldSurvivesASwiftEdit` fails if a field is lost in Swift: a new `CalendarItem` field in Rust must also be added to `Models.swift`.
 - **One snapshot file instead of SQLite.** The engine snapshot is written atomically, with file protection, to Application Support (`tokizora.json`). A damaged file is set aside, never overwritten. Section 3 is the plan for when widgets need shared storage.
-- **Single occurrences** follow the web's `occurrenceOps.ts`: editing or deleting one repeat changes only that one.
+- **Repeating items:** edits go through the core's `editSeries` and `deleteFollowing`; deleting a single occurrence follows the web's `occurrenceOps.ts`.
 
 **Fonts:** `Tokizora/Fonts` holds the variable Outfit and Cormorant Garamond files from `google/fonts` (SIL Open Font License, stated inside each file), listed in `Info.plist` under `UIAppFonts`. `時空` uses the system serif because Cormorant has no kanji. Tab labels, date buttons and toolbar buttons keep Apple's font.
 

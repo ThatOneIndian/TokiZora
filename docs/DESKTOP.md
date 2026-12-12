@@ -147,7 +147,7 @@ Read-only commands take `read()`. Every mutating command (`apply_command`, `bulk
 
 ## 4. Error Contract
 
-- `tokizora_core::CoreError` already implements `Serialize` as `{ "kind": <camelCase>, "message": <string> }` (`#[serde(tag = "kind", content = "message", rename_all = "camelCase")]`). The 13 kinds: `invalidTimeZone`, `invalidTimestamp`, `invalidDateTime`, `invalidDate`, `invalidTimeRange`, `invalidRecurrenceRule`, `itemNotFound`, `invalidCommand`, `parseError`, `serializationError`, plus (r3) `layerReadOnly`, `layerNotFound`, `invalidLayer`. The WASM layer adds an 11th, boundary-only kind `invalidArgument` (`CoreErrorKind` in `tokizora_wasm.d.ts`).
+- `tokizora_core::CoreError` already implements `Serialize` as `{ "kind": <camelCase>, "message": <string> }` (`#[serde(tag = "kind", content = "message", rename_all = "camelCase")]`). The 14 kinds: `invalidTimeZone`, `invalidTimestamp`, `invalidDateTime`, `invalidDate`, `invalidTimeRange`, `invalidRecurrenceRule`, `itemNotFound`, `invalidCommand`, `parseError`, `serializationError`, plus (r3) `layerReadOnly`, `layerNotFound`, `invalidLayer`, `seriesDaysFixed`. The WASM layer adds an 11th, boundary-only kind `invalidArgument` (`CoreErrorKind` in `tokizora_wasm.d.ts`).
 - `IpcError` (new, `error.rs`) serializes as `{ kind: CoreErrorKind, message: string }` and implements `From<CoreError>`, `From<rusqlite::Error>`, and lock-poison. Argument deserialisation failures (Tauri rejects with a plain string before the handler runs) are mapped to `invalidArgument` in `TauriTransport`. SQLite failures map to `serializationError` with a `storage:` message prefix in R2; a dedicated `storageError` kind would require extending `CoreErrorKind` on every platform and is intentionally not added.
 - `TauriTransport` throws `Object.assign(new Error(message), { kind })` so `error.kind` matches `TokizoraWasmError.kind` and the existing bridge QA tests can run against both transports.
 
@@ -233,7 +233,7 @@ v1 databases upgrade in place at startup (`PRAGMA user_version` 1 → 2):
 
 **IPC additions (r3, at parity with `WasmEngine` / `WasmCoreTransport`):**
 - `tokizora_list_layers` → `Layer[]`; `tokizora_get_engine_preferences` → `EnginePreferences`.
-- `tokizora_import_ics { text, options? }` → `IcsImportSummary` (transport method `importIcs`), plus `tokizora_dispatch_json` for `EngineRequest`.
+- `tokizora_import_ics { text, options? }` → `IcsImportSummary` (transport method `importIcs`), plus `tokizora_dispatch_json` for `EngineRequest` (used by the web code for `searchItems` and `adjustTime`). Edit > Find… (⌘F) opens search through the `menu:search` event.
 - `tokizora_project_day` / `tokizora_project_range` accept `includeHiddenLayers`.
 - Layer and preference mutations go through `tokizora_apply_command` (`UpsertLayer`, `DeleteLayer`, `SetLayerSubscription`, `SetPreferences`).
 

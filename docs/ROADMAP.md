@@ -47,9 +47,10 @@
 - **Fixes found by e2e:** switches, checkboxes, tabs and expanders now expose `aria-checked` / `aria-selected` / `aria-expanded` / `aria-busy` (RN-web 0.21 ignores `accessibilityState`); Escape is owned by one capture-phase listener so it always closes exactly the top sheet (RN-web dropped it while a sheet was fading in); the "Fluid timezone" switch now appears on occurrences and changes the whole series (it was unreachable for existing series).
 - **Auto travel time ([`TRAVEL.md`](./TRAVEL.md), demo estimates only):** off-by-default, personal travel sidecar (settings, per-item plan, estimate) that overrides the projected travel buffer without touching the item; pure request planner with fingerprints and staleness tiers; undoable settings/plan changes; desktop SQLite `0003_travel.sql`; pluggable `TravelTimeProvider` with a deterministic `MockTravelProvider`; Settings, Inspector and grid badge UI. `free_busy` details never reach a provider request and travel never queues sync.
 - **Drag to choose a time (web, Mac, iPhone, Android):** drag over empty time to open the new-item form with that start and end (rules in `SPEC.md`). The span math is `dragSpan` in `utils/dates.ts` and `GridScale.span` on both phones; keep the three in step.
+- **Move, resize, repeats, "this and following" and search (web, Mac, iPhone, Android):** rules in `SPEC.md`. The core does the work (`series.rs`, `search.rs`: commands `editSeries` and `deleteFollowing`, requests `searchItems` and `adjustTime`). The drag math and the choice of scopes live in each host and must stay in step: `utils/eventDrag.ts` and `utils/seriesEdit.ts`, `GridScale` and `SeriesScope.choices` on both phones.
 - **Web form keeps overnight events:** saving an event that ended after midnight used to cut it to one hour; its length is now kept and the End label shows `(+1d)`.
 - **Choice chips:** only the selected chip in a group is highlighted (Settings, sharing roles, calendar picker).
-- **Tests:** 189 Rust workspace, 23 desktop, 275 web (vitest), 28 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
+- **Tests:** 214 Rust workspace, 28 desktop, 292 web (vitest), 41 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
 
 ---
 
@@ -57,7 +58,7 @@
 
 ### High Priority
 1. **Extend e2e coverage:** native `.ics` drag-and-drop (HTML5 DataTransfer), Quick Add NLP flows, bulk shift, the TBD drawer, keyboard-only navigation, and Asazora visual snapshots; run the desktop build through `tauri-driver`.
-2. **First-class occurrence commands in core:** `CancelOccurrence`, `ModifyOccurrence`, and "this and following" splits to replace web-side override synthesis in `occurrenceOps.ts`.
+2. **Finish moving occurrence edits into core:** editing is done (`editSeries`); deleting one occurrence and the ±15 min nudge still build their override in each host (`occurrenceOps.ts`, `Engine.remove`).
 3. **Resilient projection on legacy corrupt snapshots:** skip/flag individual corrupt `FloatingLocal` items in `project_day` instead of failing the whole day.
 
 4. **Live travel provider:** Google Routes behind a server function (web) and the Tauri process with a keychain key (desktop), per TRAVEL.md section 6. Needs the network scope opened, an API key and a billing decision.
