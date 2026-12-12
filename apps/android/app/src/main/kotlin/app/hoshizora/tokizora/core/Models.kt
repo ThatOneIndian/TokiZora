@@ -1,0 +1,140 @@
+@file:OptIn(ExperimentalSerializationApi::class)
+
+package app.hoshizora.tokizora.core
+
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonClassDiscriminator
+
+// Kotlin mirror of the wire types in crates/tokizora-core/src/model.rs. `CalendarItem` carries every
+// field: an update replaces the whole item, so a field missing here would be erased by an edit.
+
+@Serializable
+enum class ItemKind {
+    @SerialName("event") Event,
+    @SerialName("task") Task,
+    @SerialName("tbdDraft") TbdDraft,
+    @SerialName("context") Context,
+}
+
+@Serializable
+@JsonClassDiscriminator("kind")
+sealed interface TimeMode {
+    @Serializable @SerialName("fixedUtc")
+    data class FixedUtc(val startUtc: String, val endUtc: String) : TimeMode
+
+    @Serializable @SerialName("floatingLocal")
+    data class FloatingLocal(val startLocal: String, val endLocal: String, val originTz: String? = null) : TimeMode
+
+    @Serializable @SerialName("allDay")
+    data class AllDay(val startDate: String, val endDate: String) : TimeMode
+
+    @Serializable @SerialName("unscheduled")
+    data object Unscheduled : TimeMode
+}
+
+@Serializable
+data class Buffers(val prepMin: Int = 0, val travelMin: Int = 0, val recoveryMin: Int = 0)
+
+@Serializable
+data class ChecklistItem(val id: String, val label: String, val done: Boolean = false)
+
+@Serializable
+data class ImportSource(val uid: String, val recurrenceId: String? = null, val calendarName: String, val importId: String)
+
+@Serializable
+data class CalendarItem(
+    val id: String,
+    val kind: ItemKind = ItemKind.Event,
+    val title: String = "",
+    val timeMode: TimeMode = TimeMode.Unscheduled,
+    val calendarId: String = "local",
+    val externalId: String? = null,
+    val icalUid: String? = null,
+    val notes: String = "",
+    val location: String = "",
+    val buffers: Buffers = Buffers(),
+    val rrule: String? = null,
+    val recurrenceMasterId: String? = null,
+    val originalStartUtc: String? = null,
+    val isCancelled: Boolean = false,
+    val isCompleted: Boolean = false,
+    val checklist: List<ChecklistItem> = emptyList(),
+    val colorHex: String? = null,
+    val syncState: String = "localOnly",
+    val importSource: ImportSource? = null,
+    val originTz: String? = null,
+    val recurrenceTzMode: String? = null,
+)
+
+@Serializable
+data class QuietHours(
+    val startMin: Int,
+    val endMin: Int,
+    val collapsed: Boolean,
+    val seamPx: Double,
+    val gridStartMin: Int,
+    val totalGridPx: Double,
+    val hiddenItemCount: Int,
+    val label: String,
+)
+
+@Serializable
+data class LayoutSpan(val topPx: Double, val heightPx: Double, val durationMin: Int)
+
+@Serializable
+data class TimedItem(
+    val item: CalendarItem,
+    val occurrenceId: String,
+    val date: String,
+    val startLabel: String,
+    val endLabel: String,
+    val isFloating: Boolean,
+    val isRecurring: Boolean,
+    val startMin: Int,
+    val endMin: Int,
+    val columnIndex: Int,
+    val columnCount: Int,
+    val coreSpan: LayoutSpan,
+    val prepWing: LayoutSpan? = null,
+    val travelWing: LayoutSpan? = null,
+    val recoveryWing: LayoutSpan? = null,
+    val hasBufferConflict: Boolean,
+    val hasCoreConflict: Boolean,
+    val layerColor: String? = null,
+    val readOnly: Boolean = false,
+    val busyOnly: Boolean = false,
+)
+
+@Serializable
+data class ProjectedDay(
+    val date: String,
+    val contextRibbons: List<CalendarItem>,
+    val allDayItems: List<CalendarItem>,
+    val timedItems: List<TimedItem>,
+    val quietHours: QuietHours,
+)
+
+@Serializable
+data class ProjectedRange(val days: List<ProjectedDay>)
+
+@Serializable
+data class ParsedQuickAdd(val draft: CalendarItem, val summary: String)
+
+/** A "time to leave" / "starting soon" alert (`Alert` in crates/tokizora-core/src/alerts.rs). */
+@Serializable
+data class EventAlert(
+    val key: String,
+    val occurrenceId: String,
+    val title: String,
+    val leadText: String? = null,
+    val location: String,
+    val startsAt: String,
+    val isFloating: Boolean,
+    val fireAtMs: Long,
+    val startMs: Long,
+)
+
+@Serializable
+data class MutationResult(val undoLabel: String, val affectedIds: List<String>, val canUndo: Boolean, val canRedo: Boolean)

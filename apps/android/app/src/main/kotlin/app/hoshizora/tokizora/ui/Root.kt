@@ -1,0 +1,202 @@
+package app.hoshizora.tokizora.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import app.hoshizora.tokizora.R
+import app.hoshizora.tokizora.core.CalendarItem
+import app.hoshizora.tokizora.model.Appearance
+import app.hoshizora.tokizora.model.CalendarStore
+import app.hoshizora.tokizora.model.ItemDraft
+import kotlinx.coroutines.delay
+
+enum class Tab { Day, Weeks, Todo, Settings }
+
+/** What is open. Lives as long as the app, so turning the phone does not lose a half-written event. */
+class Screens {
+    var tab by mutableStateOf(Tab.Day)
+    var quickAdd by mutableStateOf(false)
+    var draft by mutableStateOf<ItemDraft?>(null)
+        private set
+
+    /** The draft as opened, to know whether leaving would lose something. */
+    private var opened: ItemDraft? = null
+    val isDraftChanged get() = draft != opened
+
+    fun open(draft: ItemDraft?) {
+        opened = draft
+        this.draft = draft
+    }
+
+    fun edit(item: CalendarItem, store: CalendarStore) = open(ItemDraft.of(item, isNew = false, zone = store.settings.viewZone))
+
+    fun change(draft: ItemDraft) {
+        this.draft = draft
+    }
+}
+
+@Composable
+fun CalendarStore.theme(): Theme = when (settings.appearance) {
+    Appearance.Yozora -> Theme.Yozora
+    Appearance.Asazora -> Theme.Asazora
+    Appearance.System -> if (isSystemInDarkTheme()) Theme.Yozora else Theme.Asazora
+}
+
+@Composable
+fun Root(store: CalendarStore, screens: Screens) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                store.refreshToday()
+                delay(30_000)
+            }
+        }
+    }
+    TokizoraTheme(store.theme()) {
+        Box(Modifier.fillMaxSize().background(LocalTheme.current.sky)) {
+            // Kept in place under the editor (scroll positions), but hidden from screen readers.
+            Box(if (screens.draft != null) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(store, screens) }
+            screens.draft?.let { EditorScreen(it, store, screens) }
+            if (screens.quickAdd) QuickAddSheet(store) { screens.quickAdd = false }
+        }
+    }
+}
+
+@Composable
+private fun Tabs(store: CalendarStore, screens: Screens) {
+    val theme = LocalTheme.current
+    val saved = rememberSaveableStateHolder()
+    Scaffold(
+        containerColor = theme.sky,
+        bottomBar = {
+            NavigationBar(containerColor = theme.surface) {
+                TabItem(screens, Tab.Day, "Day", icon = Icons.Default.DateRange)
+                TabItem(screens, Tab.Weeks, "4 Weeks", drawable = R.drawable.ic_weeks)
+                TabItem(screens, Tab.Todo, "To do", drawable = R.drawable.ic_todo)
+                TabItem(screens, Tab.Settings, "Settings", icon = Icons.Default.Settings)
+            }
+        },
+    ) { padding ->
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            saved.SaveableStateProvider(screens.tab) {
+                when (screens.tab) {
+                    Tab.Day -> DayScreen(store, screens)
+                    Tab.Weeks -> WeeksScreen(store) { day ->
+                        store.selectedDay = day
+                        screens.tab = Tab.Day
+                    }
+                    Tab.Todo -> TodoScreen(store, screens)
+                    Tab.Settings -> SettingsScreen(store)
+                }
+            }
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Bottom) {
+                Box(Modifier.weight(1f).padding(end = 12.dp)) { ToastBar(store) }
+                if (screens.tab != Tab.Settings) {
+                    FloatingActionButton(
+                        onClick = { screens.quickAdd = true }, Modifier.testTag("quick-add"),
+                        containerColor = theme.gold, contentColor = theme.onGold,
+                    ) { Icon(Icons.Default.Add, "Quick add") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.TabItem(
+    screens: Screens, tab: Tab, label: String, icon: ImageVector? = null, drawable: Int = 0,
+) {
+    val theme = LocalTheme.current
+    NavigationBarItem(
+        selected = screens.tab == tab, onClick = { screens.tab = tab },
+        icon = { if (icon != null) Icon(icon, null) else Icon(painterResource(drawable), null, Modifier.size(24.dp)) },
+        label = { CappedText(1.5f) { Text(label, style = ui(12, 500), maxLines = 1) } },
+        colors = NavigationBarItemDefaults.colors(
+            selectedIconColor = theme.goldText, selectedTextColor = theme.goldText, indicatorColor = theme.gold.copy(alpha = 0.16f),
+            unselectedIconColor = theme.textSecondary, unselectedTextColor = theme.textSecondary,
+        ),
+    )
+}
+
+/** What just happened, with a way back. */
+@Composable
+private fun ToastBar(store: CalendarStore) {
+    val theme = LocalTheme.current
+    val toast = store.toast
+    val accessibility = LocalAccessibilityManager.current
+    // Keeps the text while fading out.
+    var shown by remember { mutableStateOf(toast) }
+    if (toast != null) shown = toast
+    LaunchedEffect(toast) {
+        if (toast == null) return@LaunchedEffect
+        val time = if (toast.isError) 10_000L else 5_000L
+        delay(accessibility?.calculateRecommendedTimeoutMillis(time, containsText = true, containsControls = toast.action != null) ?: time)
+        if (store.toast === toast) store.toast = null
+    }
+    AnimatedVisibility(toast != null, enter = fadeIn(), exit = fadeOut()) {
+        val current = shown ?: return@AnimatedVisibility
+        val shape = RoundedCornerShape(18.dp)
+        Row(
+            Modifier.heightIn(min = 56.dp).background(theme.elevated, shape).border(1.dp, theme.border, shape)
+                .clickable(onClickLabel = "Dismiss") { store.toast = null }
+                .semantics { liveRegion = LiveRegionMode.Polite }.padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                current.text, Modifier.weight(1f, fill = false).padding(end = 8.dp, top = 8.dp, bottom = 8.dp), maxLines = 3,
+                style = ui(14, 500, if (current.isError) theme.coralText else theme.textPrimary),
+            )
+            current.action?.let { action ->
+                TextButton({ if (action == CalendarStore.ToastAction.Undo) store.undo() else store.redo() }, Modifier.testTag("toast-action")) {
+                    Text(action.name, style = ui(14, 600, theme.goldText))
+                }
+            }
+        }
+    }
+}

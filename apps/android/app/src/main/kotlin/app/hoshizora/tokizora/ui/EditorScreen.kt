@@ -1,0 +1,258 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package app.hoshizora.tokizora.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import app.hoshizora.tokizora.core.Buffers
+import app.hoshizora.tokizora.core.CalendarItem
+import app.hoshizora.tokizora.core.ChecklistItem
+import app.hoshizora.tokizora.core.Engine
+import app.hoshizora.tokizora.core.ItemKind
+import app.hoshizora.tokizora.core.clock
+import app.hoshizora.tokizora.core.durationText
+import app.hoshizora.tokizora.core.text
+import app.hoshizora.tokizora.model.CalendarStore
+import app.hoshizora.tokizora.model.ItemDraft
+import app.hoshizora.tokizora.model.Repeat
+import app.hoshizora.tokizora.model.When
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+
+private val COLORS = listOf("#7C9EF8" to "Periwinkle", "#E684A7" to "Rose", "#E8C87A" to "Gold", "#64D2C5" to "Teal", "#F07178" to "Coral")
+private val KINDS = listOf(ItemKind.Event to "Event", ItemKind.Task to "Task", ItemKind.TbdDraft to "To be decided", ItemKind.Context to "Trip or theme")
+
+@Composable
+fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
+    val theme = LocalTheme.current
+    var failure by remember { mutableStateOf<String?>(null) }
+    var askLeave by rememberSaveable { mutableStateOf(false) }
+    val titleFocus = remember { FocusRequester() }
+    fun change(next: ItemDraft) = screens.change(next)
+    fun edit(body: (CalendarItem) -> CalendarItem) = change(draft.copy(item = body(draft.item)))
+    fun close() = screens.open(null)
+    fun leave() = if (screens.isDraftChanged) askLeave = true else close()
+    fun finish(done: Boolean) {
+        if (done) close() else failure = store.toast?.text ?: "That change couldn’t be made."
+    }
+    BackHandler { leave() }
+
+    Scaffold(
+        Modifier.fillMaxSize().imePadding(), containerColor = theme.sky,
+        topBar = {
+            TopAppBar(
+                { Text(if (draft.isNew) "New item" else "Edit", style = ui(18, 600)) },
+                navigationIcon = { IconButton(::leave) { Icon(Icons.Default.Close, "Cancel") } },
+                actions = {
+                    TextButton({ finish(store.save(draft.build())) }, Modifier.testTag("editor-save"), enabled = draft.problem == null) {
+                        Text("Save", style = ui(16, 600))
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = theme.sky),
+            )
+        },
+    ) { padding ->
+        Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
+            val item = draft.item
+            (failure ?: draft.problem?.takeIf { item.title.isNotBlank() })?.let { Note(it, isError = true) }
+            if (draft.isOccurrence) Note("Part of a repeating series. Changes here apply to this one only.")
+            Card {
+                Field(item.title, "Title", Modifier.focusRequester(titleFocus).testTag("editor-title"), size = 18) { edit { i -> i.copy(title = it) } }
+                Choice("Type", KINDS, item.kind) { edit { i -> i.copy(kind = it) } }
+                if (item.kind == ItemKind.Task) Switching("Done", item.isCompleted) { edit { i -> i.copy(isCompleted = it) } }
+            }
+            TimeCard(draft, ::change)
+            if (draft.mode == When.Fixed || draft.mode == When.Floating) BufferCard(item.buffers) { edit { i -> i.copy(buffers = it) } }
+            Card {
+                Field(item.location, "Location") { edit { i -> i.copy(location = it) } }
+                Field(item.notes, "Notes", isMultiline = true) { edit { i -> i.copy(notes = it) } }
+                if (draft.mode != When.Floating) {
+                    val custom = item.colorHex?.takeIf { hex -> COLORS.none { it.first == hex } }?.let { listOf(it to "Custom") }.orEmpty()
+                    Choice("Color", listOf(null to "Automatic") + COLORS + custom, item.colorHex) { edit { i -> i.copy(colorHex = it) } }
+                }
+            }
+            if (item.kind == ItemKind.Task || item.checklist.isNotEmpty()) ChecklistCard(item.checklist) { edit { i -> i.copy(checklist = it) } }
+            if (!draft.isNew) DeleteCard(draft, store, screens, ::finish)
+        }
+    }
+    if (askLeave) {
+        AlertDialog(
+            { askLeave = false }, containerColor = theme.elevated,
+            title = { Text(if (draft.isNew) "Discard this item?" else "Discard your changes?", style = ui(20, 600)) },
+            confirmButton = { TextButton({ askLeave = false; close() }) { Text("Discard", color = theme.coralText) } },
+            dismissButton = { TextButton({ askLeave = false }) { Text("Keep editing") } },
+        )
+    }
+    LaunchedEffect(Unit) { if (draft.isNew && draft.item.title.isEmpty()) titleFocus.requestFocus() }
+}
+
+@Composable
+private fun TimeCard(draft: ItemDraft, change: (ItemDraft) -> Unit) = Card {
+    val theme = LocalTheme.current
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        When.entries.forEachIndexed { i, mode ->
+            SegmentedButton(
+                draft.mode == mode, { change(draft.withMode(mode)) }, SegmentedButtonDefaults.itemShape(i, When.entries.size),
+                icon = { }, colors = SegmentedButtonDefaults.colors(activeBorderColor = theme.gold, inactiveContainerColor = theme.elevated),
+            ) { CappedText(1.15f) { Text(mode.label, style = ui(13, 500), maxLines = 1) } }
+        }
+    }
+    Note(draft.mode.explanation)
+    if (draft.mode == When.Unscheduled) return@Card
+    val hasClock = draft.mode != When.AllDay
+    Moment("Starts", draft.start, hasClock) { change(draft.withStart(it)) }
+    Moment("Ends", draft.end, hasClock) { change(draft.copy(end = it)) }
+    if (!draft.isOccurrence) {
+        val rule = draft.item.rrule
+        val custom = if (Repeat.entries.none { it.rule == rule }) listOf(rule to "Custom") else emptyList()
+        Choice("Repeats", Repeat.entries.map { it.rule to it.label } + custom, rule) { change(draft.copy(item = draft.item.copy(rrule = it))) }
+    }
+}
+
+/** A date and, unless all day, a clock time; each opens its own picker. */
+@Composable
+private fun Moment(label: String, value: LocalDateTime, hasClock: Boolean, change: (LocalDateTime) -> Unit) {
+    var isDateOpen by rememberSaveable { mutableStateOf(false) }
+    var isTimeOpen by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = ui(16))
+        val day = value.text("EEE, MMM d, yyyy")
+        TextButton({ isDateOpen = true }, Modifier.semantics { contentDescription = "$label on $day" }) { Text(day, style = ui(16)) }
+        if (hasClock) TextButton({ isTimeOpen = true }, Modifier.semantics { contentDescription = "$label at ${value.clock()}" }) { Text(value.clock(), style = ui(16)) }
+    }
+    if (isDateOpen) {
+        val state = rememberDatePickerState(value.toLocalDate().atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
+        DatePickerDialog(
+            { isDateOpen = false },
+            confirmButton = {
+                TextButton({
+                    isDateOpen = false
+                    state.selectedDateMillis?.let { change(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().atTime(value.toLocalTime())) }
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton({ isDateOpen = false }) { Text("Cancel") } },
+        ) { DatePicker(state, Modifier.verticalScroll(rememberScrollState())) }
+    }
+    if (isTimeOpen) {
+        val state = rememberTimePickerState(value.hour, value.minute, is24Hour = true)
+        AlertDialog(
+            { isTimeOpen = false }, containerColor = LocalTheme.current.elevated,
+            text = { TimePicker(state, colors = TimePickerDefaults.colors(clockDialColor = LocalTheme.current.surface)) },
+            confirmButton = { TextButton({ isTimeOpen = false; change(value.toLocalDate().atTime(state.hour, state.minute)) }) { Text("OK") } },
+            dismissButton = { TextButton({ isTimeOpen = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun BufferCard(buffers: Buffers, change: (Buffers) -> Unit) = Card("Time around it") {
+    Stepper("Prep", buffers.prepMin) { change(buffers.copy(prepMin = it)) }
+    Stepper("Travel", buffers.travelMin) { change(buffers.copy(travelMin = it)) }
+    Stepper("Recovery", buffers.recoveryMin) { change(buffers.copy(recoveryMin = it)) }
+}
+
+@Composable
+private fun Stepper(name: String, minutes: Int, change: (Int) -> Unit) {
+    val theme = LocalTheme.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.weight(1f), style = ui(16))
+        Text(if (minutes == 0) "None" else durationText(minutes), style = ui(16, color = theme.textSecondary))
+        TextButton({ change((minutes - 5).coerceAtLeast(0)) }, Modifier.semantics { contentDescription = "Less ${name.lowercase()}" }, enabled = minutes > 0) { Text("−", style = ui(22)) }
+        TextButton({ change((minutes + 5).coerceAtMost(720)) }, Modifier.semantics { contentDescription = "More ${name.lowercase()}" }, enabled = minutes < 720) { Text("+", style = ui(22)) }
+    }
+}
+
+@Composable
+private fun ChecklistCard(steps: List<ChecklistItem>, change: (List<ChecklistItem>) -> Unit) = Card("Checklist") {
+    var newStep by rememberSaveable { mutableStateOf("") }
+    for (step in steps) {
+        fun replace(next: ChecklistItem) = change(steps.map { if (it.id == step.id) next else it })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DoneButton(step.done, step.label) { replace(step.copy(done = !step.done)) }
+            Field(step.label, "Step", Modifier.weight(1f), decoration = TextDecoration.LineThrough.takeIf { step.done }) { replace(step.copy(label = it)) }
+            IconButton({ change(steps - step) }) { Icon(Icons.Default.Close, "Remove ${step.label}", tint = LocalTheme.current.textTertiary) }
+        }
+    }
+    Field(
+        newStep, "Add a step", options = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        actions = KeyboardActions {
+            if (newStep.isNotBlank()) change(steps + ChecklistItem(Engine.newId("step"), newStep.trim()))
+            newStep = ""
+        },
+    ) { newStep = it }
+}
+
+@Composable
+private fun DeleteCard(draft: ItemDraft, store: CalendarStore, screens: Screens, finish: (Boolean) -> Unit) = Card {
+    val theme = LocalTheme.current
+    var isAsking by rememberSaveable { mutableStateOf(false) }
+    draft.item.recurrenceMasterId?.let(store::stored)?.let { series ->
+        TextButton({ screens.edit(series, store) }, contentPadding = PaddingValues()) { Text("Edit the whole series", style = ui(16, 500, theme.goldText)) }
+    }
+    TextButton(
+        { if (draft.isOccurrence || draft.item.rrule != null) isAsking = true else finish(store.remove(draft.item)) }, Modifier.testTag("editor-delete"), contentPadding = PaddingValues(),
+    ) { Text("Delete", style = ui(16, 500, theme.coralText)) }
+    if (isAsking) {
+        AlertDialog(
+            { isAsking = false }, containerColor = theme.elevated,
+            title = { Text("Delete repeating item?", style = ui(20, 600)) },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    if (draft.isOccurrence) TextButton({ isAsking = false; finish(store.remove(draft.item)) }) { Text("Delete this one only", color = theme.coralText) }
+                    TextButton({ isAsking = false; finish(store.removeSeries(draft.item)) }) { Text("Delete the whole series", color = theme.coralText) }
+                    TextButton({ isAsking = false }) { Text("Cancel") }
+                }
+            },
+        )
+    }
+}

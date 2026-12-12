@@ -1,42 +1,48 @@
 # Tokizora (`時空`) — Native Android Blueprint (`docs/ANDROID.md`)
 
-> **Status:** Blueprint only. Do not scaffold `apps/android` until the owning work item starts. `crates/tokizora-uniffi` now exists (built for iOS) and passes JSON through `dispatchJson`; where this page shows typed records or methods, follow [IOS.md](./IOS.md) section 1 instead.
-> Visual rules: [BRAND.md](./BRAND.md). Wire contracts mirror `crates/tokizora-wasm/src/lib.rs` (`WasmEngine`) via the shared `TokizoraFfiEngine` defined in [IOS.md](./IOS.md) section 1 (including its wall-clock rule: `nowMs` defaults to real epoch milliseconds, never `0`).
+> **Status:** first version built 2026-12-12 (`apps/android`, phones, local only). Section 1 describes what exists. Sections 2 to 5 are the original blueprint: the widgets, CalendarContract bridge and sync in them are not built, and where they disagree with section 1, section 1 is right.
+> Visual rules: [BRAND.md](./BRAND.md).
 
-## 1. `crates/tokizora-uniffi` + `cargo-ndk` JNI Pipeline
+## 1. What exists
 
-Android shares the exact same `crates/tokizora-uniffi` crate defined in [IOS.md](./IOS.md), compiled into native `.so` shared libraries (`libtokizora_uniffi.so`) and idiomatic Kotlin bindings with coroutine-friendly wrappers.
+| Piece | Where | Notes |
+| :--- | :--- | :--- |
+| Bridge crate | `crates/tokizora-uniffi` | Shared with iOS ([IOS.md](./IOS.md) section 1): whole JSON requests through `dispatchJson`. |
+| Build script | `scripts/build-android.sh` | Builds the engine for `arm64-v8a` and `x86_64` with the NDK's own compiler (no `cargo-ndk`), aligned for 16 KB pages, plus a copy for this computer that the unit tests use. `jniLibs/` and `kotlin/uniffi/` are build output and not committed. |
+| Engine wrapper | `core/` in `apps/android/app/src/main/kotlin/app/hoshizora/tokizora` | `Models.kt` mirrors the JSON types, `Engine.kt` is the typed wrapper. |
+| App | `model/`, `ui/` in the same folder | Compose, Android 9+ (UniFFI calls a method older versions lack). Day, 4 Weeks, To do, Settings, Quick Add, editor. |
+| Tests | `app/src/test`, `app/src/androidTest` | Model, storage and alert tests run the real engine without an emulator; one Quick Add → edit → undo run through the screens. |
 
-### Targets & Build Script (`scripts/build-android.sh`)
-- `aarch64-linux-android` → `arm64-v8a` (all modern physical Android devices)
-- `x86_64-linux-android` → `x86_64` (Android Studio desktop emulators)
-- Optional `armv7-linux-androideabi` → `armeabi-v7a` if supporting legacy 32-bit hardware.
+**Decisions that differ from the blueprint below**
+- **JSON, one snapshot file, no Room or Hilt**, for the same reasons as iOS. The file (`tokizora.json` in the app's private storage) is replaced in one step; a damaged one is set aside, never overwritten. `everyEngineFieldSurvivesAKotlinEdit` fails if a field is lost in Kotlin.
+- **No internet permission**, and cloud backup is switched off, so the calendar cannot leave the phone through the app. Copying to a new phone directly still works.
+- `minSdk` 28, `targetSdk` 36. The application id is `app.hoshizora.tokizora`, as on iOS.
+
+**Fonts:** `res/font` holds the same variable Outfit and Cormorant Garamond files as iOS (SIL Open Font License, stated inside each file). `時空` uses the phone's serif because Cormorant has no kanji.
+
+**Event alerts** (`model/Alerts.kt`, off by default): which alerts exist and when is decided by `tokizora_core::alerts`, as on the Mac and iPhone. Android runs our code when an alarm goes off, so only the *next* alert is set (`setExactAndAllowWhileIdle`, allowed for calendar apps through `USE_EXACT_ALARM`); when it fires, the calendar file is read again, what is due is shown and the following alert is set. The same check runs after every change, when the app opens, and after a restart, an app update, or a clock or time-zone change. Alerts missed while the phone was off still appear if the event has not started. Force-stopping the app silences alerts until it is opened again; that is Android's rule. In deep sleep Android may space alarms of one app about nine minutes apart.
+
+**Checked in an emulator** (Pixel 6a, Android 16): all screens, both themes, the largest text size, turning the phone mid-edit, an alert with the app closed, after a restart, opening its event, and a floating alert following a time-zone change. Not run on a physical phone yet.
+
+**Not in this version:** widgets, CalendarContract, `.ics` import, shared calendars, auto travel, a tablet layout, sync, release signing.
+
+### Build and test
+
+Needs the Android SDK with NDK 27.1.12297006, and the Rust targets `aarch64-linux-android` and `x86_64-linux-android`. `ANDROID_HOME` (or `apps/android/local.properties`) says where the SDK is. Run the first command after cloning and after every Rust change:
 
 ```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-CRATE="tokizora-uniffi"
-JNI_LIBS="apps/android/app/src/main/jniLibs"
-KOTLIN_OUT="apps/android/core-bridge/src/main/kotlin"
-
-cargo ndk \
-  -t arm64-v8a \
-  -t x86_64 \
-  -o "$JNI_LIBS" \
-  build --release -p "$CRATE"
-
-cargo run -p tokizora-uniffi --features bindgen --bin uniffi-bindgen -- generate \
-  "$JNI_LIBS/arm64-v8a/libtokizora_uniffi.so" \
-  --language kotlin \
-  --out-dir "$KOTLIN_OUT"
+npm run build:android-core
 ```
 
-### Kotlin Coroutine & State Repository Wrapper
-UniFFI exports `TokizoraFfiEngine` (mirroring `WasmEngine` and `FfiCoreError`, which maps the 10 `tokizora_core::CoreError` variants—`InvalidTimeZone`, `InvalidTimestamp`, `InvalidDateTime`, `InvalidDate`, `InvalidTimeRange`, `InvalidRecurrenceRule`, `ItemNotFound`, `InvalidCommand`, `ParseError`, `SerializationError`—plus the FFI-boundary `InvalidArgument` variant matching `tokizora-wasm`'s `'invalidArgument'`). Wrap it in a Hilt-injected `@Singleton` `TokizoraRepository`:
-- Dispatches blocking Room/SQLite + `TokizoraFfiEngine` calls on `Dispatchers.IO` (or a dedicated single-writer `Mutex` for mutations).
-- Exposes `StateFlow<ProjectedDay>` / `StateFlow<ProjectedRange>` and `StateFlow<List<CalendarItem>>` (unscheduled backlog) to Compose `ViewModel`s.
-- Mirrors `CoreBridge.ts`'s `applyCommand`, `bulkShiftRemaining`, `undo`, `redo`, and `flushDueSync` semantics, scheduling a 5-second `SYNC_GRACE_WINDOW_MS` coroutine timer before enqueuing `WorkManager`.
+```bash
+npm run test:android
+```
+
+With an emulator or phone connected (Android removes the app and its calendar from that device afterwards):
+
+```bash
+npm run test:android:ui
+```
 
 ---
 

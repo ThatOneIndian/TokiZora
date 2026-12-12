@@ -1,0 +1,72 @@
+package app.hoshizora.tokizora.model
+
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import java.time.ZoneId
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
+
+enum class Appearance(val label: String) { Yozora("Yozora"), Asazora("Asazora"), System("Match phone") }
+
+/** Where settings are kept; text only, so tests can use a map. */
+interface SettingsStorage {
+    operator fun get(key: String): String?
+    operator fun set(key: String, value: String?)
+}
+
+class PreferencesStorage(private val prefs: SharedPreferences) : SettingsStorage {
+    override fun get(key: String) = prefs.getString(key, null)
+    override fun set(key: String, value: String?) = prefs.edit { putString(key, value) }
+}
+
+class AppSettings(private val storage: SettingsStorage) {
+    var appearance by stored({ name -> Appearance.entries.find { it.name == name } ?: Appearance.Yozora }, { it.name })
+    var quietHoursCollapsed by stored({ it != "false" }, { it.toString() })
+
+    /** `null` follows the phone. */
+    var fixedZone by stored({ it }, { it })
+
+    /** Second time zone shown next to the main one. */
+    var companionZone by stored({ it }, { it })
+
+    /** "Time to leave" / "starting soon" notifications. Off until asked for, like on the Mac. */
+    var alertsOn by stored({ it == "true" }, { it.toString() })
+
+    /** Minutes before prep and travel begin. */
+    var alertLead by stored({ it?.toIntOrNull() ?: 5 }, { it.toString() })
+
+    var deviceZone: ZoneId by mutableStateOf(ZoneId.systemDefault())
+        private set
+
+    val viewZone: ZoneId get() = zone(fixedZone) ?: deviceZone
+    val companion: ZoneId? get() = zone(companionZone)?.takeIf { it != viewZone }
+
+    fun refreshDeviceZone() {
+        deviceZone = ZoneId.systemDefault()
+    }
+
+    private fun zone(id: String?): ZoneId? = id?.let { runCatching { ZoneId.of(it) }.getOrNull() }
+
+    private fun <T> stored(read: (String?) -> T, write: (T) -> String?) = object : ReadWriteProperty<AppSettings, T> {
+        private var loaded = false
+        private var state by mutableStateOf<T?>(null)
+
+        override fun getValue(thisRef: AppSettings, property: KProperty<*>): T {
+            if (!loaded) {
+                loaded = true
+                state = read(storage[property.name])
+            }
+            @Suppress("UNCHECKED_CAST")
+            return state as T
+        }
+
+        override fun setValue(thisRef: AppSettings, property: KProperty<*>, value: T) {
+            loaded = true
+            state = value
+            storage[property.name] = write(value)
+        }
+    }
+}

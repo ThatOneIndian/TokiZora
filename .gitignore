@@ -29,3 +29,13 @@ apps/web/blob-report/
 /apps/ios/TokizoraCoreKit/.build/
 /apps/ios/build/
 xcuserdata/
+
+# Android (bindings and the Rust library come from scripts/build-android.sh)
+/apps/android/.gradle/
+/apps/android/.kotlin/
+/apps/android/build/
+/apps/android/app/build/
+/apps/android/local.properties
+/apps/android/app/src/main/jniLibs/
+/apps/android/app/src/main/kotlin/uniffi/
+.idea/

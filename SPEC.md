@@ -9,7 +9,7 @@
 | **Website** (`tokizora.hoshizora.app`) | **React Native (Expo Web / `react-native-web`)** | **Implement now** |
 | **Desktop App** (macOS/Win/Linux) | **Rust Desktop** (Tauri v2 / native Rust core + local SQLite) | **Document in `docs/DESKTOP.md` only** |
 | **iOS / iPadOS App** | **Native Swift + SwiftUI** + UniFFI + EventKit + WidgetKit | `apps/ios`, see `docs/IOS.md` |
-| **Android App** | **Native Kotlin + Jetpack Compose** + UniFFI + CalendarContract + Glance | **Document in `docs/ANDROID.md` only** |
+| **Android App** | **Native Kotlin + Jetpack Compose** + UniFFI + CalendarContract + Glance | **Built** (`apps/android`, first version, local only; `docs/ANDROID.md`) |
 | **Sync & Cloud Backend** | **Rust (`tokizora-sync`)** + Supabase + Google/MS/CalDAV | **Document in `docs/SYNC.md` + SQL schema only** |
 
 ---

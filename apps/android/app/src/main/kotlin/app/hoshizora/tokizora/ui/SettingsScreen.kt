@@ -1,0 +1,194 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package app.hoshizora.tokizora.ui
+
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import app.hoshizora.tokizora.core.city
+import app.hoshizora.tokizora.core.clock
+import app.hoshizora.tokizora.core.local
+import app.hoshizora.tokizora.model.Alerts
+import app.hoshizora.tokizora.model.Appearance
+import app.hoshizora.tokizora.model.CalendarStore
+import java.time.Instant
+import java.time.ZoneId
+import uniffi.tokizora_uniffi.coreVersion
+
+private enum class ZoneChoice { Main, Second }
+
+@Composable
+fun SettingsScreen(store: CalendarStore) {
+    var zoneChoice by rememberSaveable { mutableStateOf<ZoneChoice?>(null) }
+    val settings = store.settings
+    val context = LocalContext.current
+    fun zonesChanged() {
+        store.refreshToday()
+        Alerts.check(context)
+        zoneChoice = null
+    }
+    when (zoneChoice) {
+        ZoneChoice.Main -> ZonePicker("Main time zone", "Follow my phone", settings.fixedZone, { zoneChoice = null }) {
+            settings.fixedZone = it
+            zonesChanged()
+        }
+        ZoneChoice.Second -> ZonePicker("Second time zone", "None", settings.companionZone, { zoneChoice = null }) {
+            settings.companionZone = it
+            zonesChanged()
+        }
+        null -> SettingsList(store) { zoneChoice = it }
+    }
+}
+
+@Composable
+private fun SettingsList(store: CalendarStore, openZones: (ZoneChoice) -> Unit) {
+    val theme = LocalTheme.current
+    val settings = store.settings
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 88.dp), Arrangement.spacedBy(16.dp)) {
+        Box(Modifier.heightIn(min = 56.dp), Alignment.CenterStart) {
+            Text("Settings", Modifier.semantics { heading() }, style = editorial(30, theme.textPrimary))
+        }
+        Card("Theme") {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Appearance.entries.forEachIndexed { i, option ->
+                    SegmentedButton(
+                        settings.appearance == option, { settings.appearance = option }, SegmentedButtonDefaults.itemShape(i, Appearance.entries.size),
+                        icon = { }, colors = SegmentedButtonDefaults.colors(activeBorderColor = theme.gold, inactiveContainerColor = theme.elevated),
+                    ) { CappedText(1f) { Text(option.label, style = ui(14, 500), maxLines = 1) } }
+                }
+            }
+            Note("Yozora is the night sky, Asazora is daylight.")
+        }
+        AlertsCard(store)
+        Card("Time zones") {
+            val main = settings.fixedZone?.let { settings.viewZone.city } ?: "Follow phone (${settings.deviceZone.city})"
+            ValueRow("Main", main) { openZones(ZoneChoice.Main) }
+            ValueRow("Second", settings.companion?.city ?: "None") { openZones(ZoneChoice.Second) }
+            Note("The second zone’s start time appears on each fixed event.")
+        }
+        Card {
+            Switching("Fold quiet hours", settings.quietHoursCollapsed) { settings.quietHoursCollapsed = it }
+            Note("Shows 00:00–06:00 as one slim line.")
+        }
+        Card {
+            ValueRow("Calendar", "On this phone only")
+            ValueRow("Engine", remember { coreVersion() })
+            Note("Nothing is sent anywhere.")
+        }
+    }
+}
+
+@Composable
+private fun AlertsCard(store: CalendarStore) = Card {
+    val theme = LocalTheme.current
+    val settings = store.settings
+    val context = LocalContext.current
+    var isAllowed by remember { mutableStateOf(Alerts.isAllowed(context)) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { isAllowed = Alerts.isAllowed(context) }
+    // Back from the phone's own settings.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { isAllowed = Alerts.isAllowed(context) }
+    Switching("Event alerts", settings.alertsOn, Modifier.testTag("alerts-toggle")) {
+        settings.alertsOn = it
+        Alerts.check(context)
+        if (it && !isAllowed && Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    if (settings.alertsOn) {
+        Choice("Alert me", listOf(0 to "On time") + listOf(5, 10, 15).map { it to "$it min early" }, settings.alertLead) {
+            settings.alertLead = it
+            Alerts.check(context)
+        }
+    }
+    if (settings.alertsOn && !isAllowed) {
+        Note("Notifications are turned off for Tokizora, so alerts can’t appear.", isError = true)
+        TextButton({
+            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }) { Text("Allow in phone settings", style = ui(16, 500, theme.goldText)) }
+    } else {
+        Note("Tells you when to get ready or leave, counting prep and travel time.")
+    }
+}
+
+/** Region/city names only; the phone also knows many outdated aliases. */
+private val ZONES: List<String> by lazy {
+    val regions = setOf("Africa", "America", "Antarctica", "Arctic", "Asia", "Atlantic", "Australia", "Europe", "Indian", "Pacific")
+    (ZoneId.getAvailableZoneIds().filter { it.substringBefore('/') in regions && '/' in it } + "UTC").sorted()
+}
+
+@Composable
+private fun ZonePicker(title: String, noneLabel: String, selection: String?, back: () -> Unit, pick: (String?) -> Unit) {
+    val theme = LocalTheme.current
+    var search by rememberSaveable { mutableStateOf("") }
+    val now = remember { Instant.now() }
+    BackHandler(onBack = back)
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(back) { Icon(Icons.AutoMirrored.Default.ArrowBack, "Back", tint = theme.textPrimary) }
+            Text(title, Modifier.semantics { heading() }, style = ui(18, 600, theme.textPrimary))
+        }
+        Field(search, "Search city", Modifier.padding(horizontal = 16.dp)) { search = it }
+        LazyColumn(Modifier.fillMaxSize()) {
+            val query = search.trim().replace(' ', '_')
+            if (query.isEmpty()) item { ZoneRow(noneLabel, null, selection == null) { pick(null) } }
+            items(ZONES.filter { it.contains(query, ignoreCase = true) }, key = { it }) { id ->
+                ZoneRow(id.replace('_', ' '), now.local(ZoneId.of(id)).clock(), selection == id) { pick(id) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZoneRow(label: String, time: String?, isSelected: Boolean, pick: () -> Unit) {
+    val theme = LocalTheme.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = pick).semantics { selected = isSelected }.padding(horizontal = 20.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), style = ui(16, color = theme.textPrimary))
+        if (time != null) Text(time, style = ui(14, color = theme.textTertiary))
+        if (isSelected) Icon(Icons.Default.Check, null, tint = theme.goldText)
+    }
+}
