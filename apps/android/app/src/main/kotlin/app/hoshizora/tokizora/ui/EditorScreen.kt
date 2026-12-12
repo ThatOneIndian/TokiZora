@@ -58,6 +58,7 @@ import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.ChecklistItem
 import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.ItemKind
+import app.hoshizora.tokizora.core.SeriesScope
 import app.hoshizora.tokizora.core.clock
 import app.hoshizora.tokizora.core.durationText
 import app.hoshizora.tokizora.core.text
@@ -85,6 +86,18 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
     fun finish(done: Boolean) {
         if (done) close() else failure = store.toast?.text ?: "That change couldn’t be made."
     }
+    var askScope by remember { mutableStateOf(emptyList<SeriesScope>()) }
+    fun save(scope: SeriesScope) = finish(store.save(draft.build(), draft.original, scope))
+    fun save() {
+        val item = draft.build()
+        if (store.series(item) == null) return finish(store.save(item))
+        val scopes = SeriesScope.choices(draft.original, item)
+        when (scopes) {
+            emptyList<SeriesScope>() -> close()
+            listOf(SeriesScope.One) -> save(SeriesScope.One)
+            else -> askScope = scopes
+        }
+    }
     BackHandler { leave() }
 
     Scaffold(
@@ -94,7 +107,7 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
                 { Text(if (draft.isNew) "New item" else "Edit", style = ui(18, 600)) },
                 navigationIcon = { IconButton(::leave) { Icon(Icons.Default.Close, "Cancel") } },
                 actions = {
-                    TextButton({ finish(store.save(draft.build())) }, Modifier.testTag("editor-save"), enabled = draft.problem == null) {
+                    TextButton({ save() }, Modifier.testTag("editor-save"), enabled = draft.problem == null) {
                         Text("Save", style = ui(16, 600))
                     }
                 },
@@ -105,7 +118,7 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
             val item = draft.item
             (failure ?: draft.problem?.takeIf { item.title.isNotBlank() })?.let { Note(it, isError = true) }
-            if (draft.isOccurrence) Note("Part of a repeating series. Changes here apply to this one only.")
+            if (draft.isOccurrence) Note("Part of a repeating series. You choose which ones change when you save.")
             Card {
                 Field(item.title, "Title", Modifier.focusRequester(titleFocus).testTag("editor-title"), size = 18) { edit { i -> i.copy(title = it) } }
                 Choice("Type", KINDS, item.kind) { edit { i -> i.copy(kind = it) } }
@@ -125,6 +138,7 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
             if (!draft.isNew) DeleteCard(draft, store, screens, ::finish)
         }
     }
+    if (askScope.isNotEmpty()) ScopeDialog("Change repeating item?", askScope, { askScope = emptyList() }) { save(it) }
     if (askLeave) {
         AlertDialog(
             { askLeave = false }, containerColor = theme.elevated,
@@ -152,7 +166,7 @@ private fun TimeCard(draft: ItemDraft, change: (ItemDraft) -> Unit) = Card {
     val hasClock = draft.mode != When.AllDay
     Moment("Starts", draft.start, hasClock) { change(draft.withStart(it)) }
     Moment("Ends", draft.end, hasClock) { change(draft.copy(end = it)) }
-    if (!draft.isOccurrence) {
+    if (!draft.isOccurrence || draft.original.rrule != null) {
         val rule = draft.item.rrule
         val custom = if (Repeat.entries.none { it.rule == rule }) listOf(rule to "Custom") else emptyList()
         Choice("Repeats", Repeat.entries.map { it.rule to it.label } + custom, rule) { change(draft.copy(item = draft.item.copy(rrule = it))) }
@@ -248,7 +262,10 @@ private fun DeleteCard(draft: ItemDraft, store: CalendarStore, screens: Screens,
             title = { Text("Delete repeating item?", style = ui(20, 600)) },
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
-                    if (draft.isOccurrence) TextButton({ isAsking = false; finish(store.remove(draft.item)) }) { Text("Delete this one only", color = theme.coralText) }
+                    if (draft.isOccurrence) TextButton({ isAsking = false; finish(store.remove(draft.original)) }) { Text("Delete this one only", color = theme.coralText) }
+                    if (draft.isOccurrence && draft.original.rrule != null) {
+                        TextButton({ isAsking = false; finish(store.removeFollowing(draft.original)) }) { Text("Delete this and following", color = theme.coralText) }
+                    }
                     TextButton({ isAsking = false; finish(store.removeSeries(draft.item)) }) { Text("Delete the whole series", color = theme.coralText) }
                     TextButton({ isAsking = false }) { Text("Cancel") }
                 }

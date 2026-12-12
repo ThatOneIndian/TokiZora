@@ -29,7 +29,6 @@ import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.ItemKind
 import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.model.CalendarStore
-import app.hoshizora.tokizora.model.ItemDraft
 import app.hoshizora.tokizora.model.When
 
 /** Tasks and plans without a time yet. */
@@ -85,7 +84,7 @@ private fun Todo(item: CalendarItem, store: CalendarStore, screens: Screens) {
             if (item.location.isNotEmpty()) Text(item.location, style = ui(13, color = theme.textSecondary))
         }
         if (!item.isCompleted) {
-            TextButton({ screens.open(ItemDraft.of(item, isNew = false, zone = store.settings.viewZone).withMode(When.Fixed)) }) {
+            TextButton({ screens.open(store.draft(item).withMode(When.Fixed)) }) {
                 Text("Schedule", style = ui(14, 600, theme.goldText))
             }
         }

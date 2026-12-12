@@ -37,6 +37,8 @@ data class ItemDraft(
     val mode: When,
     val start: LocalDateTime,
     val end: LocalDateTime,
+    /** As it was when the form opened. */
+    val original: CalendarItem = item,
 ) {
     val isOccurrence get() = item.recurrenceMasterId != null
 
@@ -73,8 +75,8 @@ data class ItemDraft(
             location = item.location.trim(),
             timeMode = time,
             rrule = rrule,
-            // A repeating series stays anchored to the zone it was made in.
-            originTz = item.originTz ?: viewZone.id.takeIf { mode == When.Fixed && rrule != null },
+            // A repeating series stays anchored to the zone it was made in; older ones without one keep their times.
+            originTz = item.originTz ?: viewZone.id.takeIf { mode == When.Fixed && rrule != null && (isNew || original.rrule == null) },
             // A draft that has a time is no longer "to be decided".
             kind = if (item.kind == ItemKind.TbdDraft && mode != When.Unscheduled) ItemKind.Event else item.kind,
         )

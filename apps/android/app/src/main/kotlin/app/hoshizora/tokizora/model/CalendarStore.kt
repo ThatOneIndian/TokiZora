@@ -11,6 +11,8 @@ import app.hoshizora.tokizora.core.MutationResult
 import app.hoshizora.tokizora.core.ParsedQuickAdd
 import app.hoshizora.tokizora.core.ProjectedDay
 import app.hoshizora.tokizora.core.ProjectedRange
+import app.hoshizora.tokizora.core.SearchHit
+import app.hoshizora.tokizora.core.SeriesScope
 import app.hoshizora.tokizora.core.TimedItem
 import app.hoshizora.tokizora.core.local
 import java.io.IOException
@@ -95,6 +97,20 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
     /** The stored item for an id, e.g. the series behind one occurrence. */
     fun stored(id: String): CalendarItem? = query { engine.item(id) }
 
+    /** The repeating item an occurrence belongs to. */
+    fun series(item: CalendarItem): CalendarItem? = item.recurrenceMasterId?.let(::stored)
+
+    /** A form for an item. An occurrence shows its series' rule, so that the form can change it. */
+    fun draft(item: CalendarItem): ItemDraft =
+        ItemDraft.of(series(item)?.let { item.copy(rrule = it.rrule) } ?: item, isNew = false, zone = settings.viewZone)
+
+    fun search(query: String): List<SearchHit> =
+        if (query.isBlank()) emptyList() else query { engine.search(query, settings.viewZone) }.orEmpty()
+
+    /** The item as it would be after a drag, for `save`. */
+    fun adjusted(item: CalendarItem, minutes: Int, lengthDeltaMin: Int): CalendarItem? =
+        query { item.copy(timeMode = engine.adjusted(item.timeMode, settings.viewZone, minutes, lengthDeltaMin)) }
+
     fun parse(text: String, now: Instant = Instant.now()): ParsedQuickAdd? =
         if (text.isBlank()) null else query { engine.parse(text, now.local(settings.viewZone), settings.viewZone) }
 
@@ -106,6 +122,8 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
     // Changing
 
     fun save(item: CalendarItem) = change { it.save(item) }
+    fun save(item: CalendarItem, base: CalendarItem, scope: SeriesScope) = change { it.editSeries(base, item, scope, settings.viewZone) }
+    fun removeFollowing(item: CalendarItem) = change { it.removeFollowing(item, settings.viewZone) }
     fun remove(item: CalendarItem) = change { it.remove(item) }
     fun removeSeries(item: CalendarItem) = change { it.delete(item.recurrenceMasterId ?: item.id) }
     fun toggleDone(item: CalendarItem) = save(item.copy(isCompleted = !item.isCompleted))
@@ -144,6 +162,7 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
         "itemNotFound" -> "That item no longer exists."
         "layerReadOnly" -> "This calendar is read-only for you."
         "invalidTimeRange" -> "The end is before the start."
+        "seriesDaysFixed" -> "These repeat on set days, so they can’t all move to another day. Move only this one."
         "invalidRecurrenceRule" -> "That repeat setting isn’t supported."
         else -> "That change couldn’t be made."
     }

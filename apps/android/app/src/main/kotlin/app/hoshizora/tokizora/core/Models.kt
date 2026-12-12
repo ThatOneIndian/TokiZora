@@ -138,3 +138,29 @@ data class EventAlert(
 
 @Serializable
 data class MutationResult(val undoLabel: String, val affectedIds: List<String>, val canUndo: Boolean, val canRedo: Boolean)
+
+/** Which occurrences of a repeating item a change is for. */
+@Serializable
+enum class SeriesScope(val label: String) {
+    @SerialName("one") One("Only this one"),
+    @SerialName("following") Following("This and following"),
+    @SerialName("all") All("All of them");
+
+    companion object {
+        /**
+         * What the edit of one occurrence can apply to. Empty when nothing changed; a single `One` needs
+         * no question. Mirrors scopesForEdit in apps/web/src/utils/seriesEdit.ts.
+         */
+        fun choices(base: CalendarItem, item: CalendarItem): List<SeriesScope> = when {
+            base == item -> emptyList()
+            // Done or without a date is about this one only.
+            item.timeMode == TimeMode.Unscheduled || item.copy(isCompleted = base.isCompleted) == base -> listOf(One)
+            base.rrule != item.rrule -> if (item.rrule == null) listOf(Following) else listOf(Following, All)
+            else -> entries
+        }
+    }
+}
+
+/** A search result, ready to open: for a repeating item, its next occurrence (or the last one). */
+@Serializable
+data class SearchHit(val item: CalendarItem, val date: String? = null, val isPast: Boolean, val isRepeating: Boolean)

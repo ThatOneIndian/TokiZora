@@ -2,6 +2,7 @@ package app.hoshizora.tokizora
 
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.Engine
+import app.hoshizora.tokizora.core.SeriesScope
 import app.hoshizora.tokizora.core.TimeMode
 import app.hoshizora.tokizora.core.firstDay
 import app.hoshizora.tokizora.core.weekStart
@@ -19,6 +20,7 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private val la = ZoneId.of("America/Los_Angeles")
@@ -87,6 +89,36 @@ class ModelTest {
         assertNull("deleting an edited occurrence must not bring the original back", occurrence(9))
         assertNull(occurrence(10))
         assertEquals("Standup", occurrence(11)?.title)
+    }
+
+    @Test
+    fun draggingAnEventSnapsAndStopsAtQuietHours() {
+        val engine = Engine()
+        engine.save(event("Lunch", "2026-12-12T20:10:00Z", "2026-12-12T21:10:00Z"))
+        val day = engine.day(LocalDate.parse("2026-12-12"), la, quiet)
+        val (scale, lunch) = GridScale(day.quietHours, 64.0) to day.timedItems[0]
+        assertTrue(scale.move(lunch, scale.y(12 * 60 + 13)).isUnchanged)
+        val later = scale.move(lunch, scale.y(13 * 60 + 20))
+        assertEquals(listOf(795, 855, 65, 0), listOf(later.start, later.end, later.minutes, later.lengthDelta))
+        assertEquals("13:15–14:15", later.label)
+        assertEquals(6 * 60, scale.move(lunch, 0.0).start)
+        assertEquals("23:45–00:45", scale.move(lunch, 5000.0).label)
+        assertEquals(50, scale.resize(lunch, scale.y(14 * 60 + 2)).lengthDelta)
+        assertEquals(12 * 60 + 25, scale.resize(lunch, 0.0).end)
+        assertEquals(TimeMode.FixedUtc("2026-12-12T21:15:00Z", "2026-12-12T21:45:00Z"), engine.adjusted(lunch.item.timeMode, la, 65, -30))
+    }
+
+    @Test
+    fun savingAnOccurrenceAsksOnlyWhatMakesSense() {
+        val base = event("Standup", "2026-12-12T17:00:00Z", "2026-12-12T18:00:00Z")
+            .copy(rrule = "FREQ=DAILY", recurrenceMasterId = "s", originalStartUtc = "2026-12-12T17:00:00Z")
+        val draft = ItemDraft.of(base, isNew = false, zone = la)
+        fun choices(item: CalendarItem) = SeriesScope.choices(draft.original, draft.copy(item = item).build())
+        assertEquals(emptyList<SeriesScope>(), choices(base))
+        assertEquals(listOf(SeriesScope.One), choices(base.copy(isCompleted = true)))
+        assertEquals(SeriesScope.entries.toList(), choices(base.copy(title = "Sync")))
+        assertEquals(listOf(SeriesScope.Following), choices(base.copy(rrule = null)))
+        assertEquals(listOf(SeriesScope.Following, SeriesScope.All), choices(base.copy(rrule = "FREQ=WEEKLY")))
     }
 
     @Test

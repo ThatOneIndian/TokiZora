@@ -4,6 +4,7 @@ package app.hoshizora.tokizora.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -14,10 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.hoshizora.tokizora.R
+import app.hoshizora.tokizora.core.SeriesScope
 
 /** Building blocks shared by the editor and Settings. */
 @Composable
@@ -142,3 +145,16 @@ fun DoneButton(isDone: Boolean, name: String, toggle: () -> Unit) {
         )
     }
 }
+
+/** Asks which occurrences a change is for. */
+@Composable
+fun ScopeDialog(title: String, scopes: List<SeriesScope>, close: () -> Unit, choose: (SeriesScope) -> Unit) = AlertDialog(
+    close, containerColor = LocalTheme.current.elevated,
+    title = { Text(title, style = ui(20, 600)) },
+    confirmButton = {
+        Column(horizontalAlignment = Alignment.End) {
+            for (scope in scopes) TextButton({ close(); choose(scope) }) { Text(scope.label, color = LocalTheme.current.goldText) }
+            TextButton(close) { Text("Cancel") }
+        }
+    },
+)

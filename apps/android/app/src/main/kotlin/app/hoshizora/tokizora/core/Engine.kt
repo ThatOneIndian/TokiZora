@@ -60,6 +60,20 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         put("referenceLocal", now.wire())
     }
 
+    /** Upcoming first, then undated, then past. */
+    fun search(query: String, zone: ZoneId): List<SearchHit> = call("searchItems") {
+        put("viewTz", zone.id)
+        put("query", query)
+    }
+
+    /** The time an item gets when it is dragged. Nothing is stored yet. */
+    fun adjusted(time: TimeMode, zone: ZoneId, minutes: Int, lengthDeltaMin: Int): TimeMode = call("adjustTime") {
+        put("viewTz", zone.id)
+        put("timeMode", json.encodeToJsonElement(time))
+        put("minutes", minutes)
+        put("lengthDeltaMin", lengthDeltaMin)
+    }
+
     fun snapshot(): String = raw("exportSnapshot")
 
     // Changes
@@ -71,6 +85,28 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         putJsonObject("command") {
             put("kind", "deleteItem")
             put("itemId", id)
+        }
+    }
+
+    /** Changes one occurrence (`base` as it was shown), it and the following ones, or the whole series. */
+    fun editSeries(base: CalendarItem, item: CalendarItem, scope: SeriesScope, zone: ZoneId): MutationResult = call("applyCommand") {
+        putJsonObject("command") {
+            put("kind", "editSeries")
+            put("base", json.encodeToJsonElement(base))
+            put("item", json.encodeToJsonElement(item))
+            put("scope", json.encodeToJsonElement(scope))
+            put("newId", newId())
+            put("viewTz", zone.id)
+        }
+    }
+
+    /** Ends a series just before this occurrence. */
+    fun removeFollowing(item: CalendarItem, zone: ZoneId): MutationResult = call("applyCommand") {
+        putJsonObject("command") {
+            put("kind", "deleteFollowing")
+            put("itemId", item.recurrenceMasterId)
+            put("originalStart", item.originalStartUtc)
+            put("viewTz", zone.id)
         }
     }
 

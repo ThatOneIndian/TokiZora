@@ -61,6 +61,8 @@ enum class Tab { Day, Weeks, Todo, Settings }
 class Screens {
     var tab by mutableStateOf(Tab.Day)
     var quickAdd by mutableStateOf(false)
+    /** What is being searched for, while the search is open. */
+    var query by mutableStateOf<String?>(null)
     var draft by mutableStateOf<ItemDraft?>(null)
         private set
 
@@ -73,7 +75,7 @@ class Screens {
         this.draft = draft
     }
 
-    fun edit(item: CalendarItem, store: CalendarStore) = open(ItemDraft.of(item, isNew = false, zone = store.settings.viewZone))
+    fun edit(item: CalendarItem, store: CalendarStore) = open(store.draft(item))
 
     fun change(draft: ItemDraft) {
         this.draft = draft
@@ -101,7 +103,8 @@ fun Root(store: CalendarStore, screens: Screens) {
     TokizoraTheme(store.theme()) {
         Box(Modifier.fillMaxSize().background(LocalTheme.current.sky)) {
             // Kept in place under the editor (scroll positions), but hidden from screen readers.
-            Box(if (screens.draft != null) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(store, screens) }
+            Box(if (screens.draft != null || screens.query != null) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(store, screens) }
+            screens.query?.let { SearchScreen(it, store, screens) }
             screens.draft?.let { EditorScreen(it, store, screens) }
             if (screens.quickAdd) QuickAddSheet(store) { screens.quickAdd = false }
         }

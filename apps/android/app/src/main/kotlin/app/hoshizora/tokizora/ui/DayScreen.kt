@@ -17,6 +17,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +35,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -67,7 +69,7 @@ fun DayScreen(store: CalendarStore, screens: Screens) {
     }
     Column(Modifier.fillMaxSize()) {
         CappedText(1.35f) {
-            Header(store)
+            Header(store) { screens.query = "" }
             WeekStrip(store)
         }
         HorizontalDivider(color = LocalTheme.current.border)
@@ -78,7 +80,7 @@ fun DayScreen(store: CalendarStore, screens: Screens) {
 }
 
 @Composable
-private fun Header(store: CalendarStore) {
+private fun Header(store: CalendarStore, search: () -> Unit) {
     val theme = LocalTheme.current
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         // Cormorant has no kanji; the phone's serif does.
@@ -90,6 +92,7 @@ private fun Header(store: CalendarStore) {
         if (store.selectedDay != store.today) {
             TextButton({ store.selectedDay = store.today }) { Text("Today", style = ui(15, 600, theme.goldText)) }
         }
+        IconButton(search, Modifier.testTag("search")) { Icon(Icons.Default.Search, "Search", tint = theme.textSecondary) }
         MoreMenu(store)
     }
 }

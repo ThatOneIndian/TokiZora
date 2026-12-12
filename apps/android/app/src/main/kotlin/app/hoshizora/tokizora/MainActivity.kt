@@ -54,6 +54,9 @@ class MainActivity : ComponentActivity() {
         store.selectedDay = event?.let { java.time.LocalDate.parse(it.date) } ?: start.local(store.settings.viewZone).toLocalDate()
         screens.tab = Tab.Day
         // Never replace something being written.
-        if (event != null && !screens.quickAdd && !screens.isDraftChanged) screens.edit(event.item, store)
+        if (event != null && !screens.quickAdd && !screens.isDraftChanged) {
+            screens.query = null
+            screens.edit(event.item, store)
+        }
     }
 }

@@ -2,12 +2,15 @@ package app.hoshizora.tokizora
 
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.ItemKind
+import app.hoshizora.tokizora.core.SeriesScope
+import app.hoshizora.tokizora.core.TimeMode
 import app.hoshizora.tokizora.model.AppSettings
 import app.hoshizora.tokizora.model.Appearance
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.SettingsStorage
 import app.hoshizora.tokizora.model.SnapshotFile
 import java.io.File
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -81,5 +84,27 @@ class StoreTest {
         assertFalse(next.quietHoursCollapsed)
         assertFalse(next.alertsOn)
         assertEquals("Asia/Tokyo", next.viewZone.id)
+    }
+
+    @Test
+    fun changingAndEndingASeriesFromOneOccurrenceOn() {
+        val store = store()
+        store.settings.fixedZone = "UTC"
+        val time = TimeMode.FixedUtc("2026-12-07T09:00:00Z", "2026-12-07T10:00:00Z")
+        assertTrue(store.save(CalendarItem("s", title = "Standup", timeMode = time, rrule = "FREQ=DAILY", originTz = "UTC")))
+        fun shown() = store.range(LocalDate.parse("2026-12-07"), LocalDate.parse("2026-12-10"))!!.days.flatMap { it.timedItems }.map { it.startLabel }
+        fun on(day: String) = LocalDate.parse(day).let { store.range(it, it)!!.days[0].timedItems[0].item }
+
+        val draft = store.draft(on("2026-12-09"))
+        assertEquals("FREQ=DAILY", draft.item.rrule)
+        assertTrue(store.save(store.adjusted(draft.item, 60, 0)!!, draft.original, SeriesScope.Following))
+        assertEquals(listOf("09:00", "09:00", "10:00", "10:00"), shown())
+
+        assertTrue(store.removeFollowing(on("2026-12-10")))
+        assertEquals(3, shown().size)
+        store.undo()
+        assertEquals(4, shown().size)
+        assertEquals(listOf(true, true), store.search("stand").map { it.isRepeating })
+        assertTrue(store.search(" ").isEmpty())
     }
 }

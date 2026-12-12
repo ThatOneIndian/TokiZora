@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -71,6 +73,7 @@ import app.hoshizora.tokizora.core.ItemKind
 import app.hoshizora.tokizora.core.LayoutSpan
 import app.hoshizora.tokizora.core.ProjectedDay
 import app.hoshizora.tokizora.core.QuietHours
+import app.hoshizora.tokizora.core.SeriesScope
 import app.hoshizora.tokizora.core.TimeMode
 import app.hoshizora.tokizora.core.TimedItem
 import app.hoshizora.tokizora.core.city
@@ -82,13 +85,17 @@ import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.core.toInstant
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.ItemDraft
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -132,6 +139,26 @@ data class GridScale(val quiet: QuietHours, val hour: Double) {
         return start..maxOf(ceil(to / STEP).toInt() * STEP, start + STEP)
     }
 
+    /**
+     * Where a dragged event would land, starting near `y`. Closer than 8 minutes to where it was, it
+     * keeps its exact time. Mirrors dragMove in apps/web/src/utils/eventDrag.ts.
+     */
+    fun move(timed: TimedItem, y: Double): Landing {
+        val isBeforeFold = quiet.collapsed && timed.startMin < quiet.startMin
+        val low = if (quiet.collapsed && !isBeforeFold) quiet.endMin else 0
+        val high = (if (isBeforeFold) quiet.startMin else 1440) - STEP
+        val start = snap(exact(y).coerceIn(low.toDouble(), high.toDouble()), timed.startMin)
+        return Landing(timed, start, timed.endMin + start - timed.startMin)
+    }
+
+    /** Mirrors dragResize in apps/web/src/utils/eventDrag.ts. */
+    fun resize(timed: TimedItem, y: Double): Landing {
+        val high = if (quiet.collapsed && timed.endMin <= quiet.startMin) quiet.startMin else 1440
+        return Landing(timed, timed.startMin, snap(exact(y), timed.endMin).coerceIn(minOf(timed.startMin + STEP, high), high))
+    }
+
+    private fun snap(raw: Double, original: Int) = if (abs(raw - original) < 8) original else (raw / STEP).roundToInt() * STEP
+
     /** A finger that held still has chosen only a start: one hour, as a tap gives. */
     fun holdSpan(y: Double) = span(y, y).first.let { it..minOf(it + 60, 1440) }
 
@@ -140,6 +167,27 @@ data class GridScale(val quiet: QuietHours, val hour: Double) {
     /** Entirely inside the folded hours: counted on the seam ("1 early") instead of drawn at a wrong time. */
     fun folds(timed: TimedItem) = quiet.collapsed && timed.startMin >= quiet.startMin && timed.endMin <= quiet.endMin
 }
+
+/** Where a dragged event would land. `end` passes 1440 when it runs past midnight. */
+data class Landing(val timed: TimedItem, val start: Int, val end: Int) {
+    val minutes get() = start - timed.startMin
+    val lengthDelta get() = end - start - (timed.endMin - timed.startMin)
+    val isUnchanged get() = minutes == 0 && lengthDelta == 0
+    val label get() = "${clock(start)}–${clock(if (end > 1440) end - 1440 else end)}"
+}
+
+private fun clock(minute: Int) = "%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
+
+/** False when the card is cut at midnight: its lower edge is not where the event ends. */
+private val TimedItem.endsHere: Boolean
+    get() {
+        val length = when (val time = item.timeMode) {
+            is TimeMode.FixedUtc -> Duration.between(time.startUtc.toInstant(), time.endUtc.toInstant())
+            is TimeMode.FloatingLocal -> Duration.between(LocalDateTime.parse(time.startLocal), LocalDateTime.parse(time.endLocal))
+            else -> return false
+        }
+        return endMin < 1440 || length.toMinutes() <= endMin - startMin
+    }
 
 private const val STEP = 15
 
@@ -166,6 +214,8 @@ fun DayTimeline(day: LocalDate, store: CalendarStore, screens: Screens) {
     val now = if (day == store.today) minuteNow(store.settings.viewZone) else null
     val scroll = rememberSaveable(day, saver = ScrollState.Saver) { ScrollState(0) }
     var picked by remember { mutableStateOf<IntRange?>(null) }
+    var landing by remember { mutableStateOf<Landing?>(null) }
+    var dropped by remember { mutableStateOf<Pair<CalendarItem, CalendarItem>?>(null) }
     var isPlaced by rememberSaveable(day) { mutableStateOf(false) }
     val density = LocalDensity.current
     LaunchedEffect(day) {
@@ -176,6 +226,16 @@ fun DayTimeline(day: LocalDate, store: CalendarStore, screens: Screens) {
         isPlaced = true
     }
 
+    fun drop(drop: Landing) {
+        if (drop.isUnchanged) return screens.edit(drop.timed.item, store)
+        val base = store.stored(drop.timed.item.id) ?: drop.timed.item
+        val item = store.adjusted(base, drop.minutes, drop.lengthDelta) ?: return
+        if (store.series(base) == null) store.save(item) else dropped = base to item
+    }
+    dropped?.let { (base, item) ->
+        ScopeDialog("Move repeating item?", SeriesScope.choices(base, item), { dropped = null }) { store.save(item, base, it) }
+    }
+
     Column(Modifier.fillMaxSize()) {
         Banners(projected) { screens.edit(it, store) }
         Box(Modifier.weight(1f)) {
@@ -184,7 +244,13 @@ fun DayTimeline(day: LocalDate, store: CalendarStore, screens: Screens) {
                 Box(Modifier.fillMaxWidth().height(projected.quietHours.totalGridPx.dp + TOP + BOTTOM)) {
                     HourGrid(scale, gutter, now, scroll, { picked = it }) { minutes -> screens.open(newEvent(day, minutes, store.settings.viewZone)) }
                     for (timed in projected.timedItems) {
-                        if (!scale.folds(timed)) EventBlock(timed, gutter, width, store.settings.companion) { screens.edit(timed.item, store) }
+                        if (!scale.folds(timed)) {
+                            val drag = Modifier.dragEvent(timed, scale, scroll, { landing = it }, ::drop)
+                            EventBlock(timed, gutter, width, store.settings.companion, drag, isMoving = landing?.timed?.occurrenceId == timed.occurrenceId) { screens.edit(timed.item, store) }
+                        }
+                    }
+                    landing?.let {
+                        Picked(scale, it.start..minOf(it.end, 1440), Modifier.padding(start = gutter, end = 12.dp), it.label, it.timed.item.shownTitle, "landing-time")
                     }
                     picked?.let { Picked(scale, it, Modifier.padding(start = gutter, end = 12.dp)) }
                     if (now != null) NowLine(scale, now)
@@ -242,6 +308,56 @@ private fun Banners(day: ProjectedDay, open: (CalendarItem) -> Unit) {
     HorizontalDivider(color = theme.border)
 }
 
+/**
+ * Holding, then dragging up or down. Positions are in the whole day, not just the part in view; `top`
+ * is where the touched element starts in it. Near the top or bottom edge the day scrolls along.
+ */
+private suspend fun PointerInputScope.detectHoldAndDrag(
+    scroll: ScrollState, scope: CoroutineScope, top: () -> Float,
+    change: (anchor: Float, y: Float, isDragged: Boolean) -> Unit, end: (isDone: Boolean) -> Unit,
+) {
+    var anchor = 0f
+    var finger = 0f // in the visible part, which moves over the day while scrolling
+    var isDragged = false
+    var edge: Job? = null
+    fun update() {
+        val y = finger + scroll.value
+        isDragged = isDragged || abs(y - anchor) > viewConfiguration.touchSlop
+        change(anchor, y, isDragged)
+    }
+    // How far into an edge, -1 to 1.
+    fun depth(): Float {
+        val zone = EDGE.toPx()
+        return ((minOf(0f, finger - zone) + maxOf(0f, finger - scroll.viewportSize + zone)) / zone).coerceIn(-1f, 1f)
+    }
+    fun finish(isDone: Boolean) {
+        edge?.cancel()
+        end(isDone)
+    }
+    detectDragGesturesAfterLongPress(
+        onDragStart = {
+            anchor = it.y + top()
+            finger = anchor - scroll.value
+            isDragged = false
+            update()
+        },
+        onDrag = { change, _ ->
+            finger = change.position.y + top() - scroll.value
+            update()
+            if (isDragged && depth() != 0f && edge?.isActive != true) {
+                edge = scope.launch {
+                    while (depth() != 0f) {
+                        withFrameNanos { }
+                        if (scroll.scrollBy(depth() * 5.dp.toPx()) != 0f) update()
+                    }
+                }
+            }
+        },
+        onDragCancel = { finish(false) },
+        onDragEnd = { finish(true) },
+    )
+}
+
 @Composable
 private fun HourGrid(scale: GridScale, gutter: Dp, now: Int?, scroll: ScrollState, pick: (IntRange?) -> Unit, add: (IntRange) -> Unit) {
     val theme = LocalTheme.current
@@ -259,54 +375,20 @@ private fun HourGrid(scale: GridScale, gutter: Dp, now: Int?, scroll: ScrollStat
             }
         }.pointerInput(Unit) {
             fun gridY(y: Float) = (y.toDp() - TOP).value.toDouble()
-            var anchor = 0f
-            var finger = 0f // in the visible part, which moves over the grid while scrolling
-            var isDragged = false
             var picked: IntRange? = null
-            var edge: Job? = null
-            fun update() {
-                val y = finger + scroll.value
-                isDragged = isDragged || abs(y - anchor) > viewConfiguration.touchSlop
-                val next = if (isDragged) current.span(gridY(anchor), gridY(y)) else current.holdSpan(gridY(anchor))
-                if (picked != null && next != picked) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-                picked = next
-                pick(next)
-            }
-            // Near the top or bottom edge the day keeps scrolling, to reach hours out of view; -1 to 1.
-            fun depth(): Float {
-                val zone = EDGE.toPx()
-                return ((minOf(0f, finger - zone) + maxOf(0f, finger - scroll.viewportSize + zone)) / zone).coerceIn(-1f, 1f)
-            }
-            fun finish() {
-                edge?.cancel()
-                picked = null
-                pick(null)
-            }
-            detectDragGesturesAfterLongPress(
-                onDragStart = {
-                    anchor = it.y
-                    finger = it.y - scroll.value
-                    isDragged = false
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    update()
+            detectHoldAndDrag(
+                scroll, scope, top = { 0f },
+                change = { anchor, y, isDragged ->
+                    val next = if (isDragged) current.span(gridY(anchor), gridY(y)) else current.holdSpan(gridY(anchor))
+                    if (next != picked) haptics.performHapticFeedback(if (picked == null) HapticFeedbackType.LongPress else HapticFeedbackType.SegmentFrequentTick)
+                    picked = next
+                    pick(next)
                 },
-                onDrag = { change, _ ->
-                    finger = change.position.y - scroll.value
-                    update()
-                    if (isDragged && depth() != 0f && edge?.isActive != true) {
-                        edge = scope.launch {
-                            while (depth() != 0f) {
-                                withFrameNanos { }
-                                if (scroll.scrollBy(depth() * 5.dp.toPx()) != 0f) update()
-                            }
-                        }
-                    }
-                },
-                onDragCancel = { finish() },
-                onDragEnd = {
+                end = { isDone ->
                     val chosen = picked
-                    finish()
-                    chosen?.let(choose)
+                    picked = null
+                    pick(null)
+                    if (isDone) chosen?.let(choose)
                 },
             )
         },
@@ -323,21 +405,59 @@ private fun HourGrid(scale: GridScale, gutter: Dp, now: Int?, scroll: ScrollStat
     }
 }
 
-/** The time being chosen for a new event. */
+/** Hold a card and drag to move it; hold its lower part to change when it ends. */
 @Composable
-private fun Picked(scale: GridScale, minutes: IntRange, modifier: Modifier) {
+private fun Modifier.dragEvent(timed: TimedItem, scale: GridScale, scroll: ScrollState, show: (Landing?) -> Unit, drop: (Landing) -> Unit): Modifier {
+    if (timed.readOnly || timed.busyOnly) return this
+    val current by rememberUpdatedState(timed to scale)
+    val dropped by rememberUpdatedState(drop)
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    return pointerInput(Unit) {
+        var landing: Landing? = null
+        var isResizing = false
+        fun top() = (TOP + current.first.coreSpan.topPx.dp).toPx()
+        detectHoldAndDrag(
+            scroll, scope, ::top,
+            change = { anchor, y, _ ->
+                val (event, grid) = current
+                if (landing == null) {
+                    val height = size.height.toDp().value
+                    isResizing = height >= 44 && (anchor - top()).toDp().value > height - minOf(24f, height / 3) && event.endsHere
+                }
+                val moved = (y - anchor).toDp().value
+                val next = if (isResizing) grid.resize(event, grid.y(event.endMin) + moved) else grid.move(event, grid.y(event.startMin) + moved)
+                if (next != landing) haptics.performHapticFeedback(if (landing == null) HapticFeedbackType.LongPress else HapticFeedbackType.SegmentFrequentTick)
+                landing = next
+                show(next)
+            },
+            end = { isDone ->
+                val chosen = landing
+                landing = null
+                show(null)
+                if (isDone) chosen?.let(dropped)
+            },
+        )
+    }
+}
+
+/** The time being chosen for a new event, or for one being dragged. */
+@Composable
+private fun Picked(scale: GridScale, minutes: IntRange, modifier: Modifier, label: String? = null, title: String? = null, tag: String = "picked-time") {
     val theme = LocalTheme.current
     val (from, to) = scale.y(minutes.first) to scale.y(minutes.last)
     val shape = RoundedCornerShape(8.dp)
-    fun clock(minute: Int) = "%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
     Box(
-        Modifier.offset(y = TOP + from.dp).then(modifier).fillMaxWidth().height((to - from).dp).testTag("picked-time")
+        Modifier.offset(y = TOP + from.dp).then(modifier).fillMaxWidth().height((to - from).dp).testTag(tag)
             .clip(shape).background(theme.surface.copy(alpha = 1f)).background(theme.gold.copy(alpha = 0.18f)).border(1.5.dp, theme.gold, shape),
     ) {
-        Text(
-            "${clock(minutes.first)}–${clock(minutes.last)} · ${durationText(minutes.last - minutes.first)}", Modifier.padding(horizontal = 10.dp),
-            style = ui(13, 600, theme.goldText).copy(lineHeight = ui(15).fontSize), maxLines = 1,
-        )
+        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = if (to - from >= 44) 4.dp else 0.dp)) {
+            Text(
+                label ?: "${clock(minutes.first)}–${clock(minutes.last)} · ${durationText(minutes.last - minutes.first)}",
+                style = ui(13, 600, theme.goldText).copy(lineHeight = ui(15).fontSize), maxLines = 1,
+            )
+            if (title != null) Text(title, style = ui(13, 500, theme.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -355,14 +475,14 @@ private fun Seam(quiet: QuietHours, modifier: Modifier, unfold: () -> Unit) {
 }
 
 @Composable
-private fun EventBlock(timed: TimedItem, gutter: Dp, width: Dp, companion: ZoneId?, open: () -> Unit) {
+private fun EventBlock(timed: TimedItem, gutter: Dp, width: Dp, companion: ZoneId?, drag: Modifier, isMoving: Boolean, open: () -> Unit) {
     val theme = LocalTheme.current
     val column = width / timed.columnCount.coerceAtLeast(1)
     fun at(span: LayoutSpan) = Modifier.offset(gutter + column * timed.columnIndex, TOP + span.topPx.dp).width(column - 3.dp)
     timed.prepWing?.let { Wing(it, "prep", theme.gold, theme.goldText, at(it)) }
     timed.travelWing?.let { Wing(it, "travel", theme.teal, theme.tealText, at(it)) }
     timed.recoveryWing?.let { Wing(it, "recovery", theme.blue, theme.blueText, at(it)) }
-    EventCard(timed, companion, at(timed.coreSpan).height(maxOf(timed.coreSpan.heightPx - 2, 18.0).dp), open)
+    EventCard(timed, companion, at(timed.coreSpan).alpha(if (isMoving) 0.35f else 1f).height(maxOf(timed.coreSpan.heightPx - 2, 18.0).dp), drag, open)
 }
 
 /** Prep, travel or recovery time, hatched like a margin around the event. */
@@ -382,11 +502,12 @@ private fun Wing(span: LayoutSpan, label: String, tint: Color, text: Color, modi
 }
 
 @Composable
-private fun EventCard(timed: TimedItem, companion: ZoneId?, modifier: Modifier, open: () -> Unit) {
+private fun EventCard(timed: TimedItem, companion: ZoneId?, modifier: Modifier, drag: Modifier, open: () -> Unit) {
     val theme = LocalTheme.current
     val accent = theme.accent(timed)
     val item = timed.item
     val height = timed.coreSpan.heightPx
+    val hasGrip = height >= 46 && !timed.readOnly && !timed.busyOnly && timed.endsHere
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val shape = RoundedCornerShape(8.dp)
     val title = if (timed.busyOnly) "Busy" else item.shownTitle
@@ -400,7 +521,14 @@ private fun EventCard(timed: TimedItem, companion: ZoneId?, modifier: Modifier, 
         modifier.alpha(if (item.isCompleted) 0.6f else 1f).clip(shape).background(theme.surface)
             .background(accent.copy(alpha = if (theme.isDark) 0.20f else 0.14f))
             .then(if (timed.hasCoreConflict) Modifier.border(1.5.dp, theme.coral, shape) else Modifier)
-            .clickable(enabled = !timed.busyOnly, onClick = open)
+            // The drag comes last, so it is asked first and a hold does not also count as a tap.
+            .clickable(enabled = !timed.busyOnly, onClick = open).then(drag)
+            .drawWithContent {
+                drawContent()
+                if (!hasGrip) return@drawWithContent
+                val grip = Size(22.dp.toPx(), 2.dp.toPx())
+                drawRoundRect(theme.textTertiary.copy(alpha = 0.7f), Offset((size.width - grip.width) / 2, size.height - 5.dp.toPx()), grip, CornerRadius(grip.height))
+            }
             .clearAndSetSemantics {
                 contentDescription = spoken
                 testTag = "event-card"
