@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 use jiff::tz::TimeZone;
@@ -7,14 +7,15 @@ use serde::{Deserialize, Serialize};
 use tokizora_core::{
     Buffers, CalendarItem, ChecklistItem, EnginePreferences, ImportSource, ItemKind, Layer,
     LayerSharing, LayerSubscription, PendingSyncOperation, RecurrenceTzMode, SyncOperationKind,
-    SyncState, TimeMode, TokizoraEngine,
+    SyncState, TimeMode, TokizoraEngine, TravelPlan, TravelSettings,
 };
 
 use crate::error::IpcError;
 
 const MIGRATION_0001: &str = include_str!("../migrations/0001_local.sql");
 const MIGRATION_0002: &str = include_str!("../migrations/0002_layers_prefs.sql");
-pub const CURRENT_SCHEMA_VERSION: i64 = 2;
+const MIGRATION_0003: &str = include_str!("../migrations/0003_travel.sql");
+pub const CURRENT_SCHEMA_VERSION: i64 = 3;
 pub const MAX_SECONDARY_TIMEZONES: usize = 3;
 pub const DEFAULT_VIEW_TZ: &str = "America/Los_Angeles";
 
@@ -92,6 +93,13 @@ fn configure_and_migrate(conn: &mut Connection) -> Result<(), IpcError> {
         let tx = conn.transaction()?;
         tx.execute_batch(MIGRATION_0002)?;
         tx.pragma_update(None, "user_version", 2)?;
+        tx.commit()?;
+    }
+    if user_version < 3 {
+        // Additive: travel sidecar table only; no existing row is touched.
+        let tx = conn.transaction()?;
+        tx.execute_batch(MIGRATION_0003)?;
+        tx.pragma_update(None, "user_version", 3)?;
         tx.commit()?;
     }
     Ok(())
@@ -328,8 +336,65 @@ pub fn load_engine_preferences(conn: &Connection) -> Result<EnginePreferences, I
     }
 }
 
+/// Loads the personal auto-travel settings (defaults when never written).
+pub fn load_travel_settings(conn: &Connection) -> Result<TravelSettings, IpcError> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value FROM meta WHERE key = 'travel_settings'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match raw {
+        Some(json) => Ok(serde_json::from_str(&json)?),
+        None => Ok(TravelSettings::default()),
+    }
+}
+
+/// Loads per-item travel plans keyed by item id.
+pub fn load_travel_plans(conn: &Connection) -> Result<BTreeMap<String, TravelPlan>, IpcError> {
+    let mut stmt = conn.prepare("SELECT item_id, plan FROM travel_plans ORDER BY item_id")?;
+    let rows = stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
+    let mut plans = BTreeMap::new();
+    for row in rows {
+        let (id, json) = row?;
+        plans.insert(id, serde_json::from_str(&json)?);
+    }
+    Ok(plans)
+}
+
+/// Rewrites the (small) travel sidecar from the engine. Never touches items or the outbox.
+fn persist_travel_tx(tx: &Transaction<'_>, engine: &TokizoraEngine, now_ms: i64) -> Result<(), IpcError> {
+    tx.execute("DELETE FROM travel_plans", [])?;
+    for (id, plan) in engine.travel_plans() {
+        tx.execute(
+            "INSERT INTO travel_plans (item_id, plan, updated_at_ms) VALUES (?1, ?2, ?3)",
+            params![id, serde_json::to_string(plan)?, now_ms],
+        )?;
+    }
+    if engine.travel_settings().is_default() {
+        tx.execute("DELETE FROM meta WHERE key = 'travel_settings'", [])?;
+    } else {
+        tx.execute(
+            "INSERT INTO meta (key, value) VALUES ('travel_settings', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![serde_json::to_string(engine.travel_settings())?],
+        )?;
+    }
+    Ok(())
+}
+
+/// Persists only the travel sidecar (used for travel-only mutations).
+pub fn persist_travel(conn: &mut Connection, engine: &TokizoraEngine, now_ms: i64) -> Result<(), IpcError> {
+    let tx = conn.transaction()?;
+    persist_travel_tx(&tx, engine, now_ms)?;
+    tx.commit()?;
+    Ok(())
+}
+
 /// Rewrites the (small) layers table and engine preferences from the engine's stored state.
 fn persist_layers_and_prefs(tx: &Transaction<'_>, engine: &TokizoraEngine) -> Result<(), IpcError> {
+    persist_travel_tx(tx, engine, 0)?;
     tx.execute("DELETE FROM layers", [])?;
     for (pos, layer) in engine.stored_layers().iter().enumerate() {
         let sharing_json = match &layer.sharing {
