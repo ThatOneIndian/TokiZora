@@ -436,6 +436,7 @@ pub(crate) fn reason_for(
 }
 
 /// Public planner: requests the host should perform now.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn plan_requests(
     items: &[CalendarItem],
     settings: &TravelSettings,
