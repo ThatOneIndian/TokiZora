@@ -53,6 +53,8 @@ export type TravelRunReason =
   | 'interval'
   | 'visible'
   | 'retry'
+  /** After Undo/Redo: re-plan, but never overwrite a restored estimate that is only `stale`. */
+  | 'history'
   | 'user';
 
 export interface TravelRunnerTimers {
@@ -132,7 +134,9 @@ export class TravelRunner {
   private generation = 0;
   private inFlight: Promise<TravelRunSummary> | null = null;
   private queued = false;
+  private queuedReason: TravelRunReason = 'revision';
   private inFlightHistory = false;
+  private inFlightForce: string | undefined;
   private started = false;
   private disposed = false;
   private intervalHandle: unknown = null;
@@ -203,6 +207,12 @@ export class TravelRunner {
       return Promise.resolve(emptySummary(false));
     }
     if (this.inFlight && reason !== 'view') {
+      // Queued runs keep the history filter only if every queued request asked for it.
+      if (!this.queued) {
+        this.queuedReason = reason;
+      } else if (reason !== 'history') {
+        this.queuedReason = reason;
+      }
       this.queued = true;
       return this.inFlight;
     }
@@ -225,13 +235,16 @@ export class TravelRunner {
     forceItemId?: string,
   ): Promise<TravelRunSummary> {
     // A superseded user-initiated run hands its "undoable" intent to its replacement.
-    const history = recordHistory || (this.inFlight !== null && this.inFlightHistory);
-    recordHistory = history;
+    const handedOn = this.inFlight !== null && this.inFlightHistory;
+    recordHistory = recordHistory || handedOn;
+    // The force of a superseded user Refresh travels with its undoable intent.
+    forceItemId = forceItemId ?? (handedOn ? this.inFlightForce : undefined);
     this.controller?.abort();
     const controller = new AbortController();
     this.controller = controller;
     const gen = (this.generation += 1);
     this.inFlightHistory = recordHistory;
+    this.inFlightForce = forceItemId;
     this.clearRetry();
     this.queued = false;
     this.setState({ status: 'running' });
@@ -243,9 +256,11 @@ export class TravelRunner {
           if (this.controller === controller) {
             this.controller = null;
           }
+          this.inFlightHistory = false;
+          this.inFlightForce = undefined;
           if (this.queued && !this.disposed) {
             this.queued = false;
-            void this.execute(false, 'revision');
+            void this.execute(false, this.queuedReason);
           }
         }
       },
@@ -271,16 +286,20 @@ export class TravelRunner {
 
   private async runOnce(
     recordHistory: boolean,
-    _reason: TravelRunReason,
+    reason: TravelRunReason,
     controller: AbortController,
     gen: number,
     forceItemId?: string,
   ): Promise<TravelRunSummary> {
     const summary = emptySummary(false);
     try {
-      const requests = await this.plan(forceItemId);
+      let requests = await this.plan(forceItemId);
       if (this.superseded(gen, controller)) {
         return emptySummary(true);
+      }
+      if (reason === 'history') {
+        // Undo/Redo restored a coherent estimate; only fill gaps and fix changed inputs.
+        requests = requests.filter((r) => r.reason !== 'stale');
       }
       summary.requested = requests.length;
 

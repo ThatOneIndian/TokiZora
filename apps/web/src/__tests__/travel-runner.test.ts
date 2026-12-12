@@ -601,6 +601,139 @@ describe('TravelRunner Refresh (force) and Undo', () => {
   });
 });
 
+describe('TravelRunner after Undo/Redo (history runs)', () => {
+  it('Undo of an event move still re-plans: the changed fingerprint is fetched, not left out of date', async () => {
+    const t = await engine();
+    const provider = new MockTravelProvider({ now: () => NOW });
+    const { runner } = makeRunner(t, provider);
+    await runner.requestRun('load');
+    await t.applyCommand({ kind: 'bulkShift', itemIds: ['b'], deltaMin: 30 }, 3000);
+    await runner.requestRun('revision');
+    const shifted = (await t.getTravelState()).plans.b.estimate!.inputFingerprint;
+    await t.undo(3100); // the event goes back; the stored estimate is for the shifted time
+    provider.calls.length = 0;
+
+    const summary = await runner.requestRun('history');
+    expect(summary).toMatchObject({ requested: 1, accepted: ['b'] });
+    expect(provider.calls[0][0].reason).toBe('inputsChanged');
+    expect((await t.getTravelState()).plans.b.estimate!.inputFingerprint).not.toBe(shifted);
+    runner.stop();
+  });
+
+  it('Redo of an enable (plan restored without an estimate) is filled in by a history run', async () => {
+    const t = await engine(SETTINGS, ['a']);
+    const provider = new MockTravelProvider({ now: () => NOW });
+    const { runner } = makeRunner(t, provider);
+    await t.applyCommand({ kind: 'setTravelPlan', itemId: 'b', plan: PLAN }, 3000);
+    await runner.requestRun('load');
+    expect((await t.getTravelState()).plans.b.estimate).toBeTruthy();
+    await t.undo(3100); // removes the plan for b
+    await t.redo(3200); // brings the plan back with NO estimate
+    expect((await t.getTravelState()).plans.b.estimate).toBeFalsy();
+
+    const summary = await runner.requestRun('history');
+    expect(summary.accepted).toEqual(['b']);
+    expect((await t.getTravelState()).plans.b.estimate).toBeTruthy();
+    runner.stop();
+  });
+
+  it('a history run does not overwrite a restored estimate whose only reason is stale (Undo of Refresh sticks)', async () => {
+    const t = await engine();
+    const clock = fakeClock();
+    const provider = new MockTravelProvider({ now: clock.now });
+    const { runner } = makeRunner(t, provider, clock);
+    await runner.requestRun('load');
+    const before = (await t.getTravelState()).plans.b.estimate!;
+    await clock.advance(25 * 3_600_000); // the first estimate is now older than 24 h
+    const refreshed = await runner.refreshNow({ forceItemId: 'b' });
+    expect(refreshed.accepted).toContain('b');
+    expect((await t.undo(9000))?.undoLabel).toBe('Refresh travel times');
+    expect((await t.getTravelState()).plans.b.estimate).toEqual(before);
+    provider.calls.length = 0;
+
+    const history = await runner.requestRun('history');
+    expect(history).toMatchObject({ requested: 0, sentToProvider: 0 });
+    expect((await t.getTravelState()).plans.b.estimate).toEqual(before);
+    // The same state under an ordinary revision run is stale and would be re-fetched.
+    const normal = await runner.requestRun('revision');
+    expect(normal.requested).toBeGreaterThan(0);
+    runner.stop();
+  });
+
+  it('the history reason survives being queued behind an in-flight run', async () => {
+    const stale: TravelRequest = {
+      itemId: 'x',
+      destination: 'Cafe',
+      originAddress: 'Home',
+      originLabel: 'From home',
+      mode: 'transit',
+      arriveByUtc: '2026-04-10T19:00:00Z',
+      inputFingerprint: 'fp',
+      reason: 'stale',
+    };
+    const transport = {
+      planTravelRequests: async () => [stale],
+      applyTravelEstimates: async (estimates: TravelEstimate[]) => ({
+        accepted: estimates.map((e) => e.itemId),
+        rejected: [],
+        mutation: {} as never,
+      }),
+    } as unknown as AsyncCoreBridgeTransport;
+    for (const [queuedReason, expectedCalls] of [
+      ['history', 1],
+      ['revision', 2],
+    ] as const) {
+      const clock = fakeClock();
+      const slow = new MockTravelProvider({
+        latencyMs: 100,
+        now: clock.now,
+        setTimer: clock.timers.setTimeout,
+        clearTimer: clock.timers.clearTimeout,
+      });
+      const { runner } = makeRunner(transport, slow, clock);
+      const first = runner.refreshNow();
+      await flush();
+      void runner.requestRun(queuedReason);
+      await clock.advance(100);
+      await first;
+      await flush();
+      await clock.advance(100);
+      await flush();
+      expect(slow.calls).toHaveLength(expectedCalls);
+      runner.stop();
+    }
+  });
+
+  it('a user Refresh superseded by a view change still forces the fresh estimate', async () => {
+    const t = await engine();
+    const clock = fakeClock();
+    const slow = new MockTravelProvider({
+      latencyMs: 300,
+      now: clock.now,
+      setTimer: clock.timers.setTimeout,
+      clearTimer: clock.timers.clearTimeout,
+    });
+    const { runner, applied } = makeRunner(t, slow, clock);
+    const load = runner.requestRun('load');
+    await flush();
+    await clock.advance(300);
+    await load;
+    slow.calls.length = 0;
+    applied.length = 0;
+
+    void runner.refreshNow({ forceItemId: 'b' });
+    await flush();
+    const next = runner.requestRun('view');
+    await flush();
+    await clock.advance(300);
+    const summary = await next;
+    expect(summary).toMatchObject({ requested: 1, accepted: ['b'] });
+    expect(slow.calls.at(-1)?.[0]).toMatchObject({ itemId: 'b', reason: 'stale' });
+    expect(applied.at(-1)?.recordHistory).toBe(true);
+    runner.stop();
+  });
+});
+
 describe('TravelRunner dedupe (stubbed transport)', () => {
   it('sends one provider request per fingerprint and fans answers back out to every item', async () => {
     const mk = (itemId: string, fp: string): TravelRequest => ({

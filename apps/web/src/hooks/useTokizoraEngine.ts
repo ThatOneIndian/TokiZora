@@ -534,8 +534,8 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     viewTz: preferences.viewTz,
   };
   const travelEnabled = travelState.settings.enabled;
-  /** Undo/redo restores a coherent estimate: do not immediately re-plan over it. */
-  const skipTravelReplanRef = useRef(false);
+  /** Undo/redo restores a coherent estimate: re-plan, but never overwrite it for staleness alone. */
+  const travelHistoryReplanRef = useRef(false);
   /** Serializes travel writes (read-merge-write) so quick blur + toggle never lose one. */
   const travelWriteChainRef = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -593,13 +593,13 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
 
   // Edits (moved events, new locations, undo/redo) may change fingerprints: re-plan, debounced.
   useEffect(() => {
-    const skip = skipTravelReplanRef.current;
-    skipTravelReplanRef.current = false;
-    if (loading || !travelEnabled || skip) {
+    const fromHistory = travelHistoryReplanRef.current;
+    travelHistoryReplanRef.current = false;
+    if (loading || !travelEnabled) {
       return;
     }
     const timer = setTimeout(() => {
-      void travelRunnerRef.current?.requestRun('revision');
+      void travelRunnerRef.current?.requestRun(fromHistory ? 'history' : 'revision');
     }, 200);
     return () => clearTimeout(timer);
   }, [loading, travelEnabled, revision]);
@@ -1019,7 +1019,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     return guarded(async () => {
       const res = await transport.undo(Date.now());
       if (res) {
-        skipTravelReplanRef.current = true;
+        travelHistoryReplanRef.current = true;
         setRevision((r) => r + 1);
         setImportReport(null);
         setActiveToast({
@@ -1042,7 +1042,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     return guarded(async () => {
       const res = await transport.redo(Date.now());
       if (res) {
-        skipTravelReplanRef.current = true;
+        travelHistoryReplanRef.current = true;
         setRevision((r) => r + 1);
         pushToastFromMutation(res);
       }
