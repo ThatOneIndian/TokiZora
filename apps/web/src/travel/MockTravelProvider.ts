@@ -16,7 +16,7 @@ export function stableHash(input: string): number {
 
 /** `base + perUnit * d` minutes for a pair "distance" d in 1..30. */
 const MODE_CURVE: Record<TravelMode, { base: number; perUnit: number }> = {
-  driving: { base: 4, perUnit: 1.5 },
+  driving: { base: 3, perUnit: 1.2 },
   cycling: { base: 3, perUnit: 3 },
   transit: { base: 10, perUnit: 3.5 },
   walking: { base: 8, perUnit: 12 },

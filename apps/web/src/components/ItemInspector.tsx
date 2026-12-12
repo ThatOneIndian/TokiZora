@@ -1066,14 +1066,24 @@ export function ItemInspector({
                     {buf.key === 'travelMin' && autoTravelOn ? (
                       <View style={styles.stepperGroup} testID="travel-manual-readonly">
                         <Text
-                          accessibilityLabel={`Travel buffer is automatic, ${travel?.auto?.minutes ?? draft.buffers.travelMin} minutes`}
+                          testID="travel-manual-value"
+                          accessibilityLabel={
+                            travel?.auto
+                              ? `Travel buffer is automatic, ${travel.auto.minutes} minutes`
+                              : `Travel buffer is ${draft.buffers.travelMin} minutes (manual until an estimate arrives)`
+                          }
                           style={[
                             styles.bufferValue,
                             typography.tabularNumsStyle,
-                            { fontFamily: typography.uiFont, color: tokens.goldText },
+                            {
+                              fontFamily: typography.uiFont,
+                              color: travel?.auto ? tokens.goldText : tokens.textSecondary,
+                            },
                           ]}
                         >
-                          ✦ auto {travel?.auto ? `${travel.auto.minutes}m` : '…'}
+                          {travel?.auto
+                            ? `✦ auto ${travel.auto.minutes}m`
+                            : `${draft.buffers.travelMin}m`}
                         </Text>
                       </View>
                     ) : (

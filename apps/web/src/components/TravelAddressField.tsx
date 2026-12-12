@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { webViewStyle } from '../utils/webStyle';
@@ -25,17 +25,39 @@ export function TravelAddressField({
   const { tokens, typography } = useTheme();
   const [text, setText] = useState(value ?? '');
 
+  /** Last value we committed or received, so blur + unmount never commit the same text twice. */
+  const committed = useRef<string | null>(value ?? null);
+
   useEffect(() => {
     setText(value ?? '');
+    committed.current = value ?? null;
   }, [value]);
 
   const commit = (): void => {
     const trimmed = text.trim();
     const next = trimmed.length > 0 ? trimmed : null;
-    if (next !== (value ?? null)) {
+    if (next !== committed.current) {
+      committed.current = next;
       onCommit(next);
     }
   };
+
+  // Closing the sheet (Escape, close button, backdrop) unmounts the field before a blur is
+  // guaranteed to fire: flush what was typed so it is never lost.
+  const latest = useRef({ text, onCommit });
+  latest.current = { text, onCommit };
+  useEffect(
+    () => () => {
+      const { text: t, onCommit: commitLatest } = latest.current;
+      const trimmed = t.trim();
+      const next = trimmed.length > 0 ? trimmed : null;
+      if (next !== committed.current) {
+        committed.current = next;
+        commitLatest(next);
+      }
+    },
+    [],
+  );
 
   return (
     <View style={styles.field}>

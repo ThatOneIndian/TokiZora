@@ -24,7 +24,7 @@ export interface InspectorTravel {
   auto: TravelAuto | null;
   runner: TravelRunnerState;
   onSetPlan: (planKey: string, plan: TravelPlan | null) => void;
-  onRefresh: () => void;
+  onRefresh: (planKey: string) => void;
 }
 
 export interface TravelInspectorSectionProps {
@@ -58,6 +58,8 @@ export function TravelInspectorSection({
   const noOrigin = on && runner.noOriginItemIds.includes(planKey);
   const missingHome =
     noOrigin && (plan?.origin.kind === 'auto' || plan?.origin.kind === 'home');
+  const missingWork = noOrigin && plan?.origin.kind === 'work';
+  const missingCustom = noOrigin && plan?.origin.kind === 'custom';
 
   // "Custom" stays selected while the address is still being typed.
   const [customPicked, setCustomPicked] = useState(plan?.origin.kind === 'custom');
@@ -100,6 +102,18 @@ export function TravelInspectorSection({
         text: 'Add a home address in Settings to plan travel from home.',
         color: tokens.goldText,
         testID: 'travel-hint-home',
+      };
+    } else if (missingWork) {
+      status = {
+        text: 'Add a work address in Settings to plan travel from work.',
+        color: tokens.goldText,
+        testID: 'travel-hint-work',
+      };
+    } else if (missingCustom) {
+      status = {
+        text: 'Add a starting address to plan this trip.',
+        color: tokens.goldText,
+        testID: 'travel-hint-custom',
       };
     } else if (auto) {
       status = {
@@ -247,7 +261,7 @@ export function TravelInspectorSection({
             accessibilityRole="button"
             accessibilityLabel="Refresh travel estimate"
             disabled={!hasLocation}
-            onPress={travel.onRefresh}
+            onPress={() => travel.onRefresh(planKey)}
             style={[
               styles.refresh,
               webViewStyle({ cursor: hasLocation ? 'pointer' : 'not-allowed' }),

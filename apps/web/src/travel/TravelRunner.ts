@@ -210,11 +210,11 @@ export class TravelRunner {
   }
 
   /** User pressed Refresh, or travel was just enabled: the apply is one undoable step. */
-  refreshNow(): Promise<TravelRunSummary> {
+  refreshNow(options: { forceItemId?: string } = {}): Promise<TravelRunSummary> {
     if (this.disposed) {
       return Promise.resolve(emptySummary(true));
     }
-    return this.execute(true, 'user');
+    return this.execute(true, 'user', options.forceItemId);
   }
 
   // ---- internals ---------------------------------------------------------------------------
@@ -222,6 +222,7 @@ export class TravelRunner {
   private execute(
     recordHistory: boolean,
     reason: TravelRunReason,
+    forceItemId?: string,
   ): Promise<TravelRunSummary> {
     // A superseded user-initiated run hands its "undoable" intent to its replacement.
     const history = recordHistory || (this.inFlight !== null && this.inFlightHistory);
@@ -235,7 +236,7 @@ export class TravelRunner {
     this.queued = false;
     this.setState({ status: 'running' });
 
-    const promise = this.runOnce(recordHistory, reason, controller, gen).finally(
+    const promise = this.runOnce(recordHistory, reason, controller, gen, forceItemId).finally(
       () => {
         if (this.inFlight === promise) {
           this.inFlight = null;
@@ -257,13 +258,14 @@ export class TravelRunner {
     return this.disposed || gen !== this.generation || controller.signal.aborted;
   }
 
-  private async plan(): Promise<TravelRequest[]> {
+  private async plan(forceItemId?: string): Promise<TravelRequest[]> {
     const range = this.getRange();
     return this.transport.planTravelRequests(
       range.startDate,
       range.endDate,
       range.viewTz,
       this.now(),
+      forceItemId,
     );
   }
 
@@ -272,10 +274,11 @@ export class TravelRunner {
     _reason: TravelRunReason,
     controller: AbortController,
     gen: number,
+    forceItemId?: string,
   ): Promise<TravelRunSummary> {
     const summary = emptySummary(false);
     try {
-      const requests = await this.plan();
+      const requests = await this.plan(forceItemId);
       if (this.superseded(gen, controller)) {
         return emptySummary(true);
       }
@@ -312,6 +315,7 @@ export class TravelRunner {
             recordHistory,
             controller,
             gen,
+            forceItemId,
           );
           if (!result) {
             return emptySummary(true);
@@ -347,6 +351,7 @@ export class TravelRunner {
     recordHistory: boolean,
     controller: AbortController,
     gen: number,
+    forceItemId?: string,
   ): Promise<ApplyOutcome | null> {
     try {
       return await this.transport.applyTravelEstimates(
@@ -359,7 +364,7 @@ export class TravelRunner {
         throw err;
       }
     }
-    const fresh = await this.plan();
+    const fresh = await this.plan(forceItemId);
     if (this.superseded(gen, controller)) {
       return null;
     }

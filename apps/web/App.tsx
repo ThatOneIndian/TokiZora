@@ -318,7 +318,7 @@ function TokizoraBoundView({
       auto,
       runner: engine.travel.runner,
       onSetPlan: (key, plan) => void engine.travel.setPlan(key, plan),
-      onRefresh: () => void engine.travel.refresh(),
+      onRefresh: (key) => void engine.travel.refresh(key),
     };
   }, [inspector, engine.travel, engine.projectedRange]);
 

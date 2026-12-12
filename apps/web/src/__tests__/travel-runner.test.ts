@@ -186,6 +186,20 @@ describe('MockTravelProvider', () => {
     }
   });
 
+  it('never ties adjacent modes, including the smallest distance (driving vs cycling regression)', () => {
+    let sawSmallest = false;
+    for (let i = 0; i < 5000; i += 1) {
+      const origin = `o${i}`;
+      const dest = `d${(i * 31) % 997}`;
+      const m = MODES.map((mode) => mockTravelMinutes(origin, dest, mode));
+      if (m[3] <= 5) sawSmallest = true;
+      expect(m[0]).toBeGreaterThan(m[1]);
+      expect(m[1]).toBeGreaterThan(m[2]);
+      expect(m[2]).toBeGreaterThan(m[3]);
+    }
+    expect(sawSmallest).toBe(true);
+  });
+
   it('answers every originated request, skips null origins, and never touches the network', async () => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = (() => {
@@ -536,6 +550,54 @@ describe('TravelRunner against the real WASM engine', () => {
     runner.stop();
     await clock.advance(60 * 60_000);
     expect(plans).toHaveLength(3);
+  });
+});
+
+describe('TravelRunner Refresh (force) and Undo', () => {
+  it('Refresh re-requests only the forced plan even while fresh, as one undoable step; Undo sticks', async () => {
+    const t = await engine();
+    const calls = spyApply(t);
+    const provider = new MockTravelProvider({ now: () => NOW });
+    let bump = 0; // live traffic changed: the refreshed answer differs from the first
+    const traffic: TravelTimeProvider = {
+      id: 'mock',
+      estimate: async (r, sig) =>
+        (await provider.estimate(r, sig)).map((e) => ({ ...e, minutes: e.minutes + bump })),
+    };
+    const { runner } = makeRunner(t, traffic);
+    await runner.requestRun('load');
+    const before = (await t.getTravelState()).plans.b.estimate!;
+    provider.calls.length = 0;
+    bump = 7;
+
+    // Fresh: a normal run asks for nothing; a forced run asks for exactly one plan key.
+    expect(await runner.requestRun('revision')).toMatchObject({ requested: 0 });
+    const forced = await runner.refreshNow({ forceItemId: 'b' });
+    expect(forced).toMatchObject({ requested: 1, sentToProvider: 1, accepted: ['b'] });
+    expect(provider.calls[0].map((r) => r.itemId)).toEqual(['b']);
+    expect(provider.calls[0][0].reason).toBe('stale');
+    expect(calls[calls.length - 1].recordHistory).toBe(true);
+
+    // Undo drops only the refresh and restores the earlier, still fresh estimate...
+    const undone = await t.undo(7000);
+    expect(undone?.undoLabel).toBe('Refresh travel times');
+    expect((await t.getTravelState()).plans.b.estimate).toEqual(before);
+    // ...and the next background plan does not fetch it again.
+    provider.calls.length = 0;
+    expect(await runner.requestRun('revision')).toMatchObject({ requested: 0, sentToProvider: 0 });
+    expect(provider.calls).toHaveLength(0);
+    runner.stop();
+  });
+
+  it('enabling travel and plan changes need no history of their own: background runs never add Undo steps', async () => {
+    const t = await engine();
+    const { runner } = makeRunner(t, new MockTravelProvider({ now: () => NOW }));
+    await runner.requestRun('load');
+    // One Undo removes the last user step (the plan) outright; no estimate-only step sits above it.
+    const undone = await t.undo(8000);
+    expect(undone?.undoLabel).not.toBe('Refresh travel times');
+    expect((await t.getTravelState()).plans.b).toBeUndefined();
+    runner.stop();
   });
 });
 

@@ -131,8 +131,8 @@ export interface TravelController {
     planKey: string,
     plan: TravelPlan | null,
   ) => Promise<EngineMutationResult | null>;
-  /** User Refresh: re-plans now and applies as one undoable step. */
-  refresh: () => Promise<void>;
+  /** User Refresh of one plan key: re-requested even when fresh; one undoable step. */
+  refresh: (planKey: string) => Promise<void>;
 }
 
 export type { TravelMode };
@@ -534,6 +534,10 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     viewTz: preferences.viewTz,
   };
   const travelEnabled = travelState.settings.enabled;
+  /** Undo/redo restores a coherent estimate: do not immediately re-plan over it. */
+  const skipTravelReplanRef = useRef(false);
+  /** Serializes travel writes (read-merge-write) so quick blur + toggle never lose one. */
+  const travelWriteChainRef = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     const transport = transportRef.current;
@@ -589,7 +593,9 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
 
   // Edits (moved events, new locations, undo/redo) may change fingerprints: re-plan, debounced.
   useEffect(() => {
-    if (loading || !travelEnabled) {
+    const skip = skipTravelReplanRef.current;
+    skipTravelReplanRef.current = false;
+    if (loading || !travelEnabled || skip) {
       return;
     }
     const timer = setTimeout(() => {
@@ -1013,6 +1019,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     return guarded(async () => {
       const res = await transport.undo(Date.now());
       if (res) {
+        skipTravelReplanRef.current = true;
         setRevision((r) => r + 1);
         setImportReport(null);
         setActiveToast({
@@ -1035,6 +1042,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     return guarded(async () => {
       const res = await transport.redo(Date.now());
       if (res) {
+        skipTravelReplanRef.current = true;
         setRevision((r) => r + 1);
         pushToastFromMutation(res);
       }
@@ -1216,24 +1224,26 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       if (!transport) {
         return null;
       }
-      return guarded(async () => {
-        const current = (await transport.getTravelState()).settings;
-        const next: TravelSettings = { ...current, ...patch };
-        if (JSON.stringify(next) === JSON.stringify(current)) {
-          return null;
-        }
-        const res = await transport.applyCommand(
-          { kind: 'setTravelSettings', settings: next },
-          Date.now(),
-        );
-        setRevision((r) => r + 1);
-        pushToastFromMutation(res);
-        if (next.enabled) {
-          // First enable (or a changed address/mode): fetch now, as one undoable step.
-          void travelRunnerRef.current?.refreshNow();
-        }
-        return res;
-      });
+      // Enabling / changing mode or address is ONE undoable step (the settings command); the
+      // lookups that follow are background (recordHistory:false) via the re-plan effects.
+      const run = () =>
+        guarded(async () => {
+          const current = (await transport.getTravelState()).settings;
+          const next: TravelSettings = { ...current, ...patch };
+          if (JSON.stringify(next) === JSON.stringify(current)) {
+            return null;
+          }
+          const res = await transport.applyCommand(
+            { kind: 'setTravelSettings', settings: next },
+            Date.now(),
+          );
+          setRevision((r) => r + 1);
+          pushToastFromMutation(res);
+          return res;
+        });
+      const result = travelWriteChainRef.current.then(run, run);
+      travelWriteChainRef.current = result.catch(() => undefined);
+      return result;
     },
     [guarded, pushToastFromMutation],
   );
@@ -1247,24 +1257,27 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       if (!transport) {
         return null;
       }
-      return guarded(async () => {
-        const res = await transport.applyCommand(
-          { kind: 'setTravelPlan', itemId: planKey, plan },
-          Date.now(),
-        );
-        setRevision((r) => r + 1);
-        pushToastFromMutation(res);
-        if (plan) {
-          void travelRunnerRef.current?.refreshNow();
-        }
-        return res;
-      });
+      const run = () =>
+        guarded(async () => {
+          const res = await transport.applyCommand(
+            { kind: 'setTravelPlan', itemId: planKey, plan },
+            Date.now(),
+          );
+          setRevision((r) => r + 1);
+          pushToastFromMutation(res);
+          return res;
+        });
+      const result = travelWriteChainRef.current.then(run, run);
+      travelWriteChainRef.current = result.catch(() => undefined);
+      return result;
     },
     [guarded, pushToastFromMutation],
   );
 
-  const refreshTravel = useCallback(async (): Promise<void> => {
-    await travelRunnerRef.current?.refreshNow();
+  const refreshTravel = useCallback(async (planKey: string): Promise<void> => {
+    // Wait for any queued travel write so Refresh sees the latest plan, then force this plan.
+    await travelWriteChainRef.current;
+    await travelRunnerRef.current?.refreshNow({ forceItemId: planKey });
   }, []);
 
   const travel = useMemo<TravelController>(
