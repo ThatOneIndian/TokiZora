@@ -15,6 +15,10 @@ import type {
   ProjectedDay,
   ProjectedRange,
   QuietHoursConfig,
+  TravelApplyResult,
+  TravelEstimate,
+  TravelRequest,
+  TravelState,
   TokizoraWasmError,
 } from '../wasm/tokizora_wasm';
 import { createDemoSeed } from '../data/seed';
@@ -222,6 +226,36 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
 
   getEnginePreferences(): Promise<EnginePreferences> {
     return this.call<EnginePreferences>('tokizora_get_engine_preferences');
+  }
+
+  getTravelState(): Promise<TravelState> {
+    return this.call<TravelState>('tokizora_get_travel_state');
+  }
+
+  planTravelRequests(
+    startDate: string,
+    endDate: string,
+    viewTz: string,
+    nowMs?: number,
+  ): Promise<TravelRequest[]> {
+    return this.call<TravelRequest[]>('tokizora_plan_travel_requests', {
+      startDate,
+      endDate,
+      viewTz,
+      nowMs: nowMs ?? null,
+    });
+  }
+
+  applyTravelEstimates(
+    estimates: TravelEstimate[],
+    recordHistory?: boolean,
+    nowMs?: number,
+  ): Promise<TravelApplyResult> {
+    return this.call<TravelApplyResult>('tokizora_apply_travel_estimates', {
+      estimates,
+      recordHistory: recordHistory ?? false,
+      nowMs: nowMs ?? null,
+    });
   }
 
   listItems(): Promise<CalendarItem[]> {

@@ -203,6 +203,8 @@ export interface ProjectedTimedItem {
     readOnly?: boolean;
     /** Untitled busy block from a free_busy layer. */
     busyOnly?: boolean;
+    /** Set when the effective travel buffer comes from a personal auto estimate. */
+    travelAuto?: TravelAuto | null;
 }
 
 export interface ProjectedDay {
@@ -255,7 +257,78 @@ export type Command =
 | { kind: 'setPreferences'; preferences: EnginePreferences }
 | { kind: 'upsertLayer'; layer: Layer }
 | { kind: 'deleteLayer'; layerId: string; cascade?: boolean }
-| { kind: 'setLayerSubscription'; layerId: string; subscription: LayerSubscription };
+| { kind: 'setLayerSubscription'; layerId: string; subscription: LayerSubscription }
+| { kind: 'setTravelSettings'; settings: TravelSettings }
+| { kind: 'setTravelPlan'; itemId: string; plan: TravelPlan | null };
+
+export type TravelMode = 'driving' | 'transit' | 'walking' | 'cycling';
+
+export interface TravelSettings {
+    enabled: boolean;
+    defaultMode: TravelMode;
+    homeAddress: string | null;
+    workAddress: string | null;
+}
+
+export type TravelOrigin =
+| { kind: 'auto' }
+| { kind: 'home' }
+| { kind: 'work' }
+| { kind: 'custom'; address: string };
+
+export interface TravelEstimateValue {
+    minutes: number;
+    provider: string;
+    computedAtMs: number;
+    originLabel: string;
+    inputFingerprint: string;
+}
+
+export interface TravelPlan {
+    mode: TravelMode;
+    origin: TravelOrigin;
+    estimate?: TravelEstimateValue | null;
+}
+
+export interface TravelEstimate {
+    itemId: string;
+    minutes: number;
+    provider: string;
+    originLabel: string;
+    inputFingerprint: string;
+    computedAtMs: number;
+}
+
+export type TravelRequestReason = 'missing' | 'inputsChanged' | 'stale';
+
+export interface TravelRequest {
+    itemId: string;
+    destination: string;
+    originAddress: string | null;
+    originLabel: string;
+    mode: TravelMode;
+    arriveByUtc: string;
+    inputFingerprint: string;
+    reason: TravelRequestReason;
+}
+
+export interface TravelAuto {
+    minutes: number;
+    provider: string;
+    originLabel: string;
+    stale: boolean;
+}
+
+export interface TravelState {
+    settings: TravelSettings;
+    plans: Record<string, TravelPlan>;
+}
+
+export interface TravelApplyResult {
+    accepted: string[];
+    rejected: string[];
+    mutation: EngineMutationResult;
+}
 
 export type SyncOperationKind = 'upsert' | 'delete';
 
@@ -282,6 +355,10 @@ export interface EngineSnapshot {
     preferences?: EnginePreferences | null;
     /** Persisted 5s sync-debounce queue (omitted when empty). */
     pendingSync?: PersistedPendingSync[];
+    /** Personal auto-travel settings (omitted when default). */
+    travelSettings?: TravelSettings;
+    /** Personal per-item travel plans (omitted when empty). */
+    travelPlans?: Record<string, TravelPlan>;
 }
 
 export interface PersistedPendingSync {
@@ -306,7 +383,10 @@ export type EngineRequest =
 | { method: 'redo' }
 | { method: 'flushDueSync' }
 | { method: 'pendingSyncOperations' }
-| { method: 'exportSnapshot' };
+| { method: 'exportSnapshot' }
+| { method: 'getTravelState' }
+| { method: 'planTravelRequests'; startDate: string; endDate: string; viewTz: string }
+| { method: 'applyTravelEstimates'; estimates: TravelEstimate[]; recordHistory?: boolean };
 
 
 
@@ -314,6 +394,7 @@ export class WasmEngine {
     free(): void;
     [Symbol.dispose](): void;
     applyCommand(command: Command, now_ms?: number | null): EngineMutationResult;
+    applyTravelEstimates(estimates: TravelEstimate[], record_history?: boolean | null, now_ms?: number | null): TravelApplyResult;
     bulkShiftRemaining(date_str: string, after_minute: number, delta_min: number, view_tz: string, now_ms?: number | null): EngineMutationResult;
     canRedo(): boolean;
     canUndo(): boolean;
@@ -328,6 +409,7 @@ export class WasmEngine {
     static fromSnapshot(snapshot: string | EngineSnapshot): WasmEngine;
     getItem(item_id: string): CalendarItem | null;
     getPreferences(): EnginePreferences;
+    getTravelState(): TravelState;
     getVersion(): string;
     /**
      * Imports an iCalendar (`.ics`) document as one undoable, idempotent step.
@@ -344,6 +426,11 @@ export class WasmEngine {
     parseQuickAdd(input: string, reference_local: string, view_tz: string): ParsedQuickAdd;
     pendingSyncCount(): number;
     pendingSyncOperations(): PendingSyncOperation[];
+    /**
+     * Requests the host should look up now; also remembers the viewport so
+     * `applyTravelEstimates` can validate fingerprints.
+     */
+    planTravelRequests(start_date: string, end_date: string, view_tz: string, now_ms?: number | null): TravelRequest[];
     projectDay(date_str: string, view_tz: string, quiet_hours?: QuietHoursConfig | null, include_hidden_layers?: boolean): ProjectedDay;
     projectRange(start_date: string, end_date: string, view_tz: string, quiet_hours?: QuietHoursConfig | null, include_hidden_layers?: boolean): ProjectedRange;
     redo(now_ms?: number | null): EngineMutationResult | null;
@@ -362,6 +449,7 @@ export interface InitOutput {
     readonly parseQuickAdd: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wasm_version: () => [number, number];
     readonly wasmengine_applyCommand: (a: number, b: any, c: number, d: number) => [number, number, number];
+    readonly wasmengine_applyTravelEstimates: (a: number, b: any, c: number, d: number, e: number) => [number, number, number];
     readonly wasmengine_bulkShiftRemaining: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number];
     readonly wasmengine_canRedo: (a: number) => number;
     readonly wasmengine_canUndo: (a: number) => number;
@@ -372,6 +460,7 @@ export interface InitOutput {
     readonly wasmengine_fromSnapshot: (a: any) => [number, number, number];
     readonly wasmengine_getItem: (a: number, b: number, c: number) => [number, number, number];
     readonly wasmengine_getPreferences: (a: number) => [number, number, number];
+    readonly wasmengine_getTravelState: (a: number) => [number, number, number];
     readonly wasmengine_getVersion: (a: number) => [number, number];
     readonly wasmengine_importIcs: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly wasmengine_listItems: (a: number) => [number, number, number];
@@ -382,6 +471,7 @@ export interface InitOutput {
     readonly wasmengine_parseQuickAdd: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly wasmengine_pendingSyncCount: (a: number) => number;
     readonly wasmengine_pendingSyncOperations: (a: number) => [number, number, number];
+    readonly wasmengine_planTravelRequests: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number];
     readonly wasmengine_projectDay: (a: number, b: number, c: number, d: number, e: number, f: any, g: number) => [number, number, number];
     readonly wasmengine_projectRange: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: any, i: number) => [number, number, number];
     readonly wasmengine_redo: (a: number, b: number, c: number) => [number, number, number];

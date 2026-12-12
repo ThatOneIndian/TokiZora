@@ -30,6 +30,19 @@ export class WasmEngine {
         return takeFromExternrefTable0(ret[0]);
     }
     /**
+     * @param {TravelEstimate[]} estimates
+     * @param {boolean | null} [record_history]
+     * @param {number | null} [now_ms]
+     * @returns {TravelApplyResult}
+     */
+    applyTravelEstimates(estimates, record_history, now_ms) {
+        const ret = wasm.wasmengine_applyTravelEstimates(this.__wbg_ptr, estimates, isLikeNone(record_history) ? 0xFFFFFF : record_history ? 1 : 0, !isLikeNone(now_ms), isLikeNone(now_ms) ? 0 : now_ms);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
      * @param {string} date_str
      * @param {number} after_minute
      * @param {number} delta_min
@@ -177,6 +190,16 @@ export class WasmEngine {
         return takeFromExternrefTable0(ret[0]);
     }
     /**
+     * @returns {TravelState}
+     */
+    getTravelState() {
+        const ret = wasm.wasmengine_getTravelState(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
      * @returns {string}
      */
     getVersion() {
@@ -297,6 +320,37 @@ export class WasmEngine {
      */
     pendingSyncOperations() {
         const ret = wasm.wasmengine_pendingSyncOperations(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
+     * Requests the host should look up now; also remembers the viewport so
+     * `applyTravelEstimates` can validate fingerprints.
+     * @param {string} start_date
+     * @param {string} end_date
+     * @param {string} view_tz
+     * @param {number | null} [now_ms]
+     * @returns {TravelRequest[]}
+     */
+    planTravelRequests(start_date, end_date, view_tz, now_ms) {
+        const val4 = +(isLikeNone(now_ms) ? 0 : now_ms);
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passStringToWasm0(start_date, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(end_date, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passStringToWasm0(view_tz, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.wasmengine_planTravelRequests(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, !isLikeNone(now_ms), val4);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -600,6 +654,10 @@ function __wbg_get_imports() {
             const ret = new Array();
             return ret;
         },
+        __wbg_new_7075786089b89c5e: function() {
+            const ret = new Map();
+            return ret;
+        },
         __wbg_new_787b9fb330d55d78: function(arg0, arg1) {
             const ret = new Error(getStringFromWasm0(arg0, arg1));
             return ret;
@@ -627,6 +685,10 @@ function __wbg_get_imports() {
             const ret = Reflect.set(arg0, arg1, arg2);
             return ret;
         }, arguments); },
+        __wbg_set_8282f7e0d2d01336: function(arg0, arg1, arg2) {
+            const ret = arg0.set(arg1, arg2);
+            return ret;
+        },
         __wbg_set_d2d33b52458e984a: function(arg0, arg1, arg2) {
             arg0[arg1 >>> 0] = arg2;
         },
