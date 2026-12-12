@@ -93,6 +93,7 @@ function WingBlock({
               numberOfLines={1}
               style={[
                 styles.wingText,
+                styles.wingCaption,
                 { fontFamily: typography.uiFont, color: captionColor ?? textColor },
               ]}
             >
@@ -522,9 +523,15 @@ const styles = StyleSheet.create({
   wingLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
+    maxWidth: '100%',
+  },
+  // On narrow phone columns the label shortens ("38m tr…"), never the `✦ auto` badge.
+  wingCaption: {
+    flexShrink: 0,
   },
   wingText: {
+    flexShrink: 1,
     fontSize: 10,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],

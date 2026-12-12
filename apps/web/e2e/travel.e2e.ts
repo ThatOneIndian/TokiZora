@@ -80,6 +80,8 @@ test('enable in Settings + Inspector: estimate line, ✦ auto badge, persists ac
   const badge = page.getByTestId('travel-auto-badge');
   await expect(badge).toHaveCount(1);
   await expect(badge).toContainText('✦ auto');
+  // Never clipped to "✦ a…", even in narrow phone columns.
+  expect(await badge.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
   await page.reload();
   await expect(page.getByTestId('travel-auto-badge')).toHaveCount(1);
