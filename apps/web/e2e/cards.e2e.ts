@@ -68,3 +68,30 @@ test('the fluid switch is disabled for a series in a view-only calendar', async 
   await openCard(page, /^Trip check-in/);
   await expect(page.getByTestId('toggle-fluid-timezone')).toHaveAttribute('aria-disabled', 'true');
 });
+
+test('event titles and locations are never sliced, whatever the event length', async ({ page }) => {
+  const items = [15, 30, 45, 60, 90].map((min, i) => {
+    const hour = 8 + i * 2;
+    const end = new Date(Date.UTC(2026, 11, 8, hour, min)).toISOString().replace('.000', '');
+    return fixedEvent(`len-${min}`, `Planning the long Kyoto itinerary ${min}`, `2026-12-08T${String(hour).padStart(2, '0')}:00:00Z`, end, {
+      location: 'Omotesando Hills',
+    });
+  });
+  await openApp(page, { snapshot: { version: 1, layers: [], items } });
+  for (const min of [15, 30, 45, 60, 90]) {
+    const card = page.getByRole('button', { name: new RegExp(`^Planning the long Kyoto itinerary ${min} `) }).first();
+    await card.scrollIntoViewIfNeeded();
+    const result = await card.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const title = el.querySelector('[data-testid="event-card-title"]')!.getBoundingClientRect();
+      const place = Array.from(el.querySelectorAll('div')).find((d) => d.childElementCount === 0 && d.textContent === 'Omotesando Hills');
+      const p = place?.getBoundingClientRect();
+      const placeHidden = !p || p.left >= box.right - 1;
+      return {
+        titleFits: title.top >= box.top && title.bottom <= box.bottom && title.height >= 12 && title.width > 10,
+        placeOk: placeHidden || p!.bottom <= box.bottom,
+      };
+    });
+    expect(result, `${min} minute event`).toEqual({ titleFits: true, placeOk: true });
+  }
+});

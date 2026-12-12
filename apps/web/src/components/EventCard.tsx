@@ -10,7 +10,7 @@ import type { CalendarItem, LayoutSpan, ProjectedTimedItem } from '../bridge';
 import { resolveCardAccent } from '../utils/layerStyle';
 import { useTheme } from '../theme/ThemeContext';
 import { formatFixedUtcStartShortInTimezone } from '../utils/dates';
-import { computeEventCardGeometry } from '../utils/eventLayout';
+import { computeEventCardGeometry, eventCardDensity } from '../utils/eventLayout';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 
 export interface EventCardProps {
@@ -148,7 +148,9 @@ export function EventCard({
 
   const { color: accent } = resolveCardAccent(projected, tokens);
   const showControls = (hovered || isSelected) && !readOnly;
-  const isCompact = renderedCoreHeight < 46;
+  const { layout, titleLines } = eventCardDensity(renderedCoreHeight);
+  const isCompact = layout !== 'full';
+  const titleOnly = layout === 'title';
   const showLocation =
     renderedCoreHeight >= 54 && item.location.trim().length > 0;
   const doneChecklist = item.checklist.filter((c) => c.done).length;
@@ -160,6 +162,21 @@ export function EventCard({
       : isSelected || hovered
         ? tokens.borderHover
         : tokens.border;
+
+  const titleText = (
+    <Text
+      testID="event-card-title"
+      numberOfLines={titleLines}
+      style={[
+        styles.title,
+        isCompact && styles.titleCompact,
+        item.isCompleted && styles.completedTitle,
+        { fontFamily: typography.uiFont, color: tokens.textPrimary },
+      ]}
+    >
+      {busyOnly ? 'Busy' : item.title}
+    </Text>
+  );
 
   const handleStopProp = (
     e: GestureResponderEvent,
@@ -215,6 +232,7 @@ export function EventCard({
         onPress={() => onPress(item)}
         style={[
           styles.coreCard,
+          isCompact && styles.coreCardCompact,
           glassBlurStyle(),
           webViewStyle({
             cursor: 'pointer',
@@ -263,19 +281,24 @@ export function EventCard({
               </Pressable>
             )}
 
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.timeLabel,
-                typography.tabularNumsStyle,
-                {
-                  fontFamily: typography.uiFont,
-                  color: tokens.textSecondary,
-                },
-              ]}
-            >
-              {startLabel}–{endLabel}
-            </Text>
+            {titleOnly ? (
+              titleText
+            ) : (
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.timeLabel,
+                  isCompact && styles.timeLabelCompact,
+                  typography.tabularNumsStyle,
+                  {
+                    fontFamily: typography.uiFont,
+                    color: tokens.textSecondary,
+                  },
+                ]}
+              >
+                {startLabel}–{endLabel}
+              </Text>
+            )}
 
             {!isFloating &&
               !isCompact &&
@@ -307,7 +330,7 @@ export function EventCard({
                 );
               })()}
 
-            {isFloating && (
+            {isFloating && !titleOnly && (
               <View
                 style={[
                   styles.localBadge,
@@ -422,56 +445,47 @@ export function EventCard({
           )}
         </View>
 
-        <View style={styles.titleRow}>
-          <Text
-            numberOfLines={isCompact ? 1 : 2}
-            style={[
-              styles.title,
-              item.isCompleted && styles.completedTitle,
-              {
-                fontFamily: typography.uiFont,
-                color: tokens.textPrimary,
-                fontSize: isCompact ? 11.5 : 13,
-              },
-            ]}
-          >
-            {busyOnly ? 'Busy' : item.title}
-          </Text>
+        {!titleOnly && (
+          <View style={styles.cardBody}>
+            <View style={styles.titleRow}>
+              {titleText}
 
-          {totalChecklist > 0 && (
-            <View
-              style={[
-                styles.checklistBadge,
-                { backgroundColor: tokens.surface, borderColor: tokens.border },
-              ]}
-            >
+              {totalChecklist > 0 && (
+                <View
+                  style={[
+                    styles.checklistBadge,
+                    { backgroundColor: tokens.surface, borderColor: tokens.border },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.checklistText,
+                      typography.tabularNumsStyle,
+                      { fontFamily: typography.uiFont, color: tokens.textSecondary },
+                    ]}
+                  >
+                    {doneChecklist}/{totalChecklist}
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {showLocation && (
               <Text
+                numberOfLines={1}
                 style={[
-                  styles.checklistText,
-                  typography.tabularNumsStyle,
-                  { fontFamily: typography.uiFont, color: tokens.textSecondary },
+                  styles.location,
+                  webTextStyle({ whiteSpace: 'nowrap', textOverflow: 'ellipsis' }),
+                  {
+                    fontFamily: typography.uiFont,
+                    color: tokens.textTertiary,
+                  },
                 ]}
               >
-                {doneChecklist}/{totalChecklist}
+                {item.location}
               </Text>
-            </View>
-          )}
-        </View>
-
-        {showLocation && (
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.location,
-              webTextStyle({ whiteSpace: 'nowrap', textOverflow: 'ellipsis' }),
-              {
-                fontFamily: typography.uiFont,
-                color: tokens.textTertiary,
-              },
-            ]}
-          >
-            {item.location}
-          </Text>
+            )}
+          </View>
         )}
       </Pressable>
 
@@ -548,6 +562,21 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     gap: 2,
   },
+  coreCardCompact: {
+    paddingVertical: 1,
+    gap: 0,
+    justifyContent: 'center',
+  },
+  // Column wrap: a location that does not fit under the title moves to a second, clipped column
+  // and disappears whole instead of being sliced through the middle.
+  cardBody: {
+    flexShrink: 1,
+    minHeight: 0,
+    flexWrap: 'wrap',
+    alignContent: 'flex-start',
+    overflow: 'hidden',
+    gap: 2,
+  },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -577,6 +606,11 @@ const styles = StyleSheet.create({
   timeLabel: {
     fontSize: 10.5,
     fontWeight: '500',
+    lineHeight: 14,
+  },
+  timeLabelCompact: {
+    fontSize: 10,
+    lineHeight: 13,
   },
   localBadge: {
     paddingHorizontal: 4,
@@ -619,15 +653,21 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   titleRow: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 4,
   },
   title: {
+    fontSize: 13,
     fontWeight: '600',
     lineHeight: 16,
     flexShrink: 1,
+  },
+  titleCompact: {
+    fontSize: 11.5,
+    lineHeight: 14,
   },
   completedTitle: {
     textDecorationLine: 'line-through',
@@ -640,9 +680,11 @@ const styles = StyleSheet.create({
   },
   checklistText: {
     fontSize: 9.5,
+    lineHeight: 10,
     fontWeight: '600',
   },
   location: {
+    width: '100%',
     fontSize: 11,
     lineHeight: 14,
   },

@@ -2,6 +2,19 @@ import type { LayoutSpan, ProjectedTimedItem } from '../bridge';
 
 export const MIN_CORE_CARD_HEIGHT_PX = 26;
 
+export interface EventCardDensity {
+  /** `title`: title and glyphs on one row; `compact`: tight time + one-line title; `full`: normal padding. */
+  layout: 'title' | 'compact' | 'full';
+  titleLines: 1 | 2;
+}
+
+/** Picks a card layout whose title always fits inside the card's fixed height. */
+export function eventCardDensity(coreHeightPx: number): EventCardDensity {
+  if (coreHeightPx < 32) return { layout: 'title', titleLines: 1 };
+  if (coreHeightPx < 46) return { layout: 'compact', titleLines: 1 };
+  return { layout: 'full', titleLines: coreHeightPx >= 60 ? 2 : 1 };
+}
+
 export interface EventCardGeometry {
   outerTop: number;
   outerHeight: number;

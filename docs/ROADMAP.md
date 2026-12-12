@@ -47,7 +47,7 @@
 - **Fixes found by e2e:** switches, checkboxes, tabs and expanders now expose `aria-checked` / `aria-selected` / `aria-expanded` / `aria-busy` (RN-web 0.21 ignores `accessibilityState`); Escape is owned by one capture-phase listener so it always closes exactly the top sheet (RN-web dropped it while a sheet was fading in); the "Fluid timezone" switch now appears on occurrences and changes the whole series (it was unreachable for existing series).
 - **Auto travel time ([`TRAVEL.md`](./TRAVEL.md), demo estimates only):** off-by-default, personal travel sidecar (settings, per-item plan, estimate) that overrides the projected travel buffer without touching the item; pure request planner with fingerprints and staleness tiers; undoable settings/plan changes; desktop SQLite `0003_travel.sql`; pluggable `TravelTimeProvider` with a deterministic `MockTravelProvider`; Settings, Inspector and grid badge UI. `free_busy` details never reach a provider request and travel never queues sync.
 - **Choice chips:** only the selected chip in a group is highlighted (Settings, sharing roles, calendar picker).
-- **Tests:** 189 Rust workspace, 23 desktop, 275 web (vitest), 27 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
+- **Tests:** 189 Rust workspace, 23 desktop, 275 web (vitest), 28 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
 
 ---
 
@@ -71,7 +71,8 @@
 ---
 
 ## 3. Desktop Follow-ups (`docs/DESKTOP.md`)
-- Launch-verify `tauri dev` / `tauri build` on macOS, Windows and Linux (host tests pass; the packaged app has not been run end to end).
+- **macOS (Apple silicon): launch-verified** 2026-12-12 with `tauri build --bundles app`: v1 database upgraded to v3, Quick Add, edit, auto travel, Undo/Redo shortcuts, both themes, and data surviving a restart. Still to verify: `.ics` drag-and-drop in the native window, `tauri dev`, the `.dmg` installer, Windows and Linux.
+- The native Edit menu's Undo/Redo items are the default text-editing ones; wire them to calendar undo (the keyboard shortcuts already work).
 - Native OS integrations: global `Cmd+K` quick capture, menu-bar agenda popover, native notifications, OS keychain for future provider tokens.
 - Packaging, signing and notarization per DESKTOP.md section 8.
 
