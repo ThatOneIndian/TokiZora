@@ -4,6 +4,7 @@ use tokizora_core::{
     core_version, parse_quick_add, CalendarItem, Command, EngineMutationResult, EngineSnapshot,
     EnginePreferences, IcsImportSummary, ImportIcsOptions, Layer, ParsedQuickAdd,
     PendingSyncOperation, ProjectedDay, ProjectedRange, ProjectionOptions, QuietHoursConfig,
+    TravelApplyResult, TravelEstimate, TravelRequest, TravelState,
 };
 
 use crate::clock;
@@ -118,6 +119,48 @@ pub fn tokizora_get_engine_preferences(
 ) -> Result<EnginePreferences, IpcError> {
     let engine = state.engine.read().map_err(IpcError::poisoned)?;
     Ok(engine.preferences().clone())
+}
+
+/// Personal auto-travel settings and per-item plans (docs/TRAVEL.md).
+#[tauri::command]
+pub fn tokizora_get_travel_state(state: State<'_, DesktopState>) -> Result<TravelState, IpcError> {
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.travel_state())
+}
+
+/// Lookups the host should perform for the visible range. Persists nothing.
+#[tauri::command]
+pub fn tokizora_plan_travel_requests(
+    state: State<'_, DesktopState>,
+    start_date: String,
+    end_date: String,
+    view_tz: String,
+    now_ms: Option<i64>,
+    force_item_id: Option<String>,
+) -> Result<Vec<TravelRequest>, IpcError> {
+    state.plan_travel_requests_inner(
+        &start_date,
+        &end_date,
+        &view_tz,
+        resolve_now(now_ms),
+        force_item_id.as_deref(),
+    )
+}
+
+/// Stores provider answers (fingerprint-validated). Sidecar-only: never touches the sync outbox,
+/// so the debounce timer is not re-armed.
+#[tauri::command]
+pub fn tokizora_apply_travel_estimates(
+    state: State<'_, DesktopState>,
+    estimates: Vec<TravelEstimate>,
+    record_history: Option<bool>,
+    now_ms: Option<i64>,
+) -> Result<TravelApplyResult, IpcError> {
+    state.apply_travel_estimates_inner(
+        estimates,
+        record_history.unwrap_or(false),
+        resolve_now(now_ms),
+    )
 }
 
 #[tauri::command]
@@ -317,25 +360,7 @@ pub fn tokizora_dispatch_json(
     request_json: String,
     now_ms: Option<i64>,
 ) -> Result<String, IpcError> {
-    let now = resolve_now(now_ms);
-    let mut engine = state.engine.write().map_err(IpcError::poisoned)?;
-    let before = engine.clone();
-    let before_items = engine.list_items().to_vec();
-    let before_layers = engine.stored_layers().to_vec();
-    let before_prefs = engine.preferences().clone();
-    let out = engine.dispatch_json(&request_json, now)?;
-    if engine.list_items() != before_items.as_slice()
-        || engine.stored_layers() != before_layers.as_slice()
-        || engine.preferences() != &before_prefs
-    {
-        let mut db = state.db.lock().map_err(IpcError::poisoned)?;
-        if let Err(err) = crate::db::replace_all_items(&mut db, &engine, now) {
-            *engine = before;
-            return Err(err);
-        }
-    }
-    let next_deadline = engine.next_sync_deadline_ms();
-    drop(engine);
+    let (out, next_deadline) = state.dispatch_json_inner(&request_json, resolve_now(now_ms))?;
     state.debounce.rearm(&app, next_deadline);
     Ok(out)
 }

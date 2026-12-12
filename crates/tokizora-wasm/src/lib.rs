@@ -1,7 +1,7 @@
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use tokizora_core::{
-    core_version, parse_quick_add as core_parse_quick_add, CalendarItem, CoreError, Command,
+    core_version, TravelEstimate, parse_quick_add as core_parse_quick_add, CalendarItem, CoreError, Command,
     EngineSnapshot, IcsImportSummary, ImportIcsOptions, ProjectionOptions, QuietHoursConfig,
     TokizoraEngine,
 };
@@ -213,6 +213,8 @@ export interface ProjectedTimedItem {
   readOnly?: boolean;
   /** Untitled busy block from a free_busy layer. */
   busyOnly?: boolean;
+  /** Set when the effective travel buffer comes from a personal auto estimate. */
+  travelAuto?: TravelAuto | null;
 }
 
 export interface ProjectedDay {
@@ -265,7 +267,78 @@ export type Command =
   | { kind: 'setPreferences'; preferences: EnginePreferences }
   | { kind: 'upsertLayer'; layer: Layer }
   | { kind: 'deleteLayer'; layerId: string; cascade?: boolean }
-  | { kind: 'setLayerSubscription'; layerId: string; subscription: LayerSubscription };
+  | { kind: 'setLayerSubscription'; layerId: string; subscription: LayerSubscription }
+  | { kind: 'setTravelSettings'; settings: TravelSettings }
+  | { kind: 'setTravelPlan'; itemId: string; plan: TravelPlan | null };
+
+export type TravelMode = 'driving' | 'transit' | 'walking' | 'cycling';
+
+export interface TravelSettings {
+  enabled: boolean;
+  defaultMode: TravelMode;
+  homeAddress: string | null;
+  workAddress: string | null;
+}
+
+export type TravelOrigin =
+  | { kind: 'auto' }
+  | { kind: 'home' }
+  | { kind: 'work' }
+  | { kind: 'custom'; address: string };
+
+export interface TravelEstimateValue {
+  minutes: number;
+  provider: string;
+  computedAtMs: number;
+  originLabel: string;
+  inputFingerprint: string;
+}
+
+export interface TravelPlan {
+  mode: TravelMode;
+  origin: TravelOrigin;
+  estimate?: TravelEstimateValue | null;
+}
+
+export interface TravelEstimate {
+  itemId: string;
+  minutes: number;
+  provider: string;
+  originLabel: string;
+  inputFingerprint: string;
+  computedAtMs: number;
+}
+
+export type TravelRequestReason = 'missing' | 'inputsChanged' | 'stale';
+
+export interface TravelRequest {
+  itemId: string;
+  destination: string;
+  originAddress: string | null;
+  originLabel: string;
+  mode: TravelMode;
+  arriveByUtc: string;
+  inputFingerprint: string;
+  reason: TravelRequestReason;
+}
+
+export interface TravelAuto {
+  minutes: number;
+  provider: string;
+  originLabel: string;
+  stale: boolean;
+}
+
+export interface TravelState {
+  settings: TravelSettings;
+  plans: Record<string, TravelPlan>;
+}
+
+export interface TravelApplyResult {
+  accepted: string[];
+  rejected: string[];
+  mutation: EngineMutationResult;
+}
 
 export type SyncOperationKind = 'upsert' | 'delete';
 
@@ -292,6 +365,10 @@ export interface EngineSnapshot {
   preferences?: EnginePreferences | null;
   /** Persisted 5s sync-debounce queue (omitted when empty). */
   pendingSync?: PersistedPendingSync[];
+  /** Personal auto-travel settings (omitted when default). */
+  travelSettings?: TravelSettings;
+  /** Personal per-item travel plans (omitted when empty). */
+  travelPlans?: Record<string, TravelPlan>;
 }
 
 export interface PersistedPendingSync {
@@ -316,7 +393,10 @@ export type EngineRequest =
   | { method: 'redo' }
   | { method: 'flushDueSync' }
   | { method: 'pendingSyncOperations' }
-  | { method: 'exportSnapshot' };
+  | { method: 'exportSnapshot' }
+  | { method: 'getTravelState' }
+  | { method: 'planTravelRequests'; startDate: string; endDate: string; viewTz: string; forceItemId?: string }
+  | { method: 'applyTravelEstimates'; estimates: TravelEstimate[]; recordHistory?: boolean };
 "#;
 
 /// Maps a `CoreError` variant to its camelCase JS error `.kind` string.
@@ -747,6 +827,54 @@ impl WasmEngine {
         dispatch_json_with_now(&mut self.inner, request_json, now_ms).map_err(core_error_to_js)
     }
 
+    #[wasm_bindgen(js_name = getTravelState, unchecked_return_type = "TravelState")]
+    pub fn get_travel_state(&self) -> Result<JsValue, JsValue> {
+        to_js_value(&self.inner.travel_state())
+    }
+
+    /// Requests the host should look up now; also remembers the viewport so
+    /// `applyTravelEstimates` can validate fingerprints. `force_item_id` re-requests that plan
+    /// key even when fresh (user Refresh).
+    #[wasm_bindgen(js_name = planTravelRequests, unchecked_return_type = "TravelRequest[]")]
+    pub fn plan_travel_requests(
+        &mut self,
+        start_date: &str,
+        end_date: &str,
+        view_tz: &str,
+        now_ms: Option<f64>,
+        force_item_id: Option<String>,
+    ) -> Result<JsValue, JsValue> {
+        let ts = resolve_now_ms(now_ms).map_err(core_error_to_js)?;
+        let requests = self
+            .inner
+            .plan_travel_requests_tracked_with(
+                start_date,
+                end_date,
+                view_tz,
+                ts,
+                force_item_id.as_deref(),
+            )
+            .map_err(core_error_to_js)?;
+        to_js_value(&requests)
+    }
+
+    #[wasm_bindgen(js_name = applyTravelEstimates, unchecked_return_type = "TravelApplyResult")]
+    pub fn apply_travel_estimates(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "TravelEstimate[]")] estimates: JsValue,
+        record_history: Option<bool>,
+        now_ms: Option<f64>,
+    ) -> Result<JsValue, JsValue> {
+        require_js_array(&estimates, "estimates")?;
+        let list: Vec<TravelEstimate> = from_js_value(estimates, "estimates")?;
+        let ts = resolve_now_ms(now_ms).map_err(core_error_to_js)?;
+        let res = self
+            .inner
+            .apply_travel_estimates(list, record_history.unwrap_or(false), ts)
+            .map_err(core_error_to_js)?;
+        to_js_value(&res)
+    }
+
     #[wasm_bindgen(js_name = canUndo)]
     pub fn can_undo(&self) -> bool {
         self.inner.can_undo()
@@ -793,6 +921,22 @@ mod tests {
             dispatch_json_with_now(&mut engine, "{", None),
             Err(CoreError::SerializationError(_))
         ));
+    }
+
+    #[test]
+    fn travel_requests_roundtrip_through_dispatch_shim() {
+        let mut engine = TokizoraEngine::from_snapshot_json(
+            r#"{"items":[{"id":"b","kind":"event","title":"Lunch","location":"Cafe","timeMode":{"kind":"fixedUtc","startUtc":"2030-04-10T19:00:00Z","endUtc":"2030-04-10T20:00:00Z"},"syncState":"clean"}],"travelSettings":{"enabled":true,"homeAddress":"Home"},"travelPlans":{"b":{"mode":"walking","origin":{"kind":"home"}}}}"#,
+        )
+        .unwrap();
+        let req = r#"{"method":"planTravelRequests","startDate":"2030-04-10","endDate":"2030-04-10","viewTz":"UTC"}"#;
+        let out = dispatch_json_with_now(&mut engine, req, Some(1_000.0)).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v[0]["itemId"], "b");
+        assert_eq!(v[0]["originAddress"], "Home");
+        assert_eq!(v[0]["reason"], "missing");
+        let state = dispatch_json_with_now(&mut engine, r#"{"method":"getTravelState"}"#, None).unwrap();
+        assert!(state.contains("\"walking\""));
     }
 
     #[test]

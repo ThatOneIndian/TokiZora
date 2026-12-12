@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use crate::model::{
     CalendarItem, CoreError, EnginePreferences, Layer, LayerSubscription, SyncState, TimeMode,
 };
+use crate::travel::{TravelPlan, TravelSettings};
+use std::collections::BTreeMap;
 
 /// Default sync-debounce grace window in milliseconds (5 seconds).
 pub const SYNC_GRACE_WINDOW_MS: i64 = 5_000;
@@ -57,6 +59,16 @@ pub enum Command {
     SetLayerSubscription {
         layer_id: String,
         subscription: LayerSubscription,
+    },
+    /// Replaces the personal auto-travel settings (sidecar-only: never queues provider sync).
+    SetTravelSettings {
+        settings: TravelSettings,
+    },
+    /// Enables/configures (`Some`) or disables (`None`) auto travel for one item. Sidecar-only:
+    /// allowed on read-only layers, never queues provider sync.
+    SetTravelPlan {
+        item_id: String,
+        plan: Option<TravelPlan>,
     },
 }
 
@@ -112,6 +124,12 @@ pub struct EngineSnapshot {
     /// pushes across reloads. Omitted when empty; legacy snapshots load with none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pending_sync: Vec<PersistedPendingSync>,
+    /// Personal auto-travel settings (omitted when default; legacy snapshots load with defaults).
+    #[serde(default, skip_serializing_if = "TravelSettings::is_default", deserialize_with = "crate::travel::lenient_settings")]
+    pub travel_settings: TravelSettings,
+    /// Personal per-item travel plans (omitted when empty).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "crate::travel::lenient_plans")]
+    pub travel_plans: BTreeMap<String, TravelPlan>,
 }
 
 /// One persisted entry of the engine's 5-second sync-debounce queue.
@@ -136,6 +154,19 @@ pub struct HistoryEntry {
     pub after_layers: Vec<Layer>,
     pub before_prefs: EnginePreferences,
     pub after_prefs: EnginePreferences,
+    pub before_travel_settings: TravelSettings,
+    pub after_travel_settings: TravelSettings,
+    /// Per-item plan deltas only (never whole-map snapshots), so un-recorded background estimate
+    /// updates for other items are not clobbered when this entry is undone or redone.
+    pub plan_changes: Vec<PlanChange>,
+}
+
+/// One item's travel plan before/after a history step.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanChange {
+    pub item_id: String,
+    pub before: Option<TravelPlan>,
+    pub after: Option<TravelPlan>,
 }
 
 /// Bounded/unbounded Undo-Redo command history stack.

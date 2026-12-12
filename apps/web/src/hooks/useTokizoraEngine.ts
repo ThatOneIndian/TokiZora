@@ -18,6 +18,10 @@ import {
   type QuietHoursConfig,
   type StartupRecovery,
   type ThemeMode,
+  type TravelMode,
+  type TravelPlan,
+  type TravelSettings,
+  type TravelState,
   type UserPreferences,
   type ViewMode,
 } from '../bridge';
@@ -31,6 +35,11 @@ import {
   patchSubscription,
   setPreferencesCommand,
 } from '../utils/layers';
+import {
+  MockTravelProvider,
+  TravelRunner,
+  type TravelRunnerState,
+} from '../travel';
 import { createDemoSeed, getAnchorDateString } from '../data/seed';
 import {
   addDays,
@@ -86,7 +95,50 @@ export const DEFAULT_ENGINE_PREFERENCES: EnginePreferences = {
   defaultRecurrenceTzMode: 'origin',
 };
 
+export const DEFAULT_TRAVEL_STATE: TravelState = {
+  settings: {
+    enabled: false,
+    defaultMode: 'driving',
+    homeAddress: null,
+    workAddress: null,
+  },
+  plans: {},
+};
+
+const IDLE_TRAVEL_RUNNER: TravelRunnerState = {
+  status: 'idle',
+  noOriginItemIds: [],
+  error: null,
+  stale: false,
+  retryAtMs: null,
+  consecutiveFailures: 0,
+  lastRunAtMs: null,
+};
+
+/** Personal auto-travel state and actions (docs/TRAVEL.md). Transport-agnostic. */
+export interface TravelController {
+  settings: TravelSettings;
+  plans: Record<string, TravelPlan>;
+  runner: TravelRunnerState;
+  /** Provider id shown in the UI ("mock" is labelled demo). */
+  providerId: string;
+  /** Merges into the settings as one undoable step; enabling also fetches estimates. */
+  setSettings: (
+    patch: Partial<TravelSettings>,
+  ) => Promise<EngineMutationResult | null>;
+  /** Enables/configures (`plan`) or disables (`null`) auto travel for a plan key. */
+  setPlan: (
+    planKey: string,
+    plan: TravelPlan | null,
+  ) => Promise<EngineMutationResult | null>;
+  /** User Refresh of one plan key: re-requested even when fresh; one undoable step. */
+  refresh: (planKey: string) => Promise<void>;
+}
+
+export type { TravelMode };
+
 export interface UseTokizoraEngineResult {
+  travel: TravelController;
   bridge: CoreBridge | null;
   runtime: 'wasm' | 'tauri';
   loading: boolean;
@@ -182,6 +234,7 @@ interface EngineViewSnapshot {
   nextSyncDeadlineMs: number | null;
   layers: Layer[];
   enginePreferences: EnginePreferences;
+  travel: TravelState;
 }
 
 const EMPTY_VIEW_SNAPSHOT: EngineViewSnapshot = {
@@ -194,6 +247,7 @@ const EMPTY_VIEW_SNAPSHOT: EngineViewSnapshot = {
   nextSyncDeadlineMs: null,
   layers: [],
   enginePreferences: DEFAULT_ENGINE_PREFERENCES,
+  travel: DEFAULT_TRAVEL_STATE,
 };
 
 function computeRangeBounds(anchorDate: string, viewMode: ViewMode) {
@@ -235,6 +289,7 @@ async function fetchViewSnapshot(
     nextSyncDeadline,
     layers,
     enginePreferences,
+    travel,
   ] = await Promise.all([
     transport.projectRange(startDate, endDate, viewTz, quietHours),
     transport.listUnscheduled(),
@@ -245,6 +300,7 @@ async function fetchViewSnapshot(
     transport.nextSyncDeadlineMs(),
     transport.listLayers(),
     transport.getEnginePreferences(),
+    transport.getTravelState(),
   ]);
 
   return {
@@ -257,6 +313,7 @@ async function fetchViewSnapshot(
     nextSyncDeadlineMs: nextSyncDeadline ?? null,
     layers,
     enginePreferences,
+    travel,
   };
 }
 
@@ -456,9 +513,96 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     nextSyncDeadlineMs,
     layers,
     enginePreferences,
+    travel: travelState,
   } = viewSnapshot;
   const layersRef = useRef<Layer[]>(layers);
   layersRef.current = layers;
+
+  // ---- Auto travel time (docs/TRAVEL.md section 7) ------------------------------------------
+  const travelRunnerRef = useRef<TravelRunner | null>(null);
+  const travelProviderRef = useRef(new MockTravelProvider());
+  const [travelRunnerState, setTravelRunnerState] =
+    useState<TravelRunnerState>(IDLE_TRAVEL_RUNNER);
+  const travelRangeRef = useRef({
+    startDate: visibleRangeBounds.startDate,
+    endDate: visibleRangeBounds.endDate,
+    viewTz: preferences.viewTz,
+  });
+  travelRangeRef.current = {
+    startDate: visibleRangeBounds.startDate,
+    endDate: visibleRangeBounds.endDate,
+    viewTz: preferences.viewTz,
+  };
+  const travelEnabled = travelState.settings.enabled;
+  /** Undo/redo restores a coherent estimate: re-plan, but never overwrite it for staleness alone. */
+  const travelHistoryReplanRef = useRef(false);
+  /** Serializes travel writes (read-merge-write) so quick blur + toggle never lose one. */
+  const travelWriteChainRef = useRef<Promise<unknown>>(Promise.resolve());
+
+  useEffect(() => {
+    const transport = transportRef.current;
+    if (loading || !transport) {
+      return;
+    }
+    const runner = new TravelRunner({
+      transport,
+      provider: travelProviderRef.current,
+      getRange: () => travelRangeRef.current,
+      isVisible: () =>
+        typeof document === 'undefined' || document.visibilityState !== 'hidden',
+      onState: setTravelRunnerState,
+      onApplied: (res, info) => {
+        setRevision((r) => r + 1);
+        if (info.recordHistory) {
+          pushToastFromMutationRef.current?.(res.mutation);
+        }
+      },
+    });
+    travelRunnerRef.current = runner;
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        runner.notifyVisible();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+    runner.start();
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
+      runner.stop();
+      travelRunnerRef.current = null;
+    };
+  }, [loading]);
+
+  // View change: abort in-flight lookups for the old viewport and plan the new one.
+  useEffect(() => {
+    if (loading || !travelEnabled) {
+      return;
+    }
+    void travelRunnerRef.current?.requestRun('view');
+  }, [
+    loading,
+    travelEnabled,
+    visibleRangeBounds.startDate,
+    visibleRangeBounds.endDate,
+    preferences.viewTz,
+  ]);
+
+  // Edits (moved events, new locations, undo/redo) may change fingerprints: re-plan, debounced.
+  useEffect(() => {
+    const fromHistory = travelHistoryReplanRef.current;
+    travelHistoryReplanRef.current = false;
+    if (loading || !travelEnabled) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      void travelRunnerRef.current?.requestRun(fromHistory ? 'history' : 'revision');
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [loading, travelEnabled, revision]);
 
   // On web, flush due sync operations right after the 5-second grace deadline expires.
   // On Tauri desktop, the Rust DebounceHandle owns the timer and emits `tokizora://sync-flushed`.
@@ -520,6 +664,11 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       createdAtMs: now,
     });
   }, []);
+
+  const pushToastFromMutationRef = useRef<
+    ((res: EngineMutationResult) => void) | null
+  >(null);
+  pushToastFromMutationRef.current = pushToastFromMutation;
 
   const showError = useCallback((err: unknown) => {
     const failure = describeEngineError(err);
@@ -870,6 +1019,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     return guarded(async () => {
       const res = await transport.undo(Date.now());
       if (res) {
+        travelHistoryReplanRef.current = true;
         setRevision((r) => r + 1);
         setImportReport(null);
         setActiveToast({
@@ -892,6 +1042,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     return guarded(async () => {
       const res = await transport.redo(Date.now());
       if (res) {
+        travelHistoryReplanRef.current = true;
         setRevision((r) => r + 1);
         pushToastFromMutation(res);
       }
@@ -1065,7 +1216,91 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [guarded, pushToastFromMutation],
   );
 
+  const setTravelSettings = useCallback(
+    async (
+      patch: Partial<TravelSettings>,
+    ): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
+        return null;
+      }
+      // Enabling / changing mode or address is ONE undoable step (the settings command); the
+      // lookups that follow are background (recordHistory:false) via the re-plan effects.
+      const run = () =>
+        guarded(async () => {
+          const current = (await transport.getTravelState()).settings;
+          const next: TravelSettings = { ...current, ...patch };
+          if (JSON.stringify(next) === JSON.stringify(current)) {
+            return null;
+          }
+          const res = await transport.applyCommand(
+            { kind: 'setTravelSettings', settings: next },
+            Date.now(),
+          );
+          setRevision((r) => r + 1);
+          pushToastFromMutation(res);
+          return res;
+        });
+      const result = travelWriteChainRef.current.then(run, run);
+      travelWriteChainRef.current = result.catch(() => undefined);
+      return result;
+    },
+    [guarded, pushToastFromMutation],
+  );
+
+  const setTravelPlan = useCallback(
+    async (
+      planKey: string,
+      plan: TravelPlan | null,
+    ): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
+        return null;
+      }
+      const run = () =>
+        guarded(async () => {
+          const res = await transport.applyCommand(
+            { kind: 'setTravelPlan', itemId: planKey, plan },
+            Date.now(),
+          );
+          setRevision((r) => r + 1);
+          pushToastFromMutation(res);
+          return res;
+        });
+      const result = travelWriteChainRef.current.then(run, run);
+      travelWriteChainRef.current = result.catch(() => undefined);
+      return result;
+    },
+    [guarded, pushToastFromMutation],
+  );
+
+  const refreshTravel = useCallback(async (planKey: string): Promise<void> => {
+    // Wait for any queued travel write so Refresh sees the latest plan, then force this plan.
+    await travelWriteChainRef.current;
+    await travelRunnerRef.current?.refreshNow({ forceItemId: planKey });
+  }, []);
+
+  const travel = useMemo<TravelController>(
+    () => ({
+      settings: travelState.settings,
+      plans: travelState.plans,
+      runner: travelRunnerState,
+      providerId: travelProviderRef.current.id,
+      setSettings: setTravelSettings,
+      setPlan: setTravelPlan,
+      refresh: refreshTravel,
+    }),
+    [
+      travelState,
+      travelRunnerState,
+      setTravelSettings,
+      setTravelPlan,
+      refreshTravel,
+    ],
+  );
+
   return {
+    travel,
     bridge: bridgeRef.current,
     runtime,
     loading,

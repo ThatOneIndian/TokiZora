@@ -12,6 +12,10 @@ import type {
   ProjectedDay,
   ProjectedRange,
   QuietHoursConfig,
+  TravelApplyResult,
+  TravelEstimate,
+  TravelRequest,
+  TravelState,
 } from '../wasm/tokizora_wasm';
 import type { UserPreferences } from './preferences';
 
@@ -61,6 +65,34 @@ export interface CoreBridgeTransportShape<
     referenceLocal: string,
     viewTz: string,
   ): TransportResult<Mode, ParsedQuickAdd>;
+
+  /**
+   * Personal auto-travel settings and per-item plans (docs/TRAVEL.md). Change them with the
+   * reversible `setTravelSettings` / `setTravelPlan` commands via `applyCommand`.
+   */
+  getTravelState(): TransportResult<Mode, TravelState>;
+  /**
+   * Lookups the host should perform for a visible range (docs/TRAVEL.md section 5). Also tells
+   * the engine which viewport the answers belong to, so `applyTravelEstimates` can validate them.
+   */
+  planTravelRequests(
+    startDate: string,
+    endDate: string,
+    viewTz: string,
+    nowMs?: number,
+    /** Plan key to re-request even when its estimate is fresh (the user's Refresh). */
+    forceItemId?: string,
+  ): TransportResult<Mode, TravelRequest[]>;
+  /**
+   * Stores provider answers. Answers whose fingerprint no longer matches are ignored and listed
+   * in `rejected`. Only `recordHistory: true` (user Refresh / first enable) enters Undo history.
+   * Never queues provider sync.
+   */
+  applyTravelEstimates(
+    estimates: TravelEstimate[],
+    recordHistory?: boolean,
+    nowMs?: number,
+  ): TransportResult<Mode, TravelApplyResult>;
 
   // Mutations (reversible commands in Rust)
   applyCommand(
@@ -123,6 +155,9 @@ export const CORE_BRIDGE_TRANSPORT_METHODS = [
   'listUnscheduled',
   'listLayers',
   'getEnginePreferences',
+  'getTravelState',
+  'planTravelRequests',
+  'applyTravelEstimates',
   'getItem',
   'parseQuickAdd',
   'applyCommand',

@@ -13,6 +13,10 @@ import type {
   ProjectedDay,
   ProjectedRange,
   QuietHoursConfig,
+  TravelApplyResult,
+  TravelEstimate,
+  TravelRequest,
+  TravelState,
 } from '../wasm/tokizora_wasm';
 import { createDemoSeed } from '../data/seed';
 import type { SyncCoreBridgeTransport } from './CoreBridgeTransport';
@@ -228,6 +232,42 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
 
   getEnginePreferences(): EnginePreferences {
     return this.engine.getPreferences();
+  }
+
+  getTravelState(): TravelState {
+    return this.engine.getTravelState();
+  }
+
+  planTravelRequests(
+    startDate: string,
+    endDate: string,
+    viewTz: string,
+    nowMs?: number,
+    forceItemId?: string,
+  ): TravelRequest[] {
+    return this.engine.planTravelRequests(
+      startDate,
+      endDate,
+      viewTz,
+      nowMs ?? null,
+      forceItemId ?? null,
+    );
+  }
+
+  applyTravelEstimates(
+    estimates: TravelEstimate[],
+    recordHistory?: boolean,
+    nowMs?: number,
+  ): TravelApplyResult {
+    const result = this.engine.applyTravelEstimates(
+      estimates,
+      recordHistory ?? false,
+      nowMs ?? null,
+    );
+    if (result.accepted.length > 0) {
+      this.persistSnapshot();
+    }
+    return result;
   }
 
   listItems(): CalendarItem[] {

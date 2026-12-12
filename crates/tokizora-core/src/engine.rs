@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
@@ -7,7 +7,7 @@ use jiff::Timestamp;
 
 use crate::commands::{
     dirty_sync_state, shift_time_mode, Command, CommandHistory, EngineMutationResult,
-    EngineSnapshot, HistoryEntry, PendingSyncOperation, PersistedPendingSync, SyncOperationKind, SYNC_GRACE_WINDOW_MS,
+    EngineSnapshot, HistoryEntry, PendingSyncOperation, PlanChange, PersistedPendingSync, SyncOperationKind, SYNC_GRACE_WINDOW_MS,
 };
 use crate::ics::{parse_ics, IcsImportSummary, ImportIcsOptions, ImportWarning};
 use crate::model::{
@@ -16,6 +16,10 @@ use crate::model::{
 };
 use crate::recurrence::{expand_items_in_window, validate_rrule};
 use crate::time::{project_day_items, project_range};
+use crate::travel::{
+    self, clamp_minutes, TravelApplyResult, TravelAuto, TravelEstimate, TravelEstimateValue,
+    TravelPlan, TravelRequest, TravelSettings, TravelState, TravelWindow,
+};
 
 /// Title shown for items of a `free_busy` layer in projections.
 pub const BUSY_TITLE: &str = "Busy";
@@ -33,6 +37,8 @@ pub(crate) struct Working {
     pub items: Vec<CalendarItem>,
     pub layers: Vec<Layer>,
     pub prefs: EnginePreferences,
+    pub travel_settings: TravelSettings,
+    pub travel_plans: BTreeMap<String, TravelPlan>,
 }
 
 /// "1 item" / "N items".
@@ -59,6 +65,10 @@ pub struct TokizoraEngine {
     prefs: EnginePreferences,
     history: CommandHistory,
     pending_sync: BTreeMap<String, InternalPendingSync>,
+    travel_settings: TravelSettings,
+    travel_plans: BTreeMap<String, TravelPlan>,
+    /// Viewport of the latest tracked `plan_travel_requests` call (not persisted).
+    travel_window: Option<TravelWindow>,
 }
 
 impl TokizoraEngine {
@@ -73,6 +83,9 @@ impl TokizoraEngine {
             prefs: EnginePreferences::default(),
             history: CommandHistory::new(),
             pending_sync: BTreeMap::new(),
+            travel_settings: TravelSettings::default(),
+            travel_plans: BTreeMap::new(),
+            travel_window: None,
         }
     }
 
@@ -122,12 +135,19 @@ impl TokizoraEngine {
         let before_items = self.items.clone();
         let before_layers = self.layers.clone();
         let before_prefs = self.prefs.clone();
+        let before_travel_settings = self.travel_settings.clone();
         let mut working = Working {
             items: self.items.clone(),
             layers: self.layers.clone(),
             prefs: self.prefs.clone(),
+            travel_settings: self.travel_settings.clone(),
+            travel_plans: self.travel_plans.clone(),
         };
         let (undo_label, affected_ids) = mutate(&mut working)?;
+        // A plan never outlives its item (delete, cascade, layer removal): same undoable step.
+        let live: HashSet<&str> = working.items.iter().map(|i| i.id.as_str()).collect();
+        working.travel_plans.retain(|id, _| live.contains(id.as_str()));
+        let plan_changes = diff_plans(&self.travel_plans, &working.travel_plans);
 
         // Capture baselines before committing the mutation for any affected IDs not yet queued.
         let baselines = self.unqueued_baselines(&affected_ids);
@@ -135,6 +155,8 @@ impl TokizoraEngine {
         self.items = working.items;
         self.layers = working.layers;
         self.prefs = working.prefs;
+        self.travel_settings = working.travel_settings;
+        self.travel_plans = working.travel_plans;
         self.history.push(HistoryEntry {
             undo_label: undo_label.clone(),
             affected_ids: affected_ids.clone(),
@@ -144,6 +166,9 @@ impl TokizoraEngine {
             after_layers: self.layers.clone(),
             before_prefs,
             after_prefs: self.prefs.clone(),
+            before_travel_settings,
+            after_travel_settings: self.travel_settings.clone(),
+            plan_changes,
         });
 
         self.enqueue_baselines(baselines, now_ms, &before_layers);
@@ -265,6 +290,8 @@ impl TokizoraEngine {
         );
         let prev_layers = std::mem::replace(&mut self.layers, entry.before_layers);
         self.prefs = entry.before_prefs;
+        self.travel_settings = entry.before_travel_settings;
+        self.restore_plans(&entry.plan_changes, false);
         self.enqueue_baselines(baselines, now_ms, &prev_layers);
         self.reconcile_pending_sync(&entry.affected_ids, now_ms);
 
@@ -281,6 +308,8 @@ impl TokizoraEngine {
         );
         let prev_layers = std::mem::replace(&mut self.layers, entry.after_layers);
         self.prefs = entry.after_prefs;
+        self.travel_settings = entry.after_travel_settings;
+        self.restore_plans(&entry.plan_changes, true);
         self.enqueue_baselines(baselines, now_ms, &prev_layers);
         self.reconcile_pending_sync(&entry.affected_ids, now_ms);
 
@@ -498,6 +527,8 @@ impl TokizoraEngine {
         let items = self.projection_items(options);
         let mut day = project_day_items(&items, date_str, view_tz, quiet_hours)?;
         self.annotate_day(&mut day);
+        let expected = self.expected_travel_fingerprints(date_str, date_str, view_tz);
+        self.annotate_travel(&mut day, &expected);
         Ok(day)
     }
 
@@ -527,8 +558,10 @@ impl TokizoraEngine {
     ) -> Result<ProjectedRange, CoreError> {
         let items = self.projection_items(options);
         let mut range = project_range(&items, start_date, end_date, view_tz, quiet_hours)?;
+        let expected = self.expected_travel_fingerprints(start_date, end_date, view_tz);
         for day in &mut range.days {
             self.annotate_day(day);
+            self.annotate_travel(day, &expected);
         }
         for item in &mut range.context_ribbons {
             self.scrub_busy_zone_hints(item);
@@ -538,13 +571,18 @@ impl TokizoraEngine {
 
     /// Items as the home calendar sees them: layer visibility, `free_busy` redaction and colours.
     fn projection_items(&self, options: ProjectionOptions) -> Cow<'_, [CalendarItem]> {
-        if self.layers.is_empty() {
+        let travel = self.travel_active();
+        if self.layers.is_empty() && !travel {
             return Cow::Borrowed(&self.items);
         }
         let mut out = Vec::with_capacity(self.items.len());
         for item in &self.items {
             let Some(layer) = self.layer(&item.calendar_id) else {
-                out.push(item.clone());
+                let mut copy = item.clone();
+                if travel {
+                    self.apply_effective_travel(&mut copy);
+                }
+                out.push(copy);
                 continue;
             };
             if !layer.subscription.show_on_home && !options.include_hidden_layers {
@@ -559,6 +597,9 @@ impl TokizoraEngine {
                 copy.color_hex = Some(over.clone());
             } else if copy.color_hex.is_none() {
                 copy.color_hex = layer.color_hex.clone();
+            }
+            if travel {
+                self.apply_effective_travel(&mut copy);
             }
             out.push(copy);
         }
@@ -575,6 +616,94 @@ impl TokizoraEngine {
         item.recurrence_tz_mode = None;
         if let TimeMode::FloatingLocal { origin_tz, .. } = &mut item.time_mode {
             *origin_tz = None;
+        }
+    }
+
+    /// Auto travel is in effect: enabled and at least one plan carries an estimate.
+    fn travel_active(&self) -> bool {
+        self.travel_settings.enabled
+            && self.travel_plans.values().any(|p| p.estimate.is_some())
+    }
+
+    /// Items as the planner may see them: `free_busy` layers are redacted exactly like the
+    /// projection, so their location/title can never become a lookup address or origin label.
+    fn travel_planner_items(&self) -> Cow<'_, [CalendarItem]> {
+        let has_busy = self.layers.iter().any(|l| l.my_role() == Some(LayerRole::FreeBusy));
+        if !has_busy {
+            return Cow::Borrowed(&self.items);
+        }
+        Cow::Owned(
+            self.items
+                .iter()
+                .map(|i| {
+                    if self.layer(&i.calendar_id).and_then(Layer::my_role) == Some(LayerRole::FreeBusy) {
+                        redact_busy(i)
+                    } else {
+                        i.clone()
+                    }
+                })
+                .collect(),
+        )
+    }
+
+    /// The estimate that overrides `item`'s manual travel buffer, if any. Never for `free_busy`
+    /// items: they are someone else's redacted busy blocks.
+    fn travel_estimate_for(&self, item: &CalendarItem) -> Option<&TravelEstimateValue> {
+        if !self.travel_settings.enabled
+            || self.layer(&item.calendar_id).and_then(Layer::my_role) == Some(LayerRole::FreeBusy)
+        {
+            return None;
+        }
+        let key = travel::plan_key(&self.travel_plans, item)?;
+        self.travel_plans.get(key)?.estimate.as_ref()
+    }
+
+    /// Effective travel buffer on a projection copy; the stored item is never modified.
+    fn apply_effective_travel(&self, copy: &mut CalendarItem) {
+        if let Some(est) = self.travel_estimate_for(copy) {
+            copy.buffers.travel_min = est.minutes.min(travel::MAX_TRAVEL_MINUTES);
+        }
+    }
+
+    fn expected_travel_fingerprints(
+        &self,
+        start_date: &str,
+        end_date: &str,
+        view_tz: &str,
+    ) -> HashMap<String, String> {
+        if !self.travel_active() {
+            return HashMap::new();
+        }
+        travel::expected_fingerprints(
+            &self.travel_planner_items(),
+            &self.travel_settings,
+            &self.travel_plans,
+            start_date,
+            end_date,
+            view_tz,
+        )
+    }
+
+    fn annotate_travel(&self, day: &mut ProjectedDay, expected: &HashMap<String, String>) {
+        if !self.travel_active() {
+            return;
+        }
+        for timed in &mut day.timed_items {
+            let Some(est) = self.travel_estimate_for(&timed.item) else {
+                continue;
+            };
+            let key = travel::plan_key(&self.travel_plans, &timed.item).unwrap_or_default();
+            let is_series = timed.item.rrule.is_some() || timed.item.recurrence_master_id.is_some();
+            let stale = !is_series
+                && expected
+                    .get(key)
+                    .is_some_and(|fp| *fp != est.input_fingerprint);
+            timed.travel_auto = Some(TravelAuto {
+                minutes: est.minutes.min(travel::MAX_TRAVEL_MINUTES),
+                provider: est.provider.clone(),
+                origin_label: est.origin_label.clone(),
+                stale,
+            });
         }
     }
 
@@ -656,6 +785,185 @@ impl TokizoraEngine {
         }
     }
 
+    pub fn travel_settings(&self) -> &TravelSettings {
+        &self.travel_settings
+    }
+
+    pub fn travel_plans(&self) -> &BTreeMap<String, TravelPlan> {
+        &self.travel_plans
+    }
+
+    pub fn travel_state(&self) -> TravelState {
+        TravelState {
+            settings: self.travel_settings.clone(),
+            plans: self.travel_plans.clone(),
+        }
+    }
+
+    /// Requests the host should look up now (see `docs/TRAVEL.md` section 5). Pure.
+    pub fn plan_travel_requests(
+        &self,
+        start_date: &str,
+        end_date: &str,
+        view_tz: &str,
+        now_ms: i64,
+    ) -> Result<Vec<TravelRequest>, CoreError> {
+        self.plan_travel_requests_with(start_date, end_date, view_tz, now_ms, None)
+    }
+
+    /// [`Self::plan_travel_requests`] plus an optional plan key to re-request even when its
+    /// estimate is fresh (reason `stale`): the user's Inspector "Refresh". `None` is identical
+    /// to the plain planner.
+    pub fn plan_travel_requests_with(
+        &self,
+        start_date: &str,
+        end_date: &str,
+        view_tz: &str,
+        now_ms: i64,
+        force_item_id: Option<&str>,
+    ) -> Result<Vec<TravelRequest>, CoreError> {
+        travel::plan_requests(
+            &self.travel_planner_items(),
+            &self.travel_settings,
+            &self.travel_plans,
+            start_date,
+            end_date,
+            view_tz,
+            now_ms,
+            force_item_id,
+        )
+    }
+
+    /// Like [`Self::plan_travel_requests`] but remembers the viewport, which
+    /// [`Self::apply_travel_estimates`] uses to re-derive the current fingerprints.
+    pub fn plan_travel_requests_tracked(
+        &mut self,
+        start_date: &str,
+        end_date: &str,
+        view_tz: &str,
+        now_ms: i64,
+    ) -> Result<Vec<TravelRequest>, CoreError> {
+        self.plan_travel_requests_tracked_with(start_date, end_date, view_tz, now_ms, None)
+    }
+
+    /// Tracked variant of [`Self::plan_travel_requests_with`].
+    pub fn plan_travel_requests_tracked_with(
+        &mut self,
+        start_date: &str,
+        end_date: &str,
+        view_tz: &str,
+        now_ms: i64,
+        force_item_id: Option<&str>,
+    ) -> Result<Vec<TravelRequest>, CoreError> {
+        let requests =
+            self.plan_travel_requests_with(start_date, end_date, view_tz, now_ms, force_item_id)?;
+        self.travel_window = Some(TravelWindow {
+            start_date: start_date.to_string(),
+            end_date: end_date.to_string(),
+            view_tz: view_tz.to_string(),
+        });
+        Ok(requests)
+    }
+
+    /// Stores provider answers. An estimate is accepted only when its fingerprint equals the
+    /// current planned request (derived from the viewport of the latest tracked plan call);
+    /// others are returned in `rejected` and ignored. With `record_history` the change is one
+    /// undoable step; without it the plans are updated in place and the undo/redo stacks are not
+    /// touched. Never queues provider sync. An unknown item id is [`CoreError::ItemNotFound`].
+    pub fn apply_travel_estimates(
+        &mut self,
+        estimates: Vec<TravelEstimate>,
+        record_history: bool,
+        now_ms: i64,
+    ) -> Result<TravelApplyResult, CoreError> {
+        for est in &estimates {
+            if self.get_item(&est.item_id).is_none() {
+                return Err(CoreError::ItemNotFound(est.item_id.clone()));
+            }
+        }
+        let current: HashMap<String, String> = match &self.travel_window {
+            Some(w) => travel::compute_requests(
+                &self.travel_planner_items(),
+                &self.travel_settings,
+                &self.travel_plans,
+                &w.start_date,
+                &w.end_date,
+                &w.view_tz,
+                now_ms,
+            )?
+            .into_iter()
+            .map(|p| (p.request.item_id, p.request.input_fingerprint))
+            .collect(),
+            None => HashMap::new(),
+        };
+        let mut accepted = Vec::new();
+        let mut rejected = Vec::new();
+        let mut updates: Vec<(String, TravelEstimateValue)> = Vec::new();
+        for est in estimates {
+            let ok = self.travel_plans.contains_key(&est.item_id)
+                && current.get(&est.item_id) == Some(&est.input_fingerprint);
+            if !ok {
+                rejected.push(est.item_id);
+                continue;
+            }
+            accepted.push(est.item_id.clone());
+            updates.push((
+                est.item_id,
+                TravelEstimateValue {
+                    minutes: clamp_minutes(est.minutes),
+                    provider: est.provider,
+                    computed_at_ms: est.computed_at_ms,
+                    origin_label: est.origin_label,
+                    input_fingerprint: est.input_fingerprint,
+                },
+            ));
+        }
+        let changed = updates
+            .iter()
+            .any(|(id, v)| self.travel_plans[id].estimate.as_ref() != Some(v));
+        let mutation = if !changed {
+            self.mutation_result("Refresh travel times".to_string(), Vec::new())
+        } else if record_history {
+            self.apply_with(now_ms, move |w| {
+                for (id, v) in updates {
+                    if let Some(plan) = w.travel_plans.get_mut(&id) {
+                        plan.estimate = Some(v);
+                    }
+                }
+                Ok(("Refresh travel times".to_string(), Vec::new()))
+            })?
+        } else {
+            for (id, v) in updates {
+                if let Some(plan) = self.travel_plans.get_mut(&id) {
+                    plan.estimate = Some(v);
+                }
+            }
+            self.mutation_result("Refresh travel times".to_string(), Vec::new())
+        };
+        Ok(TravelApplyResult {
+            accepted,
+            rejected,
+            mutation,
+        })
+    }
+
+    /// Applies one history entry's per-item plan deltas (`forward` = redo).
+    fn restore_plans(&mut self, changes: &[PlanChange], forward: bool) {
+        for change in changes {
+            let target = if forward { &change.after } else { &change.before };
+            match target {
+                Some(plan) => {
+                    self.travel_plans.insert(change.item_id.clone(), plan.clone());
+                }
+                None => {
+                    self.travel_plans.remove(&change.item_id);
+                }
+            }
+        }
+        let live: HashSet<&str> = self.items.iter().map(|i| i.id.as_str()).collect();
+        self.travel_plans.retain(|id, _| live.contains(id.as_str()));
+    }
+
     pub fn export_snapshot(&self) -> EngineSnapshot {
         EngineSnapshot {
             version: 1,
@@ -671,6 +979,8 @@ impl TokizoraEngine {
                     deadline_ms: entry.deadline_ms,
                 })
                 .collect(),
+            travel_settings: self.travel_settings.clone(),
+            travel_plans: self.travel_plans.clone(),
         }
     }
 
@@ -678,6 +988,16 @@ impl TokizoraEngine {
         let mut engine = Self::with_items(snapshot.items);
         engine.layers = snapshot.layers;
         engine.prefs = snapshot.preferences.unwrap_or_default();
+        engine.travel_settings = snapshot.travel_settings.normalized();
+        engine.travel_plans = snapshot.travel_plans;
+        // Orphans (item gone) and absurd minutes from damaged/hand-edited data.
+        let live: HashSet<&str> = engine.items.iter().map(|i| i.id.as_str()).collect();
+        engine.travel_plans.retain(|id, _| live.contains(id.as_str()));
+        for plan in engine.travel_plans.values_mut() {
+            if let Some(est) = plan.estimate.as_mut() {
+                est.minutes = est.minutes.min(travel::MAX_TRAVEL_MINUTES);
+            }
+        }
         engine.pending_sync = snapshot
             .pending_sync
             .into_iter()
@@ -758,6 +1078,32 @@ impl TokizoraEngine {
             pending_sync_count: self.pending_sync_count(),
         }
     }
+}
+
+fn diff_plans(
+    before: &BTreeMap<String, TravelPlan>,
+    after: &BTreeMap<String, TravelPlan>,
+) -> Vec<PlanChange> {
+    let mut changes = Vec::new();
+    for (id, plan) in before {
+        if after.get(id) != Some(plan) {
+            changes.push(PlanChange {
+                item_id: id.clone(),
+                before: Some(plan.clone()),
+                after: after.get(id).cloned(),
+            });
+        }
+    }
+    for (id, plan) in after {
+        if !before.contains_key(id) {
+            changes.push(PlanChange {
+                item_id: id.clone(),
+                before: None,
+                after: Some(plan.clone()),
+            });
+        }
+    }
+    changes
 }
 
 fn is_local_only(item: Option<&CalendarItem>) -> bool {
@@ -1045,6 +1391,8 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
         items,
         layers,
         prefs,
+        travel_settings,
+        travel_plans,
     } = w;
     match cmd {
         Command::CreateItem { mut item } => {
@@ -1235,6 +1583,42 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
             };
             layers[pos].subscription = subscription;
             Ok((format!("Update calendar \"{}\" display", layers[pos].name), Vec::new()))
+        }
+        // Travel commands are personal sidecar edits: no writable-layer check, and they return no
+        // affected item ids so nothing is queued for provider sync.
+        Command::SetTravelSettings { settings } => {
+            let label = if settings.enabled != travel_settings.enabled {
+                if settings.enabled {
+                    "Turn on auto travel time"
+                } else {
+                    "Turn off auto travel time"
+                }
+            } else {
+                "Change auto travel settings"
+            };
+            *travel_settings = settings.normalized();
+            Ok((label.to_string(), Vec::new()))
+        }
+        Command::SetTravelPlan { item_id, plan } => {
+            let Some(item) = items.iter().find(|i| i.id == item_id) else {
+                return Err(CoreError::ItemNotFound(item_id));
+            };
+            let label = match &plan {
+                Some(_) => format!("Auto travel for \"{}\"", item.title),
+                None => format!("Remove auto travel for \"{}\"", item.title),
+            };
+            match plan {
+                Some(mut plan) => {
+                    if let Some(est) = plan.estimate.as_mut() {
+                        est.minutes = est.minutes.min(travel::MAX_TRAVEL_MINUTES);
+                    }
+                    travel_plans.insert(item_id, plan);
+                }
+                None => {
+                    travel_plans.remove(&item_id);
+                }
+            }
+            Ok((label, Vec::new()))
         }
     }
 }

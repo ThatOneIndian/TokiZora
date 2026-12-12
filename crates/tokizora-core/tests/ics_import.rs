@@ -396,6 +396,8 @@ fn syncing_engine() -> TokizoraEngine {
             sync_local_only_items: true,
             ..Default::default()
         }),
+        travel_settings: Default::default(),
+        travel_plans: Default::default(),
     })
 }
 
