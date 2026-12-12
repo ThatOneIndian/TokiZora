@@ -21,7 +21,7 @@
 
 **Event alerts** (`Model/Alerts.swift`, off by default): which alerts exist and when is decided by `tokizora_core::alerts` (request `upcomingAlerts`), the same rules as the Mac. iOS delivers them while the app is closed, so the next 60 (up to 60 days ahead) are scheduled and rescheduled after every change and whenever the app opens. If there are more than 60, a last notification asks the user to open the app. The text says "Starts in 30m", not a clock time, because it is written ahead and the phone may change time zone; floating events use a wall-clock trigger so they move with it. Opening an alert opens its event. Keep the delegate's completion-handler methods: the `async` versions crash UIKit.
 
-**Not in this version:** widgets, EventKit, `.ics` import, shared calendars, auto travel, iPad layout, sync. Not yet run on a physical iPhone (needs a signing team).
+**Not in this version:** widgets, EventKit, `.ics` import, shared calendars, auto travel, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test
 
