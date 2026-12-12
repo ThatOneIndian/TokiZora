@@ -346,7 +346,8 @@ pub fn load_travel_settings(conn: &Connection) -> Result<TravelSettings, IpcErro
         )
         .optional()?;
     match raw {
-        Some(json) => Ok(serde_json::from_str(&json)?),
+        // Damaged personal sidecar data must never stop the calendar from opening.
+        Some(json) => Ok(serde_json::from_str(&json).unwrap_or_default()),
         None => Ok(TravelSettings::default()),
     }
 }
@@ -358,7 +359,9 @@ pub fn load_travel_plans(conn: &Connection) -> Result<BTreeMap<String, TravelPla
     let mut plans = BTreeMap::new();
     for row in rows {
         let (id, json) = row?;
-        plans.insert(id, serde_json::from_str(&json)?);
+        if let Ok(plan) = serde_json::from_str::<TravelPlan>(&json) {
+            plans.insert(id, plan);
+        }
     }
     Ok(plans)
 }

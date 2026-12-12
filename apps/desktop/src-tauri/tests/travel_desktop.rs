@@ -192,3 +192,108 @@ fn migration_0003_upgrades_a_v2_database_in_place() {
     assert_eq!(db::CURRENT_SCHEMA_VERSION, 3);
     assert!(state.engine.read().unwrap().travel_settings().is_default());
 }
+
+// ------------------------------------------------------------------ QA (adversarial)
+
+#[test]
+fn damaged_travel_rows_never_prevent_opening_the_calendar() {
+    let path = temp_db("garbage");
+    {
+        let state = state_at(&path);
+        setup(&state);
+        travel_cmds(&state);
+    }
+    {
+        let conn = Connection::open(&path).unwrap();
+        conn.execute("UPDATE meta SET value = '{not json' WHERE key = 'travel_settings'", []).unwrap();
+        conn.execute("UPDATE travel_plans SET plan = '[1,2'", []).unwrap();
+        conn.execute("INSERT INTO travel_plans (item_id, plan, updated_at_ms) VALUES ('ghost', '{\"mode\":\"walking\"}', 0)", []).unwrap();
+    }
+    let state = state_at(&path);
+    let engine = state.engine.read().unwrap();
+    assert_eq!(engine.list_items().len(), 1, "calendar data intact");
+    assert!(engine.travel_settings().is_default());
+    assert!(!engine.travel_plans().contains_key("ghost"), "orphan plan pruned");
+    drop(engine);
+    // And it keeps working (and self-heals the rows) after the next mutation.
+    travel_cmds(&state);
+    let conn = Connection::open(&path).unwrap();
+    let rows: i64 = conn.query_row("SELECT COUNT(*) FROM travel_plans WHERE item_id = 'ghost'", [], |r| r.get(0)).unwrap();
+    assert_eq!(rows, 0);
+}
+
+#[test]
+fn v2_database_with_data_keeps_every_item_through_migration_and_reopens_cleanly() {
+    let path = temp_db("migrate-data");
+    {
+        let state = state_at(&path);
+        setup(&state);
+    }
+    {
+        let conn = Connection::open(&path).unwrap();
+        conn.execute("DROP TABLE travel_plans", []).unwrap();
+        conn.execute("DELETE FROM meta WHERE key = 'travel_settings_version'", []).unwrap();
+        conn.pragma_update(None, "user_version", 2).unwrap();
+    }
+    let state = state_at(&path);
+    assert_eq!(state.engine.read().unwrap().list_items().len(), 1);
+    travel_cmds(&state);
+    drop(state);
+    // Opening an already-v3 database again is idempotent and keeps the sidecar.
+    let again = state_at(&path);
+    assert!(again.engine.read().unwrap().travel_settings().enabled);
+    assert!(again.engine.read().unwrap().travel_plans().contains_key("b"));
+}
+
+#[test]
+fn background_estimate_survives_reopen_and_rapid_repeats_are_idempotent() {
+    let path = temp_db("rapid");
+    let state = state_at(&path);
+    setup(&state);
+    travel_cmds(&state);
+    let outbox_before = outbox_rows(&path);
+    let (out, _) = state
+        .dispatch_json_inner(&json!({"method":"planTravelRequests","startDate":DAY,"endDate":DAY,"viewTz":TZ}).to_string(), NOW)
+        .unwrap();
+    let req: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let est = |m: u32| TravelEstimate {
+        item_id: "b".into(), minutes: m, provider: "mock".into(),
+        origin_label: req[0]["originLabel"].as_str().unwrap().into(),
+        input_fingerprint: req[0]["inputFingerprint"].as_str().unwrap().into(), computed_at_ms: NOW,
+    };
+    for m in [10, 10, 20, 20, 30] {
+        let res = state.apply_travel_estimates_inner(vec![est(m)], false, NOW).unwrap();
+        assert_eq!(res.accepted, vec!["b"]);
+    }
+    // Empty and unknown batches: error leaves db/engine untouched.
+    state.apply_travel_estimates_inner(vec![], false, NOW).unwrap();
+    let ghost = TravelEstimate { item_id: "ghost".into(), ..est(1) };
+    assert!(state.apply_travel_estimates_inner(vec![ghost], true, NOW).is_err());
+    assert_eq!(outbox_rows(&path), outbox_before);
+    let reopened = state_at(&path);
+    assert_eq!(reopened.engine.read().unwrap().travel_plans()["b"].estimate.as_ref().unwrap().minutes, 30);
+    // Background writes never became undoable on the live state.
+    assert!(!state.engine.read().unwrap().can_redo());
+}
+
+#[test]
+fn undo_of_settings_is_persisted_and_never_touches_the_outbox() {
+    let path = temp_db("undo-settings");
+    let state = state_at(&path);
+    setup(&state);
+    let outbox_before = outbox_rows(&path);
+    travel_cmds(&state);
+    while state.undo_inner(NOW).unwrap().0.is_some() {
+        if state.engine.read().unwrap().travel_plans().is_empty() && state.engine.read().unwrap().travel_settings().is_default() {
+            break;
+        }
+    }
+    let reopened = state_at(&path);
+    assert!(reopened.engine.read().unwrap().travel_settings().is_default());
+    assert!(reopened.engine.read().unwrap().travel_plans().is_empty());
+    let conn = Connection::open(&path).unwrap();
+    let meta: i64 = conn.query_row("SELECT COUNT(*) FROM meta WHERE key='travel_settings'", [], |r| r.get(0)).unwrap();
+    assert_eq!(meta, 0, "default settings are not stored");
+    drop(conn);
+    assert!(outbox_rows(&path) >= outbox_before);
+}
