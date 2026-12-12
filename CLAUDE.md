@@ -12,10 +12,11 @@
   2. `crates/tokizora-wasm` — Thin `wasm-bindgen` bridge compiling `tokizora-core` to WebAssembly.
   3. `apps/web` — React Native (Expo Web / `react-native-web`) local-first web application consuming `tokizora-wasm`.
   4. `apps/desktop` — Tauri v2 desktop host linking `tokizora-core` in-process (local SQLite store, `TauriCoreTransport` behind `CoreBridge`), per `docs/DESKTOP.md`.
-  5. `supabase/migrations/` — Reference Postgres schema (`0001`–`0003`; do NOT wire live Supabase/OAuth yet).
-  6. `docs/` — Blueprints and brand (`DESKTOP.md`, `IOS.md`, `ANDROID.md`, `SYNC.md`, `BRAND.md`, `TRAVEL.md`, `ROADMAP.md`).
+  5. `crates/tokizora-uniffi` + `apps/ios` — UniFFI bridge and native SwiftUI iPhone app (local only), per `docs/IOS.md`.
+  6. `supabase/migrations/` — Reference Postgres schema (`0001`–`0003`; do NOT wire live Supabase/OAuth yet).
+  7. `docs/` — Blueprints and brand (`DESKTOP.md`, `IOS.md`, `ANDROID.md`, `SYNC.md`, `BRAND.md`, `TRAVEL.md`, `ROADMAP.md`).
 - **DO NOT IMPLEMENT YET (Docs Only):**
-  - Do NOT scaffold Xcode/SwiftUI projects, Android/Kotlin/Gradle projects, UniFFI bindings, live provider sync crates, inbound-email services, or Google/Outlook/iCloud OAuth flows. Offline `.ics` import is in scope.
+  - Do NOT scaffold Android/Kotlin/Gradle projects, live provider sync crates, inbound-email services, or Google/Outlook/iCloud OAuth flows. Offline `.ics` import is in scope.
 - **User-decided defaults (configurable in settings):** `LocalOnly` items never sync unless the user enables it; recurring `FixedUtc` events expand in their origin timezone unless set to "fluid" (follow current location).
 
 ## Non-Negotiable Architectural Invariants
@@ -23,7 +24,7 @@
    - `#![forbid(unsafe_code)]`, zero network/filesystem/SQLite/DOM dependencies so it compiles cleanly to `wasm32-unknown-unknown`, `aarch64-apple-ios`, `aarch64-linux-android`, and native desktop targets.
    - Use the `jiff` crate for all date/time math (`jiff::Timestamp` for `FixedUtc`, `jiff::civil::DateTime` for `FloatingLocal`). Enable WASM-compatible IANA timezone support (`tzdb-bundle-always` + `js` on `wasm32`) so timezone projection works in browsers without panicking.
 2. **Coarse-Grained FFI / WASM Boundary:**
-   - Expose clean, serializable request/response structs and command enums across `tokizora-wasm` (mirroring the exact API surface `tokizora-uniffi` will later expose to Swift and Kotlin). Avoid chatty per-field boundary calls.
+   - Expose clean, serializable request/response structs and command enums across `tokizora-wasm` (`tokizora-uniffi` forwards the same requests to Swift, and later Kotlin, as JSON). Avoid chatty per-field boundary calls.
 3. **Dual-Time Storage:**
    - Every item declares `time_mode`: `FixedUtc` (shifts when `view_tz` changes), `FloatingLocal` (wall-clock `YYYY-MM-DDTHH:mm:ss` pinned regardless of `view_tz`), `AllDay`, or `Unscheduled`.
 4. **Sidecar Metadata Pattern:**
@@ -58,4 +59,5 @@
   3. Web production build/typecheck for `apps/web`
   4. `cargo test` + `cargo clippy --all-targets -- -D warnings` in `apps/desktop/src-tauri`
   5. `npm run test:e2e` (Playwright against the exported web build, local Chrome)
+  6. For Rust or iOS changes: `npm run build:ios-core`, then `npm run test:ios` (a new `CalendarItem` field must also be added to `apps/ios/TokizoraCoreKit/Sources/TokizoraCoreKit/Models.swift`)
 - Reference `SPEC.md` for full data structures, design tokens, NLP grammar, and `docs/` blueprints.

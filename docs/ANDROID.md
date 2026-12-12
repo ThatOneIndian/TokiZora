@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Native Android Blueprint (`docs/ANDROID.md`)
 
-> **Status:** Blueprint only (deferred beyond Phase 1; not in Round 2). Do not scaffold `crates/tokizora-uniffi` or `apps/android` Gradle projects until the owning work item starts.
+> **Status:** Blueprint only. Do not scaffold `apps/android` until the owning work item starts. `crates/tokizora-uniffi` now exists (built for iOS) and passes JSON through `dispatchJson`; where this page shows typed records or methods, follow [IOS.md](./IOS.md) section 1 instead.
 > Visual rules: [BRAND.md](./BRAND.md). Wire contracts mirror `crates/tokizora-wasm/src/lib.rs` (`WasmEngine`) via the shared `TokizoraFfiEngine` defined in [IOS.md](./IOS.md) section 1 (including its wall-clock rule: `nowMs` defaults to real epoch milliseconds, never `0`).
 
 ## 1. `crates/tokizora-uniffi` + `cargo-ndk` JNI Pipeline
@@ -26,8 +26,8 @@ cargo ndk \
   -o "$JNI_LIBS" \
   build --release -p "$CRATE"
 
-cargo run -p uniffi-bindgen -- generate \
-  --library "$JNI_LIBS/arm64-v8a/libtokizora_uniffi.so" \
+cargo run -p tokizora-uniffi --features bindgen --bin uniffi-bindgen -- generate \
+  "$JNI_LIBS/arm64-v8a/libtokizora_uniffi.so" \
   --language kotlin \
   --out-dir "$KOTLIN_OUT"
 ```

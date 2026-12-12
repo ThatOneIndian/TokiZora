@@ -1,0 +1,259 @@
+import SwiftUI
+import TokizoraCoreKit
+
+/// Minutes to points, with the quiet hours folded into one seam. Mirrors minuteToGridY /
+/// gridYToMinute in apps/web/src/utils/dates.ts; event positions come from the engine itself.
+struct GridScale {
+    var quiet: QuietHours
+    var hour: Double
+
+    func y(_ minute: Int) -> Double {
+        let m = Double(min(max(minute, 0), 1440))
+        let (from, to) = (Double(quiet.startMin), Double(quiet.endMin))
+        guard quiet.collapsed, m > from else { return m / 60 * hour }
+        if m <= to { return from / 60 * hour + (to > from ? (m - from) / (to - from) * quiet.seamPx : 0) }
+        return from / 60 * hour + quiet.seamPx + (m - to) / 60 * hour
+    }
+
+    func minute(_ y: Double, snap: Int = 30) -> Int {
+        let top = Double(quiet.startMin) / 60 * hour
+        var m = y / hour * 60
+        if quiet.collapsed, y > top {
+            m = y <= top + quiet.seamPx ? Double(quiet.endMin) : Double(quiet.endMin) + (y - top - quiet.seamPx) / hour * 60
+        }
+        return min(max(Int(m) / snap * snap, 0), 1440 - snap)
+    }
+}
+
+struct DayTimeline: View {
+    let day: String
+    let openDraft: (ItemDraft) -> Void
+
+    @Environment(CalendarStore.self) private var store
+    @Environment(\.theme) private var theme
+    @ScaledMetric(relativeTo: .body) private var hour = 64.0
+    @State private var position = ScrollPosition()
+
+    @ScaledMetric(relativeTo: .caption) private var gutter = 56.0
+    @ScaledMetric(relativeTo: .caption) private var seam = 36.0
+
+    var body: some View {
+        if let projected = store.day(day, hourHeight: hour, seamHeight: seam) {
+            let scale = GridScale(quiet: projected.quietHours, hour: hour)
+            VStack(spacing: 0) {
+                banners(projected)
+                ScrollView {
+                    ZStack(alignment: .topLeading) {
+                        grid(scale)
+                        ForEach(projected.timedItems.filter { !folded($0, projected.quietHours) }) { eventCard($0) }
+                        if day == store.today { NowLine(scale: scale, zone: store.settings.viewZone) }
+                        if projected.quietHours.collapsed { seamButton(projected, scale) }
+                    }
+                    .frame(height: projected.quietHours.totalGridPx, alignment: .top)
+                    .padding(.top, 10).padding(.bottom, 24)
+                }
+                .scrollPosition($position)
+                .onAppear { position.scrollTo(y: firstOffset(projected, scale)) }
+                .overlay(alignment: .center) { if projected.timedItems.isEmpty { emptyNote } }
+            }
+        } else {
+            ContentUnavailableView("This day can’t be shown", systemImage: "calendar.badge.exclamationmark")
+        }
+    }
+
+    private func firstOffset(_ projected: ProjectedDay, _ scale: GridScale) -> Double {
+        let now = CivilTime.minuteOfDay(.now, in: store.settings.viewZone)
+        let first = projected.timedItems.map(\.startMin).min() ?? 9 * 60
+        return max(0, scale.y((day == store.today ? now : first) - 60) - 10)
+    }
+
+    private var emptyNote: some View {
+        VStack(spacing: 6) {
+            Text("Room to breathe").font(.editorial(.title)).foregroundStyle(theme.textPrimary)
+            Text("Tap a time, or use + to add something.").font(.ui(14)).foregroundStyle(theme.textSecondary)
+        }
+        .padding(20).background(theme.sky.opacity(0.85), in: .rect(cornerRadius: 20))
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private func banners(_ projected: ProjectedDay) -> some View {
+        let items = projected.contextRibbons + projected.allDayItems
+        if !items.isEmpty {
+            VStack(spacing: 4) {
+                ForEach(items) { item in
+                    Button { open(item) } label: {
+                        Text((item.kind == .context ? "✦ " : "") + item.shownTitle).font(.ui(14, .medium)).lineLimit(1)
+                            .foregroundStyle(item.kind == .context ? theme.goldText : theme.textPrimary)
+                            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).padding(.horizontal, 12)
+                            .background((item.kind == .context ? theme.gold : theme.accent(for: item)).opacity(0.16), in: .rect(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(item.shownTitle), all day")
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
+        }
+    }
+
+    // MARK: Grid
+
+    /// Extra canvas above midnight, so the first hour label is not cut in half.
+    private static let overhang = 10.0
+
+    private func grid(_ scale: GridScale) -> some View {
+        Canvas { context, size in
+            for h in 0...24 where !hidden(h, scale) {
+                let y = scale.y(h * 60) + Self.overhang
+                context.fill(Path(CGRect(x: gutter, y: y, width: size.width - gutter, height: 1)), with: .color(theme.gridLine))
+                if h < 24 {
+                    let label = Text(String(format: "%02d:00", h)).font(.ui(12, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textTertiary)
+                    context.draw(label, at: CGPoint(x: gutter - 10, y: y), anchor: .trailing)
+                }
+            }
+        }
+        .contentShape(.rect)
+        .onTapGesture { point in addItem(at: scale.minute(point.y - Self.overhang)) }
+        .padding(.top, -Self.overhang)
+        .accessibilityHidden(true)
+    }
+
+    private func hidden(_ hour: Int, _ scale: GridScale) -> Bool {
+        scale.quiet.collapsed && hour * 60 >= scale.quiet.startMin && hour * 60 < scale.quiet.endMin
+    }
+
+    /// Entirely inside the folded hours: counted on the seam ("1 early") instead of drawn at a wrong time.
+    private func folded(_ timed: TimedItem, _ quiet: QuietHours) -> Bool {
+        quiet.collapsed && timed.startMin >= quiet.startMin && timed.endMin <= quiet.endMin
+    }
+
+    private func seamButton(_ projected: ProjectedDay, _ scale: GridScale) -> some View {
+        let quiet = projected.quietHours
+        return Button { withAnimation { store.settings.quietHoursCollapsed = false } } label: {
+            Text("\(quiet.label)\(quiet.hiddenItemCount > 0 ? " · \(quiet.hiddenItemCount) early" : "")")
+                .font(.ui(12, .medium, relativeTo: .caption)).foregroundStyle(theme.goldText)
+                .padding(.horizontal, 10).frame(height: seam - 8).background(theme.sky, in: .capsule)
+                .frame(maxWidth: .infinity).frame(height: seam - 4).contentShape(.capsule)
+                .overlay(Capsule().strokeBorder(theme.gold.opacity(0.35)))
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, gutter).padding(.trailing, 12)
+        .offset(y: scale.y(quiet.startMin))
+        .accessibilityHint("Shows the early hours")
+    }
+
+    private func addItem(at minute: Int) {
+        let zone = store.settings.viewZone
+        guard let start = CivilTime.parseLocal("\(day)T\(String(format: "%02d:%02d", minute / 60, minute % 60)):00", in: zone) else { return }
+        let time = TimeMode.fixedUtc(startUtc: CivilTime.instant(start), endUtc: CivilTime.instant(start.addingTimeInterval(3600)))
+        openDraft(ItemDraft(item: CalendarItem(id: Engine.newId(), timeMode: time), isNew: true, viewZone: zone))
+    }
+
+    private func open(_ item: CalendarItem) {
+        openDraft(ItemDraft(item: item, isNew: false, viewZone: store.settings.viewZone))
+    }
+
+    // MARK: Events
+
+    private func eventCard(_ timed: TimedItem) -> some View {
+        GeometryReader { geo in
+            let width = (geo.size.width - gutter - 12) / Double(max(timed.columnCount, 1))
+            let x = gutter + Double(timed.columnIndex) * width
+            ZStack(alignment: .topLeading) {
+                ForEach(Array([timed.prepWing, timed.travelWing, timed.recoveryWing].enumerated()), id: \.offset) { index, wing in
+                    if let wing { bufferWing(wing, label: ["prep", "travel", "recovery"][index], tint: [theme.gold, theme.teal, theme.blue][index], text: [theme.goldText, theme.tealText, theme.blueText][index]).frame(width: width - 3).offset(x: x, y: wing.topPx) }
+                }
+                EventCard(timed: timed, companion: store.settings.companion) { if !timed.busyOnly { open(timed.item) } }
+                    .frame(width: width - 3, height: max(timed.coreSpan.heightPx - 2, 18))
+                    .offset(x: x, y: timed.coreSpan.topPx)
+            }
+        }
+    }
+
+    private func bufferWing(_ span: LayoutSpan, label: String, tint: Color, text: Color) -> some View {
+        Text("\(span.durationMin)m \(label)").font(.ui(11, .medium, relativeTo: .caption2)).monospacedDigit().lineLimit(1)
+            .foregroundStyle(text).opacity(span.heightPx >= 14 ? 1 : 0)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, alignment: .leading).frame(height: max(span.heightPx - 1, 2))
+            .background(tint.opacity(0.10), in: .rect(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+            .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+struct EventCard: View {
+    let timed: TimedItem
+    let companion: TimeZone?
+    let action: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let accent = theme.accent(for: timed)
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.ui(14, .semibold)).foregroundStyle(theme.textPrimary)
+                    .strikethrough(timed.item.isCompleted).lineLimit(timed.coreSpan.heightPx >= 60 ? 2 : 1)
+                if timed.coreSpan.heightPx >= 40 {
+                    Text(times).font(.ui(12, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textSecondary).lineLimit(1)
+                }
+                if timed.coreSpan.heightPx >= 76, !timed.item.location.isEmpty, !timed.busyOnly {
+                    Text(timed.item.location).font(.ui(12, relativeTo: .caption)).foregroundStyle(theme.textTertiary).lineLimit(1)
+                }
+            }
+            .padding(.leading, 11).padding(.trailing, 6).padding(.vertical, timed.coreSpan.heightPx >= 30 ? 5 : 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: timed.coreSpan.heightPx >= 30 ? .topLeading : .leading)
+            .background(accent.opacity(theme.isDark ? 0.20 : 0.14))
+            .background(theme.surface)
+            .overlay(alignment: .leading) { accent.frame(width: 4) }
+            .clipShape(.rect(cornerRadius: 8))
+            .overlay { if timed.hasCoreConflict { RoundedRectangle(cornerRadius: 8).strokeBorder(theme.coral, lineWidth: 1.5) } }
+            .opacity(timed.item.isCompleted ? 0.6 : 1)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(spoken)
+        .accessibilityIdentifier("event-card")
+    }
+
+    private var title: String { timed.busyOnly ? "Busy" : timed.item.shownTitle }
+
+    private var times: String {
+        let own = "\(timed.startLabel)–\(timed.endLabel)"
+        // Side by side there is only room for the event's own time.
+        guard timed.columnCount == 1, let companion, case let .fixedUtc(start, _) = timed.item.timeMode, let date = CivilTime.parseInstant(start) else { return own }
+        return "\(own) · \(CivilTime.clock(date, in: companion)) \(AppSettings.cityName(companion))"
+    }
+
+    private var spoken: String {
+        var parts = [title, "\(timed.startLabel) to \(timed.endLabel)"]
+        if timed.item.buffers.travelMin > 0 { parts.append("\(timed.item.buffers.travelMin) minutes travel before") }
+        if !timed.item.location.isEmpty, !timed.busyOnly { parts.append(timed.item.location) }
+        if timed.hasCoreConflict { parts.append("overlaps another event") }
+        if timed.item.isCompleted { parts.append("done") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// Celestial gold horizon at the current time.
+private struct NowLine: View {
+    let scale: GridScale
+    let zone: TimeZone
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            HStack(spacing: 4) {
+                Text(CivilTime.clock(context.date, in: zone)).font(.ui(12, .semibold, relativeTo: .caption)).monospacedDigit()
+                    .foregroundStyle(theme.goldText).padding(.horizontal, 3).background(theme.sky)
+                Text("✦").font(.system(size: 10)).foregroundStyle(theme.goldText)
+                theme.gold.frame(height: 1.5)
+            }
+            .frame(height: 20).padding(.leading, 8)
+            .offset(y: scale.y(CivilTime.minuteOfDay(context.date, in: zone)) - 10)
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+extension CalendarItem {
+    var shownTitle: String { title.isEmpty ? "Untitled" : title }
+}

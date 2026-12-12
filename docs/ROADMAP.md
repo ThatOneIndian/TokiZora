@@ -79,6 +79,6 @@
 ---
 
 ## 4. Deferred to Mobile & Cloud Sync (`docs/IOS.md`, `docs/ANDROID.md`, `docs/SYNC.md`)
-- **iOS / iPadOS:** `crates/tokizora-uniffi` + `XCFramework` (`aarch64-apple-ios`, `aarch64-apple-ios-sim`), native SwiftUI shell, App Group shared SQLite container for zero-network scannable WidgetKit widgets, and two-way EventKit sidecar bridge.
+- **iOS: first version done** 2026-12-12 (`apps/ios`, see IOS.md): Day, 4 Weeks, To do, Quick Add, editor, undo/redo, running late, both themes, large text; checked in the iPhone 17 Pro simulator only. Next: brand fonts, a run on a real iPhone (signing), notifications, widgets (App Group storage), EventKit and `.ics` import, shared calendars, auto travel, iPad.
 - **Android:** `crates/tokizora-uniffi` + `cargo-ndk` JNI bindings (`arm64-v8a`, `x86_64`), Jetpack Compose shell, CalendarContract bridge, Jetpack Glance scannable widgets, and WorkManager sync.
 - **Cloud Sync, Email & Social (`crates/tokizora-sync`):** Local SQLite outbox + 5-second debounce dispatcher, Google/Microsoft/CalDAV adapters, ICS feed poller (`calendar_subscriptions`), inbound email Edge Function (`inbound_email_drafts`), cross-account deduplication, privacy mirror loop guard (`x-tokizora-mirror-origin`), and Hoshizora friends/shared calendars over Supabase Realtime.

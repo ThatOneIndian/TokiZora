@@ -1,0 +1,148 @@
+import Foundation
+
+public struct EngineError: Error, Equatable {
+    /// Shared `CoreError` kind name, e.g. `itemNotFound`.
+    public let kind: String
+    public let detail: String
+}
+
+/// Typed front for `TokizoraFfiEngine`: one JSON request in, one JSON result out
+/// (`EngineRequest` in crates/tokizora-core/src/api.rs).
+public final class Engine {
+    private let ffi: TokizoraFfiEngine
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+
+    public init() { ffi = TokizoraFfiEngine() }
+
+    public init(snapshot: String) throws {
+        do { ffi = try TokizoraFfiEngine.fromSnapshotJson(json: snapshot) } catch { throw Self.map(error) }
+    }
+
+    public var canUndo: Bool { ffi.canUndo() }
+    public var canRedo: Bool { ffi.canRedo() }
+
+    // MARK: Reads
+
+    public func items() throws -> [CalendarItem] { try call(Request(method: "listItems")) }
+    public func unscheduled() throws -> [CalendarItem] { try call(Request(method: "listUnscheduled")) }
+
+    public func item(_ id: String) throws -> CalendarItem? {
+        try call(Request(method: "getItem", itemId: id))
+    }
+
+    public func day(_ date: String, tz: String, quiet: QuietConfig) throws -> ProjectedDay {
+        try call(Request(method: "projectDay", date: date, viewTz: tz, quietHours: quiet))
+    }
+
+    public func range(_ start: String, _ end: String, tz: String) throws -> ProjectedRange {
+        try call(Request(method: "projectRange", startDate: start, endDate: end, viewTz: tz))
+    }
+
+    public func parse(_ input: String, nowLocal: String, tz: String) throws -> ParsedQuickAdd {
+        try call(Request(method: "parseQuickAdd", viewTz: tz, input: input, referenceLocal: nowLocal))
+    }
+
+    public func snapshot() throws -> String { try raw(Request(method: "exportSnapshot")) }
+
+    // MARK: Changes
+
+    public func create(_ item: CalendarItem) throws -> MutationResult { try apply(Command(kind: "createItem", item: item)) }
+    public func update(_ item: CalendarItem) throws -> MutationResult { try apply(Command(kind: "updateItem", item: item)) }
+    public func delete(_ id: String) throws -> MutationResult { try apply(Command(kind: "deleteItem", itemId: id)) }
+
+    /// Moves everything still ahead today by `deltaMin`.
+    public func shiftRemaining(date: String, afterMinute: Int, deltaMin: Int, tz: String) throws -> MutationResult {
+        try call(Request(method: "bulkShiftRemaining", date: date, viewTz: tz, afterMinute: afterMinute, deltaMin: deltaMin))
+    }
+
+    public func undo() throws -> MutationResult? { try call(Request(method: "undo")) }
+    public func redo() throws -> MutationResult? { try call(Request(method: "redo")) }
+
+    /// Saves an edit. One occurrence of a series is stored as an exception, leaving the series alone
+    /// (same rules as apps/web/src/utils/occurrenceOps.ts).
+    public func save(_ item: CalendarItem) throws -> MutationResult {
+        if try self.item(item.id) != nil { return try update(item) }
+        guard item.recurrenceMasterId != nil else { return try create(item) }
+        var exception = item
+        exception.rrule = nil
+        if let existing = try storedException(for: item) {
+            exception.id = existing.id
+            return try update(exception)
+        }
+        exception.id = Self.newId("override")
+        return try create(exception)
+    }
+
+    /// Deletes an item. One occurrence of a series is cancelled, or the series would show it again.
+    public func remove(_ item: CalendarItem) throws -> MutationResult {
+        let stored = try self.item(item.id)
+        guard item.recurrenceMasterId != nil else { return try delete(item.id) }
+        if var exception = try stored ?? storedException(for: item) {
+            exception.isCancelled = true
+            return try update(exception)
+        }
+        var cancelled = item
+        cancelled.id = Self.newId("cancel")
+        cancelled.rrule = nil
+        cancelled.isCancelled = true
+        return try create(cancelled)
+    }
+
+    public static func newId(_ prefix: String = "item") -> String { "\(prefix)-\(UUID().uuidString.lowercased())" }
+
+    // MARK: Plumbing
+
+    public struct QuietConfig: Encodable {
+        public var collapsed: Bool
+        public var pxPerHour: Double
+        public var seamPx: Double
+        public init(collapsed: Bool, pxPerHour: Double, seamPx: Double) {
+            (self.collapsed, self.pxPerHour, self.seamPx) = (collapsed, pxPerHour, seamPx)
+        }
+    }
+
+    private struct Command: Encodable {
+        var kind: String
+        var item: CalendarItem?
+        var itemId: String?
+    }
+
+    private struct Request: Encodable {
+        var method: String
+        var itemId: String?
+        var date: String?
+        var startDate: String?
+        var endDate: String?
+        var viewTz: String?
+        var quietHours: QuietConfig?
+        var input: String?
+        var referenceLocal: String?
+        var afterMinute: Int?
+        var deltaMin: Int?
+        var command: Command?
+    }
+
+    private func storedException(for item: CalendarItem) throws -> CalendarItem? {
+        guard let master = item.recurrenceMasterId, let start = item.originalStartUtc else { return nil }
+        return try items().first { $0.recurrenceMasterId == master && $0.originalStartUtc == start }
+    }
+
+    private func apply(_ command: Command) throws -> MutationResult {
+        try call(Request(method: "applyCommand", command: command))
+    }
+
+    private func raw(_ request: Request) throws -> String {
+        let json = String(decoding: try encoder.encode(request), as: UTF8.self)
+        do { return try ffi.dispatchJson(request: json, nowMs: nil) } catch { throw Self.map(error) }
+    }
+
+    private func call<T: Decodable>(_ request: Request) throws -> T {
+        try decoder.decode(T.self, from: Data(raw(request).utf8))
+    }
+
+    private static func map(_ error: Error) -> Error {
+        guard case let FfiError.Engine(kind, detail) = error else { return error }
+        return EngineError(kind: kind, detail: detail)
+    }
+}

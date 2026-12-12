@@ -1,0 +1,116 @@
+import SwiftUI
+import TokizoraCoreKit
+
+struct RootView: View {
+    enum Tab: Hashable { case day, weeks, todo, settings }
+
+    @Environment(CalendarStore.self) private var store
+    @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var tab = Tab.day
+    @State private var draft: ItemDraft?
+    @State private var quickAddOpen = false
+
+    private var theme: Theme {
+        switch store.settings.appearance {
+        case .yozora: .yozora
+        case .asazora: .asazora
+        case .system: systemScheme == .dark ? .yozora : .asazora
+        }
+    }
+
+    var body: some View {
+        TabView(selection: $tab) {
+            page { DayView(openDraft: { draft = $0 }) }
+                .tabItem { Label("Day", systemImage: "calendar.day.timeline.left") }.tag(Tab.day)
+            page {
+                WeeksView { day in
+                    store.selectedDay = day
+                    tab = .day
+                }
+            }
+            .tabItem { Label("4 Weeks", systemImage: "calendar") }.tag(Tab.weeks)
+            page { TodoView(openDraft: { draft = $0 }) }
+                .tabItem { Label("To do", systemImage: "checklist") }.tag(Tab.todo)
+            SettingsView()
+                .tabItem { Label("Settings", systemImage: "gearshape") }.tag(Tab.settings)
+        }
+        .tint(theme.goldText)
+        .sheet(isPresented: $quickAddOpen) { QuickAddSheet().themed(theme) }
+        .sheet(item: $draft) { EditorView(draft: $0).themed(theme) }
+        .environment(\.theme, theme)
+        .preferredColorScheme(store.settings.appearance == .system ? nil : theme.isDark ? .dark : .light)
+        .onChange(of: scenePhase) { if scenePhase == .active { refresh() } }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refresh() }
+        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in store.refreshToday() }
+    }
+
+    private func refresh() {
+        store.settings.refreshDeviceZone()
+        store.refreshToday()
+    }
+
+    private func page(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                HStack(alignment: .bottom, spacing: 12) {
+                    ToastView()
+                    Spacer(minLength: 0)
+                    Button { quickAddOpen = true } label: {
+                        Image(systemName: "plus").font(.title2.weight(.semibold)).frame(width: 56, height: 56)
+                            .background(theme.gold, in: .circle)
+                            .foregroundStyle(theme.isDark ? theme.sky : .white)
+                            .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
+                    }
+                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                    .accessibilityLabel("Quick add")
+                    .accessibilityIdentifier("quick-add")
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
+            }
+            .background(theme.sky.ignoresSafeArea())
+    }
+}
+
+extension View {
+    /// Sheets do not inherit a custom environment value on every OS version, so pass it on.
+    func themed(_ theme: Theme) -> some View {
+        environment(\.theme, theme).tint(theme.goldText).presentationBackground(theme.sky)
+    }
+}
+
+/// What just happened, with a way back.
+struct ToastView: View {
+    @Environment(CalendarStore.self) private var store
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Group {
+            if let toast = store.toast {
+                HStack(spacing: 12) {
+                    Text(toast.text).font(.ui(14, .medium)).lineLimit(3)
+                        .foregroundStyle(toast.isError ? theme.coralText : theme.textPrimary)
+                    if let action = toast.action {
+                        Button(action == .undo ? "Undo" : "Redo") { action == .undo ? store.undo() : store.redo() }
+                            .font(.ui(14, .semibold)).foregroundStyle(theme.goldText)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("toast-action")
+                    }
+                }
+                .padding(.horizontal, 16).frame(minHeight: 56)
+                .background(theme.elevated, in: .rect(cornerRadius: 18))
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(theme.border))
+                .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+                .onTapGesture { store.toast = nil }
+                .transition(.opacity)
+                .task(id: toast.id) {
+                    AccessibilityNotification.Announcement(toast.text).post()
+                    try? await Task.sleep(for: .seconds(toast.isError ? 10 : 5))
+                    if !Task.isCancelled, store.toast?.id == toast.id { store.toast = nil }
+                }
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: store.toast)
+    }
+}

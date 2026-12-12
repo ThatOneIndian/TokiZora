@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/tokizora-core",
     "crates/tokizora-wasm",
+    "crates/tokizora-uniffi",
 ]
 exclude = [
     "apps/desktop/src-tauri",

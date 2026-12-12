@@ -1,0 +1,24 @@
+[package]
+name = "tokizora-uniffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "UniFFI bridge exposing tokizora-core to Swift (and later Kotlin)"
+
+[lib]
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+required-features = ["bindgen"]
+
+[features]
+# Only for generating the Swift/Kotlin sources; never part of the app library.
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+tokizora-core = { path = "../tokizora-core" }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uniffi = "0.33"

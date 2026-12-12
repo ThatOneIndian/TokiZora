@@ -1,0 +1,195 @@
+import Foundation
+
+// Swift mirror of the wire types in crates/tokizora-core/src/model.rs. `CalendarItem` carries every
+// field: an update replaces the whole item, so a field missing here would be erased by an edit.
+
+public enum ItemKind: String, Codable, CaseIterable, Sendable {
+    case event, task, tbdDraft, context
+}
+
+public enum TimeMode: Equatable, Hashable, Sendable {
+    case fixedUtc(startUtc: String, endUtc: String)
+    case floatingLocal(startLocal: String, endLocal: String, originTz: String?)
+    case allDay(startDate: String, endDate: String)
+    case unscheduled
+}
+
+extension TimeMode: Codable {
+    private enum Key: String, CodingKey {
+        case kind, startUtc, endUtc, startLocal, endLocal, originTz, startDate, endDate
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        func text(_ key: Key) throws -> String { try c.decode(String.self, forKey: key) }
+        switch try text(.kind) {
+        case "fixedUtc": self = .fixedUtc(startUtc: try text(.startUtc), endUtc: try text(.endUtc))
+        case "floatingLocal":
+            self = .floatingLocal(startLocal: try text(.startLocal), endLocal: try text(.endLocal),
+                                  originTz: try c.decodeIfPresent(String.self, forKey: .originTz))
+        case "allDay": self = .allDay(startDate: try text(.startDate), endDate: try text(.endDate))
+        case "unscheduled": self = .unscheduled
+        case let other:
+            throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "unknown time mode \(other)")
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        switch self {
+        case let .fixedUtc(start, end):
+            try c.encode("fixedUtc", forKey: .kind)
+            try c.encode(start, forKey: .startUtc)
+            try c.encode(end, forKey: .endUtc)
+        case let .floatingLocal(start, end, origin):
+            try c.encode("floatingLocal", forKey: .kind)
+            try c.encode(start, forKey: .startLocal)
+            try c.encode(end, forKey: .endLocal)
+            try c.encodeIfPresent(origin, forKey: .originTz)
+        case let .allDay(start, end):
+            try c.encode("allDay", forKey: .kind)
+            try c.encode(start, forKey: .startDate)
+            try c.encode(end, forKey: .endDate)
+        case .unscheduled:
+            try c.encode("unscheduled", forKey: .kind)
+        }
+    }
+}
+
+public struct Buffers: Codable, Equatable, Hashable, Sendable {
+    public var prepMin: Int
+    public var travelMin: Int
+    public var recoveryMin: Int
+    public init(prepMin: Int = 0, travelMin: Int = 0, recoveryMin: Int = 0) {
+        (self.prepMin, self.travelMin, self.recoveryMin) = (prepMin, travelMin, recoveryMin)
+    }
+}
+
+public struct ChecklistItem: Codable, Equatable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var label: String
+    public var done: Bool
+    public init(id: String, label: String, done: Bool = false) {
+        (self.id, self.label, self.done) = (id, label, done)
+    }
+}
+
+public struct ImportSource: Codable, Equatable, Hashable, Sendable {
+    public var uid: String
+    public var recurrenceId: String?
+    public var calendarName: String
+    public var importId: String
+}
+
+public struct CalendarItem: Codable, Equatable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var calendarId: String
+    public var externalId: String?
+    public var icalUid: String?
+    public var kind: ItemKind
+    public var title: String
+    public var notes: String
+    public var location: String
+    public var timeMode: TimeMode
+    public var buffers: Buffers
+    public var rrule: String?
+    public var recurrenceMasterId: String?
+    public var originalStartUtc: String?
+    public var isCancelled: Bool
+    public var isCompleted: Bool
+    public var checklist: [ChecklistItem]
+    public var colorHex: String?
+    public var syncState: String
+    public var importSource: ImportSource?
+    public var originTz: String?
+    public var recurrenceTzMode: String?
+
+    public init(id: String, kind: ItemKind = .event, title: String = "", timeMode: TimeMode = .unscheduled) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.timeMode = timeMode
+        calendarId = "local"
+        notes = ""
+        location = ""
+        buffers = Buffers()
+        isCancelled = false
+        isCompleted = false
+        checklist = []
+        syncState = "localOnly"
+    }
+}
+
+public struct QuietHours: Codable, Equatable, Sendable {
+    public var startMin: Int
+    public var endMin: Int
+    public var collapsed: Bool
+    public var seamPx: Double
+    public var gridStartMin: Int
+    public var totalGridPx: Double
+    public var hiddenItemCount: Int
+    public var label: String
+}
+
+public struct LayoutSpan: Codable, Equatable, Sendable {
+    public var topPx: Double
+    public var heightPx: Double
+    public var durationMin: Int
+}
+
+public struct TimedItem: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { occurrenceId }
+    public var item: CalendarItem
+    public var occurrenceId: String
+    public var date: String
+    public var startLabel: String
+    public var endLabel: String
+    public var isFloating: Bool
+    public var isRecurring: Bool
+    public var startMin: Int
+    public var endMin: Int
+    public var columnIndex: Int
+    public var columnCount: Int
+    public var coreSpan: LayoutSpan
+    public var prepWing: LayoutSpan?
+    public var travelWing: LayoutSpan?
+    public var recoveryWing: LayoutSpan?
+    public var hasBufferConflict: Bool
+    public var hasCoreConflict: Bool
+    public var layerColor: String?
+    public var readOnly: Bool
+    public var busyOnly: Bool
+}
+
+public struct ProjectedDay: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { date }
+    public var date: String
+    public var contextRibbons: [CalendarItem]
+    public var allDayItems: [CalendarItem]
+    public var timedItems: [TimedItem]
+    public var quietHours: QuietHours
+}
+
+public struct ProjectedRange: Codable, Equatable, Sendable {
+    public var days: [ProjectedDay]
+    public var contextRibbons: [CalendarItem]
+}
+
+public struct ParsedToken: Codable, Equatable, Sendable {
+    public var kind: String
+    public var label: String
+    public var startIndex: Int
+}
+
+public struct ParsedQuickAdd: Codable, Equatable, Sendable {
+    public var draft: CalendarItem
+    public var tokens: [ParsedToken]
+    public var summary: String
+}
+
+public struct MutationResult: Codable, Equatable, Sendable {
+    public var undoLabel: String
+    public var affectedIds: [String]
+    public var canUndo: Bool
+    public var canRedo: Bool
+}

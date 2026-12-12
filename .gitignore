@@ -22,3 +22,10 @@ npm-debug.log*
 apps/web/test-results/
 apps/web/playwright-report/
 apps/web/blob-report/
+
+# iOS (bindings and the Rust library come from scripts/build-ios.sh)
+/apps/ios/TokizoraCoreKit/TokizoraCoreFFI.xcframework/
+/apps/ios/TokizoraCoreKit/Sources/TokizoraCoreKit/Generated/
+/apps/ios/TokizoraCoreKit/.build/
+/apps/ios/build/
+xcuserdata/

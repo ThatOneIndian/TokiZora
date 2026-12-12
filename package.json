@@ -13,6 +13,8 @@
     "dev:desktop": "npm --prefix apps/desktop run dev",
     "build:desktop": "npm --prefix apps/desktop run build",
     "test:desktop": "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
+    "build:ios-core": "bash scripts/build-ios.sh",
+    "test:ios": "xcodebuild -project apps/ios/Tokizora.xcodeproj -scheme Tokizora -destination \"platform=iOS Simulator,name=${IOS_SIMULATOR:-iPhone 17 Pro}\" -derivedDataPath apps/ios/build -parallel-testing-enabled NO test",
     "test:all": "cargo test --workspace && cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml && npm run build:wasm && npm --prefix apps/web run typecheck && npm --prefix apps/web run test && npm --prefix apps/web run build:web",
     "test:e2e": "npm --prefix apps/web run test:e2e"
   }
