@@ -80,6 +80,8 @@ export interface CoreBridgeTransportShape<
     endDate: string,
     viewTz: string,
     nowMs?: number,
+    /** Plan key to re-request even when its estimate is fresh (the user's Refresh). */
+    forceItemId?: string,
   ): TransportResult<Mode, TravelRequest[]>;
   /**
    * Stores provider answers. Answers whose fingerprint no longer matches are ignored and listed
