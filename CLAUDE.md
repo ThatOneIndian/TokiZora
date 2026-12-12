@@ -13,7 +13,7 @@
   3. `apps/web` — React Native (Expo Web / `react-native-web`) local-first web application consuming `tokizora-wasm`.
   4. `apps/desktop` — Tauri v2 desktop host linking `tokizora-core` in-process (local SQLite store, `TauriCoreTransport` behind `CoreBridge`), per `docs/DESKTOP.md`.
   5. `supabase/migrations/` — Reference Postgres schema (`0001`–`0003`; do NOT wire live Supabase/OAuth yet).
-  6. `docs/` — Blueprints and brand (`DESKTOP.md`, `IOS.md`, `ANDROID.md`, `SYNC.md`, `BRAND.md`, `ROADMAP.md`).
+  6. `docs/` — Blueprints and brand (`DESKTOP.md`, `IOS.md`, `ANDROID.md`, `SYNC.md`, `BRAND.md`, `TRAVEL.md`, `ROADMAP.md`).
 - **DO NOT IMPLEMENT YET (Docs Only):**
   - Do NOT scaffold Xcode/SwiftUI projects, Android/Kotlin/Gradle projects, UniFFI bindings, live provider sync crates, inbound-email services, or Google/Outlook/iCloud OAuth flows. Offline `.ics` import is in scope.
 - **User-decided defaults (configurable in settings):** `LocalOnly` items never sync unless the user enables it; recurring `FixedUtc` events expand in their origin timezone unless set to "fluid" (follow current location).
