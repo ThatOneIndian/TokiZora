@@ -47,6 +47,10 @@ import {
 } from '../utils/recurrenceTz';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { ChipButton, Toggle } from './SheetKit';
+import {
+  TravelInspectorSection,
+  type InspectorTravel,
+} from './TravelInspectorSection';
 import { SheetToastDock } from './SheetToast';
 
 export interface ItemInspectorProps {
@@ -68,6 +72,8 @@ export interface ItemInspectorProps {
   seriesMaster?: CalendarItem | null;
   /** Applies the series-wide fluid setting immediately (its own undoable change). */
   onSetSeriesFluid?: (fluid: boolean) => void;
+  /** Personal auto-travel plan for this item (docs/TRAVEL.md); absent hides the section. */
+  travel?: InspectorTravel | null;
 }
 
 const KIND_OPTIONS: { kind: ItemKind; label: string }[] = [
@@ -98,6 +104,7 @@ export function ItemInspector({
   onClose,
   seriesMaster = null,
   onSetSeriesFluid,
+  travel = null,
 }: ItemInspectorProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
   const layer = useModalLayer(visible);
@@ -129,6 +136,8 @@ export function ItemInspector({
       ? seriesMaster
       : null;
   const busyOnly = readOnly && draftLayer?.sharing?.myRole === 'free_busy';
+  const autoTravelOn =
+    !!travel && travel.settings.enabled && travel.plan !== null && !isNew && !busyOnly;
 
   // Keyboard users must not be able to tab into fields of a read-only item (web `inert`).
   useEffect(() => {
@@ -1054,6 +1063,20 @@ export function ItemInspector({
                       </Text>
                     </View>
 
+                    {buf.key === 'travelMin' && autoTravelOn ? (
+                      <View style={styles.stepperGroup} testID="travel-manual-readonly">
+                        <Text
+                          accessibilityLabel={`Travel buffer is automatic, ${travel?.auto?.minutes ?? draft.buffers.travelMin} minutes`}
+                          style={[
+                            styles.bufferValue,
+                            typography.tabularNumsStyle,
+                            { fontFamily: typography.uiFont, color: tokens.goldText },
+                          ]}
+                        >
+                          ✦ auto {travel?.auto ? `${travel.auto.minutes}m` : '…'}
+                        </Text>
+                      </View>
+                    ) : (
                     <View style={styles.stepperGroup}>
                       <Pressable
                         accessibilityRole="button"
@@ -1111,6 +1134,7 @@ export function ItemInspector({
                         </Text>
                       </Pressable>
                     </View>
+                    )}
                   </View>
                 ))}
               </View>
@@ -1457,6 +1481,12 @@ export function ItemInspector({
               </Pressable>
             </View>
             </View>
+
+            {/* Sidecar travel plan: outside the inert block so it also works on read-only shared
+                calendars (it never edits the shared item). Free/busy items are redacted. */}
+            {travel && !isNew && !busyOnly ? (
+              <TravelInspectorSection travel={travel} location={draft.location} />
+            ) : null}
           </ScrollView>
 
           {/* Footer Actions */}

@@ -1,6 +1,9 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { EnginePreferences, RecurrenceTzMode } from '../bridge';
+import type { TravelController } from '../hooks/useTokizoraEngine';
+import { DEMO_PROVIDER_LINE, TRAVEL_MODES } from '../travel';
+import { TravelAddressField } from './TravelAddressField';
 import { useTheme } from '../theme/ThemeContext';
 import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
 
@@ -10,6 +13,8 @@ export interface SettingsSheetProps {
   pendingSyncCount: number;
   viewTz: string;
   isDark: boolean;
+  /** Personal auto-travel settings; omitted in tests that do not exercise travel. */
+  travel?: Pick<TravelController, 'settings' | 'setSettings'>;
   onSetEnginePreferences: (patch: Partial<EnginePreferences>) => void;
   onToggleTheme: () => void;
   onClose: () => void;
@@ -34,6 +39,7 @@ export function SettingsSheet({
   pendingSyncCount,
   viewTz,
   isDark,
+  travel,
   onSetEnginePreferences,
   onToggleTheme,
   onClose,
@@ -144,6 +150,82 @@ export function SettingsSheet({
           </Text>
         </View>
       </View>
+
+      {travel ? (
+        <View style={styles.section} testID="settings-travel">
+          <SectionLabel>Auto travel time</SectionLabel>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: tokens.glass, borderColor: tokens.border },
+            ]}
+          >
+            <View style={styles.row}>
+              <View style={styles.rowText}>
+                <Text
+                  style={[
+                    styles.rowTitle,
+                    { fontFamily: typography.uiFont, color: tokens.textPrimary },
+                  ]}
+                >
+                  Auto travel time
+                </Text>
+                <Text style={body}>
+                  Fills an event's travel block from where you will be coming
+                  from. Locations are sent to the estimate provider only while
+                  this is on, and stay personal: never shared or synced.
+                </Text>
+              </View>
+              <Toggle
+                testID="toggle-auto-travel"
+                label="Auto travel time"
+                value={travel.settings.enabled}
+                onChange={(next) => void travel.setSettings({ enabled: next })}
+              />
+            </View>
+            <Text
+              testID="travel-provider-line"
+              style={[
+                styles.meta,
+                { fontFamily: typography.uiFont, color: tokens.goldText },
+              ]}
+            >
+              ✦ {DEMO_PROVIDER_LINE}
+            </Text>
+            <View
+              style={styles.chipRow}
+              accessibilityRole="radiogroup"
+              accessibilityLabel="Default travel mode"
+            >
+              {TRAVEL_MODES.map((m) => (
+                <ChipButton
+                  key={m.mode}
+                  testID={`travel-default-mode-${m.mode}`}
+                  label={m.label}
+                  active={travel.settings.defaultMode === m.mode}
+                  tone="teal"
+                  accessibilityLabel={`Default travel mode ${m.label}`}
+                  onPress={() => void travel.setSettings({ defaultMode: m.mode })}
+                />
+              ))}
+            </View>
+            <TravelAddressField
+              testID="travel-home-address"
+              label="Home address"
+              placeholder="Where you start your day"
+              value={travel.settings.homeAddress}
+              onCommit={(homeAddress) => void travel.setSettings({ homeAddress })}
+            />
+            <TravelAddressField
+              testID="travel-work-address"
+              label="Work address"
+              placeholder="Optional"
+              value={travel.settings.workAddress}
+              onCommit={(workAddress) => void travel.setSettings({ workAddress })}
+            />
+          </View>
+        </View>
+      ) : null}
 
       <View style={styles.section}>
         <SectionLabel>Appearance</SectionLabel>

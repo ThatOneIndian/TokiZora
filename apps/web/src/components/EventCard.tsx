@@ -29,6 +29,10 @@ interface WingBlockProps {
   borderColor: string;
   textColor: string;
   position: 'top' | 'middle' | 'bottom';
+  /** Small trailing caption, e.g. `✦ auto` for auto-estimated travel. */
+  caption?: string;
+  captionColor?: string;
+  captionTestID?: string;
 }
 
 function WingBlock({
@@ -38,6 +42,9 @@ function WingBlock({
   borderColor,
   textColor,
   position,
+  caption,
+  captionColor,
+  captionTestID,
 }: WingBlockProps): React.ReactElement | null {
   const { typography } = useTheme();
 
@@ -66,19 +73,33 @@ function WingBlock({
       ]}
     >
       {span.heightPx >= 12 && (
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.wingText,
-            typography.tabularNumsStyle,
-            {
-              fontFamily: typography.uiFont,
-              color: textColor,
-            },
-          ]}
-        >
-          {label}
-        </Text>
+        <View style={styles.wingLabelRow}>
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.wingText,
+              typography.tabularNumsStyle,
+              {
+                fontFamily: typography.uiFont,
+                color: textColor,
+              },
+            ]}
+          >
+            {label}
+          </Text>
+          {caption ? (
+            <Text
+              testID={captionTestID}
+              numberOfLines={1}
+              style={[
+                styles.wingText,
+                { fontFamily: typography.uiFont, color: captionColor ?? textColor },
+              ]}
+            >
+              {caption}
+            </Text>
+          ) : null}
+        </View>
       )}
     </View>
   );
@@ -179,6 +200,9 @@ export function EventCard({
           borderColor={hasBufferConflict ? tokens.coral : tokens.tealSoft}
           textColor={hasBufferConflict ? tokens.coralText : tokens.tealText}
           position={prepSpan ? 'middle' : 'top'}
+          caption={projected.travelAuto ? '✦ auto' : undefined}
+          captionColor={hasBufferConflict ? tokens.coralText : tokens.goldText}
+          captionTestID="travel-auto-badge"
         />
       )}
 
@@ -494,6 +518,11 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 6,
     borderBottomRightRadius: 6,
     borderTopWidth: 0,
+  },
+  wingLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   wingText: {
     fontSize: 10,
