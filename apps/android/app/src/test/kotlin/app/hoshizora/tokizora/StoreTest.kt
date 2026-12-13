@@ -6,12 +6,14 @@ import app.hoshizora.tokizora.core.FindTimeOptions
 import app.hoshizora.tokizora.core.ItemKind
 import app.hoshizora.tokizora.core.SeriesScope
 import app.hoshizora.tokizora.core.TimeMode
+import app.hoshizora.tokizora.model.Alerts
 import app.hoshizora.tokizora.model.AppSettings
 import app.hoshizora.tokizora.model.Appearance
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.SettingsStorage
 import app.hoshizora.tokizora.model.SnapshotFile
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -150,5 +152,28 @@ class StoreTest {
         assertEquals("16:00", first.other?.startLabel)
         assertTrue(store.save(CalendarItem("b", title = "More", timeMode = TimeMode.FixedUtc("${tomorrow}T10:00:00Z", "${tomorrow}T20:00:00Z"))))
         assertEquals(emptyList<String>(), store.findTime(options).map { it.date }.filter { it == tomorrow.toString() })
+    }
+
+    @Test
+    fun aLateAlertMovesItsEventAndTheRestOfThatDay() {
+        val store = store()
+        store.settings.fixedZone = "UTC"
+        fun add(id: String, start: String, end: String) = assertTrue(store.save(CalendarItem(id, title = id, timeMode = TimeMode.FixedUtc(start, end))))
+        add("earlier", "2026-12-12T09:00:00Z", "2026-12-12T10:00:00Z")
+        add("call", "2026-12-12T13:00:00Z", "2026-12-12T14:00:00Z")
+        add("gym", "2026-12-12T18:00:00Z", "2026-12-12T19:00:00Z")
+        add("night", "2026-12-13T00:05:00Z", "2026-12-13T01:00:00Z")
+        val start = Instant.parse("2026-12-12T13:00:00Z")
+        // Answered five minutes after the call began: the call still moves.
+        assertEquals(2, store.runningLate(start, 15, now = start.plusSeconds(300)))
+        fun startOf(id: String) = (store.stored(id)!!.timeMode as TimeMode.FixedUtc).startUtc
+        assertEquals(listOf("2026-12-12T09:00:00Z", "2026-12-12T13:15:00Z", "2026-12-12T18:15:00Z"), listOf("earlier", "call", "gym").map(::startOf))
+        store.undo()
+        assertEquals("2026-12-12T13:00:00Z", startOf("call"))
+        // The evening before: only the next day moves.
+        assertEquals(1, store.runningLate(Instant.parse("2026-12-13T00:05:00Z"), 30, now = Instant.parse("2026-12-12T23:55:00Z")))
+        assertEquals("2026-12-13T00:35:00Z", startOf("night"))
+        assertEquals("Moved 2 events 15 min later", Alerts.lateText(2, 15))
+        assertEquals("Nothing was moved", Alerts.lateText(0, 15))
     }
 }

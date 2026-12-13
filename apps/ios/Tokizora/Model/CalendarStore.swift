@@ -238,6 +238,22 @@ final class CalendarStore {
         }
     }
 
+    /// "Running late" on an alert: moves that event and the rest of its day, in one undo step.
+    /// Returns how many moved, or nil when the calendar could not be changed.
+    func runningLate(for start: Date, by minutes: Int, now: Date = .now) -> Int? {
+        let zone = settings.viewZone
+        // The alert may be answered after the event began, or the evening before a midnight event.
+        let from = CivilTime.day(now, in: zone) == CivilTime.day(start, in: zone) ? min(now, start) : start
+        var moved = 0
+        let isDone = change {
+            let result = try $0.shiftRemaining(date: CivilTime.day(from, in: zone), afterMinute: CivilTime.minuteOfDay(from, in: zone),
+                                               deltaMin: minutes, tz: zone.identifier)
+            moved = result.affectedIds.count
+            return result
+        }
+        return isDone ? moved : nil
+    }
+
     func undo() { change(then: .redo) { try $0.undo() } }
     func redo() { change { try $0.redo() } }
 

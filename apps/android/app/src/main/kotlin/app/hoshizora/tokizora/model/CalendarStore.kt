@@ -155,6 +155,19 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
     fun runningLate(minutes: Int, now: Instant = Instant.now()) =
         change { it.shiftRemaining(now.local(settings.viewZone), minutes, settings.viewZone) }
 
+    /**
+     * "Running late" on an alert: moves that event and the rest of its day, in one undo step.
+     * Returns how many moved, or null when the calendar could not be changed.
+     */
+    fun runningLate(start: Instant, minutes: Int, now: Instant = Instant.now()): Int? {
+        val zone = settings.viewZone
+        // The alert may be answered after the event began, or the evening before a midnight event.
+        val from = if (now.local(zone).toLocalDate() == start.local(zone).toLocalDate()) minOf(now, start) else start
+        var moved = 0
+        val isDone = change { engine -> engine.shiftRemaining(from.local(zone), minutes, zone).also { moved = it.affectedIds.size } }
+        return moved.takeIf { isDone }
+    }
+
     fun importIcs(text: String): Boolean {
         var result: IcsImport? = null
         val isDone = change { engine -> engine.importIcs(text).also { result = it }.mutation }

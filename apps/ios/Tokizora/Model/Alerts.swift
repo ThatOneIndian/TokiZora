@@ -1,5 +1,6 @@
 import Observation
 import TokizoraCoreKit
+import UIKit
 import UserNotifications
 
 /// Event alerts as iPhone notifications. iOS delivers them while the app is closed, so they are
@@ -22,9 +23,45 @@ final class Alerts: NSObject {
     private static let moreId = "open-to-continue"
 
     @ObservationIgnored private let center = UNUserNotificationCenter.current()
+    /// The calendar the buttons on an alert change.
+    @ObservationIgnored weak var store: CalendarStore?
+
+    private static let category = "event"
+    private static let latePrefix = "late-"
+    static let lateMinutes = [15, 30]
 
     /// Call before the app finishes launching, or the tap that launched it is lost.
-    func listen() { center.delegate = self }
+    func listen() {
+        center.delegate = self
+        // Needs an unlocked phone: the calendar can't be read otherwise.
+        let late = Self.lateMinutes.map {
+            UNNotificationAction(identifier: Self.latePrefix + String($0), title: "Running \($0) min late", options: .authenticationRequired,
+                                 icon: UNNotificationActionIcon(systemImageName: "clock.arrow.circlepath"))
+        }
+        center.setNotificationCategories([UNNotificationCategory(identifier: Self.category, actions: late, intentIdentifiers: [])])
+    }
+
+    static func lateMinutes(_ action: String) -> Int? {
+        action.hasPrefix(latePrefix) ? Int(action.dropFirst(latePrefix.count)) : nil
+    }
+
+    /// Moves the rest of the day from an alert, then says so, since the app itself isn't on screen.
+    func runningLate(for start: Date, by minutes: Int) async {
+        guard let store else { return }
+        let moved = store.runningLate(for: start, by: minutes)
+        await sync(store)
+        if UIApplication.shared.applicationState == .active { return } // The app shows its own message.
+        let content = UNMutableNotificationContent()
+        content.title = Self.lateText(moved: moved, by: minutes)
+        content.body = moved == nil || moved == 0 ? "Open Tokizora to change your day." : "Open Tokizora to undo."
+        content.interruptionLevel = .passive
+        try? await center.add(UNNotificationRequest(identifier: "moved", content: content, trigger: nil))
+    }
+
+    static func lateText(moved: Int?, by minutes: Int) -> String {
+        guard let moved, moved > 0 else { return "Nothing was moved" }
+        return "Moved \(moved) \(moved == 1 ? "event" : "events") \(minutes) min later"
+    }
 
     /// Everything that changes what should be scheduled.
     struct Trigger: Equatable {
@@ -71,6 +108,7 @@ final class Alerts: NSObject {
             content.body = body(alert)
             content.sound = .default
             content.threadIdentifier = "events"
+            content.categoryIdentifier = category
             content.userInfo = ["occurrenceId": alert.occurrenceId, "startMs": alert.startMs]
             // A floating event follows the phone to a new time zone even if the app stays closed.
             let floats = alert.isFloating && followsPhone
@@ -119,9 +157,17 @@ extension Alerts: UNUserNotificationCenterDelegate {
         let info = response.notification.request.content.userInfo
         let id = info["occurrenceId"] as? String
         let start = info["startMs"] as? Int64
+        let action = response.actionIdentifier
         DispatchQueue.main.async {
-            if let id, let start { self.opened = Opened(occurrenceId: id, start: Date(timeIntervalSince1970: Double(start) / 1000)) }
-            done()
+            guard let id, let start = start.map({ Date(timeIntervalSince1970: Double($0) / 1000) }) else { return done() }
+            guard let minutes = Self.lateMinutes(action) else {
+                self.opened = Opened(occurrenceId: id, start: start)
+                return done()
+            }
+            Task {
+                await self.runningLate(for: start, by: minutes)
+                done()
+            }
         }
     }
 }

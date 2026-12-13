@@ -21,6 +21,7 @@ import app.hoshizora.tokizora.R
 import app.hoshizora.tokizora.TokizoraApp
 import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.EventAlert
+import java.time.Instant
 import java.util.concurrent.Executors
 
 /**
@@ -34,6 +35,9 @@ object Alerts {
     private const val RECHECK_MS = 30L * 24 * 60 * 60 * 1000
     const val EXTRA_OCCURRENCE = "occurrenceId"
     const val EXTRA_START = "startMs"
+    const val EXTRA_KEY = "key"
+    const val EXTRA_LATE = "lateMin"
+    private val LATE = listOf(15, 30)
 
     private val worker = Executors.newSingleThreadExecutor()
 
@@ -103,27 +107,56 @@ object Alerts {
     fun body(alert: EventAlert): String =
         listOf(alert.leadText ?: "Starting soon", alert.location).filter { it.isNotEmpty() }.joinToString(" · ")
 
-    @SuppressLint("MissingPermission") // Checked in the first line.
+    fun lateText(moved: Int?, minutes: Int) =
+        if (moved == null || moved == 0) "Nothing was moved" else "Moved $moved ${if (moved == 1) "event" else "events"} $minutes min later"
+
+    /** A button on an alert: moves the rest of the day, and the alert becomes a quiet "Moved 3 events". */
+    fun runningLate(app: TokizoraApp, intent: Intent) {
+        val key = intent.getStringExtra(EXTRA_KEY) ?: return
+        val minutes = intent.getIntExtra(EXTRA_LATE, 0)
+        val moved = app.store.runningLate(Instant.ofEpochMilli(intent.getLongExtra(EXTRA_START, 0)), minutes)
+        val open = Intent(app, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val done = builder(app, lateText(moved, minutes), if (moved == null || moved == 0) "Open Tokizora to change your day." else "Open Tokizora to undo.")
+            .setContentIntent(PendingIntent.getActivity(app, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setSilent(true)
+        post(app, key, done)
+    }
+
     private fun show(app: Context, alert: EventAlert) {
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val open = Intent(app, MainActivity::class.java)
             .setData("tokizora:${alert.key}".toUri()) // Keeps each alert's intent separate.
             .putExtra(EXTRA_OCCURRENCE, alert.occurrenceId)
             .putExtra(EXTRA_START, alert.startMs)
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val text = body(alert)
-        val notification = NotificationCompat.Builder(app, CHANNEL)
+        val notification = builder(app, title(alert), body(alert))
+            .setContentIntent(PendingIntent.getActivity(app, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        for (minutes in LATE) {
+            val late = Intent(app, AlertReceiver::class.java)
+                .setData("tokizora:late/$minutes/${alert.key}".toUri())
+                .putExtra(EXTRA_KEY, alert.key)
+                .putExtra(EXTRA_START, alert.startMs)
+                .putExtra(EXTRA_LATE, minutes)
+            val press = PendingIntent.getBroadcast(app, 0, late, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            notification.addAction(0, "$minutes min late", press)
+        }
+        post(app, alert.key, notification)
+    }
+
+    private fun builder(app: Context, title: String, text: String) =
+        NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_star)
             .setColor(0xFFE8C87A.toInt())
-            .setContentTitle(title(alert))
+            .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(app, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            .build()
-        NotificationManagerCompat.from(app).notify(alert.key, 1, notification)
+
+    @SuppressLint("MissingPermission") // Checked in the first line.
+    private fun post(app: Context, key: String, notification: NotificationCompat.Builder) {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        NotificationManagerCompat.from(app).notify(key, 1, notification.build())
     }
 
     private const val ARMED = "alertArmedAt"
@@ -132,6 +165,8 @@ object Alerts {
 /** The alarm itself, and everything that cancels or moves it: restart, update, clock and zone changes. */
 class AlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // Saving the change also sets the next alarm.
+        if (intent.hasExtra(Alerts.EXTRA_LATE)) return Alerts.runningLate(context.applicationContext as TokizoraApp, intent)
         val pending = goAsync()
         Alerts.check(context) { pending.finish() }
     }

@@ -16,11 +16,15 @@ struct TokizoraApp: App {
             let defaults = UserDefaults(suiteName: "uitest")!
             defaults.removePersistentDomain(forName: "uitest")
             let file = SnapshotFile(url: .temporaryDirectory.appending(path: "uitest-\(UUID().uuidString).json"))
-            _store = State(initialValue: CalendarStore(settings: AppSettings(defaults: defaults), file: file))
+            let store = CalendarStore(settings: AppSettings(defaults: defaults), file: file)
+            alerts.store = store
+            _store = State(initialValue: store)
             return
         }
         #endif
-        _store = State(initialValue: CalendarStore(settings: AppSettings()))
+        let store = CalendarStore(settings: AppSettings())
+        alerts.store = store
+        _store = State(initialValue: store)
     }
 
     /// Navigation titles and segmented pickers take their font from UIKit, not SwiftUI.
