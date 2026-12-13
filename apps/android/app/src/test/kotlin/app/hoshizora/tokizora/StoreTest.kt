@@ -1,5 +1,7 @@
 package app.hoshizora.tokizora
 
+import org.junit.Assert.assertNull
+import app.hoshizora.tokizora.core.isTrip
 import app.hoshizora.tokizora.core.Buffers
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.FindTimeOptions
@@ -175,5 +177,22 @@ class StoreTest {
         assertEquals("2026-12-13T00:35:00Z", startOf("night"))
         assertEquals("Moved 2 events 15 min later", Alerts.lateText(2, 15))
         assertEquals("Nothing was moved", Alerts.lateText(0, 15))
+    }
+
+    @Test
+    fun aTripOpensAsAPlanByDay() {
+        val store = store()
+        store.settings.fixedZone = "UTC"
+        val trip = CalendarItem("trip", kind = ItemKind.Context, title = "Kyoto", timeMode = TimeMode.AllDay("2030-04-01", "2030-04-03"))
+        assertTrue(store.save(trip))
+        assertTrue(store.save(CalendarItem("museum", title = "Museum", timeMode = TimeMode.FixedUtc("2030-04-02T10:00:00Z", "2030-04-02T12:00:00Z"))))
+        val plan = store.tripPlan("trip")!!
+        assertEquals(listOf(0, 1, 0), plan.days.map { it.entries.size })
+        assertEquals("10:00", plan.days[1].entries[0].startLabel)
+        assertTrue(plan.summary, plan.summary.startsWith("3 days · starts in ") && plan.summary.endsWith(" · 2 days still open"))
+        assertTrue(trip.isTrip)
+        assertFalse(trip.copy(timeMode = TimeMode.AllDay("2030-04-01", "2030-04-01")).isTrip)
+        store.remove(trip)
+        assertNull(store.tripPlan("trip"))
     }
 }

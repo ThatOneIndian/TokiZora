@@ -52,6 +52,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.hoshizora.tokizora.R
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.FindTimeOptions
+import app.hoshizora.tokizora.core.isTrip
 import app.hoshizora.tokizora.model.Appearance
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.ItemDraft
@@ -67,6 +68,8 @@ class Screens {
     var query by mutableStateOf<String?>(null)
     /** What Find a time is looking for, while it is open. */
     var findTime by mutableStateOf<FindTimeOptions?>(null)
+    /** The trip whose plan is open. */
+    var trip by mutableStateOf<String?>(null)
     /** A file another app handed over, waiting for a yes. */
     var offered by mutableStateOf<Uri?>(null)
     var draft by mutableStateOf<ItemDraft?>(null)
@@ -82,6 +85,9 @@ class Screens {
     }
 
     fun edit(item: CalendarItem, store: CalendarStore) = open(store.draft(item))
+
+    /** On the calendar, a trip opens as its plan. */
+    fun show(item: CalendarItem, store: CalendarStore) = if (item.isTrip) trip = item.id else edit(item, store)
 
     fun change(draft: ItemDraft) {
         this.draft = draft
@@ -109,9 +115,10 @@ fun Root(store: CalendarStore, screens: Screens) {
     TokizoraTheme(store.theme()) {
         Box(Modifier.fillMaxSize().background(LocalTheme.current.sky)) {
             // Kept in place under the editor (scroll positions), but hidden from screen readers.
-            Box(if (screens.draft != null || screens.query != null || screens.findTime != null) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(store, screens) }
+            Box(if (screens.draft != null || screens.query != null || screens.findTime != null || screens.trip != null) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(store, screens) }
             screens.query?.let { SearchScreen(it, store, screens) }
             screens.findTime?.let { FindTimeScreen(it, store, screens) }
+            screens.trip?.let { TripScreen(it, store, screens) }
             screens.draft?.let { EditorScreen(it, store, screens) }
             screens.offered?.let { OfferedFile(it, store, screens) }
             if (screens.quickAdd) QuickAddSheet(store) { screens.quickAdd = false }

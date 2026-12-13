@@ -155,4 +155,21 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(Alerts.lateText(moved: 1, by: 15), "Moved 1 event 15 min later")
         XCTAssertEqual(Alerts.lateText(moved: 0, by: 15), "Nothing was moved")
     }
+
+    func testATripOpensAsAPlanByDay() throws {
+        let store = store()
+        store.settings.fixedZone = "UTC"
+        var trip = CalendarItem(id: "trip", title: "Kyoto", timeMode: .allDay(startDate: "2030-04-01", endDate: "2030-04-03"))
+        trip.kind = .context
+        XCTAssertTrue(store.save(trip))
+        XCTAssertTrue(store.save(CalendarItem(id: "museum", title: "Museum", timeMode: .fixedUtc(startUtc: "2030-04-02T10:00:00Z", endUtc: "2030-04-02T12:00:00Z"))))
+        let plan = try XCTUnwrap(store.tripPlan("trip"))
+        XCTAssertEqual(plan.days.map(\.entries.count), [0, 1, 0])
+        XCTAssertEqual(plan.days[1].entries[0].startLabel, "10:00")
+        XCTAssertTrue(plan.summary.hasPrefix("3 days · starts in ") && plan.summary.hasSuffix(" · 2 days still open"), plan.summary)
+        XCTAssertTrue(trip.isTrip)
+        XCTAssertFalse(CalendarItem(id: "x", title: "", timeMode: trip.timeMode).isTrip)
+        store.remove(trip)
+        XCTAssertNil(store.tripPlan("trip"))
+    }
 }

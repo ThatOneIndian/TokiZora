@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
         if (event != null && !screens.quickAdd && !screens.isDraftChanged) {
             screens.query = null
             screens.findTime = null
+            screens.trip = null
             screens.edit(event.item, store)
         }
     }

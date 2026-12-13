@@ -216,6 +216,43 @@ data class FindTimeOptions(
     val limit: Int = 60,
 )
 
+/** A trip day by day. */
+@Serializable
+data class TripPlan(
+    val item: CalendarItem,
+    val startDate: String,
+    val endDate: String,
+    /** `0` on the first day, negative once it has begun. */
+    val startsInDays: Int,
+    val isOver: Boolean,
+    val days: List<Day>,
+    val entryCount: Int,
+    val openDays: Int,
+) {
+    @Serializable
+    data class Day(val date: String, val number: Int, val isToday: Boolean, val entries: List<Entry>)
+
+    /** `until` is the last day, for something that runs on past this one. */
+    @Serializable
+    data class Entry(val item: CalendarItem, val startLabel: String? = null, val endLabel: String? = null, val until: String? = null)
+
+    /** "5 days · starts tomorrow · 1 day still open" */
+    val summary: String get() {
+        fun count(n: Int) = if (n == 1) "1 day" else "$n days"
+        val today = days.firstOrNull { it.isToday }
+        val whenText = when {
+            isOver -> "over"
+            today != null -> "day ${today.number} today"
+            startsInDays == 1 -> "starts tomorrow"
+            else -> "starts in ${count(startsInDays)}"
+        }
+        return listOfNotNull(count(days.size), whenText, "${count(openDays)} still open".takeIf { openDays > 0 && !isOver }).joinToString(" · ")
+    }
+}
+
+/** Covers more than one day and is not an event itself, so it opens as a plan. */
+val CalendarItem.isTrip: Boolean get() = kind == ItemKind.Context && (timeMode as? TimeMode.AllDay)?.let { it.startDate < it.endDate } == true
+
 @Serializable
 data class OpenTime(
     val date: String,

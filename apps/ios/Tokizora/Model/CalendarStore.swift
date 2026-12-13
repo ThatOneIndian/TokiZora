@@ -146,6 +146,12 @@ final class CalendarStore {
         return (try? engine.search(query, tz: settings.viewZone.identifier)) ?? []
     }
 
+    /// A trip day by day, or nil once it is gone.
+    func tripPlan(_ id: String) -> TripPlan? {
+        _ = revision
+        return try? engine.tripPlan(id, tz: settings.viewZone.identifier)
+    }
+
     func findTime(_ options: FindTimeOptions) -> [OpenTime] {
         _ = revision
         return (try? engine.findTime(options, tz: settings.viewZone.identifier)) ?? []

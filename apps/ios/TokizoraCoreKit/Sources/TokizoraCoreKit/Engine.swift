@@ -58,6 +58,11 @@ public final class Engine {
         try call(Request(method: "findTime", viewTz: tz, options: .find(options)))
     }
 
+    /// A trip day by day.
+    public func tripPlan(_ id: String, tz: String) throws -> TripPlan {
+        try call(Request(method: "tripPlan", viewTz: tz, id: id))
+    }
+
     /// The time an item gets when it is dragged. Nothing is stored yet.
     public func adjusted(_ time: TimeMode, tz: String, minutes: Int, lengthDeltaMin: Int) throws -> TimeMode {
         try call(Request(method: "adjustTime", viewTz: tz, timeMode: time, minutes: minutes, lengthDeltaMin: lengthDeltaMin))
@@ -195,6 +200,7 @@ public final class Engine {
         var text: String?
         var options: Options?
         var command: Command?
+        var id: String?
     }
 
     private func storedException(for item: CalendarItem) throws -> CalendarItem? {

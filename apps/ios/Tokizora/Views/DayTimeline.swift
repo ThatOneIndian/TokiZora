@@ -99,6 +99,7 @@ extension TimedItem {
 struct DayTimeline: View {
     let day: String
     let openDraft: (ItemDraft) -> Void
+    let openTrip: (String) -> Void
 
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
@@ -260,7 +261,7 @@ struct DayTimeline: View {
     }
 
     private func open(_ item: CalendarItem) {
-        openDraft(store.draft(item))
+        item.isTrip ? openTrip(item.id) : openDraft(store.draft(item))
     }
 
     // MARK: Events

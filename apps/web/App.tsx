@@ -735,7 +735,7 @@ function TokizoraBoundView({
           closeTrip();
           engine.selectDate(date);
         }}
-        onAdd={(date) => handleEmptySlotClick(date, 9 * 60)}
+        onAdd={(date) => handleEmptySlotClick(date, 10 * 60)}
         onEdit={handleSelectItem}
         onClose={closeTrip}
       />

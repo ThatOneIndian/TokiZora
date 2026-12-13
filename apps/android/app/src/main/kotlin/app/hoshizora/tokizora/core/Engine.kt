@@ -72,6 +72,12 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         put("options", json.encodeToJsonElement(options))
     }
 
+    /** A trip day by day. */
+    fun tripPlan(id: String, zone: ZoneId): TripPlan = call("tripPlan") {
+        put("id", id)
+        put("viewTz", zone.id)
+    }
+
     /** The time an item gets when it is dragged. Nothing is stored yet. */
     fun adjusted(time: TimeMode, zone: ZoneId, minutes: Int, lengthDeltaMin: Int): TimeMode = call("adjustTime") {
         put("viewTz", zone.id)

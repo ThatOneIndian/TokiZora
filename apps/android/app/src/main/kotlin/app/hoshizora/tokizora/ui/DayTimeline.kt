@@ -237,7 +237,7 @@ fun DayTimeline(day: LocalDate, store: CalendarStore, screens: Screens) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Banners(projected) { screens.edit(it, store) }
+        Banners(projected) { screens.show(it, store) }
         Box(Modifier.weight(1f)) {
             BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 val width = maxWidth - gutter - 12.dp

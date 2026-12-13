@@ -15,6 +15,9 @@ struct RootView: View {
     @State private var findTimeOpen = false
     @State private var found: ItemDraft?
     @State private var offered: URL?
+    @State private var trip: OpenTrip?
+
+    private struct OpenTrip: Identifiable { let id: String }
 
     private var theme: Theme {
         switch store.settings.appearance {
@@ -26,7 +29,7 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            page { DayView(openDraft: { draft = $0 }, openSearch: { searchOpen = true }, openFindTime: { findTimeOpen = true }) }
+            page { DayView(openDraft: { draft = $0 }, openTrip: { trip = OpenTrip(id: $0) }, openSearch: { searchOpen = true }, openFindTime: { findTimeOpen = true }) }
                 .tabItem { Label("Day", systemImage: "calendar.day.timeline.left") }.tag(Tab.day)
             page {
                 WeeksView { day in
@@ -59,6 +62,13 @@ struct RootView: View {
             }
             .themed(theme)
         }
+        .sheet(item: $trip) { trip in
+            TripView(id: trip.id) { day in
+                store.selectedDay = day
+                tab = .day
+            }
+            .themed(theme)
+        }
         .sheet(item: $draft) { EditorView(draft: $0).themed(theme) }
         .environment(\.theme, theme)
         .onOpenURL { if $0.isFileURL { offered = $0 } }
@@ -88,7 +98,7 @@ struct RootView: View {
         store.selectedDay = event?.date ?? CivilTime.day(opened.start, in: store.settings.viewZone)
         tab = .day
         // Never replace something being written.
-        if let event, draft == nil, !quickAddOpen, !searchOpen, !findTimeOpen {
+        if let event, draft == nil, trip == nil, !quickAddOpen, !searchOpen, !findTimeOpen {
             draft = store.draft(event.item)
         }
     }

@@ -287,6 +287,52 @@ public struct FindTimeOptions: Codable, Equatable, Sendable {
     public init() {}
 }
 
+/// A trip day by day.
+public struct TripPlan: Codable, Equatable, Sendable {
+    public struct Day: Codable, Equatable, Identifiable, Sendable {
+        public var id: String { date }
+        public var date: String
+        /// `1` on the first day.
+        public var number: Int
+        public var isToday: Bool
+        public var entries: [Entry]
+    }
+
+    public struct Entry: Codable, Equatable, Identifiable, Sendable {
+        public var id: String { item.id }
+        public var item: CalendarItem
+        public var startLabel: String?
+        public var endLabel: String?
+        /// The last day, for something that runs on past this one.
+        public var until: String?
+    }
+
+    public var item: CalendarItem
+    public var startDate: String
+    public var endDate: String
+    /// `0` on the first day, negative once it has begun.
+    public var startsInDays: Int
+    public var isOver: Bool
+    public var days: [Day]
+    public var entryCount: Int
+    public var openDays: Int
+
+    /// "5 days · starts tomorrow · 1 day still open"
+    public var summary: String {
+        func count(_ n: Int) -> String { n == 1 ? "1 day" : "\(n) days" }
+        let today = days.first(where: \.isToday)
+        let when = isOver ? "over" : today.map { "day \($0.number) today" } ?? (startsInDays == 1 ? "starts tomorrow" : "starts in \(count(startsInDays))")
+        return ([count(days.count), when] + (openDays > 0 && !isOver ? ["\(count(openDays)) still open"] : [])).joined(separator: " · ")
+    }
+}
+
+extension CalendarItem {
+    /// Covers more than one day and is not an event itself, so it opens as a plan.
+    public var isTrip: Bool {
+        if kind == .context, case let .allDay(start, end) = timeMode { start < end } else { false }
+    }
+}
+
 public struct OpenTime: Codable, Equatable, Identifiable, Sendable {
     public struct Other: Codable, Equatable, Sendable {
         public var date: String

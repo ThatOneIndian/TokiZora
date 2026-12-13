@@ -19,6 +19,7 @@ import app.hoshizora.tokizora.core.ProjectedRange
 import app.hoshizora.tokizora.core.SearchHit
 import app.hoshizora.tokizora.core.SeriesScope
 import app.hoshizora.tokizora.core.TimedItem
+import app.hoshizora.tokizora.core.TripPlan
 import app.hoshizora.tokizora.core.local
 import java.io.IOException
 import java.time.Instant
@@ -117,6 +118,9 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
         query { item.copy(timeMode = engine.adjusted(item.timeMode, settings.viewZone, minutes, lengthDeltaMin)) }
 
     fun findTime(options: FindTimeOptions): List<OpenTime> = query { engine.findTime(options, settings.viewZone) }.orEmpty()
+
+    /** A trip day by day, or null once it is gone. */
+    fun tripPlan(id: String): TripPlan? = query { engine.tripPlan(id, settings.viewZone) }
 
     class CalendarRow(val layer: Layer, val count: Int)
 

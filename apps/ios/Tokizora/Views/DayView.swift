@@ -4,6 +4,7 @@ import TokizoraCoreKit
 /// One day at a time: month hero, week strip, and swipeable timelines.
 struct DayView: View {
     let openDraft: (ItemDraft) -> Void
+    let openTrip: (String) -> Void
     let openSearch: () -> Void
     let openFindTime: () -> Void
 
@@ -68,7 +69,7 @@ struct DayView: View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
                 ForEach(center.isEmpty ? [] : (-Self.reach...Self.reach).map { CivilTime.addDays(center, $0) }, id: \.self) { day in
-                    DayTimeline(day: day, openDraft: openDraft).containerRelativeFrame(.horizontal)
+                    DayTimeline(day: day, openDraft: openDraft, openTrip: openTrip).containerRelativeFrame(.horizontal)
                         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 }
             }
