@@ -36,6 +36,7 @@ export interface TopBarProps {
   onSwapPrimaryWithSecondary: (tz: string) => void;
   onOpenQuickAdd: () => void;
   onOpenSearch: () => void;
+  onOpenFindTime: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onToggleTbdDrawer: () => void;
@@ -73,6 +74,7 @@ export function TopBar({
   onSwapPrimaryWithSecondary,
   onOpenQuickAdd,
   onOpenSearch,
+  onOpenFindTime,
   onUndo,
   onRedo,
   onToggleTbdDrawer,
@@ -135,6 +137,28 @@ export function TopBar({
             ]}
           >
             {importing ? 'Importing…' : 'Import .ics'}
+          </Text>
+        </Pressable>
+
+        {/* Find a time */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Find a time"
+          onPress={() => runSecondary(onOpenFindTime)}
+          style={({ pressed }) => [
+            styles.pillButton,
+            webViewStyle({ cursor: 'pointer' }),
+            { backgroundColor: tokens.surface, borderColor: tokens.border },
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Text
+            style={[
+              styles.pillLabel,
+              { fontFamily: typography.uiFont, color: tokens.textPrimary },
+            ]}
+          >
+            Find a time
           </Text>
         </Pressable>
 

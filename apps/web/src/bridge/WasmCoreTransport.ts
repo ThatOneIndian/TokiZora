@@ -6,6 +6,8 @@ import type {
   EnginePreferences,
   EngineRequest,
   ExportIcsOptions,
+  FindTimeOptions,
+  OpenTime,
   IcsExport,
   EngineSnapshot,
   ImportIcsOptions,
@@ -302,6 +304,10 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
 
   exportIcs(options: ExportIcsOptions, viewTz: string, nowMs?: number): IcsExport {
     return this.request({ method: 'exportIcs', options, viewTz }, nowMs);
+  }
+
+  findTime(options: FindTimeOptions, viewTz: string, nowMs?: number): OpenTime[] {
+    return this.request({ method: 'findTime', options, viewTz }, nowMs);
   }
 
   searchItems(query: string, viewTz: string, nowMs?: number): SearchHit[] {

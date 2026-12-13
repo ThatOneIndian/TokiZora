@@ -29,6 +29,8 @@ import type {
   QuietHoursSummary,
   RecurrenceTzMode,
   ExportIcsOptions,
+  FindTimeOptions,
+  OpenTime,
   IcsExport,
   SearchHit,
   SeriesScope,
@@ -99,6 +101,8 @@ export type {
   QuietHoursSummary,
   RecurrenceTzMode,
   ExportIcsOptions,
+  FindTimeOptions,
+  OpenTime,
   IcsExport,
   SearchHit,
   SeriesScope,
@@ -280,6 +284,10 @@ export class CoreBridge {
 
   exportIcs(options: ExportIcsOptions, viewTz: string, nowMs?: number): IcsExport {
     return this.active().exportIcs(options, viewTz, nowMs);
+  }
+
+  findTime(options: FindTimeOptions, viewTz: string, nowMs?: number): OpenTime[] {
+    return this.active().findTime(options, viewTz, nowMs);
   }
 
   searchItems(query: string, viewTz: string, nowMs?: number): SearchHit[] {

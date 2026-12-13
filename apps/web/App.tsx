@@ -18,6 +18,7 @@ import { ItemInspector } from './src/components/ItemInspector';
 import type { InspectorTravel } from './src/components/TravelInspectorSection';
 import { QuickAddModal } from './src/components/QuickAddModal';
 import { RollingWeeks } from './src/components/RollingWeeks';
+import { FindTimeSheet } from './src/components/FindTimeSheet';
 import { SearchModal } from './src/components/SearchModal';
 import { SettingsSheet } from './src/components/SettingsSheet';
 import { SheetToastContext } from './src/components/SheetToast';
@@ -285,6 +286,7 @@ function TokizoraBoundView({
   );
 
   const [searchOpen, setSearchOpen] = useState(false);
+  const [findTimeOpen, setFindTimeOpen] = useState(false);
   const openSearch = useCallback(() => setSearchOpen(true), []);
   useKeyboardShortcuts({
     onToggleQuickAdd: handleToggleQuickAdd,
@@ -299,6 +301,7 @@ function TokizoraBoundView({
       settings: () => setSettingsOpen(true),
       quickAdd: handleToggleQuickAdd,
       search: openSearch,
+      findTime: () => setFindTimeOpen(true),
       importIcs: openImportPicker,
       exportIcs: () => void engine.exportIcs(),
       calendars: () => setCalendarsOpen(true),
@@ -544,6 +547,7 @@ function TokizoraBoundView({
         onSwapPrimaryWithSecondary={engine.swapPrimaryWithSecondary}
         onOpenQuickAdd={() => setQuickAddOpen(true)}
         onOpenSearch={openSearch}
+        onOpenFindTime={() => setFindTimeOpen(true)}
         onUndo={engine.undo}
         onRedo={engine.redo}
         onToggleTbdDrawer={engine.toggleTbdDrawer}
@@ -666,6 +670,28 @@ function TokizoraBoundView({
           engine.createItem(item);
         }}
         onClose={() => setQuickAddOpen(false)}
+      />
+
+      <FindTimeSheet
+        visible={findTimeOpen}
+        viewTz={engine.preferences.viewTz}
+        secondaryTimeZones={engine.preferences.secondaryTimeZones}
+        revision={engine.revision}
+        find={engine.findTime}
+        onPick={(time, travelMin) => {
+          setFindTimeOpen(false);
+          engine.selectDate(time.date);
+          const [hour, minute] = time.startLabel.split(':').map(Number);
+          setInspector({
+            item: {
+              ...makeDraftItem('event', time.date, hour * 60 + minute, engine.preferences.viewTz),
+              timeMode: { kind: 'fixedUtc', startUtc: time.startUtc, endUtc: time.endUtc },
+              buffers: { prepMin: 0, travelMin, recoveryMin: travelMin },
+            },
+            isNew: true,
+          });
+        }}
+        onClose={() => setFindTimeOpen(false)}
       />
 
       <SearchModal

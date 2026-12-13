@@ -14,6 +14,7 @@ export type MenuAction =
   | 'settings'
   | 'quickAdd'
   | 'search'
+  | 'findTime'
   | 'importIcs'
   | 'exportIcs'
   | 'calendars'

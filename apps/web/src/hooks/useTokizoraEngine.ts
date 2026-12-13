@@ -17,6 +17,8 @@ import {
   type ProjectedRange,
   type QuietHoursConfig,
   type ExportIcsOptions,
+  type FindTimeOptions,
+  type OpenTime,
   type SearchHit,
   type SeriesScope,
   type StartupRecovery,
@@ -216,6 +218,7 @@ export interface UseTokizoraEngineResult {
   deleteFollowing: (occurrence: CalendarItem) => Promise<EngineMutationResult | null>;
   adjustItem: (item: CalendarItem, by: TimeAdjustment) => Promise<CalendarItem | null>;
   searchItems: (query: string) => Promise<SearchHit[]>;
+  findTime: (options: FindTimeOptions) => Promise<OpenTime[]>;
   /** Saves calendars, or one item, as an `.ics` file. */
   exportIcs: (options?: ExportIcsOptions) => Promise<void>;
   scheduleItemOnGrid: (
@@ -980,6 +983,15 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [guarded, preferences.viewTz],
   );
 
+  const findTime = useCallback(
+    async (options: FindTimeOptions): Promise<OpenTime[]> =>
+      (await guarded(
+        async () =>
+          (await transportRef.current?.findTime(options, preferences.viewTz, Date.now())) ?? [],
+      )) ?? [],
+    [guarded, preferences.viewTz],
+  );
+
   const exportIcs = useCallback(
     async (options: ExportIcsOptions = {}): Promise<void> => {
       try {
@@ -1476,6 +1488,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     deleteFollowing,
     adjustItem,
     searchItems,
+    findTime,
     exportIcs,
     scheduleItemOnGrid,
     nudgeItem,

@@ -67,6 +67,8 @@ export {
   type QuietHoursSummary,
   type RecurrenceTzMode,
   type ExportIcsOptions,
+  type FindTimeOptions,
+  type OpenTime,
   type IcsExport,
   type SearchHit,
   type SeriesScope,

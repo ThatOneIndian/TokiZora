@@ -13,6 +13,8 @@ import type {
   ProjectedRange,
   QuietHoursConfig,
   ExportIcsOptions,
+  FindTimeOptions,
+  OpenTime,
   IcsExport,
   SearchHit,
   TimeAdjustment,
@@ -76,6 +78,12 @@ export interface CoreBridgeTransportShape<
     viewTz: string,
     nowMs?: number,
   ): TransportResult<Mode, IcsExport>;
+  /** Open times for a new event, soonest first. */
+  findTime(
+    options: FindTimeOptions,
+    viewTz: string,
+    nowMs?: number,
+  ): TransportResult<Mode, OpenTime[]>;
   /** Finds items by title, place, checklist or notes: upcoming first, then undated, then past. */
   searchItems(
     query: string,
@@ -184,6 +192,7 @@ export const CORE_BRIDGE_TRANSPORT_METHODS = [
   'getItem',
   'parseQuickAdd',
   'exportIcs',
+  'findTime',
   'searchItems',
   'adjustTime',
   'applyCommand',

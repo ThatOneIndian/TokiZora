@@ -280,6 +280,31 @@ export interface IcsExport {
   count: number;
 }
 
+export interface FindTimeOptions {
+  durationMin?: number;
+  buffers?: Buffers;
+  /** First day to look at; today by default. */
+  from?: string;
+  days?: number;
+  /** Minutes of the day the event must fall between, in both zones. */
+  earliestMin?: number;
+  latestMin?: number;
+  otherTz?: string;
+  weekdaysOnly?: boolean;
+  limit?: number;
+}
+
+export interface OpenTime {
+  date: string;
+  startUtc: string;
+  endUtc: string;
+  startLabel: string;
+  endLabel: string;
+  other: { date: string; startLabel: string; endLabel: string; dayOffset: number } | null;
+  /** Something that lasts all day, such as a trip. */
+  dayNote: string | null;
+}
+
 export interface SearchHit {
   /** Ready to open: for a repeating item, its next occurrence (or the last one). */
   item: CalendarItem;
@@ -434,6 +459,7 @@ export type EngineRequest =
   | { method: 'searchItems'; query: string; viewTz: string; limit?: number }
   | { method: 'adjustTime'; timeMode: TimeMode; viewTz: string } & TimeAdjustment
   | { method: 'importIcs'; text: string; options?: ImportIcsOptions | null }
+  | { method: 'findTime'; viewTz: string; options?: FindTimeOptions }
   | { method: 'exportIcs'; viewTz: string; options?: ExportIcsOptions }
   | { method: 'undo' }
   | { method: 'redo' }
