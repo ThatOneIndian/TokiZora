@@ -27,10 +27,11 @@ import { ScopeDialog, type ScopeQuestion } from './src/components/ScopeDialog';
 import { TbdDrawer } from './src/components/TbdDrawer';
 import { TimeGrid } from './src/components/TimeGrid';
 import { TokizoraIcon } from './src/components/TokizoraIcon';
+import { OpenedFileSheet } from './src/components/OpenedFileSheet';
 import { TripSheet } from './src/components/TripSheet';
 import { TopBar } from './src/components/TopBar';
 import { DesktopPanel } from './src/desktop/DesktopPanel';
-import { isPanelWindow, type OpenItemTarget } from './src/desktop/shell';
+import { isPanelWindow, type OpenedFile, type OpenItemTarget } from './src/desktop/shell';
 import { useDesktopShell } from './src/desktop/useDesktopShell';
 import { useIcsDropTarget } from './src/hooks/useIcsDropTarget';
 import { useKeyboardShortcuts } from './src/hooks/useKeyboardShortcuts';
@@ -311,6 +312,8 @@ function TokizoraBoundView({
     onRedo: engine.redo,
   });
 
+  const [openedFiles, setOpenedFiles] = useState<OpenedFile[]>([]);
+  const nextOpenedFile = useCallback(() => setOpenedFiles((files) => files.slice(1)), []);
   const [openTarget, setOpenTarget] = useState<OpenItemTarget | null>(null);
   useDesktopShell({
     actions: {
@@ -331,6 +334,7 @@ function TokizoraBoundView({
       toggleTheme: engine.toggleTheme,
     },
     onEngineChanged: engine.refresh,
+    onFiles: (files) => setOpenedFiles((waiting) => [...waiting, ...files]),
     onOpenItem: (target) => {
       engine.selectDate(target.date);
       setOpenTarget(target.itemId ? target : null);
@@ -723,6 +727,25 @@ function TokizoraBoundView({
           handleSelectItem(hit.item);
         }}
         onClose={() => setSearchOpen(false)}
+      />
+
+      <OpenedFileSheet
+        name={openedFiles[0]?.name ?? null}
+        onAdd={() => {
+          const { name, size, text } = openedFiles[0];
+          handleIcsFile({
+            name,
+            size,
+            text: async () => {
+              if (text === null) {
+                throw new Error('That file could not be read.');
+              }
+              return text;
+            },
+          });
+          nextOpenedFile();
+        }}
+        onClose={nextOpenedFile}
       />
 
       <TripSheet

@@ -6,6 +6,7 @@ pub mod commands;
 pub mod db;
 pub mod debounce;
 pub mod error;
+pub mod files;
 pub mod settings;
 pub mod shell;
 pub mod state;
@@ -17,6 +18,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(shell::shortcut_plugin())
+        .manage(files::OpenedFiles::default())
         .on_window_event(shell::on_window_event)
         .setup(|app| {
             let app_data = app
@@ -76,15 +78,25 @@ pub fn run() {
             shell::tokizora_panel_mode,
             shell::tokizora_dismiss_panel,
             shell::tokizora_open_main,
+            files::tokizora_take_opened_files,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Tokizora desktop application");
 
     app.run(|_app, _event| {
-        // Clicking the Dock icon brings the calendar back after its window was closed.
         #[cfg(target_os = "macos")]
-        if let tauri::RunEvent::Reopen { .. } = _event {
-            shell::show_main(_app);
+        match _event {
+            // Clicking the Dock icon brings the calendar back after its window was closed.
+            tauri::RunEvent::Reopen { .. } => shell::show_main(_app),
+            tauri::RunEvent::Opened { urls } => {
+                let files = _app.state::<files::OpenedFiles>();
+                // Every file counts, so no short-circuiting here.
+                let added = urls.iter().filter_map(|url| url.to_file_path().ok()).filter(|path| files.add(path)).count();
+                if added > 0 {
+                    shell::show_opened_files(_app);
+                }
+            }
+            _ => {}
         }
     });
 }

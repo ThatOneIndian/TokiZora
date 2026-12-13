@@ -7,6 +7,8 @@ import { isTauriRuntime, type IcsExport } from '../bridge';
 export const MENU_EVENT = 'tokizora://menu';
 export const PANEL_SHOWN_EVENT = 'tokizora://panel-shown';
 export const OPEN_ITEM_EVENT = 'tokizora://open-item';
+/** Calendar files were opened from Finder; collect them with `takeOpenedFiles`. */
+export const FILES_OPENED_EVENT = 'tokizora://files-opened';
 /** Panel → main: the engine changed outside the main window, refresh. */
 export const ENGINE_CHANGED_EVENT = 'tokizora://engine-changed';
 
@@ -32,6 +34,13 @@ export type PanelMode = 'agenda' | 'quickAdd';
 export interface OpenItemTarget {
   itemId: string | null;
   date: string;
+}
+
+export interface OpenedFile {
+  name: string;
+  size: number;
+  /** Missing when the file is too large or could not be read. */
+  text: string | null;
 }
 
 export interface DesktopSettings {
@@ -64,6 +73,7 @@ export const desktopShell = {
     call<DesktopSettings>('tokizora_update_desktop_settings', { patch }),
   /** Writes the file to the Downloads folder; resolves with the name it got. */
   saveIcs: ({ fileName, text }: IcsExport) => call<string>('tokizora_save_ics', { fileName, text }),
+  takeOpenedFiles: () => call<OpenedFile[]>('tokizora_take_opened_files'),
   notifyEngineChanged: () => emitTo('main', ENGINE_CHANGED_EVENT),
 };
 

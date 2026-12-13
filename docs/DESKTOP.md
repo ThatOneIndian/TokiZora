@@ -305,7 +305,8 @@ Code: `src-tauri/src/shell.rs` (menu, tray, panel, shortcut, window behaviour), 
 | Menu-bar / tray agenda (built) | Tauri `TrayIconBuilder` | monochrome calendar-and-spark template icon; left click opens the panel under it (context ribbons, all-day items, today's events as titled rows; a row opens the event in `main`); right click shows the menu |
 | Departure alerts (built) | `tauri-plugin-notification` + 15 s timer; rules in `tokizora_core::alerts` (shared with iOS) | one alert per occurrence at `start - prep - travel - lead`. Skips completed, muted, hidden and busy-only events. Catches up after sleep if the event has not started. No "Running late" buttons as on the phones: the notification plugin does not support action buttons on desktop |
 | Secrets (LATER) | `keyring` | Supabase refresh token / local encryption key; provider tokens live in Supabase Vault (`connected_accounts.vault_secret_id`) |
-| Deep links, `.ics` file association (LATER) | `tauri-plugin-deep-link` | `tokizora://` callbacks; opening an `.ics` file from Finder (import from inside the app already works) |
+| Opening `.ics` files from Finder (built, macOS) | `fileAssociations` in `tauri.conf.json`, `src/files.rs` | double-click or "Open With"; files wait in Rust until the page collects them (`tokizora_take_opened_files`), and the page asks before adding. Windows and Linux pass the file as a start argument instead, which is not handled yet |
+| Deep links (LATER) | `tauri-plugin-deep-link` | `tokizora://` callbacks |
 | Auto-update (LATER) | `tauri-plugin-updater` | signed update manifests (section 8) |
 
 Capabilities (`capabilities/default.json`): `core:default` for `main` and `panel`. Notifications and the shortcut are driven from Rust, so neither plugin is exposed to the page. No `fs`, `shell`, or `http` plugin.

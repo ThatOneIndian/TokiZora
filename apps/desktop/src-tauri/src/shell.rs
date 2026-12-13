@@ -18,6 +18,8 @@ pub const PANEL: &str = "panel";
 pub const MENU_EVENT: &str = "tokizora://menu";
 pub const PANEL_SHOWN_EVENT: &str = "tokizora://panel-shown";
 pub const OPEN_ITEM_EVENT: &str = "tokizora://open-item";
+#[cfg(target_os = "macos")]
+const FILES_OPENED_EVENT: &str = "tokizora://files-opened";
 /// Cmd+Option+K on macOS, Ctrl+Alt+K elsewhere. (Cmd+Shift+K is taken by many editors and chat apps.)
 pub const QUICK_ADD_SHORTCUT: &str = "CmdOrCtrl+Alt+K";
 
@@ -57,6 +59,13 @@ pub fn show_main(app: &AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+/// Tells the page that calendar files are waiting (see `files.rs`).
+#[cfg(target_os = "macos")]
+pub fn show_opened_files(app: &AppHandle) {
+    show_main(app);
+    let _ = app.emit_to(MAIN, FILES_OPENED_EVENT, ());
 }
 
 fn panel(app: &AppHandle) -> tauri::Result<WebviewWindow> {
