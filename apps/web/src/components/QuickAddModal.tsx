@@ -38,6 +38,7 @@ const EXAMPLE_PROMPTS = [
   'task Finish lab report 45m tomorrow 10am',
   'tbd Dinner with Sam next week',
   'trip: Kyoto Architecture Sprint Dec 14-18',
+  'Yoga every Tue, Thu 6 pm until Apr 30',
 ] as const;
 
 function resolveTokenColors(
@@ -52,6 +53,7 @@ function resolveTokenColors(
     case 'buffer':
       return { bg: tokens.tealSoft, fg: tokens.teal };
     case 'timeMode':
+    case 'repeat':
       return { bg: tokens.goldSoft, fg: tokens.gold };
     case 'kind':
       return { bg: tokens.roseSoft, fg: tokens.rose };
@@ -508,6 +510,21 @@ export function QuickAddModal({
               )}
             </View>
           )}
+
+          {parsed?.warnings?.map((warning) => (
+            <Text
+              key={warning}
+              testID="quick-add-warning"
+              accessibilityLiveRegion="polite"
+              style={[
+                styles.previewSummary,
+                typography.tabularNumsStyle,
+                { fontFamily: typography.uiFont, color: tokens.coralText },
+              ]}
+            >
+              {warning}
+            </Text>
+          ))}
 
           {/* Example Chips when empty */}
           {!input.trim() && (

@@ -243,6 +243,7 @@ export type ParsedTokenKind =
   | 'duration'
   | 'buffer'
   | 'timeMode'
+  | 'repeat'
   | 'location';
 
 export interface ParsedToken {
@@ -257,6 +258,8 @@ export interface ParsedQuickAdd {
   draft: CalendarItem;
   tokens: ParsedToken[];
   summary: string;
+  /** What could not be meant as typed ("2/30"), in words for the user. */
+  warnings?: string[];
 }
 
 export type SeriesScope = 'one' | 'following' | 'all';

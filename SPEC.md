@@ -107,8 +107,10 @@ All public types derive `Debug, Clone, PartialEq, Serialize, Deserialize` with `
   - `draft: CalendarItem` (ready to commit)
   - `tokens: Vec<ParsedToken>` (for rendering live colored chips in the `Cmd+K` UI)
 - Grammar support:
-  - **Dates:** `today`, `tomorrow`, `mon`–`sun`, `next mon`, `Dec 18`, `12/18`.
-  - **Times & Durations:** `2pm`, `14:30`, `2pm-3:30pm`, `90m`, `1.5h`, `2h`.
+  - **Dates:** `today`, `tonight` (19:00 unless a time is given), `tomorrow`, `mon`–`sun`, `next mon`, `in 3 days`, `Dec 18`, `18 Dec`, `12/18`, with an optional year (`Dec 18 2027`, `12/18/27`). Spans: `Dec 14-18`, `Dec 28 to Jan 3`, `tomorrow until Fri`, `all day`.
+  - **Times & Durations:** `2pm`, `2 pm`, `14:30`, `noon`, `midnight` (the end of that day), `2pm-3:30pm`, `2 to 3pm`, `in 20 min`, `90m`, `90 min`, `1.5h`, `2 hours`, `1 hr 30 min`.
+  - **Repeats:** `every day`, `every weekday`, `every Tue, Thu`, `every other week`, `every 3 days`; `daily`/`weekly`/`monthly` after the title; `until Apr 30` ends them.
+  - **Warnings:** impossible dates and times (`2/30`, `25:00`) stay in the title and are pointed out; so is a time that has already passed today.
   - **Buffers:** `+25m drive`, `+30m travel`, `+15m prep`, `-15m recovery` (trailing).
   - **Time Mode:** `floating` or `local` → `FloatingLocal`; default → `FixedUtc`.
   - **Kind:** prefix/keyword `tbd`/`draft` → `TbdDraft`; `task`/`todo` → `Task`; `trip:`/`context:` → `Context`.

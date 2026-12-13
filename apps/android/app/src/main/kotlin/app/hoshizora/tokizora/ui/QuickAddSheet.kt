@@ -58,14 +58,15 @@ import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.ItemDraft
 import java.time.ZoneId
 
-private val EXAMPLES = listOf("Dentist Thu 2pm 1h +25m drive", "task Book tickets", "tbd Dinner with Sam", "trip: Kyoto Dec 14-18")
+private val EXAMPLES = listOf("Dentist Thu 2pm 1h +25m drive", "task Book tickets", "tbd Dinner with Sam", "Yoga every Tue 6 pm", "trip: Kyoto Dec 14-18")
 
 @Composable
 fun QuickAddSheet(store: CalendarStore, close: () -> Unit) {
     val theme = LocalTheme.current
     var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     val focus = remember { FocusRequester() }
-    val draft = store.parse(text.text)?.draft?.takeIf { it.title.isNotEmpty() }
+    val parsed = store.parse(text.text)
+    val draft = parsed?.draft?.takeIf { it.title.isNotEmpty() }
     fun add() {
         if (draft == null) return
         // Goes through the draft so a repeating item gets its home time zone.
@@ -89,7 +90,10 @@ fun QuickAddSheet(store: CalendarStore, close: () -> Unit) {
                     focusedBorderColor = theme.gold.copy(alpha = 0.6f), unfocusedBorderColor = theme.border,
                 ),
             )
-            if (draft != null) Preview(draft, store.settings.viewZone) else Examples { text = TextFieldValue(it, TextRange(it.length)) }
+            if (draft != null) Preview(draft, parsed.repeatText, store.settings.viewZone) else Examples { text = TextFieldValue(it, TextRange(it.length)) }
+            for (warning in parsed?.warnings.orEmpty()) {
+                Text(warning, Modifier.testTag("quick-add-warning"), style = ui(14, color = theme.coralText))
+            }
             Button(
                 ::add, Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("quick-add-save"), enabled = draft != null, shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(theme.gold, theme.onGold, theme.gold.copy(alpha = 0.3f), theme.textTertiary),
@@ -113,7 +117,7 @@ private fun Examples(pick: (String) -> Unit) {
 }
 
 @Composable
-private fun Preview(item: CalendarItem, zone: ZoneId) {
+private fun Preview(item: CalendarItem, repeatText: String?, zone: ZoneId) {
     val theme = LocalTheme.current
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(12.dp)).background(theme.surface)
@@ -122,7 +126,7 @@ private fun Preview(item: CalendarItem, zone: ZoneId) {
         Spacer(Modifier.width(4.dp).fillMaxHeight().background(theme.accent(item)))
         Column(Modifier.padding(14.dp), Arrangement.spacedBy(6.dp)) {
             Text(item.title, style = ui(17, 600, theme.textPrimary))
-            for (line in listOfNotNull(item.whenText(zone), item.location.ifEmpty { null }, item.buffers.summary)) {
+            for (line in listOfNotNull(item.whenText(zone), repeatText, item.location.ifEmpty { null }, item.buffers.summary)) {
                 Text(line, style = ui(15, color = theme.textSecondary))
             }
         }

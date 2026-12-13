@@ -16,6 +16,7 @@ pub enum ParsedTokenKind {
     Duration,
     Buffer,
     TimeMode,
+    Repeat,
     Location,
 }
 
@@ -37,6 +38,9 @@ pub struct ParsedQuickAdd {
     pub draft: CalendarItem,
     pub tokens: Vec<ParsedToken>,
     pub summary: String,
+    /// What could not be meant as typed ("2/30"), in words for the user.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -78,6 +82,8 @@ impl DateChoice {
 enum TimeChoice {
     Single(Time),
     Range(Time, Time),
+    /// The midnight that ends the day: "Friday midnight" is the night after Friday.
+    Midnight,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -87,37 +93,39 @@ enum BufferSlot {
     Recovery(u16),
 }
 
-enum MetadataMatch {
-    Kind {
-        consumed: usize,
-        kind: ItemKind,
-        label: String,
-    },
-    Date {
-        consumed: usize,
-        date: DateChoice,
-        label: String,
-    },
-    Time {
-        consumed: usize,
-        time: TimeChoice,
-        label: String,
-    },
-    Duration {
-        consumed: usize,
-        minutes: u32,
-        label: String,
-    },
-    Buffer {
-        consumed: usize,
-        slot: BufferSlot,
-        label: String,
-    },
-    TimeMode {
-        consumed: usize,
-        mode: TimeModeChoice,
-        label: String,
-    },
+/// What one or more words mean.
+struct MetadataMatch {
+    consumed: usize,
+    label: String,
+    meaning: Meaning,
+}
+
+enum Meaning {
+    Kind(ItemKind),
+    Date(DateChoice),
+    /// Today, at 19:00 unless a time is given.
+    Tonight(Date),
+    /// "in 2 hours": sets the date and the time.
+    Moment(DateTime),
+    Time(TimeChoice),
+    Duration(u32),
+    Buffer(BufferSlot),
+    TimeMode(TimeModeChoice),
+    AllDay,
+    Repeat(Repeat),
+    Until(Date),
+}
+
+struct Repeat {
+    rrule: String,
+    /// Named days: the first one that comes is where the series starts.
+    days: Vec<Weekday>,
+}
+
+impl MetadataMatch {
+    fn new(consumed: usize, label: impl Into<String>, meaning: Meaning) -> Option<Self> {
+        Some(MetadataMatch { consumed, label: label.into(), meaning })
+    }
 }
 
 /// Deterministically parses a natural-language quick-add string into a `CalendarItem` draft,
@@ -138,6 +146,7 @@ pub fn parse_quick_add(
             draft: empty_draft(draft_id, ItemKind::Event),
             tokens: Vec::new(),
             summary: "Type an event, task, or TBD draft".to_string(),
+            warnings: Vec::new(),
         });
     }
 
@@ -152,6 +161,11 @@ pub fn parse_quick_add(
     let mut buffers = Buffers::default();
     let mut time_mode_choice: Option<TimeModeChoice> = None;
     let mut location = String::new();
+    let mut default_time: Option<Time> = None;
+    let mut all_day = false;
+    let mut repeat: Option<Repeat> = None;
+    let mut until: Option<Date> = None;
+    let mut warnings: Vec<String> = Vec::new();
 
     let mut idx = 0usize;
     while idx < words.len() {
@@ -180,7 +194,7 @@ pub fn parse_quick_add(
                 let mut end_idx = idx + 1;
                 while end_idx < words.len() {
                     if words[end_idx].text.starts_with('@')
-                        || match_metadata_at(&words, end_idx, ref_date).is_some()
+                        || match_metadata_at(&words, end_idx, ref_dt).is_some()
                     {
                         break;
                     }
@@ -206,97 +220,98 @@ pub fn parse_quick_add(
             }
         }
 
-        if let Some(matched) = match_metadata_at(&words, idx, ref_date) {
-            let consumed = match &matched {
-                MetadataMatch::Kind { consumed, .. }
-                | MetadataMatch::Date { consumed, .. }
-                | MetadataMatch::Time { consumed, .. }
-                | MetadataMatch::Duration { consumed, .. }
-                | MetadataMatch::Buffer { consumed, .. }
-                | MetadataMatch::TimeMode { consumed, .. } => *consumed,
-            };
-            let start_byte = words[idx].start;
-            let end_byte = words[idx + consumed - 1].end;
-            let raw = input[start_byte..end_byte].to_string();
-
-            match matched {
-                MetadataMatch::Kind {
-                    kind: k, label, ..
-                } => {
+        if let Some(MetadataMatch { consumed, label, meaning }) = match_metadata_at(&words, idx, ref_dt) {
+            let (start_index, end_index) = (words[idx].start, words[idx + consumed - 1].end);
+            let token_kind = match meaning {
+                Meaning::Kind(k) => {
                     kind = Some(k);
-                    tokens.push(ParsedToken {
-                        kind: ParsedTokenKind::Kind,
-                        raw,
-                        label,
-                        start_index: start_byte,
-                        end_index: end_byte,
-                    });
+                    ParsedTokenKind::Kind
                 }
-                MetadataMatch::Date { date, label, .. } => {
+                Meaning::Date(date) => {
                     date_choice = Some(date);
-                    tokens.push(ParsedToken {
-                        kind: ParsedTokenKind::Date,
-                        raw,
-                        label,
-                        start_index: start_byte,
-                        end_index: end_byte,
-                    });
+                    ParsedTokenKind::Date
                 }
-                MetadataMatch::Time { time, label, .. } => {
+                Meaning::Tonight(date) => {
+                    date_choice = Some(DateChoice::Single(date));
+                    default_time = Some(Time::constant(19, 0, 0, 0));
+                    ParsedTokenKind::Date
+                }
+                Meaning::Moment(at) => {
+                    date_choice = Some(DateChoice::Single(at.date()));
+                    time_choice = Some(TimeChoice::Single(at.time()));
+                    ParsedTokenKind::Time
+                }
+                Meaning::Time(time) => {
                     time_choice = Some(time);
-                    tokens.push(ParsedToken {
-                        kind: ParsedTokenKind::Time,
-                        raw,
-                        label,
-                        start_index: start_byte,
-                        end_index: end_byte,
-                    });
+                    ParsedTokenKind::Time
                 }
-                MetadataMatch::Duration { minutes, label, .. } => {
+                Meaning::Duration(minutes) => {
                     duration_min = Some(minutes);
-                    tokens.push(ParsedToken {
-                        kind: ParsedTokenKind::Duration,
-                        raw,
-                        label,
-                        start_index: start_byte,
-                        end_index: end_byte,
-                    });
+                    ParsedTokenKind::Duration
                 }
-                MetadataMatch::Buffer { slot, label, .. } => {
-                    match slot {
-                        BufferSlot::Travel(m) => {
-                            buffers.travel_min = buffers.travel_min.saturating_add(m);
-                        }
-                        BufferSlot::Prep(m) => {
-                            buffers.prep_min = buffers.prep_min.saturating_add(m);
-                        }
-                        BufferSlot::Recovery(m) => {
-                            buffers.recovery_min = buffers.recovery_min.saturating_add(m);
-                        }
-                    }
-                    tokens.push(ParsedToken {
-                        kind: ParsedTokenKind::Buffer,
-                        raw,
-                        label,
-                        start_index: start_byte,
-                        end_index: end_byte,
-                    });
+                Meaning::Buffer(slot) => {
+                    let (total, minutes) = match slot {
+                        BufferSlot::Travel(m) => (&mut buffers.travel_min, m),
+                        BufferSlot::Prep(m) => (&mut buffers.prep_min, m),
+                        BufferSlot::Recovery(m) => (&mut buffers.recovery_min, m),
+                    };
+                    *total = total.saturating_add(minutes);
+                    ParsedTokenKind::Buffer
                 }
-                MetadataMatch::TimeMode { mode, label, .. } => {
+                Meaning::TimeMode(mode) => {
                     time_mode_choice = Some(mode);
-                    tokens.push(ParsedToken {
-                        kind: ParsedTokenKind::TimeMode,
-                        raw,
-                        label,
-                        start_index: start_byte,
-                        end_index: end_byte,
-                    });
+                    ParsedTokenKind::TimeMode
                 }
-            }
+                Meaning::AllDay => {
+                    all_day = true;
+                    ParsedTokenKind::TimeMode
+                }
+                Meaning::Repeat(r) => {
+                    repeat = Some(r);
+                    ParsedTokenKind::Repeat
+                }
+                Meaning::Until(date) => {
+                    until = Some(date);
+                    ParsedTokenKind::Date
+                }
+            };
+            tokens.push(ParsedToken {
+                kind: token_kind,
+                raw: input[start_index..end_index].to_string(),
+                label,
+                start_index,
+                end_index,
+            });
             idx += consumed;
         } else {
+            warnings.extend(impossible(&words, idx));
             is_title_word[idx] = true;
             idx += 1;
+        }
+    }
+
+    if time_choice.is_none() && !all_day {
+        time_choice = default_time.map(TimeChoice::Single);
+    }
+    match (&repeat, until) {
+        (Some(repeat), _) => {
+            // The series starts on the first of its days, or today.
+            let first = repeat.days.iter().filter_map(|&d| upcoming_weekday(ref_date, d)).min();
+            date_choice = date_choice.or(Some(DateChoice::Single(first.unwrap_or(ref_date))));
+        }
+        (None, Some(last)) => {
+            let first = date_choice.map_or(ref_date, DateChoice::start_date);
+            if last >= first {
+                date_choice = Some(DateChoice::Range(first, last));
+            }
+        }
+        (None, None) => {}
+    }
+    if date_choice.is_none() && !all_day {
+        if let Some(TimeChoice::Single(t) | TimeChoice::Range(t, _)) = time_choice {
+            if t < ref_dt.time() && kind != Some(ItemKind::Context) {
+                warnings.push(format!("{} has already passed today. Add “tomorrow” to move it.", format_hhmm(t)));
+            }
         }
     }
 
@@ -345,6 +360,7 @@ pub fn parse_quick_add(
         time_choice,
         duration_min,
         time_mode_choice,
+        all_day,
         ref_dt,
         &tz,
         view_tz,
@@ -355,6 +371,13 @@ pub fn parse_quick_add(
     draft.location = location;
     draft.time_mode = time_mode;
     draft.buffers = buffers;
+    if let (Some(repeat), true) = (repeat, draft.time_mode != TimeMode::Unscheduled && resolved_kind != ItemKind::Context) {
+        let end = until.map(|d| format!(";UNTIL={}", d.strftime("%Y%m%d"))).unwrap_or_default();
+        draft.rrule = Some(repeat.rrule + &end);
+        if matches!(draft.time_mode, TimeMode::FixedUtc { .. }) {
+            draft.origin_tz = Some(view_tz.to_string());
+        }
+    }
 
     let summary = build_summary(&draft, view_tz);
 
@@ -362,6 +385,7 @@ pub fn parse_quick_add(
         draft,
         tokens,
         summary,
+        warnings,
     })
 }
 
@@ -372,11 +396,20 @@ fn resolve_time_mode(
     time_choice: Option<TimeChoice>,
     duration_min: Option<u32>,
     time_mode_choice: Option<TimeModeChoice>,
+    all_day: bool,
     ref_dt: DateTime,
     tz: &TimeZone,
     view_tz: &str,
 ) -> Result<TimeMode, CoreError> {
     let ref_date = ref_dt.date();
+    // A span of days without a time covers those days, like "Conference Dec 14-18".
+    let spans_days = matches!(date_choice, Some(DateChoice::Range(..))) && time_choice.is_none();
+    if (all_day || spans_days) && matches!(kind, ItemKind::Event | ItemKind::Task) {
+        return Ok(TimeMode::AllDay {
+            start_date: date_choice.map_or(ref_date, DateChoice::start_date).to_string(),
+            end_date: date_choice.map_or(ref_date, DateChoice::end_date).to_string(),
+        });
+    }
 
     match kind {
         ItemKind::TbdDraft => {
@@ -458,6 +491,13 @@ fn build_timed_mode(
     match time_choice {
         TimeChoice::Single(t) => {
             let start_dt = date.to_datetime(t);
+            materialize_start_and_duration(start_dt, duration_min, mode_choice, tz, view_tz)
+        }
+        TimeChoice::Midnight => {
+            let next = date
+                .tomorrow()
+                .map_err(|e| CoreError::InvalidDate(format!("date overflow: {e}")))?;
+            let start_dt = next.to_datetime(Time::midnight());
             materialize_start_and_duration(start_dt, duration_min, mode_choice, tz, view_tz)
         }
         TimeChoice::Range(start_t, end_t) => {
@@ -606,163 +646,368 @@ fn split_words(input: &str) -> Vec<Word<'_>> {
     words
 }
 
-fn match_metadata_at(words: &[Word<'_>], idx: usize, ref_date: Date) -> Option<MetadataMatch> {
-    let w0 = words[idx].text;
-    let w0_lower = w0.to_ascii_lowercase();
+/// Lowercase word without the comma people put after it.
+fn word(words: &[Word<'_>], idx: usize) -> String {
+    words.get(idx).map(|w| w.text.trim_end_matches(',').to_lowercase()).unwrap_or_default()
+}
+
+fn is_dash(word: &str) -> bool {
+    matches!(word, "-" | "–" | "—")
+}
+
+fn match_metadata_at(words: &[Word<'_>], idx: usize, now: DateTime) -> Option<MetadataMatch> {
+    // "at 2pm", "on Friday", "from 2 to 3pm", "for 90 min": the small word belongs to what follows.
+    let small = word(words, idx);
+    if matches!(small.as_str(), "at" | "on" | "from" | "for") && idx + 1 < words.len() {
+        let next = match_core(words, idx + 1, now)?;
+        let fits = matches!(
+            (small.as_str(), &next.meaning),
+            ("at" | "from", Meaning::Time(_)) | ("on" | "from", Meaning::Date(_)) | ("for", Meaning::Duration(_))
+        );
+        return fits.then_some(MetadataMatch { consumed: next.consumed + 1, ..next });
+    }
+    match_core(words, idx, now)
+}
+
+fn match_core(words: &[Word<'_>], idx: usize, now: DateTime) -> Option<MetadataMatch> {
+    let today = now.date();
+    let first = word(words, idx);
+    let second = word(words, idx + 1);
 
     // 1. Kind keywords/prefixes
-    if let Some((kind, label)) = parse_kind_token(&w0_lower, idx == 0) {
-        return Some(MetadataMatch::Kind {
-            consumed: 1,
-            kind,
-            label,
-        });
+    if let Some((kind, label)) = parse_kind_token(&first, idx == 0) {
+        return MetadataMatch::new(1, label, Meaning::Kind(kind));
     }
 
-    // 2. Buffer pairs: (+|-)duration + keyword
-    if idx + 1 < words.len() {
-        if let Some(slot_match) = parse_buffer_pair(w0, words[idx + 1].text) {
-            return Some(slot_match);
-        }
+    // 2. Buffers: (+|-)duration + keyword
+    if let Some(found) = buffer_at(words, idx) {
+        return Some(found);
     }
 
-    // 3. TimeMode keywords
-    match w0_lower.as_str() {
-        "floating" | "local" => {
-            return Some(MetadataMatch::TimeMode {
-                consumed: 1,
-                mode: TimeModeChoice::Floating,
-                label: "Floating Local".to_string(),
-            });
+    // 3. Time modes
+    match (first.as_str(), second.as_str()) {
+        ("floating" | "local", _) => {
+            return MetadataMatch::new(1, "Floating Local", Meaning::TimeMode(TimeModeChoice::Floating));
         }
-        "fixed" | "utc" => {
-            return Some(MetadataMatch::TimeMode {
-                consumed: 1,
-                mode: TimeModeChoice::Fixed,
-                label: "Fixed UTC".to_string(),
-            });
+        ("fixed" | "utc", _) => {
+            return MetadataMatch::new(1, "Fixed UTC", Meaning::TimeMode(TimeModeChoice::Fixed));
         }
+        ("all-day", _) => return MetadataMatch::new(1, "All day", Meaning::AllDay),
+        ("all", "day") => return MetadataMatch::new(2, "All day", Meaning::AllDay),
         _ => {}
     }
 
-    // 4. Multi-word dates: "next week", "next <weekday>", "<Month> <Day[-Day]>"
-    if w0_lower == "next" && idx + 1 < words.len() {
-        let w1_lower = words[idx + 1].text.to_ascii_lowercase();
-        if w1_lower == "week" {
-            let start = next_week_monday(ref_date);
-            let end = start.checked_add(Span::new().days(6)).ok()?;
-            return Some(MetadataMatch::Date {
-                consumed: 2,
-                date: DateChoice::NextWeek(start, end),
-                label: format!("Next week ({start})"),
-            });
+    // 4. Repeats, and where they end
+    if let Some((consumed, label, repeat)) = repeat_at(words, idx) {
+        return MetadataMatch::new(consumed, label, Meaning::Repeat(repeat));
+    }
+    if matches!(first.as_str(), "until" | "till") {
+        let (consumed, date, _) = date_at(words, idx + 1, today)?;
+        let last = date.end_date();
+        return MetadataMatch::new(consumed + 1, format!("Until {last}"), Meaning::Until(last));
+    }
+
+    // 5. From now: "in 20 min", "in 3 days"
+    if first == "in" {
+        if let Some((consumed, minutes)) = duration_at(words, idx + 1) {
+            let at = now.checked_add(SignedDuration::from_mins(i64::from(minutes))).ok()?;
+            let at = at.date().at(at.hour(), at.minute(), 0, 0);
+            return MetadataMatch::new(consumed + 1, format!("{} {}", at.date(), format_hhmm(at.time())), Meaning::Moment(at));
         }
-        if let Some(wd) = parse_weekday(&w1_lower) {
-            let d = next_strict_weekday(ref_date, wd)?;
-            return Some(MetadataMatch::Date {
-                consumed: 2,
-                date: DateChoice::Single(d),
-                label: format!("Next {} ({d})", weekday_short(wd)),
-            });
+        let count: i64 = second.parse().ok().filter(|n| (1..=999).contains(n))?;
+        let span = match word(words, idx + 2).as_str() {
+            "day" | "days" => Span::new().days(count),
+            "week" | "weeks" => Span::new().weeks(count),
+            "month" | "months" => Span::new().months(count),
+            _ => return None,
+        };
+        let date = today.checked_add(span).ok()?;
+        return MetadataMatch::new(3, date.to_string(), Meaning::Date(DateChoice::Single(date)));
+    }
+
+    // 6. Dates
+    if first == "tonight" {
+        return MetadataMatch::new(1, format!("Tonight ({today})"), Meaning::Tonight(today));
+    }
+    if let Some((consumed, date, label)) = date_at(words, idx, today) {
+        return MetadataMatch::new(consumed, label, Meaning::Date(date));
+    }
+
+    // 7. Times and lengths
+    if let Some((consumed, time, label)) = time_span_at(words, idx) {
+        return MetadataMatch::new(consumed, label, Meaning::Time(time));
+    }
+    let (consumed, minutes) = duration_at(words, idx)?;
+    MetadataMatch::new(consumed, format_duration_label(minutes), Meaning::Duration(minutes))
+}
+
+/// A date, or a span of days: "Dec 14-18", "Dec 28 to Jan 3".
+fn date_at(words: &[Word<'_>], idx: usize, today: Date) -> Option<(usize, DateChoice, String)> {
+    let first = word(words, idx);
+    let second = word(words, idx + 1);
+    if first == "next" {
+        if second == "week" {
+            let start = next_week_monday(today);
+            let end = start.checked_add(Span::new().days(6)).ok()?;
+            return Some((2, DateChoice::NextWeek(start, end), format!("Next week ({start})")));
+        }
+        let weekday = parse_weekday(&second)?;
+        let date = next_strict_weekday(today, weekday)?;
+        return Some((2, DateChoice::Single(date), format!("Next {} ({date})", weekday_short(weekday))));
+    }
+    if let Some(month) = parse_month(&first) {
+        if let Some((day, Some(last))) = parse_day_or_range(&second) {
+            let year = year_at(words, idx + 2);
+            let start = resolve_month_day(today, month, day, year)?;
+            let end = resolve_month_day(start, month, last, year)?;
+            let consumed = 2 + usize::from(year.is_some());
+            return (end >= start).then(|| (consumed, DateChoice::Range(start, end), format!("{start}..{end}")));
         }
     }
 
-    if let Some(month) = parse_month(&w0_lower) {
-        if idx + 1 < words.len() {
-            if let Some((d1, d2_opt)) = parse_day_or_range(words[idx + 1].text) {
-                let start = resolve_month_day(ref_date, month, d1)?;
-                if let Some(d2) = d2_opt {
-                    let end = resolve_day_after(start, month, d2)?;
-                    return Some(MetadataMatch::Date {
-                        consumed: 2,
-                        date: DateChoice::Range(start, end),
-                        label: format!("{start}..{end}"),
-                    });
-                }
-                return Some(MetadataMatch::Date {
-                    consumed: 2,
-                    date: DateChoice::Single(start),
-                    label: start.to_string(),
-                });
+    let (consumed, start, label) = single_date_at(words, idx, today)?;
+    // A second date, or only its day: "Dec 14 - 18".
+    let joint = word(words, idx + consumed);
+    if is_dash(&joint) || joint == "to" {
+        let after = idx + consumed + 1;
+        let end = single_date_at(words, after, start).map(|(n, date, _)| (n, date)).or_else(|| {
+            // "Dec 14 - 18", but not "Dec 14 - 18:00" or "Dec 14 to 3 people".
+            parse_month(&first)?;
+            let day = parse_day_number(words.get(after)?.text).filter(|_| is_dash(&joint))?;
+            let is_count = duration_at(words, after).is_some() || time_span_at(words, after).is_some();
+            let date = Date::new(start.year(), start.month(), day).ok().filter(|_| !is_count)?;
+            Some((1, date))
+        });
+        if let Some((n, end)) = end.filter(|(_, end)| *end > start) {
+            return Some((consumed + 1 + n, DateChoice::Range(start, end), format!("{start}..{end}")));
+        }
+    }
+    Some((consumed, DateChoice::Single(start), label))
+}
+
+fn single_date_at(words: &[Word<'_>], idx: usize, today: Date) -> Option<(usize, Date, String)> {
+    let first = word(words, idx);
+    match first.as_str() {
+        "" => return None,
+        "today" => return Some((1, today, format!("Today ({today})"))),
+        "tomorrow" | "tmrw" => {
+            let date = today.tomorrow().ok()?;
+            return Some((1, date, format!("Tomorrow ({date})")));
+        }
+        _ => {}
+    }
+    if let Some(weekday) = parse_weekday(&first) {
+        let date = upcoming_weekday(today, weekday)?;
+        return Some((1, date, format!("{} ({date})", weekday_short(weekday))));
+    }
+    if let Some((month, day)) = month_and_day(words, idx) {
+        let year = year_at(words, idx + 2);
+        let date = resolve_month_day(today, month, day, year)?;
+        return Some((2 + usize::from(year.is_some()), date, date.to_string()));
+    }
+    let date = parse_iso_or_slash_date(&first, today)?;
+    Some((1, date, date.to_string()))
+}
+
+/// "Dec 18" or "18 Dec". Day first needs a capital, since "2 may" can be plain words.
+fn month_and_day(words: &[Word<'_>], idx: usize) -> Option<(i8, i8)> {
+    let (first, second) = (words.get(idx)?, words.get(idx + 1)?);
+    if let Some(month) = parse_month(&word(words, idx)) {
+        return Some((month, parse_day_number(second.text)?));
+    }
+    let day = parse_day_number(first.text)?;
+    let month = parse_month(&word(words, idx + 1))?;
+    second.text.starts_with(char::is_uppercase).then_some((month, day))
+}
+
+fn year_at(words: &[Word<'_>], idx: usize) -> Option<i16> {
+    let text = word(words, idx);
+    let year: i16 = text.parse().ok().filter(|_| text.len() == 4)?;
+    (2000..=2199).contains(&year).then_some(year)
+}
+
+/// One time written as one or two words: "2pm", "14:30", "2 pm", "2:30 p.m.", "noon".
+fn time_at(words: &[Word<'_>], idx: usize) -> Option<(usize, Time)> {
+    let first = word(words, idx);
+    let half = match word(words, idx + 1).as_str() {
+        "am" | "a.m." | "a.m" => "am",
+        "pm" | "p.m." | "p.m" => "pm",
+        _ => "",
+    };
+    if !half.is_empty() {
+        if let Some(time) = parse_single_time(&format!("{first}{half}")) {
+            return Some((2, time));
+        }
+    }
+    parse_single_time(&first).map(|time| (1, time))
+}
+
+fn time_span_at(words: &[Word<'_>], idx: usize) -> Option<(usize, TimeChoice, String)> {
+    let range = |consumed: usize, (a, b): (Time, Time)| {
+        (consumed, TimeChoice::Range(a, b), format!("{}–{}", format_hhmm(a), format_hhmm(b)))
+    };
+    let first = word(words, idx);
+    let half = word(words, idx + 1).replace('.', "");
+    if matches!(half.as_str(), "am" | "pm") {
+        // "2-3 pm"
+        if let Some(found) = parse_time_range(&format!("{first}{half}")) {
+            return Some(range(2, found));
+        }
+    }
+    if let Some(found) = parse_time_range(&first) {
+        return Some(range(1, found));
+    }
+
+    let start = time_at(words, idx);
+    let used = start.map_or(1, |(n, _)| n);
+    let joint = word(words, idx + used);
+    if is_dash(&joint) || matches!(joint.as_str(), "to" | "until" | "till") {
+        if let Some((n, end)) = time_at(words, idx + used + 1) {
+            let written: String = (0..n).map(|i| word(words, idx + used + 1 + i).replace('.', "")).collect();
+            let pair = match start {
+                Some((_, start)) => Some((start, end)),
+                // "2 to 3pm": the end says which half of the day.
+                None => parse_time_range(&format!("{first}-{written}")),
+            };
+            if let Some(pair) = pair {
+                return Some(range(used + 1 + n, pair));
             }
         }
     }
+    let (consumed, time) = start?;
+    if first == "midnight" {
+        // As a name ("Midnight snack") it stays in the title.
+        return (idx > 0).then(|| (1, TimeChoice::Midnight, "00:00, end of the day".to_string()));
+    }
+    Some((consumed, TimeChoice::Single(time), format_hhmm(time)))
+}
 
-    // 5. Single-word dates
-    match w0_lower.as_str() {
-        "today" => {
-            return Some(MetadataMatch::Date {
-                consumed: 1,
-                date: DateChoice::Single(ref_date),
-                label: format!("Today ({ref_date})"),
-            });
-        }
-        "tomorrow" | "tmrw" => {
-            let d = ref_date.tomorrow().ok()?;
-            return Some(MetadataMatch::Date {
-                consumed: 1,
-                date: DateChoice::Single(d),
-                label: format!("Tomorrow ({d})"),
-            });
-        }
+/// A length in minutes: "45m", "1.5h", "90 min", "2 hours", "1 hr 30 min", "half an hour".
+fn duration_at(words: &[Word<'_>], idx: usize) -> Option<(usize, u32)> {
+    let first = word(words, idx);
+    let second = word(words, idx + 1);
+    match (first.as_str(), second.as_str(), word(words, idx + 2).as_str()) {
+        ("half", "an", "hour") => return Some((3, 30)),
+        ("an", "hour", _) => return Some((2, 60)),
         _ => {}
     }
-
-    if let Some(wd) = parse_weekday(&w0_lower) {
-        let d = upcoming_weekday(ref_date, wd)?;
-        return Some(MetadataMatch::Date {
-            consumed: 1,
-            date: DateChoice::Single(d),
-            label: format!("{} ({d})", weekday_short(wd)),
-        });
+    if let Some(minutes) = parse_duration_minutes(&first) {
+        return Some((1, minutes));
     }
-
-    if let Some(d) = parse_iso_or_slash_date(w0, ref_date) {
-        return Some(MetadataMatch::Date {
-            consumed: 1,
-            date: DateChoice::Single(d),
-            label: d.to_string(),
-        });
+    let is_hours = matches!(second.as_str(), "h" | "hr" | "hrs" | "hour" | "hours");
+    if !is_hours && !matches!(second.as_str(), "min" | "mins" | "minute" | "minutes") {
+        return None;
     }
-
-    // 6. Time ranges and single times
-    if let Some((t1, t2)) = parse_time_range(w0) {
-        return Some(MetadataMatch::Time {
-            consumed: 1,
-            time: TimeChoice::Range(t1, t2),
-            label: format!("{}–{}", format_hhmm(t1), format_hhmm(t2)),
-        });
-    }
-
-    if idx + 2 < words.len() && (words[idx + 1].text == "-" || words[idx + 1].text == "–") {
-        if let (Some(t1), Some(t2)) = (parse_single_time(w0), parse_single_time(words[idx + 2].text))
-        {
-            return Some(MetadataMatch::Time {
-                consumed: 3,
-                time: TimeChoice::Range(t1, t2),
-                label: format!("{}–{}", format_hhmm(t1), format_hhmm(t2)),
-            });
+    let minutes = parse_duration_minutes(&format!("{first}{}", if is_hours { "h" } else { "m" }))?;
+    if is_hours && matches!(word(words, idx + 3).as_str(), "min" | "mins" | "minute" | "minutes") {
+        if let Some(more) = parse_duration_minutes(&format!("{}m", word(words, idx + 2))).filter(|m| *m < 60) {
+            return Some((4, minutes.saturating_add(more)));
         }
     }
+    Some((2, minutes))
+}
 
-    if let Some(t) = parse_single_time(w0) {
-        return Some(MetadataMatch::Time {
-            consumed: 1,
-            time: TimeChoice::Single(t),
-            label: format_hhmm(t),
-        });
+fn buffer_at(words: &[Word<'_>], idx: usize) -> Option<MetadataMatch> {
+    let text = words[idx].text;
+    let pair = parse_buffer_pair(text, &word(words, idx + 1));
+    if pair.is_some() {
+        return pair;
     }
+    // "+25 min drive"
+    let (sign, number) = text.split_at_checked(1)?;
+    let minutes = parse_duration_minutes(&format!("{number}{}", word(words, idx + 1)))?;
+    let found = parse_buffer_pair(&format!("{sign}{minutes}m"), &word(words, idx + 2))?;
+    Some(MetadataMatch { consumed: 3, ..found })
+}
 
-    // 7. Durations
-    if let Some(minutes) = parse_duration_minutes(w0) {
-        return Some(MetadataMatch::Duration {
-            consumed: 1,
-            minutes,
-            label: format_duration_label(minutes),
-        });
+fn repeat_at(words: &[Word<'_>], idx: usize) -> Option<(usize, String, Repeat)> {
+    let simple = |consumed: usize, label: &str, rrule: &str| {
+        Some((consumed, label.to_string(), Repeat { rrule: rrule.to_string(), days: Vec::new() }))
+    };
+    const WORKDAYS: [Weekday; 5] =
+        [Weekday::Monday, Weekday::Tuesday, Weekday::Wednesday, Weekday::Thursday, Weekday::Friday];
+    let on_days = |consumed: usize, label: String, days: Vec<Weekday>| {
+        let codes: Vec<String> = days.iter().map(|&d| weekday_short(d)[..2].to_uppercase()).collect();
+        Some((consumed, label, Repeat { rrule: format!("FREQ=WEEKLY;BYDAY={}", codes.join(",")), days }))
+    };
+    match word(words, idx).as_str() {
+        // "Weekly review" is a title; a repeat comes after one.
+        "daily" if idx > 0 => return simple(1, "Every day", "FREQ=DAILY"),
+        "weekly" if idx > 0 => return simple(1, "Every week", "FREQ=WEEKLY"),
+        "monthly" if idx > 0 => return simple(1, "Every month", "FREQ=MONTHLY"),
+        "yearly" | "annually" if idx > 0 => return simple(1, "Every year", "FREQ=YEARLY"),
+        "weekdays" if idx > 0 => return on_days(1, "Every weekday".to_string(), WORKDAYS.to_vec()),
+        "every" => {}
+        _ => return None,
     }
+    let next = word(words, idx + 1);
+    match next.as_str() {
+        "day" => return simple(2, "Every day", "FREQ=DAILY"),
+        "week" => return simple(2, "Every week", "FREQ=WEEKLY"),
+        "month" => return simple(2, "Every month", "FREQ=MONTHLY"),
+        "year" => return simple(2, "Every year", "FREQ=YEARLY"),
+        "weekday" => return on_days(2, "Every weekday".to_string(), WORKDAYS.to_vec()),
+        _ => {}
+    }
+    let interval = if next == "other" { Some(2) } else { next.parse::<u16>().ok().filter(|n| (2..=99).contains(n)) };
+    if let Some(n) = interval {
+        let (unit, freq) = match word(words, idx + 2).trim_end_matches('s') {
+            "day" => ("days", "DAILY"),
+            "week" => ("weeks", "WEEKLY"),
+            "month" => ("months", "MONTHLY"),
+            "year" => ("years", "YEARLY"),
+            _ => return None,
+        };
+        return simple(3, &format!("Every {n} {unit}"), &format!("FREQ={freq};INTERVAL={n}"));
+    }
+    // "every Mon, Wed and Fri", "every Mon/Wed"
+    let mut days: Vec<Weekday> = Vec::new();
+    let mut at = idx + 1;
+    loop {
+        let found: Option<Vec<Weekday>> = word(words, at).split('/').map(|d| parse_weekday(d.trim_end_matches('s'))).collect();
+        let Some(found) = found else { break };
+        days.extend(found);
+        at += 1;
+        if matches!(word(words, at).as_str(), "and" | "&") && parse_weekday(word(words, at + 1).trim_end_matches('s')).is_some() {
+            at += 1;
+        }
+    }
+    if days.is_empty() {
+        return None;
+    }
+    days.sort_by_key(|d| d.to_monday_zero_offset());
+    days.dedup();
+    let names: Vec<&str> = days.iter().map(|&d| weekday_short(d)).collect();
+    on_days(at - idx, format!("Every {}", names.join(", ")), days)
+}
 
-    None
+/// Words that look like a date or time but cannot be one. They stay in the title.
+fn impossible(words: &[Word<'_>], idx: usize) -> Option<String> {
+    let text = word(words, idx);
+    let next = words.get(idx + 1);
+    let number = |s: &str| s.parse::<u16>().ok().filter(|_| s.len() <= 2 && s.bytes().all(|b| b.is_ascii_digit()));
+    if let (Some(_), Some(day)) = (parse_month(&text), next.and_then(|w| number(w.text.trim_end_matches(',')))) {
+        // "Mar 45" may be a name; "Feb 30" is a slip.
+        return (29..=31).contains(&day).then(|| format!("There is no {} {day}, so it stays in the title.", capitalized(&text)));
+    }
+    let is_date = match text.split('/').collect::<Vec<_>>().as_slice() {
+        [m, d] | [m, d, _] => number(m).is_some_and(|m| (1..=12).contains(&m)) && number(d).is_some_and(|d| (29..=31).contains(&d)),
+        _ => text.len() == 10 && text.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() }),
+    };
+    if is_date {
+        return Some(format!("{text} isn’t a real date, so it stays in the title."));
+    }
+    let clock = text.strip_suffix("am").or_else(|| text.strip_suffix("pm"));
+    let is_time = match text.split_once(':') {
+        Some((h, m)) => number(h.trim_start_matches('0')).is_some_and(|h| h < 30) && m.len() == 2 && number(m).is_some(),
+        None => clock.is_some_and(|h| number(h).is_some()),
+    };
+    is_time.then(|| format!("{text} isn’t a time, so it stays in the title."))
+}
+
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
 fn parse_kind_token(lower: &str, at_start: bool) -> Option<(ItemKind, String)> {
@@ -789,28 +1034,17 @@ fn parse_buffer_pair(raw_dur: &str, raw_kw: &str) -> Option<MetadataMatch> {
     }
 
     let kw = raw_kw.to_ascii_lowercase();
-    match (first, kw.as_str()) {
+    let (slot, label) = match (first, kw.as_str()) {
         ('+', "drive" | "travel" | "commute" | "transit" | "walk" | "train" | "bike") => {
-            Some(MetadataMatch::Buffer {
-                consumed: 2,
-                slot: BufferSlot::Travel(clamped),
-                label: format!("+{clamped}m {kw}"),
-            })
+            (BufferSlot::Travel(clamped), format!("+{clamped}m {kw}"))
         }
-        ('+', "prep" | "prepare") => Some(MetadataMatch::Buffer {
-            consumed: 2,
-            slot: BufferSlot::Prep(clamped),
-            label: format!("+{clamped}m prep"),
-        }),
+        ('+', "prep" | "prepare") => (BufferSlot::Prep(clamped), format!("+{clamped}m prep")),
         ('+' | '-', "recovery" | "decompress" | "after" | "buffer") => {
-            Some(MetadataMatch::Buffer {
-                consumed: 2,
-                slot: BufferSlot::Recovery(clamped),
-                label: format!("{first}{clamped}m recovery"),
-            })
+            (BufferSlot::Recovery(clamped), format!("{first}{clamped}m recovery"))
         }
-        _ => None,
-    }
+        _ => return None,
+    };
+    MetadataMatch::new(2, label, Meaning::Buffer(slot))
 }
 
 fn parse_duration_minutes(raw: &str) -> Option<u32> {
@@ -832,7 +1066,7 @@ fn parse_duration_minutes(raw: &str) -> Option<u32> {
         }
     }
 
-    for suffix in ["mins", "min", "m"] {
+    for suffix in ["minutes", "minute", "mins", "min", "m"] {
         if let Some(num_str) = lower.strip_suffix(suffix) {
             if !num_str.is_empty() && num_str.bytes().all(|b| b.is_ascii_digit()) {
                 let val: u32 = num_str.parse().ok()?;
@@ -841,7 +1075,7 @@ fn parse_duration_minutes(raw: &str) -> Option<u32> {
         }
     }
 
-    for suffix in ["hrs", "hr", "h"] {
+    for suffix in ["hours", "hour", "hrs", "hr", "h"] {
         if let Some(num_str) = lower.strip_suffix(suffix) {
             if is_positive_decimal(num_str) {
                 let hours: f64 = num_str.parse().ok()?;
@@ -923,6 +1157,11 @@ fn parse_time_range(raw: &str) -> Option<(Time, Time)> {
 
 fn parse_single_time(raw: &str) -> Option<Time> {
     let lower = raw.to_ascii_lowercase();
+    match lower.as_str() {
+        "noon" => return Some(Time::constant(12, 0, 0, 0)),
+        "midnight" => return Some(Time::midnight()),
+        _ => {}
+    }
     if let Some(body) = lower.strip_suffix("am") {
         let (h, m) = parse_hm_parts(body)?;
         return to_12h_time(h, m, false);
@@ -1082,26 +1321,13 @@ fn parse_day_number(raw: &str) -> Option<i8> {
     (1..=31).contains(&day).then_some(day)
 }
 
-fn resolve_month_day(ref_date: Date, month: i8, day: i8) -> Option<Date> {
-    let y = ref_date.year();
-    if let Ok(d) = Date::new(y, month, day) {
-        if d >= ref_date {
-            return Some(d);
-        }
+/// The next time this day comes, from `from` on, or exactly the year that was typed. Looks some
+/// years ahead, because 29 February is not in every one.
+fn resolve_month_day(from: Date, month: i8, day: i8, year: Option<i16>) -> Option<Date> {
+    if let Some(year) = year {
+        return Date::new(year, month, day).ok();
     }
-    if let Ok(next_d) = Date::new(y + 1, month, day) {
-        return Some(next_d);
-    }
-    None
-}
-
-fn resolve_day_after(start: Date, month: i8, end_day: i8) -> Option<Date> {
-    if let Ok(d) = Date::new(start.year(), month, end_day) {
-        if d >= start {
-            return Some(d);
-        }
-    }
-    Date::new(start.year() + 1, month, end_day).ok()
+    (0..=8).filter_map(|n| Date::new(from.year() + n, month, day).ok()).find(|d| *d >= from)
 }
 
 fn parse_iso_or_slash_date(raw: &str, ref_date: Date) -> Option<Date> {
@@ -1116,11 +1342,12 @@ fn parse_iso_or_slash_date(raw: &str, ref_date: Date) -> Option<Date> {
             if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
                 return None;
             }
-            return resolve_month_day(ref_date, m, d);
+            return resolve_month_day(ref_date, m, d, None);
         } else if parts.len() == 3 {
             let m: i8 = parts[0].parse().ok()?;
             let d: i8 = parts[1].parse().ok()?;
             let y: i16 = parts[2].parse().ok()?;
+            let y = if parts[2].len() == 2 { y + 2000 } else { y };
             return Date::new(y, m, d).ok();
         }
     }
@@ -1229,10 +1456,11 @@ fn build_summary(draft: &CalendarItem, view_tz: &str) -> String {
         buffer_parts.push(format!("+{}m recovery", draft.buffers.recovery_min));
     }
 
+    let repeats = if draft.rrule.is_some() { " · repeats" } else { "" };
     if buffer_parts.is_empty() {
-        format!("{kind_label} · {time_part}")
+        format!("{kind_label} · {time_part}{repeats}")
     } else {
-        format!("{kind_label} · {time_part} ({})", buffer_parts.join(", "))
+        format!("{kind_label} · {time_part} ({}){repeats}", buffer_parts.join(", "))
     }
 }
 

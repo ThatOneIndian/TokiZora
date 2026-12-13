@@ -185,6 +185,11 @@ public struct ParsedQuickAdd: Codable, Equatable, Sendable {
     public var draft: CalendarItem
     public var tokens: [ParsedToken]
     public var summary: String
+    /// What could not be meant as typed ("2/30"), in words for the user.
+    public var warnings: [String]?
+
+    /// "Every Tue, Thu", when the item repeats.
+    public var repeatText: String? { draft.rrule == nil ? nil : tokens.last { $0.kind == "repeat" }?.label }
 }
 
 /// A "time to leave" / "starting soon" alert (`Alert` in crates/tokizora-core/src/alerts.rs).

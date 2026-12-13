@@ -120,7 +120,19 @@ data class ProjectedDay(
 data class ProjectedRange(val days: List<ProjectedDay>)
 
 @Serializable
-data class ParsedQuickAdd(val draft: CalendarItem, val summary: String)
+data class ParsedQuickAdd(
+    val draft: CalendarItem,
+    val summary: String,
+    val tokens: List<ParsedToken> = emptyList(),
+    /** What could not be meant as typed ("2/30"), in words for the user. */
+    val warnings: List<String> = emptyList(),
+) {
+    /** "Every Tue, Thu", when the item repeats. */
+    val repeatText: String? get() = if (draft.rrule == null) null else tokens.lastOrNull { it.kind == "repeat" }?.label
+}
+
+@Serializable
+data class ParsedToken(val kind: String, val label: String)
 
 /** A "time to leave" / "starting soon" alert (`Alert` in crates/tokizora-core/src/alerts.rs). */
 @Serializable

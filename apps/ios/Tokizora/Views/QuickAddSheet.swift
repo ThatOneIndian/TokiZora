@@ -8,7 +8,7 @@ struct QuickAddSheet: View {
     @State private var text = ""
     @FocusState private var focused: Bool
 
-    private static let examples = ["Dentist Thu 2pm 1h +25m drive", "task Book tickets", "tbd Dinner with Sam", "trip: Kyoto Dec 14-18"]
+    private static let examples = ["Dentist Thu 2pm 1h +25m drive", "task Book tickets", "tbd Dinner with Sam", "Yoga every Tue 6 pm", "trip: Kyoto Dec 14-18"]
 
     var body: some View {
         let parsed = store.parse(text)
@@ -27,6 +27,10 @@ struct QuickAddSheet: View {
                     .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(theme.gold.opacity(0.6)))
                     .accessibilityIdentifier("quick-add-field")
                 if let parsed, ready { preview(parsed) } else { examples }
+                ForEach(parsed?.warnings ?? [], id: \.self) { warning in
+                    Label(warning, systemImage: "exclamationmark.circle").font(.ui(14)).monospacedDigit().foregroundStyle(theme.coralText)
+                        .accessibilityIdentifier("quick-add-warning")
+                }
                 Button { add(parsed) } label: {
                     Text("Add to calendar").font(.ui(17, .semibold)).frame(maxWidth: .infinity, minHeight: 50)
                         .background(theme.gold, in: .rect(cornerRadius: 14)).foregroundStyle(theme.isDark ? theme.sky : .white)
@@ -67,6 +71,7 @@ struct QuickAddSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(parsed.draft.title).font(.ui(17, .semibold)).foregroundStyle(theme.textPrimary)
             Label(parsed.draft.whenText(in: store.settings.viewZone), systemImage: "clock").monospacedDigit()
+            if let repeatText = parsed.repeatText { Label(repeatText, systemImage: "repeat") }
             if !parsed.draft.location.isEmpty { Label(parsed.draft.location, systemImage: "mappin") }
             if let buffers = parsed.draft.buffers.summary { Label(buffers, systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
         }
