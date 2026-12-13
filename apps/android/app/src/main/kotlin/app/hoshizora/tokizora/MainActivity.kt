@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.IntentCompat
 import app.hoshizora.tokizora.core.local
+import app.hoshizora.tokizora.model.AgendaWidget
 import app.hoshizora.tokizora.model.Alerts
 import app.hoshizora.tokizora.ui.Root
 import app.hoshizora.tokizora.ui.Tab
@@ -42,6 +43,12 @@ class MainActivity : ComponentActivity() {
         Alerts.check(this)
     }
 
+    override fun onStop() {
+        super.onStop()
+        // The theme or time zone may have changed in here.
+        AgendaWidget.refresh(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         open(intent)
@@ -55,6 +62,7 @@ class MainActivity : ComponentActivity() {
         }
         // Other apps' files only: a `file:` address could point at our own.
         if (file != null) app.screens.offered = file.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT && it.authority != "$packageName.files" }
+        else if (intent.action == AgendaWidget.QUICK_ADD) app.screens.quickAdd = true
         else openAlert(intent)
     }
 

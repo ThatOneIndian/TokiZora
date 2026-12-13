@@ -19,7 +19,6 @@ import androidx.core.net.toUri
 import app.hoshizora.tokizora.MainActivity
 import app.hoshizora.tokizora.R
 import app.hoshizora.tokizora.TokizoraApp
-import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.EventAlert
 import java.time.Instant
 import java.util.concurrent.Executors
@@ -78,7 +77,7 @@ object Alerts {
             storage[ARMED] = null
             return
         }
-        val engine = TokizoraApp.snapshotFile(app).read()?.let(Engine::fromSnapshot) ?: Engine()
+        val engine = TokizoraApp.engine(app)
         val now = System.currentTimeMillis()
         val plan = plan(engine.alerts(settings.viewZone, settings.alertLead, DAYS), storage[ARMED]?.toLongOrNull(), now)
         plan.due.forEach { show(app, it) }

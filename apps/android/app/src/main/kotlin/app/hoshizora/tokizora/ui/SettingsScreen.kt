@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import app.hoshizora.tokizora.core.city
 import app.hoshizora.tokizora.core.clock
 import app.hoshizora.tokizora.core.local
+import app.hoshizora.tokizora.model.AgendaWidget
 import app.hoshizora.tokizora.model.Alerts
 import app.hoshizora.tokizora.model.Appearance
 import app.hoshizora.tokizora.model.CalendarStore
@@ -87,6 +88,7 @@ fun SettingsScreen(store: CalendarStore) {
 
 @Composable
 private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
+    val context = LocalContext.current
     val theme = LocalTheme.current
     val settings = store.settings
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 88.dp), Arrangement.spacedBy(16.dp)) {
@@ -118,6 +120,12 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
         Card {
             ValueRow("Calendars and files", "") { open(Page.Calendars) }
             Note("Import or export .ics files, and choose which calendars show.")
+        }
+        if (AgendaWidget.canPin(context)) {
+            Card {
+                ValueRow("Agenda widget", "Add") { AgendaWidget.pin(context) }
+                Note("Today and tomorrow on your home screen.")
+            }
         }
         Card {
             ValueRow("Calendar", "On this phone only")
