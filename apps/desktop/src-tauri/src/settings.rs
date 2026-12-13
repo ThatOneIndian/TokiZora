@@ -64,6 +64,25 @@ pub fn save(conn: &Connection, settings: &DesktopSettings) -> Result<(), IpcErro
     Ok(())
 }
 
+const LAST_CHECK_KEY: &str = "last_alert_check_ms";
+
+/// When alerts were last checked; `None` before the first time.
+pub fn last_alert_check(conn: &Connection) -> Result<Option<i64>, IpcError> {
+    let raw: Option<String> = conn
+        .query_row("SELECT value FROM meta WHERE key = ?1", [LAST_CHECK_KEY], |row| row.get(0))
+        .optional()?;
+    Ok(raw.and_then(|ms| ms.parse().ok()))
+}
+
+pub fn save_last_alert_check(conn: &Connection, now_ms: i64) -> Result<(), IpcError> {
+    conn.execute(
+        "INSERT INTO meta (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (LAST_CHECK_KEY, now_ms.to_string()),
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,6 +103,11 @@ mod tests {
         assert!(next.quick_add_shortcut, "untouched fields are kept");
         save(&conn, &next).unwrap();
         assert_eq!(load(&conn).unwrap(), next);
+
+        assert_eq!(last_alert_check(&conn).unwrap(), None);
+        save_last_alert_check(&conn, 5).unwrap();
+        save_last_alert_check(&conn, 7).unwrap();
+        assert_eq!(last_alert_check(&conn).unwrap(), Some(7));
 
         conn.execute("UPDATE meta SET value = '{broken' WHERE key = 'desktop_settings'", []).unwrap();
         assert_eq!(load(&conn).unwrap(), DesktopSettings::default());

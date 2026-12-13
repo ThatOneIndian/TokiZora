@@ -213,6 +213,7 @@ fn apply_changes(base: &CalendarItem, edited: &CalendarItem, target: &mut Calend
         buffers.recovery_min,
         checklist,
         color_hex,
+        alert_lead_min,
     );
 }
 

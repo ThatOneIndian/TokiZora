@@ -26,6 +26,8 @@
 
 **Checked in an emulator** (Pixel 6a, Android 16): all screens, both themes, the largest text size, turning the phone mid-edit, an alert with the app closed, after a restart, opening its event, and a floating alert following a time-zone change. Not run on a physical phone yet.
 
+**Alert for one event:** the form's Alert row (`alertLeadMin`) overrides the notice from Settings or turns it off for that event. An alert set for a moment that has already passed is not shown.
+
 **Running late on an alert:** "15 min late" and "30 min late" move that event and everything after it that day, with the app closed, and a follow-up says how many moved. An alert cannot be used twice: pressing a button removes it.
 
 **Agenda widget** (`model/AgendaWidget.kt`): what is left of today, then tomorrow, with titles and times; each line opens its event and + opens Quick Add. Settings has a row that places it. It is plain `RemoteViews`, not Glance, to avoid another dependency. It is redrawn after every change, when the app is left, when the next event ends, at midnight and hourly. It follows the app's theme, but home screens ignore an app's own fonts.

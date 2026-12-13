@@ -62,6 +62,8 @@ pub(crate) struct Extras {
     pub is_completed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recurrence_tz_mode: Option<RecurrenceTzMode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alert_lead_min: Option<i32>,
 }
 
 impl Extras {
@@ -73,6 +75,7 @@ impl Extras {
             color_hex: item.color_hex.clone(),
             is_completed: item.is_completed,
             recurrence_tz_mode: item.recurrence_tz_mode,
+            alert_lead_min: item.alert_lead_min,
         }
     }
 }

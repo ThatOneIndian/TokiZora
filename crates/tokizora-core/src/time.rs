@@ -482,6 +482,7 @@ mod tests {
             import_source: None,
             origin_tz: None,
             recurrence_tz_mode: None,
+            alert_lead_min: None,
         }
     }
 
@@ -739,6 +740,7 @@ mod tests {
             import_source: None,
             origin_tz: None,
             recurrence_tz_mode: None,
+            alert_lead_min: None,
         };
         let all_day_holiday = CalendarItem {
             id: "ad-1".to_string(),

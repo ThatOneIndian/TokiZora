@@ -104,7 +104,7 @@ object Alerts {
     fun title(alert: EventAlert) = "${alert.title} · ${alert.startsAt}"
 
     fun body(alert: EventAlert): String =
-        listOf(alert.leadText ?: "Starting soon", alert.location).filter { it.isNotEmpty() }.joinToString(" · ")
+        listOf(alert.leadText ?: if (alert.startMs - alert.fireAtMs > 60 * 60_000) "Coming up" else "Starting soon", alert.location).filter { it.isNotEmpty() }.joinToString(" · ")
 
     fun lateText(moved: Int?, minutes: Int) =
         if (moved == null || moved == 0) "Nothing was moved" else "Moved $moved ${if (moved == 1) "event" else "events"} $minutes min later"

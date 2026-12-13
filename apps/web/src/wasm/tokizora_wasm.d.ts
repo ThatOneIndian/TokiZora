@@ -69,6 +69,8 @@ export interface CalendarItem {
     originTz?: string | null;
     /** Per-series override of the engine default recurrence mode. */
     recurrenceTzMode?: RecurrenceTzMode | null;
+    /** Minutes of notice before prep and travel begin; missing = the app's setting, negative = no alert. */
+    alertLeadMin?: number | null;
 }
 
 export type RecurrenceTzMode = 'origin' | 'followCurrent';

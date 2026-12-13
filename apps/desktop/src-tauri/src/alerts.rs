@@ -15,7 +15,11 @@ use crate::settings;
 use crate::state::DesktopState;
 
 const TICK: Duration = Duration::from_secs(15);
-const LOOK_AHEAD_DAYS: u16 = 2;
+/// Covers a week's notice plus the longest prep and travel.
+const LOOK_AHEAD_DAYS: u16 = 10;
+
+/// How often the time of the last check is stored while nothing is due.
+const SAVE_EVERY_MS: i64 = 10 * 60_000;
 
 /// Remembers what was already announced and what was already late when watching began.
 #[derive(Debug)]
@@ -25,6 +29,8 @@ pub struct AlertTracker {
 }
 
 impl AlertTracker {
+    /// Start from the stored time of the last check, so alerts that came due while the app was
+    /// closed still show.
     pub fn new(now_ms: i64) -> Self {
         Self { last_check_ms: now_ms, fired: HashSet::new() }
     }
@@ -58,7 +64,7 @@ pub fn notify(app: &AppHandle, title: &str, body: &str) -> Result<(), IpcError> 
         .map_err(|e| IpcError::new("notificationFailed", e.to_string()))
 }
 
-fn tick(app: &AppHandle, tracker: &mut AlertTracker) -> Result<(), IpcError> {
+fn tick(app: &AppHandle, tracker: &mut AlertTracker, saved_ms: &mut i64) -> Result<(), IpcError> {
     let now_ms = clock::now_ms();
     let Some(state) = app.try_state::<DesktopState>() else { return Ok(()) };
     let (settings, view_tz) = {
@@ -67,13 +73,16 @@ fn tick(app: &AppHandle, tracker: &mut AlertTracker) -> Result<(), IpcError> {
     };
     if !settings.alerts_enabled {
         tracker.idle(now_ms);
-        return Ok(());
+        return remember(&state, saved_ms, now_ms, false);
     }
     let alerts = {
         let engine = state.engine.read().map_err(IpcError::poisoned)?;
         engine.upcoming_alerts(&view_tz, settings.alert_lead_min, LOOK_AHEAD_DAYS, now_ms)?
     };
-    for alert in tracker.take_due(alerts, now_ms) {
+    let due = tracker.take_due(alerts, now_ms);
+    // Stored before showing, so a quit right after cannot repeat them.
+    remember(&state, saved_ms, now_ms, !due.is_empty())?;
+    for alert in due {
         if let Err(err) = notify(app, &alert.title, &alert.body()) {
             eprintln!("tokizora: notification failed: {err}");
         }
@@ -81,12 +90,26 @@ fn tick(app: &AppHandle, tracker: &mut AlertTracker) -> Result<(), IpcError> {
     Ok(())
 }
 
+fn remember(state: &DesktopState, saved_ms: &mut i64, now_ms: i64, must: bool) -> Result<(), IpcError> {
+    if must || now_ms - *saved_ms >= SAVE_EVERY_MS {
+        settings::save_last_alert_check(&*state.db.lock().map_err(IpcError::poisoned)?, now_ms)?;
+        *saved_ms = now_ms;
+    }
+    Ok(())
+}
+
 pub fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        let mut tracker = AlertTracker::new(clock::now_ms());
+        let now_ms = clock::now_ms();
+        let stored = app
+            .try_state::<DesktopState>()
+            .and_then(|s| s.db.lock().ok().and_then(|conn| settings::last_alert_check(&conn).ok().flatten()));
+        // A stored time ahead of the clock (it was set back) would silence alerts until then.
+        let mut tracker = AlertTracker::new(stored.map_or(now_ms, |at| at.min(now_ms)));
+        let mut saved_ms = stored.filter(|at| *at <= now_ms).unwrap_or(0);
         loop {
             tokio::time::sleep(TICK).await;
-            if let Err(err) = tick(&app, &mut tracker) {
+            if let Err(err) = tick(&app, &mut tracker, &mut saved_ms) {
                 eprintln!("tokizora: alert check failed: {err}");
             }
         }

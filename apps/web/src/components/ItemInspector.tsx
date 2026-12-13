@@ -16,6 +16,7 @@ import type {
   Layer,
   TimeMode,
 } from '../bridge';
+import { ItemAlertSection } from '../desktop/ItemAlertSection';
 import { useModalLayer } from '../hooks/useModalLayer';
 import { useTheme } from '../theme/ThemeContext';
 import {
@@ -1211,6 +1212,15 @@ export function ItemInspector({
                 ))}
               </View>
             </View>
+
+            {!readOnly && (draft.timeMode.kind === 'fixedUtc' || draft.timeMode.kind === 'floatingLocal') ? (
+              <ItemAlertSection
+                value={draft.alertLeadMin ?? undefined}
+                onChange={(alertLeadMin) =>
+                  setDraft((prev) => (prev ? { ...prev, alertLeadMin } : prev))
+                }
+              />
+            ) : null}
 
             {/* Location & Notes */}
             <View style={styles.fieldGroup}>

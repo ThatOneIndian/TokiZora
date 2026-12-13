@@ -18,7 +18,7 @@ final class ModelTests: XCTestCase {
         "notes":"n","location":"l","timeMode":{"kind":"fixedUtc","startUtc":"2026-12-12T17:00:00Z","endUtc":"2026-12-12T18:00:00Z"},
         "buffers":{"prepMin":1,"travelMin":2,"recoveryMin":3},"rrule":"FREQ=DAILY","recurrenceMasterId":null,"originalStartUtc":null,
         "isCancelled":false,"isCompleted":true,"checklist":[{"id":"c","label":"x","done":true}],"colorHex":"#E684A7","syncState":"localOnly",
-        "importSource":{"uid":"u","recurrenceId":"r","calendarName":"Cal","importId":"i"},"originTz":"Asia/Tokyo","recurrenceTzMode":"followCurrent"}]}
+        "importSource":{"uid":"u","recurrenceId":"r","calendarName":"Cal","importId":"i"},"alertLeadMin":60,"originTz":"Asia/Tokyo","recurrenceTzMode":"followCurrent"}]}
         """
         func fields(_ snapshot: String) throws -> NSDictionary {
             let root = try JSONSerialization.jsonObject(with: Data(snapshot.utf8)) as? [String: Any]
@@ -26,7 +26,7 @@ final class ModelTests: XCTestCase {
         }
         let engine = try Engine(snapshot: json)
         let before = try fields(engine.snapshot())
-        XCTAssertEqual(before.count, 21, "CalendarItem gained a field: add it to Models.swift")
+        XCTAssertEqual(before.count, 22, "CalendarItem gained a field: add it to Models.swift")
         _ = try engine.update(XCTUnwrap(engine.item("a")))
         XCTAssertEqual(try fields(engine.snapshot()), before)
     }

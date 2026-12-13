@@ -339,3 +339,21 @@ fn editing_one_occurrence_reuses_its_exception() {
     let label = app.edit(&base, &gone, "one")["undoLabel"].clone();
     assert_eq!((label, app.lines("2026-12-14", "2026-12-20").len()), (json!("Delete \"Standup\""), 0));
 }
+
+#[test]
+fn one_occurrence_or_the_whole_series_can_have_its_own_alert() {
+    let mut app = App::weekly("FREQ=WEEKLY");
+    let mut quiet = app.on("2026-12-15");
+    let base = quiet.clone();
+    quiet["alertLeadMin"] = json!(-1);
+    app.edit(&base, &quiet, "one");
+    let lead = |app: &mut App, date: &str| app.on(date)["alertLeadMin"].clone();
+    assert_eq!(lead(&mut app, "2026-12-15"), json!(-1));
+    assert_eq!(lead(&mut app, "2026-12-22"), Value::Null);
+
+    let base = app.on("2026-12-22");
+    let mut early = base.clone();
+    early["alertLeadMin"] = json!(60);
+    app.edit(&base, &early, "all");
+    assert_eq!(lead(&mut app, "2026-12-08"), json!(60));
+}

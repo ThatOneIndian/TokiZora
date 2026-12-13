@@ -21,7 +21,10 @@ struct EditorView: View {
                 Group {
                     mainSection
                     timeSection
-                    if draft.when != .unscheduled, draft.when != .allDay { bufferSection }
+                    if draft.when != .unscheduled, draft.when != .allDay {
+                        bufferSection
+                        alertSection
+                    }
                     detailSection
                     if draft.item.kind == .task || !draft.item.checklist.isEmpty { checklistSection }
                     if !draft.isNew { deleteSection }
@@ -113,6 +116,21 @@ struct EditorView: View {
             stepper("Travel", $draft.item.buffers.travelMin)
             stepper("Recovery", $draft.item.buffers.recoveryMin)
         } header: { FormNote("Time around it") }
+    }
+
+    private static let alerts: [(Int?, String)] = [
+        (nil, "Automatic"), (-1, "None"), (0, "On time"), (5, "5 min early"), (15, "15 min early"), (30, "30 min early"), (60, "1 hour early"),
+        (120, "2 hours early"), (1440, "1 day early"), (2880, "2 days early"), (10080, "1 week early"),
+    ]
+
+    private var alertSection: some View {
+        Section {
+            Picker("Alert", selection: $draft.item.alertLeadMin) {
+                ForEach(Self.alerts, id: \.1) { Text($0.1).tag($0.0) }
+                if !Self.alerts.contains(where: { $0.0 == draft.item.alertLeadMin }) { Text("Custom").tag(draft.item.alertLeadMin) }
+            }
+            .accessibilityIdentifier("editor-alert")
+        } footer: { FormNote(store.settings.alertsOn ? "Counted from when prep and travel begin." : "Alerts are off. Turn them on in Settings to get this one.") }
     }
 
     private func stepper(_ name: String, _ value: Binding<Int>) -> some View {

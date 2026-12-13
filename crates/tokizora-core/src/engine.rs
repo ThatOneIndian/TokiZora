@@ -221,6 +221,7 @@ impl TokizoraEngine {
                     item.checklist = existing.checklist.clone();
                     item.external_id = existing.external_id.clone();
                     item.sync_state = existing.sync_state;
+                    item.alert_lead_min = existing.alert_lead_min;
                     if item.recurrence_tz_mode.is_none() {
                         item.recurrence_tz_mode = existing.recurrence_tz_mode;
                     }
@@ -1701,6 +1702,7 @@ mod tests {
             import_source: None,
             origin_tz: None,
             recurrence_tz_mode: None,
+            alert_lead_min: None,
         }
     }
 

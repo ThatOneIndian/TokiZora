@@ -338,6 +338,10 @@ pub struct CalendarItem {
     /// Per-series override of the engine default (`Origin` when both are unset).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recurrence_tz_mode: Option<RecurrenceTzMode>,
+    /// Minutes of notice before prep and travel begin. `None` uses the app's setting; a negative
+    /// number means no alert.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alert_lead_min: Option<i32>,
 }
 
 fn default_quiet_start() -> u16 {
@@ -514,6 +518,7 @@ mod tests {
             import_source: None,
             origin_tz: None,
             recurrence_tz_mode: None,
+            alert_lead_min: None,
         }
     }
 

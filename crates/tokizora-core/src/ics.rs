@@ -671,6 +671,7 @@ impl Importer {
             import_source: Some(self.source(uid, None)),
             origin_tz: None,
             recurrence_tz_mode: extras.recurrence_tz_mode,
+            alert_lead_min: extras.alert_lead_min,
         }
     }
 

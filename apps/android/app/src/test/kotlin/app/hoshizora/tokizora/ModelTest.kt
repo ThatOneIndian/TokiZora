@@ -40,12 +40,12 @@ class ModelTest {
             "notes":"n","location":"l","timeMode":{"kind":"fixedUtc","startUtc":"2026-12-12T17:00:00Z","endUtc":"2026-12-12T18:00:00Z"},
             "buffers":{"prepMin":1,"travelMin":2,"recoveryMin":3},"rrule":"FREQ=DAILY","recurrenceMasterId":null,"originalStartUtc":null,
             "isCancelled":false,"isCompleted":true,"checklist":[{"id":"c","label":"x","done":true}],"colorHex":"#E684A7","syncState":"localOnly",
-            "importSource":{"uid":"u","recurrenceId":"r","calendarName":"Cal","importId":"i"},"originTz":"Asia/Tokyo","recurrenceTzMode":"followCurrent"}]}
+            "importSource":{"uid":"u","recurrenceId":"r","calendarName":"Cal","importId":"i"},"alertLeadMin":60,"originTz":"Asia/Tokyo","recurrenceTzMode":"followCurrent"}]}
         """
         fun Engine.fields(): JsonObject = Json.parseToJsonElement(snapshot()).jsonObject.getValue("items").jsonArray.first().jsonObject
         val engine = Engine.fromSnapshot(snapshot)
         val before = engine.fields()
-        assertEquals("CalendarItem gained a field: add it to Models.kt", 21, before.size)
+        assertEquals("CalendarItem gained a field: add it to Models.kt", 22, before.size)
         engine.update(engine.item("a")!!)
         assertEquals(before, engine.fields())
     }

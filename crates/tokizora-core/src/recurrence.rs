@@ -1390,6 +1390,7 @@ mod tests {
             import_source: None,
             origin_tz: None,
             recurrence_tz_mode: None,
+            alert_lead_min: None,
         }
     }
 

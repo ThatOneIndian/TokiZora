@@ -103,6 +103,8 @@ public struct CalendarItem: Codable, Equatable, Hashable, Identifiable, Sendable
     public var importSource: ImportSource?
     public var originTz: String?
     public var recurrenceTzMode: String?
+    /// Minutes of notice before prep and travel begin. `nil`: the app's setting; negative: no alert.
+    public var alertLeadMin: Int?
 
     public init(id: String, kind: ItemKind = .event, title: String = "", timeMode: TimeMode = .unscheduled) {
         self.id = id

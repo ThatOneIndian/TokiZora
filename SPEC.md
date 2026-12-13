@@ -85,6 +85,7 @@ All public types derive `Debug, Clone, PartialEq, Serialize, Deserialize` with `
   - `time_mode: TimeMode`, `buffers: Buffers`
   - `rrule: Option<String>`, `recurrence_master_id: Option<String>`, `original_start_utc: Option<String>`
   - `is_completed: bool`, `checklist: Vec<ChecklistItem>`
+  - `alert_lead_min: Option<i32>`: minutes of notice before prep and travel begin; none = the app's setting, negative = no alert
   - `color_hex: Option<String>`, `sync_state: SyncState`
 
 ### Dual-Time Projection (`time.rs`)
@@ -162,6 +163,7 @@ All public types derive `Debug, Clone, PartialEq, Serialize, Deserialize` with `
    - **Search:** `/` on web, ⌘F on the Mac, the magnifying glass everywhere. Finds titles, places, notes and checklists; shows upcoming, then undated, then earlier items, with one result per series at its next date.
    - **Trips:** a context item covering several days opens as a plan (request `tripPlan`): one section per day with what is on it, how many days are still empty, and an Add button per day. "Edit" leads to the form.
    - **Find a time:** lists open gaps of a chosen length between two dates and hours, optionally also within hours in a second zone, counting prep and travel around events (`find_time.rs`, request `findTime`). Picking one opens the new-item form.
+   - **Alert for one event (Mac, iPhone, Android):** Automatic (the app's setting), None, On time, or 5 minutes to 1 week early, counted from when prep and travel begin. With more than an hour's notice the text says "Allow 20 min travel" instead of "Time to leave soon", and names the day if it is another one. The web app shows no alerts, so it has no choice, but keeps the value. It is saved in and read from our own `.ics` files.
    - **Duplicate:** in the form of any item; opens a copy, with what is typed so far, as a new item. The copy does not repeat and is not tied to the series, file or account of the first (request `duplicateItem`).
    - **`.ics` export:** all calendars, one calendar or one event as a file (`ics_export.rs`), which Tokizora and other calendars can read back.
 3. **Continuous Rolling 4-Week View:** Scrollable multi-week calendar grid with **scannable event title pills** (no mystery dots), showing context ribbons and floating/fixed color coding.

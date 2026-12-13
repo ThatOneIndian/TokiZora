@@ -15,7 +15,8 @@ use crate::error::IpcError;
 const MIGRATION_0001: &str = include_str!("../migrations/0001_local.sql");
 const MIGRATION_0002: &str = include_str!("../migrations/0002_layers_prefs.sql");
 const MIGRATION_0003: &str = include_str!("../migrations/0003_travel.sql");
-pub const CURRENT_SCHEMA_VERSION: i64 = 3;
+const MIGRATION_0004: &str = include_str!("../migrations/0004_item_alerts.sql");
+pub const CURRENT_SCHEMA_VERSION: i64 = 4;
 pub const MAX_SECONDARY_TIMEZONES: usize = 3;
 pub const DEFAULT_VIEW_TZ: &str = "America/Los_Angeles";
 
@@ -102,6 +103,12 @@ fn configure_and_migrate(conn: &mut Connection) -> Result<(), IpcError> {
         tx.pragma_update(None, "user_version", 3)?;
         tx.commit()?;
     }
+    if user_version < 4 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(MIGRATION_0004)?;
+        tx.pragma_update(None, "user_version", 4)?;
+        tx.commit()?;
+    }
     Ok(())
 }
 
@@ -116,7 +123,7 @@ pub fn load_items(conn: &Connection) -> Result<Vec<CalendarItem>, IpcError> {
             checklist, color_hex,
             rrule, recurrence_master_id, original_start_utc,
             is_cancelled, is_completed, sync_state, import_source,
-            recurrence_origin_tz, recurrence_tz_mode
+            recurrence_origin_tz, recurrence_tz_mode, alert_lead_min
          FROM calendar_items
          ORDER BY position ASC",
     )?;
@@ -152,6 +159,7 @@ pub fn load_items(conn: &Connection) -> Result<Vec<CalendarItem>, IpcError> {
         let import_source_json: Option<String> = row.get(27)?;
         let recurrence_origin_tz: Option<String> = row.get(28)?;
         let recurrence_tz_mode: Option<String> = row.get(29)?;
+        let alert_lead_min: Option<i32> = row.get(30)?;
 
         Ok((
             id,
@@ -184,6 +192,7 @@ pub fn load_items(conn: &Connection) -> Result<Vec<CalendarItem>, IpcError> {
             import_source_json,
             recurrence_origin_tz,
             recurrence_tz_mode,
+            alert_lead_min,
         ))
     })?;
 
@@ -220,6 +229,7 @@ pub fn load_items(conn: &Connection) -> Result<Vec<CalendarItem>, IpcError> {
             import_source_json,
             recurrence_origin_tz,
             recurrence_tz_mode,
+            alert_lead_min,
         ) = row?;
 
         let kind = parse_item_kind(&item_kind_str)?;
@@ -276,6 +286,7 @@ pub fn load_items(conn: &Connection) -> Result<Vec<CalendarItem>, IpcError> {
                     )))
                 }
             },
+            alert_lead_min,
         });
     }
 
@@ -593,7 +604,7 @@ fn upsert_item_row(
             rrule, recurrence_master_id, original_start_utc,
             is_cancelled, is_completed, sync_state, import_source,
             position, updated_at_ms,
-            recurrence_origin_tz, recurrence_tz_mode
+            recurrence_origin_tz, recurrence_tz_mode, alert_lead_min
          ) VALUES (
             ?1, ?2, ?3, ?4,
             ?5, ?6, ?7, ?8,
@@ -603,7 +614,7 @@ fn upsert_item_row(
             ?22, ?23, ?24,
             ?25, ?26, ?27, ?28,
             ?29, ?30,
-            ?31, ?32
+            ?31, ?32, ?33
          )
          ON CONFLICT(id) DO UPDATE SET
             calendar_id = excluded.calendar_id,
@@ -636,7 +647,8 @@ fn upsert_item_row(
             position = excluded.position,
             updated_at_ms = excluded.updated_at_ms,
             recurrence_origin_tz = excluded.recurrence_origin_tz,
-            recurrence_tz_mode = excluded.recurrence_tz_mode",
+            recurrence_tz_mode = excluded.recurrence_tz_mode,
+            alert_lead_min = excluded.alert_lead_min",
         params![
             item.id,
             item.calendar_id,
@@ -670,6 +682,7 @@ fn upsert_item_row(
             now_ms,
             item.origin_tz,
             recurrence_tz_mode,
+            item.alert_lead_min,
         ],
     )?;
 

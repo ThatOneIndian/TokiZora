@@ -243,6 +243,10 @@ v1 databases upgrade in place at startup (`PRAGMA user_version` 1 → 2):
 
 Stores travel settings and per-item travel plans locally (never in the sync outbox). IPC: `tokizora_get_travel_state`, `tokizora_plan_travel_requests`, `tokizora_apply_travel_estimates`. See [TRAVEL.md](./TRAVEL.md).
 
+### 5.1c Schema v4 (`migrations/0004_item_alerts.sql`)
+
+Adds `calendar_items.alert_lead_min` (nullable integer): the notice for one item (`alertLeadMin`).
+
 ### 5.2 Core model to columns
 
 | Core field (`CalendarItem`, camelCase JSON) | Column | Conversion |
@@ -303,7 +307,7 @@ Code: `src-tauri/src/shell.rs` (menu, tray, panel, shortcut, window behaviour), 
 | :--- | :--- | :--- |
 | System-wide Quick Add (built) | `tauri-plugin-global-shortcut` | `CmdOrCtrl+Alt+K` opens the panel near the top of the screen the pointer is on. `Cmd+Shift+K` was dropped because common editors and chat apps use it |
 | Menu-bar / tray agenda (built) | Tauri `TrayIconBuilder` | monochrome calendar-and-spark template icon; left click opens the panel under it (context ribbons, all-day items, today's events as titled rows; a row opens the event in `main`); right click shows the menu |
-| Departure alerts (built) | `tauri-plugin-notification` + 15 s timer; rules in `tokizora_core::alerts` (shared with iOS) | one alert per occurrence at `start - prep - travel - lead`. Skips completed, muted, hidden and busy-only events. Catches up after sleep if the event has not started. No "Running late" buttons as on the phones: the notification plugin does not support action buttons on desktop |
+| Departure alerts (built) | `tauri-plugin-notification` + 15 s timer; rules in `tokizora_core::alerts` (shared with iOS) | one alert per occurrence at `start - prep - travel - lead`. Skips completed, muted, hidden and busy-only events. `lead` is the event's own choice (`alertLeadMin`, up to a week) or the app's setting. Catches up after sleep, or after the app was closed, if the event has not started (`last_alert_check_ms` in `meta`). No "Running late" buttons as on the phones: the notification plugin does not support action buttons on desktop |
 | Secrets (LATER) | `keyring` | Supabase refresh token / local encryption key; provider tokens live in Supabase Vault (`connected_accounts.vault_secret_id`) |
 | Opening `.ics` files from Finder (built, macOS) | `fileAssociations` in `tauri.conf.json`, `src/files.rs` | double-click or "Open With"; files wait in Rust until the page collects them (`tokizora_take_opened_files`), and the page asks before adding. Windows and Linux pass the file as a start argument instead, which is not handled yet |
 | Deep links (LATER) | `tauri-plugin-deep-link` | `tokizora://` callbacks |

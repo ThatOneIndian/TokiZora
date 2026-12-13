@@ -22,7 +22,8 @@ pub struct Alert {
     /// What to do first ("Time to leave soon · 20 min travel"); absent without prep or travel.
     pub lead_text: Option<String>,
     pub location: String,
-    /// Start as `HH:MM` in the view timezone.
+    /// Start as `HH:MM` in the view timezone, after the day (`Sat Dec 12, 10:00`) when the alert comes on
+    /// an earlier one.
     pub starts_at: String,
     /// The start is a wall-clock time that moves with the traveller.
     pub is_floating: bool,
@@ -52,8 +53,19 @@ fn start_instant(mode: &TimeMode, tz: &TimeZone) -> Option<Timestamp> {
     }
 }
 
-fn lead_text(prep_min: u16, travel_min: u16) -> Option<String> {
-    if travel_min > 0 {
+/// Notice up to this long is about leaving now; more is a reminder.
+const SOON_MIN: i64 = 60;
+
+fn lead_text(prep_min: u16, travel_min: u16, lead_min: i64) -> Option<String> {
+    if lead_min > SOON_MIN {
+        if travel_min > 0 {
+            Some(format!("Allow {travel_min} min travel"))
+        } else if prep_min > 0 {
+            Some(format!("Allow {prep_min} min prep"))
+        } else {
+            None
+        }
+    } else if travel_min > 0 {
         Some(format!("Time to leave soon · {travel_min} min travel"))
     } else if prep_min > 0 {
         Some(format!("Time to get ready · {prep_min} min prep"))
@@ -64,7 +76,8 @@ fn lead_text(prep_min: u16, travel_min: u16) -> Option<String> {
 
 impl TokizoraEngine {
     /// Alerts for events that have not started yet, from today until `days` ahead, soonest first.
-    /// Fires `lead_min` before prep and travel begin. Skips completed, muted and busy-only events.
+    /// Fires `lead_min` (or the event's own `alert_lead_min`) before prep and travel begin. Skips
+    /// completed, muted and busy-only events and those set to no alert.
     /// An alert whose moment has passed is included: whether to still show it is the host's call.
     pub fn upcoming_alerts(
         &self,
@@ -101,6 +114,10 @@ impl TokizoraEngine {
             if timed.busy_only || item.is_completed || muted.contains(&item.calendar_id) {
                 continue;
             }
+            let lead_min = item.alert_lead_min.map_or(i64::from(lead_min), i64::from);
+            if lead_min < 0 {
+                continue;
+            }
             let Some(start) = start_instant(&item.time_mode, &tz) else { continue };
             let start_ms = start.as_millisecond();
             if start_ms <= now_ms {
@@ -112,15 +129,19 @@ impl TokizoraEngine {
                 continue;
             }
             let ready_min = i64::from(item.buffers.prep_min) + i64::from(item.buffers.travel_min);
+            let fire_at_ms = start_ms - (ready_min + lead_min) * 60_000;
+            let starts = start.to_zoned(tz.clone());
+            let same_day = Timestamp::from_millisecond(fire_at_ms)
+                .is_ok_and(|at| at.to_zoned(tz.clone()).date() == starts.date());
             out.push(Alert {
                 key,
                 occurrence_id: timed.occurrence_id.clone(),
                 title: if item.title.trim().is_empty() { "Untitled event".into() } else { item.title.clone() },
-                lead_text: lead_text(item.buffers.prep_min, item.buffers.travel_min),
+                lead_text: lead_text(item.buffers.prep_min, item.buffers.travel_min, lead_min),
                 location: item.location.trim().to_string(),
-                starts_at: start.to_zoned(tz.clone()).strftime("%H:%M").to_string(),
+                starts_at: starts.strftime(if same_day { "%H:%M" } else { "%a %b %-d, %H:%M" }).to_string(),
                 is_floating: timed.is_floating,
-                fire_at_ms: start_ms - (ready_min + i64::from(lead_min)) * 60_000,
+                fire_at_ms,
                 start_ms,
             });
         }
@@ -171,6 +192,27 @@ mod tests {
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].fire_at_ms, ms("2026-12-12T17:25:00Z"));
         assert_eq!(alerts[0].body(), "Time to leave soon · 20 min travel · Starts 10:00 · Main St");
+    }
+
+    #[test]
+    fn an_event_can_have_its_own_notice_or_none() {
+        let at = ("2026-12-12T18:00:00Z", "2026-12-12T19:00:00Z");
+        let e = engine(
+            vec![
+                event("Flight", at.0, at.1, json!({"alertLeadMin": 1440, "buffers": {"prepMin": 0, "travelMin": 60, "recoveryMin": 0}})),
+                event("Standup", at.0, at.1, json!({"alertLeadMin": -1})),
+                event("On the dot", at.0, at.1, json!({"alertLeadMin": 0})),
+                event("Usual", at.0, at.1, json!({})),
+            ],
+            json!([]),
+        );
+        let alerts = e.upcoming_alerts(TZ, 5, 2, ms("2026-12-11T15:00:00Z")).unwrap();
+        let titles: Vec<_> = alerts.iter().map(|a| a.title.as_str()).collect();
+        assert_eq!(titles, ["Flight", "Usual", "On the dot"]);
+        assert_eq!(alerts[0].fire_at_ms, ms("2026-12-11T17:00:00Z"));
+        assert_eq!(alerts[0].body(), "Allow 60 min travel · Starts Sat Dec 12, 10:00");
+        assert_eq!(alerts[2].fire_at_ms, alerts[2].start_ms);
+        assert_eq!(alerts[2].body(), "Starts 10:00");
     }
 
     #[test]

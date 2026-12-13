@@ -86,7 +86,7 @@ fn pre_migration_v1_database_opens_upgrades_in_place_and_keeps_legacy_behaviour(
     let conn = db::open_db(&path).expect("pre-migration db must open");
     let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
     assert_eq!(version, db::CURRENT_SCHEMA_VERSION);
-    assert_eq!(db::CURRENT_SCHEMA_VERSION, 3);
+    assert_eq!(db::CURRENT_SCHEMA_VERSION, 4);
     assert_eq!(db::get_preferences(&conn).unwrap().theme, "asazora", "host prefs untouched");
 
     let state = DesktopState::from_connection_default(conn).expect("hydrate");

@@ -130,11 +130,17 @@ final class Alerts: NSObject {
         return requests
     }
 
+    private static func wait(_ minutes: Int) -> String {
+        guard minutes >= 1440 else { return CivilTime.duration(minutes) }
+        let (days, rest) = (minutes / 1440, minutes % 1440)
+        return "\(days) \(days == 1 ? "day" : "days")" + (rest == 0 ? "" : " \(CivilTime.duration(rest))")
+    }
+
     /// Minutes until the start instead of a clock time: the text is written days ahead and the
     /// phone may be in another time zone by then.
     static func body(_ alert: EventAlert) -> String {
         let minutes = Int((alert.startMs - alert.fireAtMs) / 60_000)
-        return [alert.leadText, minutes == 0 ? "Starting now" : "Starts in \(CivilTime.duration(minutes))", alert.location]
+        return [alert.leadText, minutes == 0 ? "Starting now" : "Starts in \(wait(minutes))", alert.location]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }

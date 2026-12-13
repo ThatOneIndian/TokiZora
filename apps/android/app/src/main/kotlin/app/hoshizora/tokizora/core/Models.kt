@@ -66,6 +66,8 @@ data class CalendarItem(
     val importSource: ImportSource? = null,
     val originTz: String? = null,
     val recurrenceTzMode: String? = null,
+    /** Minutes of notice before prep and travel begin. Null: the app's setting; negative: no alert. */
+    val alertLeadMin: Int? = null,
 )
 
 @Serializable

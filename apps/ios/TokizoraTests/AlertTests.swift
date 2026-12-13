@@ -61,5 +61,6 @@ final class AlertTests: XCTestCase {
         XCTAssertEqual(requests.count, Alerts.limit + 1)
         XCTAssertEqual((requests.last?.trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval, 61 * 3600)
         XCTAssertEqual(Alerts.body(many[0]), "Starting now")
+        XCTAssertEqual(Alerts.body(alert("trip", fire: "2026-12-12T15:30:00Z", start: "2026-12-13T16:30:00Z")), "Starts in 1 day 1h")
     }
 }

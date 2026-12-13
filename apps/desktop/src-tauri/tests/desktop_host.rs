@@ -54,6 +54,7 @@ fn sample_floating_dinner() -> CalendarItem {
         import_source: None,
         origin_tz: None,
         recurrence_tz_mode: None,
+        alert_lead_min: Some(1440),
     }
 }
 
@@ -83,6 +84,7 @@ fn sample_synced_meeting() -> CalendarItem {
         import_source: None,
         origin_tz: None,
         recurrence_tz_mode: None,
+        alert_lead_min: None,
     }
 }
 

@@ -50,10 +50,11 @@
 - **Move, resize, repeats, "this and following" and search (web, Mac, iPhone, Android):** rules in `SPEC.md`. The core does the work (`series.rs`, `search.rs`: commands `editSeries` and `deleteFollowing`, requests `searchItems` and `adjustTime`). The drag math and the choice of scopes live in each host and must stay in step: `utils/eventDrag.ts` and `utils/seriesEdit.ts`, `GridScale` and `SeriesScope.choices` on both phones.
 - **`.ics` export, Find a time, trip plans, Duplicate (web, Mac, iPhone, Android):** rules in `SPEC.md`; all of the logic is in the core (`ics_export.rs`, `find_time.rs`, `trip.rs`). The phones also gained a Calendars page: import, and making, renaming and coloring calendars. Every app can move an item to another calendar, except repeating ones (their changed days would stay behind).
 - **Quick Add in plain words:** repeats, spans of days, `noon`, `2 hours`, years, and warnings for impossible dates; grammar in `SPEC.md`.
+- **Alert for each event (Mac, iPhone, Android):** its own notice, up to a week, or none; rules in `SPEC.md`.
 - **"Running late" on phone alerts** (15 or 30 minutes, with the app closed) and an **agenda widget** on both phones; see `IOS.md` and `ANDROID.md`.
 - **Web form keeps overnight events:** saving an event that ended after midnight used to cut it to one hour; its length is now kept and the End label shows `(+1d)`.
 - **Choice chips:** only the selected chip in a group is highlighted (Settings, sharing roles, calendar picker).
-- **Tests:** 214 Rust workspace, 28 desktop, 292 web (vitest), 41 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
+- **Tests:** 237 Rust workspace, 30 desktop, 292 web (vitest), 48 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
 
 ---
 

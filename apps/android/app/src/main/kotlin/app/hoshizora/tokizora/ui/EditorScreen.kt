@@ -72,6 +72,10 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 
 val COLORS = listOf("#7C9EF8" to "Periwinkle", "#E684A7" to "Rose", "#E8C87A" to "Gold", "#64D2C5" to "Teal", "#F07178" to "Coral")
+private val ALERTS = listOf<Pair<Int?, String>>(
+    null to "Automatic", -1 to "None", 0 to "On time", 5 to "5 min early", 15 to "15 min early", 30 to "30 min early", 60 to "1 hour early",
+    120 to "2 hours early", 1440 to "1 day early", 2880 to "2 days early", 10080 to "1 week early",
+)
 private val KINDS = listOf(ItemKind.Event to "Event", ItemKind.Task to "Task", ItemKind.TbdDraft to "To be decided", ItemKind.Context to "Trip or theme")
 
 @Composable
@@ -128,7 +132,14 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
                 if (item.kind == ItemKind.Task) Switching("Done", item.isCompleted) { edit { i -> i.copy(isCompleted = it) } }
             }
             TimeCard(draft, ::change)
-            if (draft.mode == When.Fixed || draft.mode == When.Floating) BufferCard(item.buffers) { edit { i -> i.copy(buffers = it) } }
+            if (draft.mode == When.Fixed || draft.mode == When.Floating) {
+                BufferCard(item.buffers) { edit { i -> i.copy(buffers = it) } }
+                Card {
+                    val custom = item.alertLeadMin.takeIf { min -> ALERTS.none { it.first == min } }?.let { listOf(it to "Custom") }.orEmpty()
+                    Choice("Alert", ALERTS + custom, item.alertLeadMin) { edit { i -> i.copy(alertLeadMin = it) } }
+                    Note(if (store.settings.alertsOn) "Counted from when prep and travel begin." else "Alerts are off. Turn them on in Settings to get this one.")
+                }
+            }
             Card {
                 Field(item.location, "Location") { edit { i -> i.copy(location = it) } }
                 Field(item.notes, "Notes", isMultiline = true) { edit { i -> i.copy(notes = it) } }
