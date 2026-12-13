@@ -49,6 +49,8 @@ export {
   type DeviceLocale,
   type EngineMutationResult,
   type EnginePreferences,
+  type HolidayCalendar,
+  type HolidayCountry,
   type EngineSnapshot,
   type ImportIcsOptions,
   type ImportIcsSummary,

@@ -102,6 +102,7 @@ fun CalendarsScreen(store: CalendarStore, back: () -> Unit) {
                 }
             }
             Note(if (rows.isEmpty()) "Your calendar appears here once it has something in it." else "Turned-off calendars stay here but don’t show in your days.")
+            HolidaysCard(store)
             DeviceCard(store)
             Card {
                 TextButton({ editing = "" }, Modifier.testTag("new-calendar"), contentPadding = PaddingValues()) { Text("New calendar", style = ui(16, 500, theme.goldText)) }
@@ -125,6 +126,22 @@ fun CalendarsScreen(store: CalendarStore, back: () -> Unit) {
         confirmButton = { TextButton({ removing = null; store.removeCalendar(layer) }) { Text("Remove", color = theme.coralText) } },
         dismissButton = { TextButton({ removing = null }) { Text("Keep") } },
     )
+}
+
+/** Public holidays, worked out on the phone by rule: shown in your days, never saved with your calendar. */
+@Composable
+private fun HolidaysCard(store: CalendarStore) = Card("Holidays") {
+    val theme = LocalTheme.current
+    val on = store.holidayCalendars.filter { it.isOn }.map { it.country }.toSet()
+    for (calendar in store.holidayCalendars) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.padding(end = 12.dp).size(12.dp).background(theme.accent(calendar.colorHex), CircleShape))
+            Switching(calendar.name, calendar.isOn, Modifier.testTag("holiday-${calendar.country}")) {
+                store.setHolidays(if (it) on + calendar.country else on - calendar.country)
+            }
+        }
+    }
+    Note("Japan’s days also show their Japanese name. Tap one to read it; they can’t be changed.")
 }
 
 /** The calendars of the phone's own calendar app. */

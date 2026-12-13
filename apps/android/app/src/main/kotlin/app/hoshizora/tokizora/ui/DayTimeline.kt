@@ -80,6 +80,7 @@ import app.hoshizora.tokizora.core.city
 import app.hoshizora.tokizora.core.clock
 import app.hoshizora.tokizora.core.clockOfMinute
 import app.hoshizora.tokizora.core.hourLabel
+import app.hoshizora.tokizora.core.isHoliday
 import app.hoshizora.tokizora.core.durationText
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.core.minuteOfDay
@@ -296,13 +297,20 @@ private fun Banners(day: ProjectedDay, open: (CalendarItem) -> Unit) {
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
                     .background((if (isContext) theme.gold else theme.accent(item)).copy(alpha = 0.16f))
-                    .clickable { open(item) }.spokenAs("${item.shownTitle}, all day").padding(horizontal = 12.dp),
+                    .clickable { open(item) }.spokenAs(listOf(item.shownTitle, item.notes.takeIf { item.isHoliday }, "all day").filter { !it.isNullOrBlank() }.joinToString(", "))
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 Alignment.CenterStart,
             ) {
-                Text(
-                    (if (isContext) "✦ " else "") + item.shownTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = ui(14, 500, if (isContext) theme.goldText else theme.textPrimary),
-                )
+                Column {
+                    Text(
+                        (if (isContext) "✦ " else "") + item.shownTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = ui(14, 500, if (isContext) theme.goldText else theme.textPrimary),
+                    )
+                    // A holiday also has its Japanese name.
+                    if (item.isHoliday && item.notes.isNotBlank()) {
+                        Text(item.notes, maxLines = 1, overflow = TextOverflow.Ellipsis, style = ui(12, color = theme.textSecondary))
+                    }
+                }
             }
         }
     }

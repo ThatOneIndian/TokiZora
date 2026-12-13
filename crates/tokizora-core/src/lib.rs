@@ -8,6 +8,7 @@ pub mod backup;
 pub mod commands;
 pub mod engine;
 pub mod find_time;
+pub mod holidays;
 pub mod ics;
 pub mod ics_export;
 pub mod layout;
@@ -30,6 +31,7 @@ pub use ics::{parse_ics, windows_zone_to_iana, IcsImportSummary, ImportIcsOption
 pub use find_time::{FindTimeOptions, OpenTime, OtherTime};
 pub use ics_export::{ExportIcsOptions, IcsExport};
 pub use layout::pack_day_timed_items;
+pub use holidays::{holidays, Holiday, HolidayCalendar, HolidayCountry, HOLIDAY_PREFIX};
 pub use locale::DeviceLocale;
 pub use model::*;
 pub use nlp::*;

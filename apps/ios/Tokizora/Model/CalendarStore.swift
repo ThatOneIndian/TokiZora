@@ -134,6 +134,18 @@ final class CalendarStore {
         return try? engine.month(String(month.prefix(7)), tz: settings.viewZone.identifier)
     }
 
+    /// The built-in holiday calendars with whether each is on.
+    var holidayCalendars: [HolidayCalendar] {
+        _ = revision
+        return (try? engine.holidayCalendars()) ?? []
+    }
+
+    /// An all-day holiday looked up around a day, for a tap on the widget.
+    func holiday(_ id: String, near start: Date) -> CalendarItem? {
+        let day = CivilTime.day(start, in: settings.viewZone)
+        return range(from: CivilTime.addDays(day, -1), to: CivilTime.addDays(day, 1))?.days.flatMap(\.allDayItems).first { $0.id == id && $0.isHoliday }
+    }
+
     var unscheduled: [CalendarItem] {
         _ = revision
         return (try? engine.unscheduled()) ?? []
@@ -342,6 +354,18 @@ final class CalendarStore {
         guard next != preferences else { return true }
         guard change({ try $0.setPreferences(next) }) else { return false }
         toast = nil
+        return true
+    }
+
+    /// Switches a holiday calendar on or off. The other preferences stay as they are.
+    @discardableResult
+    func setHoliday(_ calendar: HolidayCalendar, _ isOn: Bool) -> Bool {
+        var next = preferences
+        next.holidays.removeAll { $0 == calendar.country }
+        if isOn { next.holidays = (next.holidays + [calendar.country]).sorted() }
+        guard next != preferences else { return true }
+        guard change({ try $0.setPreferences(next) }) else { return false }
+        toast = Toast(text: isOn ? "Showing “\(calendar.name)”." : "Hid “\(calendar.name)”.", action: .undo)
         return true
     }
 

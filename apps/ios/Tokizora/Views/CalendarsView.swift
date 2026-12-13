@@ -44,6 +44,7 @@ struct CalendarsView: View {
                     }
                 } footer: { FormNote(store.calendars.isEmpty ? "Your calendar appears here once it has something in it." : "Turned-off calendars stay here but don’t show in your days.") }
                 deviceSection
+                holidaySection
                 Section {
                     Button("New calendar") { editing = Editing() }.accessibilityIdentifier("new-calendar")
                     Button("Import .ics file") { importing = true }.accessibilityIdentifier("import-ics")
@@ -98,6 +99,22 @@ struct CalendarsView: View {
         } header: { FormNote("On this iPhone") } footer: {
             if device.isBlocked { FormNote("Tokizora isn’t allowed to read your calendars.", isError: true) }
             else { FormNote("Everything in your iPhone’s Calendar app, Google and iCloud included, from a year ago to two years ahead. Tokizora only shows these; tap one to open it.") }
+        }
+    }
+
+    private var holidaySection: some View {
+        Section {
+            ForEach(store.holidayCalendars) { calendar in
+                Toggle(isOn: Binding(get: { calendar.isOn }, set: { store.setHoliday(calendar, $0) })) {
+                    HStack(spacing: 12) {
+                        Circle().fill(theme.accent(hex: calendar.colorHex)).frame(width: 12, height: 12)
+                        Text(calendar.name)
+                    }
+                }
+                .tint(theme.gold).accessibilityIdentifier("holidays-\(calendar.country)")
+            }
+        } header: { FormNote("Holidays") } footer: {
+            FormNote("Public holidays, worked out on this iPhone with nothing to download. Tokizora only shows these; tap one to read it.")
         }
     }
 

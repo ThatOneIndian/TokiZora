@@ -1,6 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { CalendarItem, Command, Layer, LayerSubscription } from '../bridge';
+import type {
+  CalendarItem,
+  Command,
+  HolidayCalendar,
+  HolidayCountry,
+  Layer,
+  LayerSubscription,
+} from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import { resolveThemeAccent } from '../utils/accent';
 import { ICS_HELP_TEXT } from '../utils/icsImport';
@@ -32,6 +39,9 @@ export interface CalendarsSheetProps {
   visible: boolean;
   layers: Layer[];
   items: CalendarItem[];
+  holidayCalendars: HolidayCalendar[];
+  /** The countries that should be on, in the order the calendars are listed. */
+  onSetHolidays: (countries: HolidayCountry[]) => void;
   onApplyCommand: (command: Command) => Promise<unknown>;
   onPatchSubscription: (layerId: string, patch: Partial<LayerSubscription>) => Promise<unknown>;
   onImportFile: () => void;
@@ -49,6 +59,8 @@ export function CalendarsSheet({
   visible,
   layers,
   items,
+  holidayCalendars,
+  onSetHolidays,
   onApplyCommand,
   onPatchSubscription,
   onImportFile,
@@ -168,6 +180,45 @@ export function CalendarsSheet({
               />
             ) : null}
           </View>
+
+          {holidayCalendars.length > 0 ? (
+            <View testID="holiday-calendars" style={styles.holidayBlock}>
+              <SectionLabel>Holidays</SectionLabel>
+              {holidayCalendars.map((cal) => (
+                <View
+                  key={cal.calendarId}
+                  style={[styles.row, { backgroundColor: tokens.glass, borderColor: tokens.border }]}
+                >
+                  <View style={styles.toggleRow}>
+                    <View style={styles.rowHead}>
+                      <View style={[styles.dot, { backgroundColor: resolveThemeAccent(cal.colorHex, tokens) }]} />
+                      <View style={styles.rowTitleCol}>
+                        <Text
+                          numberOfLines={1}
+                          style={[styles.rowName, { fontFamily: typography.uiFont, color: tokens.textPrimary }]}
+                        >
+                          {cal.name}
+                        </Text>
+                        <Badge tone="neutral">🔒 Read-only</Badge>
+                      </View>
+                    </View>
+                    <Toggle
+                      testID={`holidays-${cal.country}`}
+                      label={`Show ${cal.name}`}
+                      value={cal.isOn}
+                      onChange={(next) =>
+                        onSetHolidays(
+                          holidayCalendars
+                            .filter((c) => (c.country === cal.country ? next : c.isOn))
+                            .map((c) => c.country),
+                        )
+                      }
+                    />
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : null}
 
           {sorted.length === 0 && (
             <Text
@@ -432,6 +483,7 @@ function Badge({
 const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   empty: { fontSize: 18, textAlign: 'center', paddingVertical: 24 },
+  holidayBlock: { gap: 10 },
   row: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 12 },
   rowHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   dot: { width: 14, height: 14, borderRadius: 7, marginTop: 3 },

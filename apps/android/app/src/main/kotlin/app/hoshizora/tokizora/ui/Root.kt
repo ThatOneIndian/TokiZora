@@ -58,6 +58,7 @@ import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.FindTimeOptions
 import app.hoshizora.tokizora.core.WeekStart
 import app.hoshizora.tokizora.core.isFromDevice
+import app.hoshizora.tokizora.core.isHoliday
 import app.hoshizora.tokizora.core.isTrip
 import app.hoshizora.tokizora.model.Appearance
 import app.hoshizora.tokizora.model.CalendarStore
@@ -85,6 +86,8 @@ class Screens {
     var trip by mutableStateOf<String?>(null)
     /** A file another app handed over, waiting for a yes. */
     var offered by mutableStateOf<Uri?>(null)
+    /** A holiday, open in its small read-only view. */
+    var holiday by mutableStateOf<CalendarItem?>(null)
     /** An event of the phone's own calendar, about to open in that app. */
     var deviceEvent by mutableStateOf<String?>(null)
     var draft by mutableStateOf<ItemDraft?>(null)
@@ -99,7 +102,12 @@ class Screens {
         this.draft = draft
     }
 
-    fun edit(item: CalendarItem, store: CalendarStore) = if (item.isFromDevice) deviceEvent = item.id else open(store.draft(item))
+    /** Another calendar's items are only looked at: the phone's open in its own app, holidays in a small view. */
+    fun edit(item: CalendarItem, store: CalendarStore) = when {
+        item.isFromDevice -> deviceEvent = item.id
+        item.isHoliday -> holiday = item
+        else -> open(store.draft(item))
+    }
 
     /** On the calendar, a trip opens as its plan. */
     fun show(item: CalendarItem, store: CalendarStore) = if (item.isTrip) trip = item.id else edit(item, store)
@@ -107,6 +115,7 @@ class Screens {
     /** Back to the tabs, unless something is being written. True when it worked. */
     fun close(): Boolean {
         if (quickAdd || isDraftChanged) return false
+        holiday = null
         query = null
         findTime = null
         trip = null
@@ -161,6 +170,7 @@ fun Root(store: CalendarStore, screens: Screens) {
             // A copy made from the form starts as a form of its own.
             screens.draft?.let { key(it.item.id) { EditorScreen(it, store, screens) } }
             screens.offered?.let { OfferedFile(it, store, screens) }
+            screens.holiday?.let { HolidayDialog(it, store, screens) }
             if (screens.quickAdd) QuickAddSheet(store) { screens.quickAdd = false }
         }
       }

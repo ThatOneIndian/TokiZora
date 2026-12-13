@@ -48,7 +48,7 @@ Everything below is what competitors have and Tokizora lacks, filtered for a cal
 
 **Done when.** Month, week, widgets and "next week" agree for each start day, with core tests and one UI test per phone.
 
-### 1.3 Built-in holidays, offline — M
+### 1.3 Built-in holidays, offline — M — **done 2026-12-13**
 
 **Why.** People expect holidays without setting anything up (Google, Jorte). The web and Mac apps have no phone calendars to borrow them from, and Tokizora's identity is Japanese.
 

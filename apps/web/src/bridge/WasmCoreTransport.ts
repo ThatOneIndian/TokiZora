@@ -8,6 +8,7 @@ import type {
   DeviceLocale,
   EngineMutationResult,
   EnginePreferences,
+  HolidayCalendar,
   EngineRequest,
   ExportIcsOptions,
   FindTimeOptions,
@@ -279,6 +280,10 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
       quietHours: quietHours ?? null,
       includeHiddenLayers: includeHiddenLayers ?? false,
     });
+  }
+
+  listHolidayCalendars(): HolidayCalendar[] {
+    return this.request({ method: 'listHolidayCalendars' });
   }
 
   listLayers(): Layer[] {

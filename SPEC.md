@@ -190,6 +190,7 @@ All public types derive `Debug, Clone, PartialEq, Serialize, Deserialize` with `
 Rules shared by the apps; names in `code` are the core's.
 - **Backup and restore (all apps).** One JSON file (`Tokizora 2026-12-13 1830.json`) with everything stored except app settings and sync state (`backup.rs`, requests `exportBackup`, `inspectBackup`, `restoreBackup`). A restore asks first, replaces the whole calendar, clears undo, and keeps what it replaced so it can be brought back. Damaged or newer files change nothing and say so. Phones copy weekly into a folder the user picks and keep 8; the Mac copies daily next to its database and keeps 14; the web reminds about once a month.
 - **Week start and clock (all apps).** The week starts on Sunday, Monday or Saturday: the user's choice (`preferences.weekStart`), else the device's, which hosts send with `setDeviceLocale {hour12, weekStart}` and which is never stored. The same request picks 14:30 or 2:30 PM for every label the core makes. `projectMonth` returns the whole weeks of a month.
+- **Public holidays (all apps).** Japan and the United States, worked out by rule for 2000 to 2099 (`holidays.rs`), off until switched on under Calendars. They are read-only all-day items (ids start with `holidays:`) with the Japanese name in `notes`; never stored, exported or counted.
 
 ---
 

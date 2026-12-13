@@ -9,6 +9,7 @@ import type {
   TimeAdjustment,
 } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
+import { holidayLocalName, isBuiltInItem } from '../utils/builtInItems';
 import { formatClock, formatClockShort } from '../utils/clock';
 import {
   convertZonedHourToTimezone,
@@ -542,6 +543,8 @@ export function TimeGrid({
                   {day.allDayItems.map((item) => (
                     <Pressable
                       key={item.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${item.title}${holidayLocalName(item) ? ` ${holidayLocalName(item)}` : ''}, all day${isBuiltInItem(item) ? ', read-only' : ''}`}
                       onPress={() => onSelectItem(item)}
                       style={[
                         styles.allDayPill,
@@ -568,6 +571,19 @@ export function TimeGrid({
                       >
                         {item.title}
                       </Text>
+                      {holidayLocalName(item) ? (
+                        <Text
+                          numberOfLines={1}
+                          // @ts-expect-error `lang` is a DOM attribute react-native-web passes through.
+                          lang="ja"
+                          style={[
+                            styles.allDayLocal,
+                            { fontFamily: typography.uiFont, color: tokens.textSecondary },
+                          ]}
+                        >
+                          {holidayLocalName(item)}
+                        </Text>
+                      ) : null}
                     </Pressable>
                   ))}
                 </View>
@@ -1175,6 +1191,10 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     borderWidth: 1,
     borderLeftWidth: 3,
+  },
+  allDayLocal: {
+    fontSize: 9.5,
+    lineHeight: 12,
   },
   allDayText: {
     fontSize: 11,

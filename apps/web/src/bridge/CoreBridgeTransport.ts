@@ -7,6 +7,7 @@ import type {
   DeviceLocale,
   EngineMutationResult,
   EnginePreferences,
+  HolidayCalendar,
   EngineSnapshot,
   ImportIcsOptions,
   ImportIcsSummary,
@@ -81,6 +82,8 @@ export interface CoreBridgeTransportShape<
    * On the Mac the host asks macOS itself.
    */
   syncDeviceLocale(): TransportResult<Mode, DeviceLocale>;
+  /** The built-in holiday calendars (Japan, United States) and whether each is on. Read-only; they are never stored. */
+  listHolidayCalendars(): TransportResult<Mode, HolidayCalendar[]>;
   /** Stored layers plus implicit ones (calendar ids used by items without a stored layer). */
   listLayers(): TransportResult<Mode, Layer[]>;
   /**
@@ -230,6 +233,7 @@ export const CORE_BRIDGE_TRANSPORT_METHODS = [
   'listItems',
   'listUnscheduled',
   'listLayers',
+  'listHolidayCalendars',
   'getEnginePreferences',
   'getTravelState',
   'planTravelRequests',

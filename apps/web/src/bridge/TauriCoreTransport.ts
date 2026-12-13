@@ -10,6 +10,7 @@ import type {
   DeviceLocale,
   EngineMutationResult,
   EnginePreferences,
+  HolidayCalendar,
   EngineRequest,
   ExportIcsOptions,
   FindTimeOptions,
@@ -258,6 +259,10 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
   /** The host keeps the locale across engine replacements; on a Mac it reads macOS, not this page. */
   syncDeviceLocale(): Promise<DeviceLocale> {
     return this.call<DeviceLocale>('tokizora_sync_device_locale', { pageLocale: this.readLocale() });
+  }
+
+  listHolidayCalendars(): Promise<HolidayCalendar[]> {
+    return this.request({ method: 'listHolidayCalendars' });
   }
 
   listLayers(): Promise<Layer[]> {

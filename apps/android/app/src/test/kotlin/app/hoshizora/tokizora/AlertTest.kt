@@ -11,6 +11,7 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AlertTest {
@@ -34,7 +35,8 @@ class AlertTest {
         )
         val alert = engine.alerts(ZoneId.of("UTC"), leadMin = 5, days = 2).single()
         assertEquals(35 * minute, alert.startMs - alert.fireAtMs)
-        assertEquals("Dentist · ${start.toString().substring(11, 16)}", Alerts.title(alert))
+        // After midnight UTC the label also names the day, so only the clock is compared.
+        assertTrue(Alerts.title(alert).startsWith("Dentist · ") && Alerts.title(alert).endsWith(start.toString().substring(11, 16)))
         assertEquals("Time to leave soon · 20 min travel · Main St", Alerts.body(alert))
     }
 

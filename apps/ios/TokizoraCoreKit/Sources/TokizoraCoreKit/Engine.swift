@@ -44,6 +44,8 @@ public final class Engine {
         try call(Request(method: "projectMonth", viewTz: tz, month: month))
     }
 
+    public func holidayCalendars() throws -> [HolidayCalendar] { try call(Request(method: "listHolidayCalendars")) }
+
     public func preferences() throws -> EnginePreferences { try call(Request(method: "getPreferences")) }
 
     /// How the phone writes times and starts weeks. Not stored: send it whenever an engine is made.

@@ -9,6 +9,8 @@ import type {
   CoreErrorKind,
   DeviceLocale,
   EnginePreferences,
+  HolidayCalendar,
+  HolidayCountry,
   EngineMutationResult,
   EngineSnapshot,
   ImportIcsOptions,
@@ -89,6 +91,8 @@ export type {
   CoreErrorKind,
   DeviceLocale,
   EnginePreferences,
+  HolidayCalendar,
+  HolidayCountry,
   EngineMutationResult,
   EngineSnapshot,
   ImportIcsOptions,
@@ -248,6 +252,10 @@ export class CoreBridge {
   }
 
   /** Stored plus implicit layers (calendar ids used by items without a stored layer). */
+  listHolidayCalendars(): HolidayCalendar[] {
+    return this.active().listHolidayCalendars();
+  }
+
   listLayers(): Layer[] {
     return this.active().listLayers();
   }

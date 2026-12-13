@@ -77,6 +77,7 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
           const iso = (d: Date) => d.toISOString().slice(0, 10);
           return JSON.stringify({ startDate: iso(start), endDate: iso(end), viewTz: 'UTC', days: days(iso(start), iso(end)), contextRibbons: [] });
         }
+        if (request.method === 'listHolidayCalendars') return JSON.stringify([]);
         return JSON.stringify(request.method === 'inspectBackup' ? summary : {});
       },
       'plugin:event|listen': () => 1,

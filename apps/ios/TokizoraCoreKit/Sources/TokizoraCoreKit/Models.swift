@@ -309,6 +309,8 @@ public struct DemoTravel: Codable, Equatable, Sendable {
 /// What the phone's own calendars hold. Every id starts with `prefix`.
 public struct DeviceContent: Codable, Equatable, Sendable {
     public static let prefix = "device:"
+    /// Holidays are shown the same way, by the engine itself.
+    public static let holidayPrefix = "holidays:"
     public var calendars: [Layer] = []
     public var events: [CalendarItem] = []
     public init() {}
@@ -337,6 +339,17 @@ public struct EnginePreferences: Codable, Equatable, Sendable {
         weekStart = try c.decodeIfPresent(WeekStart.self, forKey: .weekStart)
         holidays = try c.decodeIfPresent([String].self, forKey: .holidays) ?? []
     }
+}
+
+/// A built-in calendar of public holidays that can be switched on (`HolidayCalendar` in holidays.rs).
+public struct HolidayCalendar: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { calendarId }
+    /// `jp` or `us`: the code `EnginePreferences.holidays` uses.
+    public var country: String
+    public var calendarId: String
+    public var name: String
+    public var colorHex: String
+    public var isOn: Bool
 }
 
 public struct MutationResult: Codable, Equatable, Sendable {

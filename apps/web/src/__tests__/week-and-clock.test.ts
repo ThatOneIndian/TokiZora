@@ -225,5 +225,9 @@ describe('preference patches', () => {
     expect(isNoopPreferencePatch(base, { weekStart: null })).toBe(true);
     expect(isNoopPreferencePatch({ ...base, weekStart: 'sunday' }, { weekStart: null })).toBe(false);
     expect(isNoopPreferencePatch({ ...base, weekStart: 'sunday' }, { weekStart: 'sunday' })).toBe(true);
+    expect(isNoopPreferencePatch(base, { holidays: [] })).toBe(true);
+    expect(isNoopPreferencePatch({ ...base, holidays: ['jp', 'us'] }, { holidays: ['jp', 'us'] })).toBe(true);
+    expect(isNoopPreferencePatch({ ...base, holidays: ['jp', 'us'] }, { holidays: ['us', 'jp'] })).toBe(false);
+    expect(isNoopPreferencePatch({ ...base, holidays: ['jp'] }, { holidays: [] })).toBe(false);
   });
 });

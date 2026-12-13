@@ -20,6 +20,7 @@ struct RootView: View {
     @State private var offered: URL?
     @State private var trip: OpenTrip?
     @State private var deviceEvent: OpenDeviceEvent?
+    @State private var holiday: CalendarItem?
 
     private struct OpenTrip: Identifiable { let id: String }
     private struct OpenDeviceEvent: Identifiable {
@@ -78,6 +79,7 @@ struct RootView: View {
             }
             .themed(theme)
         }
+        .sheet(item: $holiday) { HolidayView(item: $0).themed(theme) }
         .sheet(item: $deviceEvent) { open in
             DeviceEventView(event: open.event) { deviceEvent = nil }.ignoresSafeArea().tint(theme.goldText)
         }
@@ -132,8 +134,10 @@ struct RootView: View {
         edit(next)
     }
 
-    /// The form, or Apple's own page for an event that lives in the phone's calendar.
+    /// The form, Apple's own page for an event that lives in the phone's calendar, or the read-only page
+    /// of a holiday. Every way to open an item ends here, so nothing shown-only reaches the form.
     private func edit(_ next: ItemDraft?) {
+        if let next, next.item.isHoliday { return holiday = next.item }
         guard let next, next.item.isFromDevice else { return draft = next }
         deviceEvent = device.event(next.item.id).map { OpenDeviceEvent(id: next.item.id, event: $0) }
         if deviceEvent == nil { store.toast = .init(text: "That event is no longer in your iPhone’s calendar.", isError: true) }
@@ -165,10 +169,12 @@ struct RootView: View {
         store.selectedDay = event?.date ?? CivilTime.day(start, in: store.settings.viewZone)
         tab = .day
         if let event, !isBusy { edit(store.draft(event.item)) }
+        // An all-day line of the widget: a holiday opens its page.
+        else if event == nil, !isBusy, let day = store.holiday(occurrenceId, near: start) { holiday = day }
     }
 
     /// Never replace something being written.
-    private var isBusy: Bool { draft != nil || trip != nil || deviceEvent != nil || quickAddOpen || searchOpen || findTimeOpen }
+    private var isBusy: Bool { draft != nil || trip != nil || deviceEvent != nil || holiday != nil || quickAddOpen || searchOpen || findTimeOpen }
 
     private func refresh() {
         store.settings.refreshDeviceZone()

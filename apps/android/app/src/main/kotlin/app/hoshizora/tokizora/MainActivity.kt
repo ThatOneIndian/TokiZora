@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.IntentCompat
 import app.hoshizora.tokizora.core.DeviceContent
+import app.hoshizora.tokizora.core.HOLIDAY_PREFIX
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.model.AgendaWidget
 import app.hoshizora.tokizora.model.Alerts
@@ -88,6 +89,10 @@ class MainActivity : ComponentActivity() {
         screens.tab = Tab.Day
         // Events of the phone's own calendar may not be read yet, but open by their id alone.
         if (id.startsWith(DeviceContent.PREFIX)) screens.deviceEvent = id
+        else if (id.startsWith(HOLIDAY_PREFIX)) {
+            val day = store.range(store.selectedDay, store.selectedDay)?.days?.firstOrNull()
+            if (screens.close()) screens.holiday = day?.allDayItems?.firstOrNull { it.id == id }
+        }
         else if (event != null && screens.close()) screens.edit(event.item, store)
     }
 }

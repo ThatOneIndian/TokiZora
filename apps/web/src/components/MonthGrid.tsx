@@ -13,6 +13,7 @@ import { formatDayHeaderParts } from '../utils/dates';
 import { resolveCardAccent, softTint } from '../utils/layerStyle';
 import { planGridWidth } from '../utils/gridWidth';
 import { shouldCollapseTopBar } from '../utils/sheetLayout';
+import { isBuiltInItem } from '../utils/builtInItems';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
 
@@ -335,7 +336,7 @@ export function MonthGrid({
                           <Pressable
                             key={pill.key}
                             accessibilityRole="button"
-                            accessibilityLabel={`${pill.timeLabel} ${pill.busyOnly ? 'Busy' : pill.item.title}${pill.readOnly ? ', read-only' : ''}`}
+                            accessibilityLabel={`${pill.timeLabel} ${pill.busyOnly ? 'Busy' : pill.item.title}${pill.readOnly || isBuiltInItem(pill.item) ? ', read-only' : ''}`}
                             onPress={() => onSelectItem(pill.item)}
                             style={({ pressed }) => [
                               styles.eventPill,

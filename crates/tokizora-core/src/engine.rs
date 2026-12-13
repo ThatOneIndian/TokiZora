@@ -9,6 +9,7 @@ use crate::commands::{
     dirty_sync_state, shift_time_mode, Command, CommandHistory, EngineMutationResult,
     EngineSnapshot, HistoryEntry, PendingSyncOperation, PlanChange, PersistedPendingSync, SyncOperationKind, SYNC_GRACE_WINDOW_MS,
 };
+use crate::holidays::HOLIDAY_PREFIX;
 use crate::ics::{parse_ics, IcsImportSummary, ImportIcsOptions, ImportWarning};
 use crate::locale::DeviceLocale;
 use crate::model::{
@@ -561,7 +562,7 @@ impl TokizoraEngine {
         quiet_hours: QuietHoursConfig,
         options: ProjectionOptions,
     ) -> Result<ProjectedDay, CoreError> {
-        let items = self.projection_items(options);
+        let items = self.items_between(options, date_str, date_str);
         let mut day = project_day_items(&items, date_str, view_tz, quiet_hours)?;
         self.annotate_day(&mut day);
         let expected = self.expected_travel_fingerprints(date_str, date_str, view_tz);
@@ -594,7 +595,7 @@ impl TokizoraEngine {
         quiet_hours: QuietHoursConfig,
         options: ProjectionOptions,
     ) -> Result<ProjectedRange, CoreError> {
-        let items = self.projection_items(options);
+        let items = self.items_between(options, start_date, end_date);
         let mut range = project_range(&items, start_date, end_date, view_tz, quiet_hours)?;
         let expected = self.expected_travel_fingerprints(start_date, end_date, view_tz);
         for day in &mut range.days {
@@ -610,6 +611,20 @@ impl TokizoraEngine {
 
     pub(crate) fn role_of(&self, calendar_id: &str) -> Option<LayerRole> {
         self.layer(calendar_id).and_then(Layer::my_role)
+    }
+
+    /// [`Self::projection_items`] with the holidays of those days. A date that makes no sense is for
+    /// the projection to complain about.
+    pub(crate) fn items_between(&self, options: ProjectionOptions, first: &str, last: &str) -> Cow<'_, [CalendarItem]> {
+        let items = self.projection_items(options);
+        let (Ok(first), Ok(last)) = (first.trim().parse(), last.trim().parse()) else { return items };
+        let holidays = self.holiday_items(first, last);
+        if holidays.is_empty() {
+            return items;
+        }
+        let mut items = items.into_owned();
+        items.extend(holidays);
+        Cow::Owned(items)
     }
 
     /// Items as the home calendar sees them: layer visibility, `free_busy` redaction and colours.
@@ -1245,6 +1260,9 @@ impl TokizoraEngine {
 /// Rejects writes to a layer where the local member is a `viewer` or `free_busy` member. Layers
 /// the engine does not know (legacy data) are local and writable.
 pub(crate) fn require_writable(layers: &[Layer], calendar_id: &str) -> Result<(), CoreError> {
+    if calendar_id.starts_with(DEVICE_PREFIX) || calendar_id.starts_with(HOLIDAY_PREFIX) {
+        return Err(CoreError::LayerReadOnly { layer_id: calendar_id.to_string(), role: LayerRole::Viewer });
+    }
     if let Some(role) = layer_of(layers, calendar_id).and_then(Layer::my_role) {
         if !role.can_write() {
             return Err(CoreError::LayerReadOnly {
@@ -1658,8 +1676,15 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
             Ok((label, unique_ids))
         }
         Command::SetPreferences { preferences } => {
+            let label = if prefs.holidays != preferences.holidays {
+                "Change holidays"
+            } else if prefs.week_start != preferences.week_start {
+                "Change the start of the week"
+            } else {
+                "Change sync & timezone preferences"
+            };
             *prefs = preferences;
-            Ok(("Change sync & timezone preferences".to_string(), Vec::new()))
+            Ok((label.to_string(), Vec::new()))
         }
         Command::UpsertLayer { layer } => {
             validate_layer(&layer)?;

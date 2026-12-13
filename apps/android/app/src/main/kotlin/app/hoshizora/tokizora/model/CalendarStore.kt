@@ -13,6 +13,7 @@ import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.EnginePreferences
 import app.hoshizora.tokizora.core.EngineException
 import app.hoshizora.tokizora.core.FindTimeOptions
+import app.hoshizora.tokizora.core.HolidayCalendar
 import app.hoshizora.tokizora.core.IcsExport
 import app.hoshizora.tokizora.core.IcsImport
 import app.hoshizora.tokizora.core.Layer
@@ -28,6 +29,7 @@ import app.hoshizora.tokizora.core.TravelSettings
 import app.hoshizora.tokizora.core.TravelState
 import app.hoshizora.tokizora.core.TripPlan
 import app.hoshizora.tokizora.core.WeekStart
+import app.hoshizora.tokizora.core.isOutside
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.core.travelKey
 import java.io.IOException
@@ -82,6 +84,10 @@ class CalendarStore(
     var locale by mutableStateOf(readLocale())
         private set
     val hour12 get() = locale.hour12
+
+    /** The holiday calendars there are, each on or off. */
+    var holidayCalendars by mutableStateOf(emptyList<HolidayCalendar>())
+        private set
 
     /** The engine's preferences: week start, holidays and the like. */
     var preferences by mutableStateOf(EnginePreferences())
@@ -270,9 +276,18 @@ class CalendarStore(
 
     // Changing
 
-    fun save(item: CalendarItem, travel: Engine.TravelChange? = null) = change { it.save(item, travel) }
+    fun save(item: CalendarItem, travel: Engine.TravelChange? = null) = !refuse(item) && change { it.save(item, travel) }
     fun save(item: CalendarItem, base: CalendarItem, scope: SeriesScope, travel: Engine.TravelChange? = null) =
-        change { it.editSeries(base, item, scope, settings.viewZone, travel) }
+        !refuse(item) && change { it.editSeries(base, item, scope, settings.viewZone, travel) }
+
+    /** Holidays and the phone's events are shown here, not owned: the core refuses them, and so do we, kindly. */
+    private fun refuse(item: CalendarItem): Boolean = item.isOutside.also { if (it) fail("That one can’t be changed here.") }
+
+    /** Switches holiday calendars on and off, in the calendar's own order. The switch shows what happened: no toast. */
+    fun setHolidays(countries: Set<String>) {
+        val ordered = holidayCalendars.map { it.country }.filter { it in countries }
+        if (change { engine -> engine.editPreferences { it.copy(holidays = ordered) } }) toast = null
+    }
     fun setTravel(change: Engine.TravelChange) = change { it.setTravel(change) }
 
     /** `null` follows the phone. The switch itself shows what happened, so no toast. */
@@ -315,10 +330,11 @@ class CalendarStore(
         layerColors = engine.layerColors()
         travel = query { engine.travel() } ?: TravelState()
         preferences = query { engine.preferences() } ?: EnginePreferences()
+        holidayCalendars = query { engine.holidayCalendars() }.orEmpty()
     }
-    fun removeFollowing(item: CalendarItem) = change { it.removeFollowing(item, settings.viewZone) }
-    fun remove(item: CalendarItem) = change { it.remove(item) }
-    fun removeSeries(item: CalendarItem) = change { it.delete(item.recurrenceMasterId ?: item.id) }
+    fun removeFollowing(item: CalendarItem) = !refuse(item) && change { it.removeFollowing(item, settings.viewZone) }
+    fun remove(item: CalendarItem) = !refuse(item) && change { it.remove(item) }
+    fun removeSeries(item: CalendarItem) = !refuse(item) && change { it.delete(item.recurrenceMasterId ?: item.id) }
     fun toggleDone(item: CalendarItem) = save(item.copy(isCompleted = !item.isCompleted))
 
     fun runningLate(minutes: Int, now: Instant = Instant.now()) =

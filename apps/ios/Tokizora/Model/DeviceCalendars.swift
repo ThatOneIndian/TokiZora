@@ -110,8 +110,3 @@ final class DeviceCalendars {
         return String(format: "#%02X%02X%02X", parts[0], parts[1], parts[2])
     }
 }
-
-extension CalendarItem {
-    /// From the phone's own calendar: shown here, changed there.
-    var isFromDevice: Bool { id.hasPrefix(DeviceContent.prefix) }
-}

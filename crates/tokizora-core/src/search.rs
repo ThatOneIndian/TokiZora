@@ -55,7 +55,13 @@ impl TokizoraEngine {
             .map_err(|e| CoreError::InvalidTimestamp(format!("{now_ms}: {e}")))?
             .to_zoned(tz.clone())
             .datetime();
-        let items = self.projection_items(ProjectionOptions::default());
+        // The next time each holiday comes, not one hit a year.
+        let today = now.date();
+        let items = self.items_between(
+            ProjectionOptions::default(),
+            &today.to_string(),
+            &today.saturating_add(jiff::Span::new().days(365)).to_string(),
+        );
         let visible = |i: &&CalendarItem| {
             !i.is_cancelled && self.role_of(&i.calendar_id) != Some(LayerRole::FreeBusy)
         };

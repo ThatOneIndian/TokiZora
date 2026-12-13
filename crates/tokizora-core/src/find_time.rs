@@ -114,7 +114,7 @@ impl TokizoraEngine {
         let last = first.saturating_add(i64::from(options.days.clamp(1, MAX_DAYS) - 1).days());
 
         // A day more on each side: events and buffers cross midnight.
-        let items = self.projection_items(ProjectionOptions::default());
+        let items = self.items_between(ProjectionOptions::default(), &first.to_string(), &last.to_string());
         let shown = expand_items_in_window(
             &items,
             first.yesterday().unwrap_or(first),

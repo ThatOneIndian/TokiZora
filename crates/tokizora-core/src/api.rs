@@ -64,6 +64,8 @@ pub enum EngineRequest {
         #[serde(flatten)]
         locale: DeviceLocale,
     },
+    /// The holiday calendars there are; `holidays` in the preferences switches them on.
+    ListHolidayCalendars,
     /// Stored plus implicit layers (see [`TokizoraEngine::list_layers`]).
     ListLayers,
     GetPreferences,
@@ -230,6 +232,7 @@ impl TokizoraEngine {
                 self.set_device_locale(locale);
                 Ok(Value::Null)
             }
+            EngineRequest::ListHolidayCalendars => to_value(&self.holiday_calendars()),
             EngineRequest::ListLayers => to_value(&self.list_layers()),
             EngineRequest::GetPreferences => to_value(self.preferences()),
             EngineRequest::ParseQuickAdd {

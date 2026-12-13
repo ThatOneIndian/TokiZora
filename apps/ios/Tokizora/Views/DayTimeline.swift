@@ -168,13 +168,22 @@ struct DayTimeline: View {
             VStack(spacing: 4) {
                 ForEach(items) { item in
                     Button { open(item) } label: {
-                        Text((item.kind == .context ? "✦ " : "") + item.shownTitle).font(.ui(14, .medium)).lineLimit(1)
-                            .foregroundStyle(item.kind == .context ? theme.goldText : theme.textPrimary)
-                            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).padding(.horizontal, 12)
-                            .background((item.kind == .context ? theme.gold : theme.accent(for: item)).opacity(0.16), in: .rect(cornerRadius: 10))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text((item.kind == .context ? "✦ " : "") + item.shownTitle).font(.ui(14, .medium)).lineLimit(1)
+                                .foregroundStyle(item.kind == .context ? theme.goldText : theme.textPrimary)
+                            // A holiday's own-language name, smaller, underneath.
+                            if item.isHoliday, !item.notes.isEmpty {
+                                Text(item.notes).font(.ui(12, relativeTo: .caption)).lineLimit(1).foregroundStyle(theme.textSecondary)
+                                    .accessibilityIdentifier("holiday-local-name")
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).padding(.horizontal, 12)
+                        .background((item.kind == .context ? theme.gold : theme.accent(for: item)).opacity(0.16), in: .rect(cornerRadius: 10))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(item.shownTitle), all day")
+                    .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
+                    .accessibilityLabel(([item.shownTitle] + (item.isHoliday && !item.notes.isEmpty ? [item.notes] : []) + ["all day"]).joined(separator: ", "))
+                    .accessibilityIdentifier(item.isHoliday ? "holiday-banner" : "all-day-banner")
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)

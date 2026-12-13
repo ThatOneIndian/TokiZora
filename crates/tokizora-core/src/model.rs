@@ -1,5 +1,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::holidays::HolidayCountry;
+
 /// Errors produced by `tokizora-core` domain, time, recurrence, and engine operations.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[serde(
@@ -164,6 +166,9 @@ pub struct EnginePreferences {
     /// `None` follows the device (see [`DeviceLocale`](crate::locale::DeviceLocale)).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub week_start: Option<WeekStart>,
+    /// Countries whose public holidays are shown.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub holidays: Vec<HolidayCountry>,
 }
 
 /// Membership role on a shared layer. Mirrors `calendar_members.role` in supabase migration 0002.

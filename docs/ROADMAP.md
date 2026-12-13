@@ -67,6 +67,7 @@
 Rules in `SPEC.md`, "Later Features".
 - **1.1 Backup and restore** (all apps), 2026-12-13.
 - **1.2 Week start and clock** (all apps), 2026-12-13.
+- **1.3 Public holidays** (all apps), 2026-12-13.
 
 ---
 

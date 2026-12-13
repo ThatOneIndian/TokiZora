@@ -343,6 +343,19 @@ Behaviour notes:
 
 Not verified: the real macOS toggle for 24-hour time and first weekday (only the pure parsing and a "answers something" test run), and `Locale.getWeekInfo()` in Firefox (falls back to Monday-first when missing).
 
+## 7c. Built-in holidays (item 1.3)
+
+What exists:
+- Calendars has a "Holidays" card with one switch each for Japan and the United States (several can be on). The switches write the `holidays` engine preference with the usual reversible `setPreferences` command, so they back up, restore and survive a restart like every other setting. Nothing about them reaches a sync queue.
+- The days are worked out by the core for the range on screen and arrive as all-day items with ids and calendar ids starting `holidays:`. They are shown in Day, Week and Month, and found by Search (the next one of each). They are never stored, exported, counted in conflicts or plans, or alerted about.
+- Japanese holidays show the English name with the Japanese name under it (`lang="ja"`) on Day and Week cards; Month pills show the English name only. A holiday that falls on the same day as your own all-day event sits beside it.
+- Pressing a holiday (mouse, Enter on a focused pill, or a Search result) opens a small read-only card: name, Japanese name, date, calendar. There is no form, so nothing can edit, move, delete, complete, duplicate or export one. The one check is `isBuiltInItem` (`holidays:` and `device:` ids), made in `handleSelectItem` before the inspector is ever considered.
+- `listHolidayCalendars` is a transport method (web and Mac) and part of every view snapshot.
+
+Tests: `holidays.test.ts` (names, both calendars, read-only refusals, backup round trip), `holidays.e2e.ts` (week and month, keyboard, Search, reload, off again), `tests/holidays_desktop.rs` (the choice survives a restart, no row is ever written, edits are refused).
+
+Not verified: the real Mac app (the host tests run against SQLite without the window). Turning holidays on or off reads "Change sync & timezone preferences" in the Undo toast: that label is the core's (`engine.rs`) and a more fitting one needs a core change.
+
 ## 8. Packaging, Signing, Notarization
 
 Verify flag names against the Tauri v2 docs of the pinned version when implementing. All credentials are CI secrets or the developer's keychain; never commit them.

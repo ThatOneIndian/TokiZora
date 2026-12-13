@@ -262,6 +262,15 @@ data class DeviceContent(val calendars: List<Layer> = emptyList(), val events: L
 /** From the phone's own calendar: shown here, changed there. */
 val CalendarItem.isFromDevice: Boolean get() = id.startsWith(DeviceContent.PREFIX)
 
+/** Every id of a holiday or its calendar starts with this (`HOLIDAY_PREFIX` in the core). */
+const val HOLIDAY_PREFIX = "holidays:"
+
+/** A public holiday the core works out by rule: shown, never stored, never changed. */
+val CalendarItem.isHoliday: Boolean get() = id.startsWith(HOLIDAY_PREFIX)
+
+/** Belongs to someone else's calendar, the phone's or a holiday one: read-only here. */
+val CalendarItem.isOutside: Boolean get() = isFromDevice || isHoliday
+
 @Serializable
 data class IcsExport(val fileName: String, val text: String, val count: Int)
 

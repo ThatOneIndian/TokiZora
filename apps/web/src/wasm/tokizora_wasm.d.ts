@@ -83,6 +83,19 @@ export interface EnginePreferences {
     defaultRecurrenceTzMode: RecurrenceTzMode;
     /** First day of the week; absent follows the device. */
     weekStart?: WeekStart | null;
+    /** Countries whose public holidays are shown; absent means none. */
+    holidays?: HolidayCountry[];
+}
+
+export type HolidayCountry = 'jp' | 'us';
+
+/** Holidays are all-day items with ids and calendar ids that start with `holidays:`; `notes` holds the Japanese name. */
+export interface HolidayCalendar {
+    country: HolidayCountry;
+    calendarId: string;
+    name: string;
+    colorHex: string;
+    isOn: boolean;
 }
 
 export type WeekStart = 'sunday' | 'monday' | 'saturday';
@@ -510,6 +523,7 @@ export type EngineRequest =
 | { method: 'projectRange'; startDate: string; endDate: string; viewTz: string; quietHours?: QuietHoursConfig | null; includeHiddenLayers?: boolean }
 | { method: 'projectMonth'; month: string; viewTz: string; quietHours?: QuietHoursConfig | null; includeHiddenLayers?: boolean }
 | ({ method: 'setDeviceLocale' } & DeviceLocale)
+| { method: 'listHolidayCalendars' }
 | { method: 'listLayers' }
 | { method: 'getPreferences' }
 | { method: 'parseQuickAdd'; input: string; referenceLocal: string; viewTz: string }

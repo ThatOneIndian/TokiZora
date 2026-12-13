@@ -9,6 +9,8 @@ import type {
   TravelAuto,
 } from './src/bridge';
 import { BulkShiftBar } from './src/components/BulkShiftBar';
+import { HolidaySheet } from './src/components/HolidaySheet';
+import { isBuiltInItem } from './src/utils/builtInItems';
 import { CalendarsSheet } from './src/components/CalendarsSheet';
 import {
   IcsDropOverlay,
@@ -95,6 +97,19 @@ function makeDraftItem(
     colorHex: defaultColor,
     syncState: 'localOnly',
   };
+}
+
+/** `Mon, 11 Jan 2027` in the device's language; holidays are whole days, so no zone is involved. */
+function builtInDateLabel(item: CalendarItem): string {
+  const { timeMode } = item;
+  const date = timeMode.kind === 'allDay' ? timeMode.startDate : item.id.slice(-10);
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T12:00:00Z`));
 }
 
 export default function App(): React.ReactElement {
@@ -277,8 +292,15 @@ function TokizoraBoundView({
     [engine, masterOf, setInspector],
   );
 
+  /** A holiday (or a phone calendar's item) opens a read-only card, never the form. */
+  const [builtIn, setBuiltIn] = useState<CalendarItem | null>(null);
+
   const handleSelectItem = useCallback(
     (item: CalendarItem) => {
+      if (isBuiltInItem(item)) {
+        setBuiltIn(item);
+        return;
+      }
       const canonical = engine.bridge
         ? resolveSelectedItem(engine.bridge, item)
         : (engine.allItems.find((candidate) => candidate.id === item.id) ?? item);
@@ -854,10 +876,19 @@ function TokizoraBoundView({
         onClose={engine.dismissImportReport}
       />
 
+      <HolidaySheet
+        item={builtIn}
+        calendars={engine.holidayCalendars}
+        dateLabel={builtIn ? builtInDateLabel(builtIn) : ''}
+        onClose={() => setBuiltIn(null)}
+      />
+
       <CalendarsSheet
         visible={calendarsOpen}
         layers={engine.layers}
         items={engine.allItems}
+        holidayCalendars={engine.holidayCalendars}
+        onSetHolidays={(holidays) => void engine.setEnginePreferences({ holidays })}
         onApplyCommand={engine.applyLayerCommand}
         onPatchSubscription={engine.patchLayerSubscription}
         onImportFile={openImportPicker}

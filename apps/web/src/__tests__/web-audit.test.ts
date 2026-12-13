@@ -72,7 +72,7 @@ describe('CoreBridgeTransport', () => {
   it('WasmCoreTransport exposes every method listed in docs/DESKTOP.md', async () => {
     const transport = await createTransport();
     const documented = [
-      'getVersion', 'projectDay', 'projectRange', 'projectMonth', 'syncDeviceLocale', 'listItems', 'listUnscheduled', 'getItem',
+      'getVersion', 'projectDay', 'projectRange', 'projectMonth', 'syncDeviceLocale', 'listHolidayCalendars', 'listItems', 'listUnscheduled', 'getItem',
       'listLayers', 'getEnginePreferences', 'getTravelState', 'planTravelRequests', 'applyTravelEstimates', 'parseQuickAdd', 'applyCommand', 'bulkShiftRemaining', 'importIcs', 'undo', 'redo', 'flushDueSync',
       'pendingSyncOperations', 'canUndo', 'canRedo', 'pendingSyncCount', 'nextSyncDeadlineMs',
       'exportSnapshot', 'exportSnapshotJson', 'resetDemoData', 'getPreferences',

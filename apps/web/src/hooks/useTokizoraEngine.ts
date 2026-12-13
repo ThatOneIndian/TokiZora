@@ -13,6 +13,8 @@ import {
   type DeviceLocale,
   type EngineMutationResult,
   type EnginePreferences,
+  type HolidayCalendar,
+  type HolidayCountry,
   type Layer,
   type LayerSubscription,
   type ParsedQuickAdd,
@@ -194,6 +196,8 @@ export interface UseTokizoraEngineResult {
   activeToast: ActiveToast | null;
   /** Stored plus implicit layers (always includes hidden ones, for the Calendars panel). */
   layers: Layer[];
+  /** The built-in holiday calendars and whether each is on. */
+  holidayCalendars: HolidayCalendar[];
   enginePreferences: EnginePreferences;
   /** What the device says about weeks and the clock (the engine's labels follow `hour12`). */
   deviceLocale: DeviceLocale;
@@ -290,6 +294,7 @@ export interface EngineViewSnapshot {
   pendingSyncCount: number;
   nextSyncDeadlineMs: number | null;
   layers: Layer[];
+  holidayCalendars: HolidayCalendar[];
   enginePreferences: EnginePreferences;
   travel: TravelState;
   /** What the labels in `projectedRange` were written for. */
@@ -308,6 +313,7 @@ const EMPTY_VIEW_SNAPSHOT: EngineViewSnapshot = {
   pendingSyncCount: 0,
   nextSyncDeadlineMs: null,
   layers: [],
+  holidayCalendars: [],
   enginePreferences: DEFAULT_ENGINE_PREFERENCES,
   travel: DEFAULT_TRAVEL_STATE,
   locale: DEFAULT_LOCALE,
@@ -369,6 +375,7 @@ export async function fetchViewSnapshot(
     pendingSyncCount,
     nextSyncDeadline,
     layers,
+    holidayCalendars,
     travel,
   ] = await Promise.all([
     projectView(transport, anchorDate, viewMode, weekStart, viewTz, quietHours),
@@ -379,6 +386,7 @@ export async function fetchViewSnapshot(
     transport.pendingSyncCount(),
     transport.nextSyncDeadlineMs(),
     transport.listLayers(),
+    transport.listHolidayCalendars(),
     transport.getTravelState(),
   ]);
 
@@ -391,6 +399,7 @@ export async function fetchViewSnapshot(
     pendingSyncCount,
     nextSyncDeadlineMs: nextSyncDeadline ?? null,
     layers,
+    holidayCalendars,
     enginePreferences,
     travel,
     locale,
@@ -590,6 +599,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     pendingSyncCount,
     nextSyncDeadlineMs,
     layers,
+    holidayCalendars,
     enginePreferences,
     travel: travelState,
     locale: deviceLocale,
@@ -1659,6 +1669,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     nextSyncDeadlineMs,
     activeToast,
     layers,
+    holidayCalendars,
     enginePreferences,
     deviceLocale,
     weekStart,
