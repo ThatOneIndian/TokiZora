@@ -13,8 +13,10 @@ use crate::recurrence::expand_items_in_window;
 const MAX_DAYS: u16 = 60;
 /// Starts are offered on the quarter hour.
 const STEP_MS: i64 = 15 * 60_000;
-/// Later starts in the same gap are at least this far apart, for a choice rather than a list.
+/// Later starts in the same gap are on the half hour and at least this far apart, for a choice
+/// rather than a list.
 const SPREAD_MS: i64 = 2 * 60 * 60_000;
+const SPREAD_STEP_MS: i64 = 30 * 60_000;
 const PER_DAY: usize = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,11 +142,10 @@ impl TokizoraEngine {
             let mut starts = Vec::new();
             for window in &allowed {
                 for (open, close) in gaps(*window, &busy, before, after) {
-                    let earliest = round_up(open.max(now_ms + before));
-                    let mut start = earliest;
+                    let mut start = round_up(open.max(now_ms + before), STEP_MS);
                     while start + length <= close {
                         starts.push(start);
-                        start = round_up(start + length.max(SPREAD_MS));
+                        start = round_up(start + length.max(SPREAD_MS), SPREAD_STEP_MS);
                     }
                 }
             }
@@ -164,8 +165,8 @@ fn ms(minutes: u16) -> i64 {
     i64::from(minutes) * 60_000
 }
 
-fn round_up(at: i64) -> i64 {
-    at.div_euclid(STEP_MS) * STEP_MS + if at.rem_euclid(STEP_MS) == 0 { 0 } else { STEP_MS }
+fn round_up(at: i64, step: i64) -> i64 {
+    (at + step - 1).div_euclid(step) * step
 }
 
 fn at_ms(local: DateTime, tz: &TimeZone) -> Option<i64> {

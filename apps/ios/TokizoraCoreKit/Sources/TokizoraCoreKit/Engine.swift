@@ -53,6 +53,11 @@ public final class Engine {
         try call(Request(method: "searchItems", viewTz: tz, query: query))
     }
 
+    /// Open times for a new event, soonest first.
+    public func findTime(_ options: FindTimeOptions, tz: String) throws -> [OpenTime] {
+        try call(Request(method: "findTime", viewTz: tz, options: .find(options)))
+    }
+
     /// The time an item gets when it is dragged. Nothing is stored yet.
     public func adjusted(_ time: TimeMode, tz: String, minutes: Int, lengthDeltaMin: Int) throws -> TimeMode {
         try call(Request(method: "adjustTime", viewTz: tz, timeMode: time, minutes: minutes, lengthDeltaMin: lengthDeltaMin))
@@ -60,7 +65,7 @@ public final class Engine {
 
     /// `.ics` text of one item or calendar, or of everything.
     public func exportIcs(itemId: String? = nil, calendarId: String? = nil, tz: String) throws -> IcsExport {
-        try call(Request(method: "exportIcs", viewTz: tz, options: .init(calendarId: calendarId, itemId: itemId)))
+        try call(Request(method: "exportIcs", viewTz: tz, options: .export(calendarId: calendarId, itemId: itemId)))
     }
 
     public func layers() throws -> [Layer] { try call(Request(method: "listLayers")) }
@@ -157,9 +162,16 @@ public final class Engine {
         var cascade: Bool?
     }
 
-    private struct ExportOptions: Encodable {
-        var calendarId: String?
-        var itemId: String?
+    private enum Options: Encodable {
+        case export(calendarId: String?, itemId: String?)
+        case find(FindTimeOptions)
+
+        func encode(to encoder: Encoder) throws {
+            switch self {
+            case let .export(calendarId, itemId): try ["calendarId": calendarId, "itemId": itemId].compactMapValues(\.self).encode(to: encoder)
+            case let .find(options): try options.encode(to: encoder)
+            }
+        }
     }
 
     private struct Request: Encodable {
@@ -181,7 +193,7 @@ public final class Engine {
         var minutes: Int?
         var lengthDeltaMin: Int?
         var text: String?
-        var options: ExportOptions?
+        var options: Options?
         var command: Command?
     }
 

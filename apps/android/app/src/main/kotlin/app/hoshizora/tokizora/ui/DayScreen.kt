@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.hoshizora.tokizora.core.FindTimeOptions
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.core.weekStart
 import app.hoshizora.tokizora.model.CalendarStore
@@ -69,7 +70,7 @@ fun DayScreen(store: CalendarStore, screens: Screens) {
     }
     Column(Modifier.fillMaxSize()) {
         CappedText(1.35f) {
-            Header(store) { screens.query = "" }
+            Header(store, screens)
             WeekStrip(store)
         }
         HorizontalDivider(color = LocalTheme.current.border)
@@ -80,7 +81,7 @@ fun DayScreen(store: CalendarStore, screens: Screens) {
 }
 
 @Composable
-private fun Header(store: CalendarStore, search: () -> Unit) {
+private fun Header(store: CalendarStore, screens: Screens) {
     val theme = LocalTheme.current
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         // Cormorant has no kanji; the phone's serif does.
@@ -92,19 +93,20 @@ private fun Header(store: CalendarStore, search: () -> Unit) {
         if (store.selectedDay != store.today) {
             TextButton({ store.selectedDay = store.today }) { Text("Today", style = ui(15, 600, theme.goldText)) }
         }
-        IconButton(search, Modifier.testTag("search")) { Icon(Icons.Default.Search, "Search", tint = theme.textSecondary) }
-        MoreMenu(store)
+        IconButton({ screens.query = "" }, Modifier.testTag("search")) { Icon(Icons.Default.Search, "Search", tint = theme.textSecondary) }
+        MoreMenu(store, screens)
     }
 }
 
 @Composable
-private fun MoreMenu(store: CalendarStore) {
+private fun MoreMenu(store: CalendarStore, screens: Screens) {
     val theme = LocalTheme.current
     var isOpen by remember { mutableStateOf(false) }
     fun close(action: () -> Unit): () -> Unit = { isOpen = false; action() }
     Box {
         IconButton({ isOpen = true }) { Icon(Icons.Default.MoreVert, "More", tint = theme.textSecondary) }
         DropdownMenu(isOpen, { isOpen = false }, containerColor = theme.elevated) {
+            DropdownMenuItem({ Text("Find a time") }, close { screens.findTime = FindTimeOptions() })
             DropdownMenuItem({ Text("Undo") }, close { store.undo() }, enabled = store.canUndo)
             DropdownMenuItem({ Text("Redo") }, close { store.redo() }, enabled = store.canRedo)
             if (!store.settings.quietHoursCollapsed) {

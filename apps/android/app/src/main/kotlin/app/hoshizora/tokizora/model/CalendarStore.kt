@@ -7,10 +7,12 @@ import androidx.compose.runtime.setValue
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.EngineException
+import app.hoshizora.tokizora.core.FindTimeOptions
 import app.hoshizora.tokizora.core.IcsExport
 import app.hoshizora.tokizora.core.IcsImport
 import app.hoshizora.tokizora.core.Layer
 import app.hoshizora.tokizora.core.MutationResult
+import app.hoshizora.tokizora.core.OpenTime
 import app.hoshizora.tokizora.core.ParsedQuickAdd
 import app.hoshizora.tokizora.core.ProjectedDay
 import app.hoshizora.tokizora.core.ProjectedRange
@@ -113,6 +115,8 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
     /** The item as it would be after a drag, for `save`. */
     fun adjusted(item: CalendarItem, minutes: Int, lengthDeltaMin: Int): CalendarItem? =
         query { item.copy(timeMode = engine.adjusted(item.timeMode, settings.viewZone, minutes, lengthDeltaMin)) }
+
+    fun findTime(options: FindTimeOptions): List<OpenTime> = query { engine.findTime(options, settings.viewZone) }.orEmpty()
 
     class CalendarRow(val layer: Layer, val count: Int)
 

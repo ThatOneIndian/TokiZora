@@ -146,6 +146,11 @@ final class CalendarStore {
         return (try? engine.search(query, tz: settings.viewZone.identifier)) ?? []
     }
 
+    func findTime(_ options: FindTimeOptions) -> [OpenTime] {
+        _ = revision
+        return (try? engine.findTime(options, tz: settings.viewZone.identifier)) ?? []
+    }
+
     func parse(_ text: String, now: Date = .now) -> ParsedQuickAdd? {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let zone = settings.viewZone

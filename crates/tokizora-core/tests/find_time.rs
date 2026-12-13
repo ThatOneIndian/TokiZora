@@ -37,6 +37,8 @@ fn starts_after_now_and_offers_a_few_choices_a_day() {
     );
     assert_eq!(find(&mut app, json!({"limit": 3})).unwrap().len(), 3);
     assert_eq!(lines(&mut app, json!({"weekdaysOnly": true, "days": 3, "durationMin": 480})), ["14 09:00-17:00"]);
+    // Later choices are on the half hour.
+    assert_eq!(lines(&mut app, json!({"days": 1, "limit": 2, "buffers": {"prepMin": 10, "travelMin": 0, "recoveryMin": 0}})), ["12 10:15-11:15", "12 12:30-13:30"]);
     // Getting ready starts now at the earliest.
     assert_eq!(lines(&mut app, json!({"days": 1, "limit": 1, "buffers": {"prepMin": 0, "travelMin": 20, "recoveryMin": 0}})), ["12 10:30-11:30"]);
 }

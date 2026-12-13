@@ -267,3 +267,36 @@ public struct IcsImport: Codable, Equatable, Sendable {
     public var layerName: String
     public var mutation: MutationResult
 }
+
+public struct FindTimeOptions: Codable, Equatable, Sendable {
+    public var durationMin = 60
+    public var buffers = Buffers()
+    public var days = 7
+    /// Minutes of the day the event must fall between, in both zones.
+    public var earliestMin = 9 * 60
+    public var latestMin = 18 * 60
+    public var otherTz: String?
+    public var weekdaysOnly = true
+    public var limit = 60
+
+    public init() {}
+}
+
+public struct OpenTime: Codable, Equatable, Identifiable, Sendable {
+    public struct Other: Codable, Equatable, Sendable {
+        public var date: String
+        public var startLabel: String
+        public var endLabel: String
+        public var dayOffset: Int
+    }
+
+    public var id: String { startUtc }
+    public var date: String
+    public var startUtc: String
+    public var endUtc: String
+    public var startLabel: String
+    public var endLabel: String
+    public var other: Other?
+    /// Something that lasts all day, such as a trip.
+    public var dayNote: String?
+}

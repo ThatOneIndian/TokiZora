@@ -12,6 +12,7 @@ struct RootView: View {
     @State private var draft: ItemDraft?
     @State private var quickAddOpen = false
     @State private var searchOpen = false
+    @State private var findTimeOpen = false
     @State private var found: ItemDraft?
     @State private var offered: URL?
 
@@ -25,7 +26,7 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            page { DayView(openDraft: { draft = $0 }, openSearch: { searchOpen = true }) }
+            page { DayView(openDraft: { draft = $0 }, openSearch: { searchOpen = true }, openFindTime: { findTimeOpen = true }) }
                 .tabItem { Label("Day", systemImage: "calendar.day.timeline.left") }.tag(Tab.day)
             page {
                 WeeksView { day in
@@ -45,6 +46,16 @@ struct RootView: View {
             SearchView { hit in
                 if let day = hit.date { store.selectedDay = day }
                 found = store.draft(hit.item)
+            }
+            .themed(theme)
+        }
+        .sheet(isPresented: $findTimeOpen, onDismiss: { (draft, found) = (found, nil) }) {
+            FindTimeView { time, options in
+                store.selectedDay = time.date
+                var item = CalendarItem(id: Engine.newId())
+                item.timeMode = .fixedUtc(startUtc: time.startUtc, endUtc: time.endUtc)
+                item.buffers = options.buffers
+                found = ItemDraft(item: item, isNew: true, viewZone: store.settings.viewZone)
             }
             .themed(theme)
         }
@@ -77,7 +88,7 @@ struct RootView: View {
         store.selectedDay = event?.date ?? CivilTime.day(opened.start, in: store.settings.viewZone)
         tab = .day
         // Never replace something being written.
-        if let event, draft == nil, !quickAddOpen, !searchOpen {
+        if let event, draft == nil, !quickAddOpen, !searchOpen, !findTimeOpen {
             draft = store.draft(event.item)
         }
     }

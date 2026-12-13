@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
         // Never replace something being written.
         if (event != null && !screens.quickAdd && !screens.isDraftChanged) {
             screens.query = null
+            screens.findTime = null
             screens.edit(event.item, store)
         }
     }

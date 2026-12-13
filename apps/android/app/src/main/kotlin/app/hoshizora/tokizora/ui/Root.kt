@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.hoshizora.tokizora.R
 import app.hoshizora.tokizora.core.CalendarItem
+import app.hoshizora.tokizora.core.FindTimeOptions
 import app.hoshizora.tokizora.model.Appearance
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.ItemDraft
@@ -64,6 +65,8 @@ class Screens {
     var quickAdd by mutableStateOf(false)
     /** What is being searched for, while the search is open. */
     var query by mutableStateOf<String?>(null)
+    /** What Find a time is looking for, while it is open. */
+    var findTime by mutableStateOf<FindTimeOptions?>(null)
     /** A file another app handed over, waiting for a yes. */
     var offered by mutableStateOf<Uri?>(null)
     var draft by mutableStateOf<ItemDraft?>(null)
@@ -106,8 +109,9 @@ fun Root(store: CalendarStore, screens: Screens) {
     TokizoraTheme(store.theme()) {
         Box(Modifier.fillMaxSize().background(LocalTheme.current.sky)) {
             // Kept in place under the editor (scroll positions), but hidden from screen readers.
-            Box(if (screens.draft != null || screens.query != null) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(store, screens) }
+            Box(if (screens.draft != null || screens.query != null || screens.findTime != null) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(store, screens) }
             screens.query?.let { SearchScreen(it, store, screens) }
+            screens.findTime?.let { FindTimeScreen(it, store, screens) }
             screens.draft?.let { EditorScreen(it, store, screens) }
             screens.offered?.let { OfferedFile(it, store, screens) }
             if (screens.quickAdd) QuickAddSheet(store) { screens.quickAdd = false }

@@ -1,6 +1,8 @@
 package app.hoshizora.tokizora
 
+import app.hoshizora.tokizora.core.Buffers
 import app.hoshizora.tokizora.core.CalendarItem
+import app.hoshizora.tokizora.core.FindTimeOptions
 import app.hoshizora.tokizora.core.ItemKind
 import app.hoshizora.tokizora.core.SeriesScope
 import app.hoshizora.tokizora.core.TimeMode
@@ -134,5 +136,19 @@ class StoreTest {
         assertEquals("Nothing new in “Tokizora”.", store.toast?.text)
         assertFalse(store.importIcs("hello"))
         assertEquals("That isn’t a calendar (.ics) file.", store.toast?.text)
+    }
+
+    @Test
+    fun openTimesMissWhatIsOnTheCalendar() {
+        val store = store()
+        store.settings.fixedZone = "UTC"
+        val tomorrow = LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1)
+        val options = FindTimeOptions(weekdaysOnly = false, days = 2, otherTz = "Asia/Kolkata", buffers = Buffers(travelMin = 30))
+        assertTrue(store.save(CalendarItem("a", title = "Workshop", timeMode = TimeMode.FixedUtc("${tomorrow}T04:00:00Z", "${tomorrow}T10:00:00Z"))))
+        val first = store.findTime(options).first { it.date == tomorrow.toString() }
+        assertEquals("10:30", first.startLabel)
+        assertEquals("16:00", first.other?.startLabel)
+        assertTrue(store.save(CalendarItem("b", title = "More", timeMode = TimeMode.FixedUtc("${tomorrow}T10:00:00Z", "${tomorrow}T20:00:00Z"))))
+        assertEquals(emptyList<String>(), store.findTime(options).map { it.date }.filter { it == tomorrow.toString() })
     }
 }

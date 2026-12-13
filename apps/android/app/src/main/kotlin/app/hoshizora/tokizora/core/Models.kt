@@ -190,3 +190,31 @@ data class IcsExport(val fileName: String, val text: String, val count: Int)
 
 @Serializable
 data class IcsImport(val imported: Int, val updated: Int, val failed: Int, val layerName: String, val mutation: MutationResult)
+
+@Serializable
+data class FindTimeOptions(
+    val durationMin: Int = 60,
+    val buffers: Buffers = Buffers(),
+    val days: Int = 7,
+    /** Minutes of the day the event must fall between, in both zones. */
+    val earliestMin: Int = 9 * 60,
+    val latestMin: Int = 18 * 60,
+    val otherTz: String? = null,
+    val weekdaysOnly: Boolean = true,
+    val limit: Int = 60,
+)
+
+@Serializable
+data class OpenTime(
+    val date: String,
+    val startUtc: String,
+    val endUtc: String,
+    val startLabel: String,
+    val endLabel: String,
+    val other: Other? = null,
+    /** Something that lasts all day, such as a trip. */
+    val dayNote: String? = null,
+) {
+    @Serializable
+    data class Other(val date: String, val startLabel: String, val endLabel: String, val dayOffset: Int)
+}

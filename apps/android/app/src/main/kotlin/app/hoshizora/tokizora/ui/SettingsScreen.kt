@@ -164,7 +164,7 @@ private val ZONES: List<String> by lazy {
 }
 
 @Composable
-private fun ZonePicker(title: String, noneLabel: String, selection: String?, back: () -> Unit, pick: (String?) -> Unit) {
+internal fun ZonePicker(title: String, noneLabel: String, selection: String?, back: () -> Unit, pick: (String?) -> Unit) {
     val theme = LocalTheme.current
     var search by rememberSaveable { mutableStateOf("") }
     val now = remember { Instant.now() }

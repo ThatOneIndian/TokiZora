@@ -73,7 +73,7 @@ struct SettingsView: View {
     }
 }
 
-private struct ZonePicker: View {
+struct ZonePicker: View {
     let title: String
     let noneLabel: String
     @Binding var selection: String?

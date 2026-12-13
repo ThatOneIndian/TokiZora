@@ -66,6 +66,12 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         put("query", query)
     }
 
+    /** Open times for a new event, soonest first. */
+    fun findTime(options: FindTimeOptions, zone: ZoneId): List<OpenTime> = call("findTime") {
+        put("viewTz", zone.id)
+        put("options", json.encodeToJsonElement(options))
+    }
+
     /** The time an item gets when it is dragged. Nothing is stored yet. */
     fun adjusted(time: TimeMode, zone: ZoneId, minutes: Int, lengthDeltaMin: Int): TimeMode = call("adjustTime") {
         put("viewTz", zone.id)

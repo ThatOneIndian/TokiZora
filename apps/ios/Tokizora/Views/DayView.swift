@@ -5,6 +5,7 @@ import TokizoraCoreKit
 struct DayView: View {
     let openDraft: (ItemDraft) -> Void
     let openSearch: () -> Void
+    let openFindTime: () -> Void
 
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
@@ -43,6 +44,7 @@ struct DayView: View {
             }
             .accessibilityLabel("Search").accessibilityIdentifier("search")
             Menu {
+                Button("Find a time", systemImage: "calendar.badge.clock", action: openFindTime)
                 Button("Undo", systemImage: "arrow.uturn.backward") { store.undo() }.disabled(!store.canUndo)
                 Button("Redo", systemImage: "arrow.uturn.forward") { store.redo() }.disabled(!store.canRedo)
                 if !store.settings.quietHoursCollapsed {

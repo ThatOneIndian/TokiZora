@@ -111,4 +111,18 @@ final class StoreTests: XCTestCase {
         XCTAssertFalse(store.importIcs("hello"))
         XCTAssertEqual(store.toast?.text, "That isn’t a calendar (.ics) file.")
     }
+
+    func testOpenTimesMissWhatIsOnTheCalendar() throws {
+        let store = store()
+        store.settings.fixedZone = "UTC"
+        let tomorrow = CivilTime.addDays(CivilTime.day(.now, in: CivilTime.utc), 1)
+        var options = FindTimeOptions()
+        (options.weekdaysOnly, options.days, options.otherTz, options.buffers.travelMin) = (false, 2, "Asia/Kolkata", 30)
+        XCTAssertTrue(store.save(CalendarItem(id: "a", title: "Workshop", timeMode: .fixedUtc(startUtc: "\(tomorrow)T04:00:00Z", endUtc: "\(tomorrow)T10:00:00Z"))))
+        let first = try XCTUnwrap(store.findTime(options).first { $0.date == tomorrow })
+        XCTAssertEqual(first.startLabel, "10:30")
+        XCTAssertEqual(first.other?.startLabel, "16:00")
+        XCTAssertTrue(store.save(CalendarItem(id: "b", title: "More", timeMode: .fixedUtc(startUtc: "\(tomorrow)T10:00:00Z", endUtc: "\(tomorrow)T20:00:00Z"))))
+        XCTAssertFalse(store.findTime(options).contains { $0.date == tomorrow })
+    }
 }
