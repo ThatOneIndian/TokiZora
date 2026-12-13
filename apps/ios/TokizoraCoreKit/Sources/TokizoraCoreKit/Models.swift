@@ -232,3 +232,38 @@ public struct MutationResult: Codable, Equatable, Sendable {
     public var canUndo: Bool
     public var canRedo: Bool
 }
+
+/// A calendar. Items name it in `calendarId`.
+public struct Layer: Codable, Equatable, Identifiable, Sendable {
+    public struct Sharing: Codable, Equatable, Sendable { public var myRole: String }
+
+    public var id: String
+    public var name: String
+    public var colorHex: String?
+    public var sharing: Sharing?
+    public var subscription: LayerSubscription
+
+    /// Holds everything made on this phone, so it can't be removed.
+    public var isMain: Bool { sharing == nil && ["local", "tokizora-local"].contains(id) }
+    public var displayName: String { isMain && ["", "Local", id].contains(name) ? "Personal" : name }
+}
+
+public struct LayerSubscription: Codable, Equatable, Sendable {
+    public var showOnHome: Bool
+    public var colorOverride: String?
+    public var muted: Bool
+}
+
+public struct IcsExport: Codable, Equatable, Sendable {
+    public var fileName: String
+    public var text: String
+    public var count: Int
+}
+
+public struct IcsImport: Codable, Equatable, Sendable {
+    public var imported: Int
+    public var updated: Int
+    public var failed: Int
+    public var layerName: String
+    public var mutation: MutationResult
+}

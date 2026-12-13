@@ -56,9 +56,12 @@ struct SettingsView: View {
                         Toggle("Fold quiet hours", isOn: $settings.quietHoursCollapsed).tint(theme.gold)
                     } footer: { FormNote("Shows 00:00–06:00 as one slim line.") }
                     Section {
+                        NavigationLink("Calendars and files") { CalendarsView() }.accessibilityIdentifier("calendars")
+                    } footer: { FormNote("Import or export .ics files, and choose which calendars show.") }
+                    Section {
                         LabeledContent("Calendar", value: "On this iPhone only")
                         LabeledContent("Engine", value: coreVersion())
-                    } footer: { FormNote("Nothing is sent anywhere.") }
+                    } footer: { FormNote("Nothing is sent anywhere unless you share it.") }
                 }
                 .listRowBackground(theme.elevated)
             }

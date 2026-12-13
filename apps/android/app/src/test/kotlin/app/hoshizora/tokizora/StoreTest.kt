@@ -107,4 +107,32 @@ class StoreTest {
         assertEquals(listOf(true, true), store.search("stand").map { it.isRepeating })
         assertTrue(store.search(" ").isEmpty())
     }
+
+    @Test
+    fun exportedFilesComeBackAsTheirOwnCalendar() {
+        val store = store()
+        store.settings.fixedZone = "UTC"
+        assertTrue(store.save(CalendarItem("s", title = "Tea, with Mei", timeMode = TimeMode.FloatingLocal("2026-12-07T09:00:00", "2026-12-07T10:00:00"), rrule = "FREQ=DAILY")))
+        assertTrue(store.save(task("Pack")))
+        val file = store.export()!!.text
+        assertEquals("Tea-with-Mei.ics", store.export(item = "s")?.fileName)
+
+        assertTrue(store.importIcs(file))
+        assertEquals("Added “Tokizora”.", store.toast?.text)
+        assertEquals(listOf("Personal" to 2, "Tokizora" to 2), store.calendars.map { it.layer.displayName to it.count })
+        fun shown() = store.day(LocalDate.parse("2026-12-09"), 60.0, 40.0)!!.timedItems.size
+        assertEquals(2, shown())
+        val imported = store.calendars[1].layer
+        assertTrue(store.setShown(imported, false))
+        assertEquals(1, shown())
+        assertTrue(store.removeCalendar(imported))
+        assertEquals(1, store.calendars.size)
+        store.undo()
+        assertEquals(2, store.calendars[1].count)
+
+        assertTrue(store.importIcs(file))
+        assertEquals("Nothing new in “Tokizora”.", store.toast?.text)
+        assertFalse(store.importIcs("hello"))
+        assertEquals("That isn’t a calendar (.ics) file.", store.toast?.text)
+    }
 }

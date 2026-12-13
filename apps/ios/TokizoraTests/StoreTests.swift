@@ -79,4 +79,36 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(Set(store.search("stand").map(\.isRepeating)), [true])
         XCTAssertEqual(store.search(" "), [])
     }
+
+    func testExportedFilesComeBackAsTheirOwnCalendar() throws {
+        let store = store()
+        store.settings.fixedZone = "UTC"
+        var series = CalendarItem(id: "s", title: "Tea, with Mei", timeMode: .floatingLocal(startLocal: "2026-12-07T09:00:00", endLocal: "2026-12-07T10:00:00", originTz: nil))
+        series.rrule = "FREQ=DAILY"
+        XCTAssertTrue(store.save(series))
+        XCTAssertTrue(store.save(CalendarItem(id: "t", title: "Pack")))
+        let all = try XCTUnwrap(store.exportFile())
+        let copy = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).ics")
+        try FileManager.default.copyItem(at: all, to: copy)
+        XCTAssertEqual(store.exportFile(item: "s")?.lastPathComponent, "Tea-with-Mei.ics")
+
+        XCTAssertTrue(store.importFile(copy))
+        XCTAssertEqual(store.toast?.text, "Added “Tokizora”.")
+        XCTAssertEqual(store.calendars.map(\.layer.displayName), ["Personal", "Tokizora"])
+        XCTAssertEqual(store.calendars.map(\.count), [2, 2])
+        func shown() -> Int { store.day("2026-12-09", hourHeight: 60, seamHeight: 40)?.timedItems.count ?? -1 }
+        XCTAssertEqual(shown(), 2)
+        let imported = store.calendars[1].layer
+        XCTAssertTrue(store.setShown(imported, false))
+        XCTAssertEqual(shown(), 1)
+        XCTAssertTrue(store.removeCalendar(imported))
+        XCTAssertEqual(store.calendars.count, 1)
+        store.undo()
+        XCTAssertEqual(store.calendars[1].count, 2)
+
+        XCTAssertTrue(store.importFile(copy))
+        XCTAssertEqual(store.toast?.text, "Nothing new in “Tokizora”.")
+        XCTAssertFalse(store.importIcs("hello"))
+        XCTAssertEqual(store.toast?.text, "That isn’t a calendar (.ics) file.")
+    }
 }

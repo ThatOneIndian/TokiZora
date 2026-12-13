@@ -7,6 +7,9 @@ import androidx.compose.runtime.setValue
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.EngineException
+import app.hoshizora.tokizora.core.IcsExport
+import app.hoshizora.tokizora.core.IcsImport
+import app.hoshizora.tokizora.core.Layer
 import app.hoshizora.tokizora.core.MutationResult
 import app.hoshizora.tokizora.core.ParsedQuickAdd
 import app.hoshizora.tokizora.core.ProjectedDay
@@ -111,6 +114,23 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
     fun adjusted(item: CalendarItem, minutes: Int, lengthDeltaMin: Int): CalendarItem? =
         query { item.copy(timeMode = engine.adjusted(item.timeMode, settings.viewZone, minutes, lengthDeltaMin)) }
 
+    class CalendarRow(val layer: Layer, val count: Int)
+
+    /** Every calendar with how much is in it, a repeating item counting once. */
+    val calendars: List<CalendarRow> get() {
+        val counts = query { engine.items() }.orEmpty().filter { it.recurrenceMasterId == null }.groupingBy { it.calendarId }.eachCount()
+        return query { engine.layers() }.orEmpty().map { CalendarRow(it, counts[it.id] ?: 0) }
+            .sortedWith(compareBy({ !it.layer.isMain }, { it.layer.displayName }))
+    }
+
+    /** An `.ics` file to hand to another app: one item, one calendar, or everything. */
+    fun export(item: String? = null, calendar: String? = null): IcsExport? =
+        query { engine.exportIcs(item, calendar, settings.viewZone) }.also { if (it == null) fail("That couldn’t be exported.") }
+
+    fun fail(text: String) {
+        toast = Toast(text, isError = true)
+    }
+
     fun parse(text: String, now: Instant = Instant.now()): ParsedQuickAdd? =
         if (text.isBlank()) null else query { engine.parse(text, now.local(settings.viewZone), settings.viewZone) }
 
@@ -130,6 +150,20 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
 
     fun runningLate(minutes: Int, now: Instant = Instant.now()) =
         change { it.shiftRemaining(now.local(settings.viewZone), minutes, settings.viewZone) }
+
+    fun importIcs(text: String): Boolean {
+        var result: IcsImport? = null
+        val isDone = change { engine -> engine.importIcs(text).also { result = it }.mutation }
+        val import = result?.takeIf { isDone } ?: return false
+        val isNew = import.imported + import.updated > 0
+        val verb = if (import.imported > 0) "Added" else if (isNew) "Updated" else "Nothing new in"
+        val failed = if (import.failed > 0) " ${import.failed} ${if (import.failed == 1) "item" else "items"} couldn’t be read." else ""
+        toast = Toast("$verb “${import.layerName}”.$failed", if (isNew) ToastAction.Undo else null)
+        return true
+    }
+
+    fun setShown(layer: Layer, isShown: Boolean) = change { it.subscribe(layer.id, layer.subscription.copy(showOnHome = isShown)) }
+    fun removeCalendar(layer: Layer) = change { it.removeLayer(layer.id) }
 
     fun undo() = change(ToastAction.Redo) { it.undo() }
     fun redo() = change { it.redo() }
@@ -163,6 +197,7 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
         "layerReadOnly" -> "This calendar is read-only for you."
         "invalidTimeRange" -> "The end is before the start."
         "seriesDaysFixed" -> "These repeat on set days, so they can’t all move to another day. Move only this one."
+        "invalidIcs" -> "That isn’t a calendar (.ics) file."
         "invalidRecurrenceRule" -> "That repeat setting isn’t supported."
         else -> "That change couldn’t be made."
     }

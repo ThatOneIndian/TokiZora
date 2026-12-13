@@ -1,13 +1,16 @@
 package app.hoshizora.tokizora
 
+import android.content.ContentResolver
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
+import androidx.core.content.IntentCompat
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.model.Alerts
 import app.hoshizora.tokizora.ui.Root
@@ -22,7 +25,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Not again after turning the phone, or when reopened from the recent apps list.
         val isRepeat = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (!isRepeat) openAlert(intent)
+        if (!isRepeat) open(intent)
         setContent {
             val isDark = app.store.theme().isDark
             LaunchedEffect(isDark) {
@@ -41,7 +44,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        openAlert(intent)
+        open(intent)
+    }
+
+    private fun open(intent: Intent) {
+        val file = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            else -> null
+        }
+        // Other apps' files only: a `file:` address could point at our own.
+        if (file != null) app.screens.offered = file.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT && it.authority != "$packageName.files" }
+        else openAlert(intent)
     }
 
     /** Shows the event of a tapped alert. */

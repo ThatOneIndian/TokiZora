@@ -10,6 +10,7 @@ struct EditorView: View {
     @State private var askScope: [SeriesScope] = []
     @State private var newStep = ""
     @State private var failure: String?
+    @State private var sharing: SharedFile?
     @FocusState private var titleFocused: Bool
 
     private static let colors = [("#7C9EF8", "Periwinkle"), ("#E684A7", "Rose"), ("#E8C87A", "Gold"), ("#64D2C5", "Teal"), ("#F07178", "Coral")]
@@ -154,6 +155,12 @@ struct EditorView: View {
 
     private var deleteSection: some View {
         Section {
+            Button("Share as .ics") {
+                sharing = store.exportFile(item: draft.item.recurrenceMasterId ?? draft.item.id).map(SharedFile.init)
+            }
+            .foregroundStyle(theme.goldText)
+            .accessibilityIdentifier("editor-share")
+            .sheet(item: $sharing) { ShareSheet(url: $0.url) }
             if let id = draft.item.recurrenceMasterId, let series = store.stored(id) {
                 Button("Edit the whole series") { draft = store.draft(series) }
                     .foregroundStyle(theme.goldText)

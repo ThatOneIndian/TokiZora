@@ -59,33 +59,34 @@ import java.time.Instant
 import java.time.ZoneId
 import uniffi.tokizora_uniffi.coreVersion
 
-private enum class ZoneChoice { Main, Second }
+private enum class Page { MainZone, SecondZone, Calendars }
 
 @Composable
 fun SettingsScreen(store: CalendarStore) {
-    var zoneChoice by rememberSaveable { mutableStateOf<ZoneChoice?>(null) }
+    var page by rememberSaveable { mutableStateOf<Page?>(null) }
     val settings = store.settings
     val context = LocalContext.current
     fun zonesChanged() {
         store.refreshToday()
         Alerts.check(context)
-        zoneChoice = null
+        page = null
     }
-    when (zoneChoice) {
-        ZoneChoice.Main -> ZonePicker("Main time zone", "Follow my phone", settings.fixedZone, { zoneChoice = null }) {
+    when (page) {
+        Page.MainZone -> ZonePicker("Main time zone", "Follow my phone", settings.fixedZone, { page = null }) {
             settings.fixedZone = it
             zonesChanged()
         }
-        ZoneChoice.Second -> ZonePicker("Second time zone", "None", settings.companionZone, { zoneChoice = null }) {
+        Page.SecondZone -> ZonePicker("Second time zone", "None", settings.companionZone, { page = null }) {
             settings.companionZone = it
             zonesChanged()
         }
-        null -> SettingsList(store) { zoneChoice = it }
+        Page.Calendars -> CalendarsScreen(store) { page = null }
+        null -> SettingsList(store) { page = it }
     }
 }
 
 @Composable
-private fun SettingsList(store: CalendarStore, openZones: (ZoneChoice) -> Unit) {
+private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
     val theme = LocalTheme.current
     val settings = store.settings
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 88.dp), Arrangement.spacedBy(16.dp)) {
@@ -106,8 +107,8 @@ private fun SettingsList(store: CalendarStore, openZones: (ZoneChoice) -> Unit) 
         AlertsCard(store)
         Card("Time zones") {
             val main = settings.fixedZone?.let { settings.viewZone.city } ?: "Follow phone (${settings.deviceZone.city})"
-            ValueRow("Main", main) { openZones(ZoneChoice.Main) }
-            ValueRow("Second", settings.companion?.city ?: "None") { openZones(ZoneChoice.Second) }
+            ValueRow("Main", main) { open(Page.MainZone) }
+            ValueRow("Second", settings.companion?.city ?: "None") { open(Page.SecondZone) }
             Note("The second zone’s start time appears on each fixed event.")
         }
         Card {
@@ -115,9 +116,13 @@ private fun SettingsList(store: CalendarStore, openZones: (ZoneChoice) -> Unit) 
             Note("Shows 00:00–06:00 as one slim line.")
         }
         Card {
+            ValueRow("Calendars and files", "") { open(Page.Calendars) }
+            Note("Import or export .ics files, and choose which calendars show.")
+        }
+        Card {
             ValueRow("Calendar", "On this phone only")
             ValueRow("Engine", remember { coreVersion() })
-            Note("Nothing is sent anywhere.")
+            Note("Nothing is sent anywhere unless you share it.")
         }
     }
 }
@@ -165,10 +170,7 @@ private fun ZonePicker(title: String, noneLabel: String, selection: String?, bac
     val now = remember { Instant.now() }
     BackHandler(onBack = back)
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(back) { Icon(Icons.AutoMirrored.Default.ArrowBack, "Back", tint = theme.textPrimary) }
-            Text(title, Modifier.semantics { heading() }, style = ui(18, 600, theme.textPrimary))
-        }
+        BackTitle(title, back)
         Field(search, "Search city", Modifier.padding(horizontal = 16.dp)) { search = it }
         LazyColumn(Modifier.fillMaxSize()) {
             val query = search.trim().replace(' ', '_')
@@ -177,6 +179,15 @@ private fun ZonePicker(title: String, noneLabel: String, selection: String?, bac
                 ZoneRow(id.replace('_', ' '), now.local(ZoneId.of(id)).clock(), selection == id) { pick(id) }
             }
         }
+    }
+}
+
+@Composable
+internal fun BackTitle(title: String, back: () -> Unit) {
+    val theme = LocalTheme.current
+    Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(back) { Icon(Icons.AutoMirrored.Default.ArrowBack, "Back", tint = theme.textPrimary) }
+        Text(title, Modifier.semantics { heading() }, style = ui(18, 600, theme.textPrimary))
     }
 }
 

@@ -164,3 +164,29 @@ enum class SeriesScope(val label: String) {
 /** A search result, ready to open: for a repeating item, its next occurrence (or the last one). */
 @Serializable
 data class SearchHit(val item: CalendarItem, val date: String? = null, val isPast: Boolean, val isRepeating: Boolean)
+
+/** A calendar. Items name it in `calendarId`. */
+@Serializable
+data class Layer(
+    val id: String,
+    val name: String,
+    val colorHex: String? = null,
+    val sharing: Sharing? = null,
+    val subscription: LayerSubscription,
+) {
+    @Serializable
+    data class Sharing(val myRole: String)
+
+    /** Holds everything made on this phone, so it can't be removed. */
+    val isMain get() = sharing == null && id in setOf("local", "tokizora-local")
+    val displayName get() = if (isMain && name in setOf("", "Local", id)) "Personal" else name
+}
+
+@Serializable
+data class LayerSubscription(val showOnHome: Boolean, val colorOverride: String? = null, val muted: Boolean)
+
+@Serializable
+data class IcsExport(val fileName: String, val text: String, val count: Int)
+
+@Serializable
+data class IcsImport(val imported: Int, val updated: Int, val failed: Int, val layerName: String, val mutation: MutationResult)

@@ -58,11 +58,27 @@ public final class Engine {
         try call(Request(method: "adjustTime", viewTz: tz, timeMode: time, minutes: minutes, lengthDeltaMin: lengthDeltaMin))
     }
 
+    /// `.ics` text of one item or calendar, or of everything.
+    public func exportIcs(itemId: String? = nil, calendarId: String? = nil, tz: String) throws -> IcsExport {
+        try call(Request(method: "exportIcs", viewTz: tz, options: .init(calendarId: calendarId, itemId: itemId)))
+    }
+
+    public func layers() throws -> [Layer] { try call(Request(method: "listLayers")) }
+
     public func snapshot() throws -> String { try raw(Request(method: "exportSnapshot")) }
 
     // MARK: Changes
 
     public func create(_ item: CalendarItem) throws -> MutationResult { try apply(Command(kind: "createItem", item: item)) }
+    public func importIcs(_ text: String) throws -> IcsImport { try call(Request(method: "importIcs", text: text)) }
+
+    public func subscribe(_ layerId: String, _ subscription: LayerSubscription) throws -> MutationResult {
+        try apply(Command(kind: "setLayerSubscription", layerId: layerId, subscription: subscription))
+    }
+
+    /// Removes a calendar and everything in it.
+    public func removeLayer(_ id: String) throws -> MutationResult { try apply(Command(kind: "deleteLayer", layerId: id, cascade: true)) }
+
     public func update(_ item: CalendarItem) throws -> MutationResult { try apply(Command(kind: "updateItem", item: item)) }
     public func delete(_ id: String) throws -> MutationResult { try apply(Command(kind: "deleteItem", itemId: id)) }
 
@@ -136,6 +152,14 @@ public final class Engine {
         var newId: String?
         var originalStart: String?
         var viewTz: String?
+        var layerId: String?
+        var subscription: LayerSubscription?
+        var cascade: Bool?
+    }
+
+    private struct ExportOptions: Encodable {
+        var calendarId: String?
+        var itemId: String?
     }
 
     private struct Request: Encodable {
@@ -156,6 +180,8 @@ public final class Engine {
         var timeMode: TimeMode?
         var minutes: Int?
         var lengthDeltaMin: Int?
+        var text: String?
+        var options: ExportOptions?
         var command: Command?
     }
 

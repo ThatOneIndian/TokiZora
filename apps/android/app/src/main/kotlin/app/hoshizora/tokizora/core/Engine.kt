@@ -74,12 +74,42 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         put("lengthDeltaMin", lengthDeltaMin)
     }
 
+    /** `.ics` text of one item or calendar, or of everything. */
+    fun exportIcs(itemId: String?, calendarId: String?, zone: ZoneId): IcsExport = call("exportIcs") {
+        put("viewTz", zone.id)
+        putJsonObject("options") {
+            put("itemId", itemId)
+            put("calendarId", calendarId)
+        }
+    }
+
+    fun layers(): List<Layer> = call("listLayers")
+
     fun snapshot(): String = raw("exportSnapshot")
 
     // Changes
 
     fun create(item: CalendarItem): MutationResult = apply("createItem", item)
     fun update(item: CalendarItem): MutationResult = apply("updateItem", item)
+
+    fun importIcs(text: String): IcsImport = call("importIcs") { put("text", text) }
+
+    fun subscribe(layerId: String, subscription: LayerSubscription): MutationResult = call("applyCommand") {
+        putJsonObject("command") {
+            put("kind", "setLayerSubscription")
+            put("layerId", layerId)
+            put("subscription", json.encodeToJsonElement(subscription))
+        }
+    }
+
+    /** Removes a calendar and everything in it. */
+    fun removeLayer(id: String): MutationResult = call("applyCommand") {
+        putJsonObject("command") {
+            put("kind", "deleteLayer")
+            put("layerId", id)
+            put("cascade", true)
+        }
+    }
 
     fun delete(id: String): MutationResult = call("applyCommand") {
         putJsonObject("command") {

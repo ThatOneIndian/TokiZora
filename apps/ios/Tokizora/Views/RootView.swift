@@ -13,6 +13,7 @@ struct RootView: View {
     @State private var quickAddOpen = false
     @State private var searchOpen = false
     @State private var found: ItemDraft?
+    @State private var offered: URL?
 
     private var theme: Theme {
         switch store.settings.appearance {
@@ -49,6 +50,11 @@ struct RootView: View {
         }
         .sheet(item: $draft) { EditorView(draft: $0).themed(theme) }
         .environment(\.theme, theme)
+        .onOpenURL { if $0.isFileURL { offered = $0 } }
+        .alert("Add this calendar?", isPresented: Binding(get: { offered != nil }, set: { if !$0 { offered = nil } }), presenting: offered) { url in
+            Button("Add") { if store.importFile(url) { tab = .day } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Everything in “\($0.lastPathComponent)” is copied into Tokizora. You can undo it.") }
         .preferredColorScheme(store.settings.appearance == .system ? nil : theme.isDark ? .dark : .light)
         .onChange(of: scenePhase) { if scenePhase == .active { refresh() } }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refresh() }

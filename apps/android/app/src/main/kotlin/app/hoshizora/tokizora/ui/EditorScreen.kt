@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -250,6 +251,10 @@ private fun ChecklistCard(steps: List<ChecklistItem>, change: (List<ChecklistIte
 private fun DeleteCard(draft: ItemDraft, store: CalendarStore, screens: Screens, finish: (Boolean) -> Unit) = Card {
     val theme = LocalTheme.current
     var isAsking by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    TextButton(
+        { store.export(item = draft.item.recurrenceMasterId ?: draft.item.id)?.let { share(context, it) } }, Modifier.testTag("editor-share"), contentPadding = PaddingValues(),
+    ) { Text("Share as .ics", style = ui(16, 500, theme.goldText)) }
     draft.item.recurrenceMasterId?.let(store::stored)?.let { series ->
         TextButton({ screens.edit(series, store) }, contentPadding = PaddingValues()) { Text("Edit the whole series", style = ui(16, 500, theme.goldText)) }
     }

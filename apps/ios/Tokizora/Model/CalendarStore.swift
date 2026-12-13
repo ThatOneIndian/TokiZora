@@ -107,6 +107,36 @@ final class CalendarStore {
         return ItemDraft(item: item, isNew: false, viewZone: settings.viewZone)
     }
 
+    struct CalendarRow: Identifiable {
+        var layer: Layer
+        var count: Int
+        var id: String { layer.id }
+    }
+
+    /// Every calendar with how much is in it, a repeating item counting once.
+    var calendars: [CalendarRow] {
+        _ = revision
+        let counts = Dictionary(grouping: ((try? engine.items()) ?? []).filter { $0.recurrenceMasterId == nil }, by: \.calendarId).mapValues(\.count)
+        return ((try? engine.layers()) ?? []).map { CalendarRow(layer: $0, count: counts[$0.id] ?? 0) }
+            .sorted { ($0.layer.isMain ? 0 : 1, $0.layer.displayName) < ($1.layer.isMain ? 0 : 1, $1.layer.displayName) }
+    }
+
+    /// Writes an `.ics` file to hand to another app: one item, one calendar, or everything.
+    func exportFile(item: String? = nil, calendar: String? = nil) -> URL? {
+        let folder = URL.temporaryDirectory.appending(path: "export")
+        do {
+            let export = try engine.exportIcs(itemId: item, calendarId: calendar, tz: settings.viewZone.identifier)
+            try? FileManager.default.removeItem(at: folder)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appending(path: export.fileName)
+            try Data(export.text.utf8).write(to: url, options: .completeFileProtection)
+            return url
+        } catch {
+            toast = Toast(text: "That couldn’t be exported.", isError: true)
+            return nil
+        }
+    }
+
     /// The repeating item an occurrence belongs to.
     func series(of item: CalendarItem) -> CalendarItem? { item.recurrenceMasterId.flatMap(stored) }
 
@@ -139,6 +169,44 @@ final class CalendarStore {
         next.timeMode = time
         return next
     }
+
+    @discardableResult
+    func importFile(_ url: URL) -> Bool {
+        let isScoped = url.startAccessingSecurityScopedResource()
+        defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= Self.maxImportBytes, let data = try? Data(contentsOf: url) else {
+            toast = Toast(text: size > Self.maxImportBytes ? "That file is too big for a calendar." : "That file couldn’t be opened.", isError: true)
+            return false
+        }
+        return importIcs(String(decoding: data, as: UTF8.self))
+    }
+
+    @discardableResult
+    func importIcs(_ text: String) -> Bool {
+        var result: IcsImport?
+        guard change({ engine in
+            result = try engine.importIcs(text)
+            return result?.mutation
+        }), let result else { return false }
+        let isNew = result.imported + result.updated > 0
+        var message = result.imported > 0 ? "Added “\(result.layerName)”." : isNew ? "Updated “\(result.layerName)”." : "Nothing new in “\(result.layerName)”."
+        if result.failed > 0 { message += " \(result.failed) \(result.failed == 1 ? "item" : "items") couldn’t be read." }
+        toast = Toast(text: message, action: isNew ? .undo : nil)
+        return true
+    }
+
+    private static let maxImportBytes = 25 * 1024 * 1024
+
+    @discardableResult
+    func setShown(_ layer: Layer, _ isShown: Bool) -> Bool {
+        var subscription = layer.subscription
+        subscription.showOnHome = isShown
+        return change { try $0.subscribe(layer.id, subscription) }
+    }
+
+    @discardableResult
+    func removeCalendar(_ layer: Layer) -> Bool { change { try $0.removeLayer(layer.id) } }
 
     @discardableResult
     func removeFollowing(_ item: CalendarItem) -> Bool { change { try $0.removeFollowing(item, tz: settings.viewZone.identifier) } }
@@ -198,6 +266,7 @@ final class CalendarStore {
         case "layerReadOnly": "This calendar is read-only for you."
         case "invalidTimeRange": "The end is before the start."
         case "seriesDaysFixed": "These repeat on set days, so they can’t all move to another day. Move only this one."
+        case "invalidIcs": "That isn’t a calendar (.ics) file."
         case "invalidRecurrenceRule": "That repeat setting isn’t supported."
         default: "That change couldn’t be made."
         }

@@ -1,5 +1,6 @@
 package app.hoshizora.tokizora.ui
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -63,6 +64,8 @@ class Screens {
     var quickAdd by mutableStateOf(false)
     /** What is being searched for, while the search is open. */
     var query by mutableStateOf<String?>(null)
+    /** A file another app handed over, waiting for a yes. */
+    var offered by mutableStateOf<Uri?>(null)
     var draft by mutableStateOf<ItemDraft?>(null)
         private set
 
@@ -106,6 +109,7 @@ fun Root(store: CalendarStore, screens: Screens) {
             Box(if (screens.draft != null || screens.query != null) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(store, screens) }
             screens.query?.let { SearchScreen(it, store, screens) }
             screens.draft?.let { EditorScreen(it, store, screens) }
+            screens.offered?.let { OfferedFile(it, store, screens) }
             if (screens.quickAdd) QuickAddSheet(store) { screens.quickAdd = false }
         }
     }
