@@ -60,11 +60,14 @@
 - **Places in Quick Add:** grammar in `SPEC.md`.
 - **Web form keeps overnight events:** saving an event that ended after midnight used to cut it to one hour; its length is now kept and the End label shows `(+1d)`.
 - **Choice chips:** only the selected chip in a group is highlighted (Settings, sharing roles, calendar picker).
+- **CI** (`.github/workflows/ci.yml`): core tests, clippy, the WASM engine both as committed and as built, and the web typecheck, tests and build on every push.
 - **Tests:** 242 Rust workspace, 32 desktop, 292 web (vitest), 51 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
 
 ---
 
 ## 2. Recommended Next (Prioritized Backlog)
+
+New features are planned in [`FEATURE_PLAN.md`](./FEATURE_PLAN.md); this list holds engineering follow-ups.
 
 ### High Priority
 1. **Extend e2e coverage:** native `.ics` drag-and-drop (HTML5 DataTransfer), Quick Add NLP flows, bulk shift, the TBD drawer, keyboard-only navigation, and Asazora visual snapshots; run the desktop build through `tauri-driver`.
@@ -78,7 +81,7 @@
 6. **NLP grammar extensions:** the list is done; what is left is other languages.
 7. **Zero-flash paint:** inline pre-paint theme script. (Offline use and own fonts are done.)
 8. **Keyboard use:** add modal focus traps and arrow-key card navigation.
-9. **CI:** run `wasm_node_test.mjs`, both Rust workspaces, and web tests on every push.
+9. **CI:** add the desktop Rust workspace, Playwright and, on macOS, `test:ios`. (The core, the WASM engine and the web app are checked on every push.)
 10. **Travel follow-ups:** per-occurrence estimates and staleness for repeating events (one estimate covers the whole series today), mark an estimate stale when the event loses its location, decide whether hidden calendars can be an Auto origin, a compact travel label at 375px, and `radio` semantics for chip groups.
 
 ---

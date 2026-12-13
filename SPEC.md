@@ -2,66 +2,77 @@
 
 ## 1. Target Multi-Platform Architecture
 
-| Layer / Platform | Tech Stack | Status in Current Milestone |
+| Layer / Platform | Tech Stack | Status |
 | :--- | :--- | :--- |
-| **Shared Engine** | **Rust** (`crates/tokizora-core`, `jiff`, `serde`) | **Implement now** |
-| **Web Bridge** | **Rust → WASM** (`crates/tokizora-wasm`, `wasm-bindgen`) | **Implement now** |
-| **Website** (`tokizora.hoshizora.app`) | **React Native (Expo Web / `react-native-web`)** | **Implement now** |
-| **Desktop App** (macOS/Win/Linux) | **Rust Desktop** (Tauri v2 / native Rust core + local SQLite) | **Document in `docs/DESKTOP.md` only** |
-| **iOS / iPadOS App** | **Native Swift + SwiftUI** + UniFFI + EventKit + WidgetKit | `apps/ios`, see `docs/IOS.md` |
-| **Android App** | **Native Kotlin + Jetpack Compose** + UniFFI + CalendarContract + Glance | **Built** (`apps/android`, first version, local only; `docs/ANDROID.md`) |
+| **Shared Engine** | **Rust** (`crates/tokizora-core`, `jiff`, `serde`) | **Built** |
+| **Web Bridge** | **Rust → WASM** (`crates/tokizora-wasm`, `wasm-bindgen`) | **Built** |
+| **Phone Bridge** | **Rust → Swift and Kotlin** (`crates/tokizora-uniffi`, UniFFI; JSON requests) | **Built** |
+| **Website** (`tokizora.hoshizora.app`) | **React Native (Expo Web / `react-native-web`)** | **Built** (`apps/web`) |
+| **Desktop App** (macOS/Win/Linux) | **Tauri v2**, the core in-process, local SQLite, the `apps/web` UI | **Built**, checked on macOS only (`apps/desktop`, `docs/DESKTOP.md`) |
+| **iPhone App** | **Native Swift + SwiftUI** + WidgetKit + EventKit (reading) | **Built**, local only, checked in the simulator (`apps/ios`, `docs/IOS.md`) |
+| **Android App** | **Native Kotlin + Jetpack Compose** + RemoteViews widgets + CalendarContract (reading) | **Built**, local only, checked in the emulator (`apps/android`, `docs/ANDROID.md`) |
+| **iPad and Android tablet layouts** | The same two apps | Later (`docs/FEATURE_PLAN.md` section 4) |
 | **Sync & Cloud Backend** | **Rust (`tokizora-sync`)** + Supabase + Google/MS/CalDAV | **Document in `docs/SYNC.md` + SQL schema only** |
 
 ---
 
-## 2. Repository Layout (Current Milestone)
+## 2. Repository Layout
 
 ```text
 tokizora/
-├── CLAUDE.md
+├── CLAUDE.md                          # Rules for every agent (AGENTS.md points here)
 ├── SPEC.md
-├── Cargo.toml                         # Rust workspace: crates/tokizora-core, crates/tokizora-wasm
-├── package.json                       # Root scripts (build:wasm, dev:web, test:all)
+├── Cargo.toml                         # Rust workspace: the three crates below
+├── package.json                       # Root scripts (build:wasm, build:ios-core, build:android-core, test:*)
+├── .github/workflows/ci.yml           # Rust, WASM and web checks on every push
+├── scripts/                           # build-wasm.mjs, build-ios.sh, build-android.sh
 ├── crates/
 │   ├── tokizora-core/                 # Pure Rust, #![forbid(unsafe_code)], zero I/O
-│   │   ├── Cargo.toml
-│   │   └── src/
-│   │       ├── lib.rs                 # Public facade (designed to mirror future UniFFI surface)
-│   │       ├── model.rs               # CalendarItem, ItemKind, TimeMode, Buffers, ViewProjection
-│   │       ├── time.rs                # jiff FixedUtc vs FloatingLocal projection + quiet hours
-│   │       ├── recurrence.rs          # Viewport-bounded RFC 5545 RRULE expansion + overrides
-│   │       ├── layout.rs              # Overlap collision packing including attached buffer spans
-│   │       ├── nlp.rs                 # Deterministic quick-add parser + live highlight tokens
-│   │       ├── commands.rs            # Command enum, CommandHistory (Undo/Redo), BulkShift
-│   │       └── engine.rs              # Stateful TokizoraEngine holding items + history + pending sync queue
-│   └── tokizora-wasm/                 # Thin wasm-bindgen adapter
-│       ├── Cargo.toml
-│       └── src/lib.rs                 # WasmEngine wrapper using serde-wasm-bindgen
+│   │   ├── src/
+│   │   │   ├── lib.rs                 # Public facade
+│   │   │   ├── api.rs                 # EngineRequest / response: what every host sends
+│   │   │   ├── engine.rs              # Stateful TokizoraEngine: items, layers, history, pending sync queue
+│   │   │   ├── model.rs               # CalendarItem, ItemKind, TimeMode, Buffers, layers, preferences
+│   │   │   ├── commands.rs            # Command enum, CommandHistory (Undo/Redo), BulkShift, Batch
+│   │   │   ├── time.rs                # jiff FixedUtc vs FloatingLocal projection + quiet hours
+│   │   │   ├── recurrence.rs          # Viewport-bounded RFC 5545 RRULE expansion + overrides
+│   │   │   ├── series.rs              # Editing one, following or all occurrences
+│   │   │   ├── layout.rs              # Overlap collision packing including attached buffer spans
+│   │   │   ├── nlp.rs                 # Deterministic quick-add parser + live highlight tokens
+│   │   │   ├── search.rs              # Item search
+│   │   │   ├── find_time.rs           # Free times, in one or two zones
+│   │   │   ├── alerts.rs              # When each event's alert is due
+│   │   │   ├── trip.rs                # Day-by-day trip plans
+│   │   │   ├── travel.rs              # Automatic travel: planner, estimates, demo minutes
+│   │   │   ├── ics.rs                 # .ics import
+│   │   │   └── ics_export.rs          # .ics export with Tokizora's extras
+│   │   └── tests/                     # Integration and adversarial tests
+│   ├── tokizora-wasm/                 # wasm-bindgen adapter + Node test of the built engine
+│   └── tokizora-uniffi/               # UniFFI adapter for Swift and Kotlin
 ├── apps/
-│   └── web/                           # React Native (Expo Web / react-native-web + TypeScript)
-│       ├── app/ or src/
-│       │   ├── bridge/                # CoreBridge TS interface + WASM loader + localStorage persistence
-│       │   ├── theme/                 # Yozora (dark) + Asazora (light) tokens & typography
-│       │   ├── components/
-│       │   │   ├── TopBar.tsx         # Month hero, view switch, TZ switcher, Sync pill, Theme toggle
-│       │   │   ├── ContextRibbon.tsx  # Multi-day trips/sprints above day columns
-│       │   │   ├── TimeGrid.tsx       # Day/Week layered grid + quiet hours seam + gold ✦ now-line
-│       │   │   ├── MonthGrid.tsx      # One month in whole weeks (scannable text pills)
-│       │   │   ├── EventCard.tsx      # Glass card + hatched buffer wings + floating/fixed indicator
-│       │   │   ├── TbdDrawer.tsx      # Collapsible TBD drafts & tasks drawer (schedule onto grid)
-│       │   │   ├── QuickAddModal.tsx  # Cmd+K NLP bar with live parsed token chips
-│       │   │   ├── BulkShiftBar.tsx   # "Running Late" (+15m/+30m/+60m) + Undo toast w/ 5s bar
-│       │   │   ├── ItemInspector.tsx  # Edit buffers, floating toggle, checklist, delete
-│       │   │   └── TokizoraIcon.tsx   # Vector SVG matching Hoshizora icon spec
-│       │   └── data/seed.ts           # Rich demo dataset proving all 4 layers + TZ behavior
-├── supabase/
-│   └── migrations/
-│       └── 0001_initial_schema.sql    # Reference Postgres DDL + RLS
-└── docs/                              # Architecture docs ONLY (no code implementation yet)
-    ├── DESKTOP.md
-    ├── IOS.md
-    ├── ANDROID.md
-    └── SYNC.md
+│   ├── web/                           # Expo Web + TypeScript; also the Mac app's UI
+│   │   ├── src/
+│   │   │   ├── bridge/                # CoreBridge, transports (WASM, Tauri), persistence
+│   │   │   ├── desktop/               # What only the desktop app shows
+│   │   │   ├── theme/                 # Yozora (dark) + Asazora (light) tokens & typography
+│   │   │   ├── components/            # TopBar, TimeGrid, MonthGrid, EventCard, ItemInspector, QuickAddModal, sheets
+│   │   │   ├── utils/, hooks/, travel/ # Pure helpers, the engine hook, travel estimates
+│   │   │   ├── __tests__/             # Vitest, against the built engine
+│   │   │   ├── wasm/                  # Built engine (npm run build:wasm)
+│   │   │   └── data/seed.ts           # Demo data
+│   │   └── e2e/                       # Playwright
+│   ├── desktop/src-tauri/             # Tauri host: SQLite store, IPC commands, alerts, menu bar, login item
+│   ├── ios/
+│   │   ├── Tokizora/                  # SwiftUI app (Model/, Views/)
+│   │   ├── TokizoraWidget/            # Agenda and Month widgets
+│   │   ├── Shared/                    # Theme, fonts and the files both of them read
+│   │   ├── TokizoraCoreKit/           # Swift package around the Rust library: Engine.swift, Models.swift
+│   │   └── TokizoraTests/, TokizoraUITests/
+│   └── android/app/src/
+│       ├── main/kotlin/app/hoshizora/tokizora/   # core/ (engine, models), model/ (store, alerts, widgets), ui/
+│       └── test/, androidTest/
+├── supabase/migrations/               # Reference Postgres DDL + RLS (0001-0003), not wired up
+└── docs/                              # DESKTOP, IOS, ANDROID, SYNC, TRAVEL, BRAND, ROADMAP, FEATURE_PLAN
 ```
 
 ---
@@ -177,9 +188,9 @@ All public types derive `Debug, Clone, PartialEq, Serialize, Deserialize` with `
 
 ---
 
-## 5. Deferred Documentation Deliverables (`docs/`)
+## 5. Platform Documents (`docs/`)
 
-Create concise, engineering-ready markdown guides in `docs/` (do **NOT** implement their code yet):
+The original brief for each guide. The desktop and phone apps are built since; their guides say what exists. Sync is still documentation only.
 
 1. **`docs/DESKTOP.md` (Rust Desktop App):**
    - Recommended Tauri v2 architecture linking `crates/tokizora-core` directly (zero WASM/FFI overhead) + `rusqlite` local SQLite storage + native OS features (global `Cmd+K` capture shortcut, macOS menu bar agenda popover, native notifications).

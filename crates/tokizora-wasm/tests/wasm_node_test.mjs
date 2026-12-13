@@ -583,18 +583,19 @@ runTest('commands, bulkShiftRemaining, undo/redo, and 5-second sync grace window
     assertPlainJsonCompatible(redoRes, 'redoRes');
     assert.equal(redoRes.pendingSyncDeadlineMs, nowMs + 8000);
     assert.equal(shiftEngine.nextSyncDeadlineMs(), nowMs + 8000);
-    assert.equal(shiftEngine.pendingSyncOperations().length, 2);
+    // Only the synced event: a local-only one never enters the queue.
+    assert.equal(shiftEngine.pendingSyncOperations().length, 1);
     assertPlainJsonCompatible(shiftEngine.pendingSyncOperations(), 'pendingOps');
 
     // Flush 1ms early -> []
     const earlyFlush = shiftEngine.flushDueSync(nowMs + 7999);
     assert.deepEqual(earlyFlush, []);
-    assert.equal(shiftEngine.pendingSyncCount(), 2);
+    assert.equal(shiftEngine.pendingSyncCount(), 1);
 
     // Flush at deadline -> returns due upsert ops, transitions pendingPush -> clean, preserves localOnly
     const dueFlush = shiftEngine.flushDueSync(nowMs + 8000);
     assertPlainJsonCompatible(dueFlush, 'dueFlush');
-    assert.equal(dueFlush.length, 2);
+    assert.equal(dueFlush.length, 1);
     for (const op of dueFlush) {
       assert.equal(op.kind, 'upsert');
       assert.equal(op.deadlineMs, nowMs + 8000);
@@ -608,7 +609,7 @@ runTest('commands, bulkShiftRemaining, undo/redo, and 5-second sync grace window
     // Omitted / null nowMs uses js_sys::Date::now()
     const before = Date.now();
     const autoTimeRes = shiftEngine.applyCommand(
-      { kind: 'createItem', item: makeItem({ id: 'auto-now', title: 'Auto Now' }) },
+      { kind: 'createItem', item: makeItem({ id: 'auto-now', title: 'Auto Now', syncState: 'clean' }) },
       undefined
     );
     const after = Date.now();

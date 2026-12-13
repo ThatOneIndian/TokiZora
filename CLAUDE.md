@@ -15,7 +15,7 @@
   5. `crates/tokizora-uniffi` + `apps/ios` — UniFFI bridge and native SwiftUI iPhone app (local only), per `docs/IOS.md`.
   6. `apps/android` — native Kotlin/Compose phone app on the same UniFFI bridge (local only), per `docs/ANDROID.md`.
   7. `supabase/migrations/` — Reference Postgres schema (`0001`–`0003`; do NOT wire live Supabase/OAuth yet).
-  8. `docs/` — Blueprints and brand (`DESKTOP.md`, `IOS.md`, `ANDROID.md`, `SYNC.md`, `BRAND.md`, `TRAVEL.md`, `ROADMAP.md`).
+  8. `docs/` — Blueprints and brand (`DESKTOP.md`, `IOS.md`, `ANDROID.md`, `SYNC.md`, `BRAND.md`, `TRAVEL.md`, `ROADMAP.md`, `FEATURE_PLAN.md`).
 - **DO NOT IMPLEMENT YET (Docs Only):**
   - Do NOT scaffold live provider sync crates, inbound-email services, or Google/Outlook/iCloud OAuth flows. Offline `.ics` import is in scope.
 - **User-decided defaults (configurable in settings):** `LocalOnly` items never sync unless the user enables it; recurring `FixedUtc` events expand in their origin timezone unless set to "fluid" (follow current location).
