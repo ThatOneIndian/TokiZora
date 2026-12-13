@@ -52,9 +52,15 @@
 - **Quick Add in plain words:** repeats, spans of days, `noon`, `2 hours`, years, and warnings for impossible dates; grammar in `SPEC.md`.
 - **Alert for each event (Mac, iPhone, Android):** its own notice, up to a week, or none; rules in `SPEC.md`.
 - **"Running late" on phone alerts** (15 or 30 minutes, with the app closed) and an **agenda widget** on both phones; see `IOS.md` and `ANDROID.md`.
+- **Month view (all apps)** in place of the rolling four weeks, and a **Month widget** on both phones.
+- **Automatic travel time on the phones**, with the same demo estimates as the Mac and the web.
+- **The phone's own calendars** shown in Tokizora on both phones, read-only; see `IOS.md` and `ANDROID.md`.
+- **Mac:** opens at login if asked to, and alerts have a "Running late" button; see `DESKTOP.md` section 7.
+- **Web:** works offline after the first visit, with its Latin fonts included (Japanese text uses the device's font), and the top bar takes two rows on a phone.
+- **Places in Quick Add:** grammar in `SPEC.md`.
 - **Web form keeps overnight events:** saving an event that ended after midnight used to cut it to one hour; its length is now kept and the End label shows `(+1d)`.
 - **Choice chips:** only the selected chip in a group is highlighted (Settings, sharing roles, calendar picker).
-- **Tests:** 237 Rust workspace, 30 desktop, 292 web (vitest), 48 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
+- **Tests:** 242 Rust workspace, 32 desktop, 292 web (vitest), 51 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
 
 ---
 
@@ -69,9 +75,9 @@
 
 ### Medium Priority
 5. **Per-entry history diffs:** `CommandHistory` stores full snapshots (now including layers and prefs); switch to per-entry diffs for large calendars. Also: undoing a preference change does not recreate a pending entry dropped at flush while it was off (minor).
-6. **NLP grammar extensions:** the list is done; what is left is other languages and places (`at Studio 4`).
-7. **Offline fonts & zero-flash paint:** self-host Cormorant Garamond / Outfit / Noto Sans JP, inline pre-paint theme script, service worker for offline PWA.
-8. **Narrow-screen TopBar:** still 4 rows at 375px; move view and timezone controls into a compact header. Add modal focus traps and arrow-key card navigation.
+6. **NLP grammar extensions:** the list is done; what is left is other languages.
+7. **Zero-flash paint:** inline pre-paint theme script. (Offline use and own fonts are done.)
+8. **Keyboard use:** add modal focus traps and arrow-key card navigation.
 9. **CI:** run `wasm_node_test.mjs`, both Rust workspaces, and web tests on every push.
 10. **Travel follow-ups:** per-occurrence estimates and staleness for repeating events (one estimate covers the whole series today), mark an estimate stale when the event loses its location, decide whether hidden calendars can be an Auto origin, a compact travel label at 375px, and `radio` semantics for chip groups.
 
@@ -80,12 +86,12 @@
 ## 3. Desktop Follow-ups (`docs/DESKTOP.md`)
 - **macOS (Apple silicon): launch-verified** 2026-12-12 with `tauri build --bundles app`: v1 database upgraded to v3, Quick Add, edit, auto travel, Undo/Redo shortcuts, both themes, and data surviving a restart. Still to verify: `.ics` drag-and-drop in the native window, `tauri dev`, the `.dmg` installer, Windows and Linux.
 - **Desktop extras: done** 2026-12-12 and checked in the running macOS app: Mac menu bar (calendar/text Undo), menu-bar agenda, system-wide Quick Add (`⌥⌘K`), event alerts. See DESKTOP.md section 7. Not yet seen: an alert banner on screen (macOS received the alert on time, but notification permission was still unanswered), and all of it on Windows and Linux.
-- Still to build: a "Running late" button on alerts (needs a notification library with action buttons), launch at login, opening `.ics` files on Windows and Linux (works on the Mac), OS keychain for future provider tokens, auto-update.
+- Still to build: opening `.ics` files on Windows and Linux (works on the Mac), OS keychain for future provider tokens, auto-update.
 - Packaging, signing and notarization per DESKTOP.md section 8.
 
 ---
 
 ## 4. Deferred to Mobile & Cloud Sync (`docs/IOS.md`, `docs/ANDROID.md`, `docs/SYNC.md`)
-- **iOS: first version done** 2026-12-12 (`apps/ios`, see IOS.md): Day, 4 Weeks, To do, Quick Add, editor, undo/redo, running late, both themes, large text, brand fonts; checked in the iPhone 17 Pro simulator only (no iPhone available; a real-device check needs a tester, e.g. through TestFlight, before any release). Event alerts (same shared rules as the Mac) added the same day and seen arriving with the app closed. Next: a 4-week widget, EventKit, sharing calendars, auto travel, iPad.
-- **Android: first version done** 2026-12-12 (`apps/android`, see ANDROID.md): the same screens and features as the iPhone app, including event alerts, checked in a Pixel 6a emulator only. Next: a physical phone, a 4-week widget, CalendarContract, sharing calendars, auto travel, tablets, release signing.
+- **iOS: first version done** 2026-12-12 (`apps/ios`, see IOS.md): Day, Month, To do, Quick Add, editor, undo/redo, running late, both themes, large text, brand fonts; checked in the iPhone 17 Pro simulator only (no iPhone available; a real-device check needs a tester, e.g. through TestFlight, before any release). Event alerts (same shared rules as the Mac) added the same day and seen arriving with the app closed. Month widget, EventKit (reading) and auto travel added 2026-12-13. Next: sharing calendars, iPad.
+- **Android: first version done** 2026-12-12 (`apps/android`, see ANDROID.md): the same screens and features as the iPhone app, including event alerts, checked in a Pixel 6a emulator only. Month widget, CalendarContract (reading) and auto travel added 2026-12-13. Next: a physical phone, sharing calendars, tablets, release signing.
 - **Cloud Sync, Email & Social (`crates/tokizora-sync`):** Local SQLite outbox + 5-second debounce dispatcher, Google/Microsoft/CalDAV adapters, ICS feed poller (`calendar_subscriptions`), inbound email Edge Function (`inbound_email_drafts`), cross-account deduplication, privacy mirror loop guard (`x-tokizora-mirror-origin`), and Hoshizora friends/shared calendars over Supabase Realtime.

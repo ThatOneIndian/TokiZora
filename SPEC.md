@@ -46,7 +46,7 @@ tokizora/
 │       │   │   ├── TopBar.tsx         # Month hero, view switch, TZ switcher, Sync pill, Theme toggle
 │       │   │   ├── ContextRibbon.tsx  # Multi-day trips/sprints above day columns
 │       │   │   ├── TimeGrid.tsx       # Day/Week layered grid + quiet hours seam + gold ✦ now-line
-│       │   │   ├── RollingWeeks.tsx   # Continuous 4-week scrollable grid (scannable text pills)
+│       │   │   ├── MonthGrid.tsx      # One month in whole weeks (scannable text pills)
 │       │   │   ├── EventCard.tsx      # Glass card + hatched buffer wings + floating/fixed indicator
 │       │   │   ├── TbdDrawer.tsx      # Collapsible TBD drafts & tasks drawer (schedule onto grid)
 │       │   │   ├── QuickAddModal.tsx  # Cmd+K NLP bar with live parsed token chips
@@ -113,6 +113,7 @@ All public types derive `Debug, Clone, PartialEq, Serialize, Deserialize` with `
   - **Repeats:** `every day`, `every weekday`, `every Tue, Thu`, `every other week`, `every 3 days`; `daily`/`weekly`/`monthly` after the title; `until Apr 30` ends them.
   - **Warnings:** impossible dates and times (`2/30`, `25:00`) stay in the title and are pointed out; so is a time that has already passed today.
   - **Buffers:** `+25m drive`, `+30m travel`, `+15m prep`, `-15m recovery` (trailing).
+  - **Places:** `@ Blue Bottle`, or `at Studio 4`, `at the Museum of Modern Art` after a title. `at` takes only names and the numbers after them, so "Meet at the station" stays a title.
   - **Time Mode:** `floating` or `local` → `FloatingLocal`; default → `FixedUtc`.
   - **Kind:** prefix/keyword `tbd`/`draft` → `TbdDraft`; `task`/`todo` → `Task`; `trip:`/`context:` → `Context`.
 - Required test case: `"Dentist Thu 2pm 1h +25m drive floating"` → title `"Dentist"`, `Event`, `FloatingLocal`, 60 min duration, `travel_min: 25`.
@@ -150,7 +151,7 @@ All public types derive `Debug, Clone, PartialEq, Serialize, Deserialize` with `
 - **Tokizora Icon SVG (`TokizoraIcon.tsx`):** `#0B0C1A` rounded square, `#E8C87A` calendar frame with solid top bar + two top pill binding cutouts, `#151830` interior with 3 staggered horizontal bars (slate `#686C8E`, periwinkle `#7C9EF8`, gold `#E8C87A`), and a pure white 4-pointed `✦` sparkle at the upper-right corner.
 
 ### Required Phase 1 UI Features
-1. **TopBar:** Month/Year in `Cormorant Garamond`, `TokizoraIcon` + `時空`, View switcher (`Day` | `Week` | `Rolling 4-Week`), **Time-Zone Preview Selector** (`America/Los_Angeles`, `Asia/Tokyo`, `America/New_York`, `UTC`), subtle Sync Status pill (`Local-first · Ready`), and `Yozora / Asazora` toggle.
+1. **TopBar:** Month/Year in `Cormorant Garamond`, `TokizoraIcon` + `時空`, View switcher (`Day` | `Week` | `Month`), **Time-Zone Preview Selector** (`America/Los_Angeles`, `Asia/Tokyo`, `America/New_York`, `UTC`), subtle Sync Status pill (`Local-first · Ready`), and `Yozora / Asazora` toggle.
 2. **Layered Day/Week Grid:**
    - Top **Context Ribbons** (`#E8C87A` frosted pills for multi-day trips/sprints).
    - Collapsible **Quiet Hours Seam** (`✦ 6 quiet hours`).
@@ -165,8 +166,10 @@ All public types derive `Debug, Clone, PartialEq, Serialize, Deserialize` with `
    - **Find a time:** lists open gaps of a chosen length between two dates and hours, optionally also within hours in a second zone, counting prep and travel around events (`find_time.rs`, request `findTime`). Picking one opens the new-item form.
    - **Alert for one event (Mac, iPhone, Android):** Automatic (the app's setting), None, On time, or 5 minutes to 1 week early, counted from when prep and travel begin. With more than an hour's notice the text says "Allow 20 min travel" instead of "Time to leave soon", and names the day if it is another one. The web app shows no alerts, so it has no choice, but keeps the value. It is saved in and read from our own `.ics` files.
    - **Duplicate:** in the form of any item; opens a copy, with what is typed so far, as a new item. The copy does not repeat and is not tied to the series, file or account of the first (request `duplicateItem`).
+   - **Automatic travel time (all apps):** opt in under Settings, then per event; see `docs/TRAVEL.md`. Times are demo estimates until a map provider is connected.
+   - **The phone's own calendars (iPhone, Android):** off until turned on under Calendars, when the phone asks for access. Events of the phone's calendar app, Google and iCloud ones included, show next to Tokizora's from a year ago to two years ahead, with a switch per calendar. They are read-only, never saved, exported or alerted about, and a tap opens them in the phone's own calendar (request `setDeviceCalendars`).
    - **`.ics` export:** all calendars, one calendar or one event as a file (`ics_export.rs`), which Tokizora and other calendars can read back.
-3. **Continuous Rolling 4-Week View:** Scrollable multi-week calendar grid with **scannable event title pills** (no mystery dots), showing context ribbons and floating/fixed color coding.
+3. **Month View:** One month in whole weeks, Monday first, with days of the neighbouring months dimmed. **Scannable event title pills** (no mystery dots), context ribbons and floating/fixed color coding; a busy day ends in `+N`. A tap on a day opens it. Saved preferences from before it existed (`rolling4w`) open the month.
 4. **Collapsible TBD & Tasks Drawer:** Right-hand glass drawer showing dashed-border `TbdDraft` items and checkable `Task` items with one-click or drag-to-schedule onto the grid.
 5. **`Cmd/Ctrl+K` Quick-Add Modal:** Live calls `tokizora-wasm`'s `parse_quick_add` on every keystroke, rendering parsed badges (time, duration, buffer, `Floating` vs `Fixed`) before hitting Enter.
 6. **"Running Late" Bulk Shift + Undo Toast:** Quick toolbar action (`+15m` / `+30m` / `+60m` remaining today) that triggers Rust `bulk_shift_remaining`, popping a glass Undo toast (`Cmd/Ctrl+Z`) with an animated **5-second sync grace countdown bar**.

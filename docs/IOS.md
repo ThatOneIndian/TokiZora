@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Native iOS & iPadOS (`docs/IOS.md`)
 
-> **Status:** first version built 2026-12-12 (`apps/ios`, iPhone, local only). Sections 1 and 2 describe what exists. Sections 3 and 4 are still blueprint: the agenda widget that exists is described in section 1, the month widget and EventKit are not built.
+> **Status:** first version built 2026-12-12 (`apps/ios`, iPhone, local only). Sections 1 and 2 describe what exists. Sections 3 and 4 are still blueprint: the widgets and the EventKit reading that exist are described in section 1; writing to EventKit is not built.
 > Visual rules: [BRAND.md](./BRAND.md).
 
 ## 1. What exists
@@ -9,9 +9,9 @@
 | :--- | :--- | :--- |
 | Bridge crate | `crates/tokizora-uniffi` | UniFFI 0.33. `TokizoraFfiEngine`: `new`, `fromSnapshotJson`, `dispatchJson(request, nowMs)`, `canUndo`, `canRedo`. `nowMs` defaults to the system clock. |
 | Swift package | `apps/ios/TokizoraCoreKit` | `Models.swift` mirrors the JSON types; `Engine.swift` is the typed wrapper. The xcframework and `Generated/` are build output and not committed. |
-| App | `apps/ios/Tokizora` | SwiftUI, iOS 18+, iPhone, portrait. Day, 4 Weeks, To do, Settings, Quick Add, editor. |
-| Widget | `apps/ios/TokizoraWidget`, `apps/ios/Shared` | Agenda for the home and lock screen. `Shared` is compiled into both the app and the widget. |
-| Tests | `apps/ios/TokizoraTests`, `TokizoraUITests` | Model and storage tests, and runs through the UI: Quick Add → edit → undo, choosing a time by dragging, and moving, resizing and searching. |
+| App | `apps/ios/Tokizora` | SwiftUI, iOS 18+, iPhone, portrait. Day, Month, To do, Settings, Quick Add, editor. |
+| Widget | `apps/ios/TokizoraWidget`, `apps/ios/Shared` | Agenda for the home and lock screen, Month for the home screen. `Shared` is compiled into both the app and the widget. |
+| Tests | `apps/ios/TokizoraTests`, `TokizoraUITests` | Model and storage tests, and runs through the UI: Quick Add → edit → undo, choosing a time by dragging, moving, resizing and searching, and automatic travel with the month. |
 
 **Choosing a time by dragging** (`Views/HoldAndDrag.swift`): hold, then drag. It is a UIKit recogniser because a SwiftUI drag inside a scroll view stops the day from scrolling and the days from paging.
 
@@ -34,7 +34,13 @@
 
 **Agenda widget** (small, medium, large, lock screen): what is left of today, then tomorrow; same rules as Android's. The calendar file stays in the app's own storage. After every change the app writes a copy with the theme and time zone to the App Group `group.app.hoshizora.tokizora` (`Shared/WidgetData.swift`), which the widget only reads. It redraws after a change, when something ends and at midnight, without the app being opened. The App Group must be registered to the developer account before a release.
 
-**Not in this version:** a month widget, EventKit, sharing calendars, auto travel, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
+**Month widget** (large, `MonthWidget.swift`): the current month with titles on each day, one trip bar per week and `+N` for what does not fit. A tap on a day opens it. It redraws after a change and at midnight.
+
+**Automatic travel time:** the settings, the plan of each event and the estimates are the shared ones from [TRAVEL.md](./TRAVEL.md). `CalendarStore.refreshTravel` asks the core for its built-in demo estimates (`refreshDemoTravel`) after a change, on opening a day and twice a minute. An event and its plan are saved as one undo step (command `batch`).
+
+**The iPhone's own calendars** (`Model/DeviceCalendars.swift`, off by default): reads EventKit for a year back and two years ahead and hands the events to the engine with `setDeviceCalendars`; ids start with `device:`. The engine shows them read-only and leaves them out of the saved file, undo, exports, alerts and travel. A tap opens Apple's own event page, where they can be edited. They are read again when EventKit reports a change or the app comes forward; the widgets show what was read last.
+
+**Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test
 

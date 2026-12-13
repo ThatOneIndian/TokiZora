@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Auto Travel Time Blueprint (`docs/TRAVEL.md`)
 
-> **Status:** Core model, commands, request planner, a `MockTravelProvider`, and the web/desktop UI are implemented. Live map providers (Google Routes, Apple MapKit, Mapbox/OSRM) are **design only** until network integrations are in scope (see `CLAUDE.md`).
+> **Status:** Core model, commands, request planner, a `MockTravelProvider`, and the UI of all four apps are implemented. The phones have no runner of their own: the request `refreshDemoTravel` plans and applies the same demo estimates inside the core (`demo_minutes` in `travel.rs`; keep it in step with `mockTravelMinutes` on the web). Live map providers (Google Routes, Apple MapKit, Mapbox/OSRM) are **design only** until network integrations are in scope (see `CLAUDE.md`).
 
 ## 1. Goal
 
@@ -23,7 +23,7 @@ User-facing rules:
             │ Host TravelRunner  ──►  TravelTimeProvider (pluggable)                                   │
             │   web:     MockTravelProvider now; later Supabase Edge Function → Google Routes API      │
             │   desktop: MockTravelProvider now; later Tauri Rust → Google Routes (key in OS keychain) │
-            │   iOS:     MKDirections ETA (MapKit, on device)   Android: Google Routes via app backend │
+            │   iOS:     demo now; later MKDirections           Android: demo now; later Google Routes   │
             └──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

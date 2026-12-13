@@ -51,7 +51,7 @@
   - `Cormorant Garamond` strictly for editorial anchors (Month/Year hero, `時空` mark, empty states). Never inside dense time slots.
   - `Outfit`, `'Noto Sans JP'`, sans-serif for UI and event cards.
   - **Mandatory:** `fontVariant: ['tabular-nums']` on all hour gutters, timestamps, durations, and buffer badges.
-- **No Mystery Dots:** Rolling multi-week cells must display scannable event title pills, never untitled colored dots. Collapse overnight dead hours (`00:00–06:00`) into a single expandable horizon seam (`✦ 6 quiet hours`).
+- **No Mystery Dots:** Month cells must display scannable event title pills, never untitled colored dots. Collapse overnight dead hours (`00:00–06:00`) into a single expandable horizon seam (`✦ 6 quiet hours`).
 
 ## Verification Requirements
 - Before finishing, run and confirm passing:

@@ -96,7 +96,7 @@ Scale used by the web app (match on native, in points / sp): event title 13 (11.
 
 ## 5. Layout Rules
 
-1. **No mystery dots.** Rolling multi-week cells, widgets, and tray popovers show scannable, truncated **event title pills** (`maxLines = 1`, ellipsis) — never untitled coloured dots. Overflow reads `+N more`.
+1. **No mystery dots.** Month cells, widgets, and tray popovers show scannable, truncated **event title pills** (`maxLines = 1`, ellipsis) — never untitled coloured dots. Overflow reads `+N more`.
 2. **Quiet hours seam.** Hours `00:00-06:00` (360 min, `QuietHoursConfig` defaults `startMin 0`, `endMin 360`) collapse into a single **28px** (`seamPx`) horizon seam labelled by the core (`QuietHoursSummary.label`): `✦ 6 quiet hours` (core emits `✦ {n}m quiet hours` for non-hour-multiple spans). The seam expands on tap; linear hour coordinates start at `06:00` (`gridStartMin`). Default `pxPerHour` is 64.
 3. **Layered grid** (top to bottom): context ribbons (`gold`, frosted), all-day items, quiet-hours seam, timed grid.
 4. **Event card**: glass fill, 1px `border`, solid **3px left accent bar** (`blue` `FixedUtc`, `teal` `FloatingLocal` + `LOCAL`, `rose` personal), flush diagonally hatched **buffer wings** (prep / travel above, recovery below) taken from the core `prepWing` / `travelWing` / `recoveryWing` spans; never recompute layout in the UI.

@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Native Android Blueprint (`docs/ANDROID.md`)
 
-> **Status:** first version built 2026-12-12 (`apps/android`, phones, local only). Section 1 describes what exists. Sections 2 to 5 are the original blueprint: the Glance widgets, CalendarContract bridge and sync in them are not built, and where they disagree with section 1, section 1 is right.
+> **Status:** first version built 2026-12-12 (`apps/android`, phones, local only). Section 1 describes what exists. Sections 2 to 5 are the original blueprint: the Glance widgets, two-way CalendarContract bridge and sync in them are not built, and where they disagree with section 1, section 1 is right.
 > Visual rules: [BRAND.md](./BRAND.md).
 
 ## 1. What exists
@@ -10,8 +10,8 @@
 | Bridge crate | `crates/tokizora-uniffi` | Shared with iOS ([IOS.md](./IOS.md) section 1): whole JSON requests through `dispatchJson`. |
 | Build script | `scripts/build-android.sh` | Builds the engine for `arm64-v8a` and `x86_64` with the NDK's own compiler (no `cargo-ndk`), aligned for 16 KB pages, plus a copy for this computer that the unit tests use. `jniLibs/` and `kotlin/uniffi/` are build output and not committed. |
 | Engine wrapper | `core/` in `apps/android/app/src/main/kotlin/app/hoshizora/tokizora` | `Models.kt` mirrors the JSON types, `Engine.kt` is the typed wrapper. |
-| App | `model/`, `ui/` in the same folder | Compose, Android 9+ (UniFFI calls a method older versions lack). Day, 4 Weeks, To do, Settings, Quick Add, editor. |
-| Tests | `app/src/test`, `app/src/androidTest` | Model, storage and alert tests run the real engine without an emulator; three runs through the screens (Quick Add → edit → undo, hold-and-drag to choose a time, and moving, resizing and searching). |
+| App | `model/`, `ui/` in the same folder | Compose, Android 9+ (UniFFI calls a method older versions lack). Day, Month, To do, Settings, Quick Add, editor. |
+| Tests | `app/src/test`, `app/src/androidTest` | Model, storage and alert tests run the real engine without an emulator; four runs through the screens (Quick Add → edit → undo, hold-and-drag to choose a time, moving, resizing and searching, and automatic travel with the month). |
 
 **Decisions that differ from the blueprint below**
 - **JSON, one snapshot file, no Room or Hilt**, for the same reasons as iOS. The file (`tokizora.json` in the app's private storage) is replaced in one step; a damaged one is set aside, never overwritten. `everyEngineFieldSurvivesAKotlinEdit` fails if a field is lost in Kotlin.
@@ -34,7 +34,13 @@
 
 **Calendars and files** (`ui/CalendarsScreen.kt`, in Settings): make, rename and color calendars, choose which show, and import and export `.ics` files. An item's calendar is chosen in its form; repeating items stay where they were made. A file from another app is offered, never added without a yes. **Find a time** (`ui/FindTimeScreen.kt`) is in the ⋮ menu; a **trip** opens as a plan by day (`ui/TripScreen.kt`). The rules for all three are in the core.
 
-**Not in this version:** a month widget, CalendarContract, sharing calendars, auto travel, a tablet layout, sync, release signing.
+**Month widget** (`model/MonthWidget.kt`): the current month with titles on each day, one trip bar per week and `+N` for what does not fit; a tap on a day opens it. It is redrawn together with the agenda. `RemoteViews` cannot set widths on Android 11 and older, so the trip bar takes its place through `weightSum`.
+
+**Automatic travel time:** as on the iPhone ([IOS.md](./IOS.md) section 1), in `CalendarStore.refreshTravel`.
+
+**The phone's own calendars** (`model/DeviceCalendars.kt`, off by default): `READ_CALENDAR` is asked for when the switch is turned on. `CalendarContract.Instances` gives repeating events one by one, for a year back and two years ahead; cancelled and declined ones are left out. They are read again when the phone reports a change or the app comes forward, and by the widgets themselves on every redraw. The engine treats them as on the iPhone. A tap opens the event in the phone's calendar app. In the emulator Google Calendar received the event but closed again, because it shows nothing without a signed-in account; still to be seen on a phone with one.
+
+**Not in this version:** writing to the phone's calendars, sharing calendars, a tablet layout, sync, release signing.
 
 ### Build and test
 
@@ -115,7 +121,7 @@ val AsazoraColors = TokizoraColors(
 - **Layered Canvas Rendering:**
   - Read `ProjectedDay.quietHours` (`gridStartMin`, `totalGridPx`, `seamPx`, `hiddenItemCount`, `label`; the core emits `"✦ 6 quiet hours"` for the default 00:00-06:00 range) to render the collapsible `28.dp` quiet-hours horizon seam above `06:00`.
   - Render `ProjectedTimedItem.prepWing`, `travelWing`, and `recoveryWing` as flush diagonally-hatched `Canvas` strips directly above/below `coreSpan` with `3.dp` left accent bars (`blue` for `FixedUtc`, `teal` + `LOCAL` pill for `FloatingLocal`).
-  - Render Rolling 4-Week cells with **scannable event title pills** (`maxLines = 1, overflow = TextOverflow.Ellipsis`)—never untitled colored dots.
+  - Render month cells with **scannable event title pills** (`maxLines = 1, overflow = TextOverflow.Ellipsis`)—never untitled colored dots.
   - Render `QuickAddModal` as a `ModalBottomSheet` invoking `parseQuickAdd` on every character change to display live `ParsedToken` chips (`Kind`, `Title`, `Date`, `Time`, `Duration`, `Buffer`, `TimeMode`, `Location`).
 
 ---
@@ -151,7 +157,7 @@ Tokizora stores all data in its local **Room** (SQLite WAL) database whose `cale
 
 Using `androidx.glance:glance-appwidget`:
 1. **`AgendaGlanceWidget`:** Reads Room `calendar_items` directly on-device, constructs/queries `TokizoraFfiEngine.projectDay(...)`, and renders today's context ribbons + timed cards with buffer departure indicators (`tabular-nums` via remote-view bitmap/custom typography or system tabular font). Includes an `ActionCallback` button for `+15m Running Late` (`bulkShiftRemaining`) and task completion checkboxes.
-2. **`RollingMonthGlanceWidget`:** Calls `projectRange(...)` for the visible 4-week matrix and renders **scannable truncated event title pills** inside each cell (**zero mystery dots**), respecting `Yozora` / `Asazora` color tokens.
+2. **`MonthGlanceWidget`:** Calls `projectRange(...)` for the weeks of the month and renders **scannable truncated event title pills** inside each cell (**zero mystery dots**), respecting `Yozora` / `Asazora` color tokens.
 3. **Refresh Hook:** Every repository mutation (`applyCommand`, `bulkShiftRemaining`, `undo`, `redo`, sync pull) invokes `GlanceAppWidgetManager(context).updateAll(...)`.
 
 ---
