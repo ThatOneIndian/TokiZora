@@ -52,6 +52,9 @@ struct ItemDraft: Identifiable {
     let isNew: Bool
     let viewZone: TimeZone
     private(set) var when: When
+    /// Automatic travel time, `nil` while the item has its own minutes.
+    var travel: TravelPlan?
+    private(set) var originalTravel: TravelPlan?
     var start: Date { didSet { if start != oldValue { end = end.addingTimeInterval(start.timeIntervalSince(oldValue)) } } }
     var end: Date
 
@@ -86,6 +89,21 @@ struct ItemDraft: Identifiable {
         }
         start = from
         end = to
+    }
+
+    mutating func setTravel(_ plan: TravelPlan?) { (travel, originalTravel) = (plan, plan) }
+
+    /// What to change about travel when saving, if anything.
+    var travelChange: Engine.TravelChange? {
+        var plan = travel
+        if when == .allDay || when == .unscheduled { plan = originalTravel } // Not asked for these.
+        if case let .custom(address) = plan?.origin {
+            let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+            plan?.origin = address.isEmpty ? .auto : .custom(address)
+        }
+        guard plan != originalTravel else { return nil }
+        if plan?.mode != originalTravel?.mode || plan?.origin != originalTravel?.origin { plan?.estimate = nil }
+        return .init(itemId: item.travelKey, plan: plan)
     }
 
     mutating func setWhen(_ next: When) {

@@ -3,6 +3,13 @@ import TokizoraCoreKit
 import WidgetKit
 
 @main
+struct TokizoraWidgets: WidgetBundle {
+    var body: some Widget {
+        AgendaWidget()
+        MonthWidget()
+    }
+}
+
 struct AgendaWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "agenda", provider: Provider()) { AgendaView(entry: $0) }
@@ -36,7 +43,7 @@ struct Provider: TimelineProvider {
 
     /// One for now, one for each time something ends today, and one for midnight.
     private func entries(from now: Date) -> [Entry] {
-        guard let data = WidgetData.read(), let engine = try? Engine(snapshot: data.snapshot) else { return [Entry(date: now)] }
+        guard let data = WidgetData.read(), let engine = try? data.engine() else { return [Entry(date: now)] }
         let zone = data.zone
         func entry(at date: Date) -> Entry? {
             let today = CivilTime.day(date, in: zone)
@@ -56,12 +63,7 @@ struct AgendaView: View {
     @Environment(\.colorScheme) private var scheme
 
     private var theme: Theme {
-        let base: Theme = switch entry.appearance {
-        case "asazora": .asazora
-        case "system": scheme == .dark ? .yozora : .asazora
-        default: .yozora
-        }
-        return base.with(layerColors: entry.layerColors)
+        Theme.named(entry.appearance, isNight: scheme == .dark).with(layerColors: entry.layerColors)
     }
 
     var body: some View {

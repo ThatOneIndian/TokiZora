@@ -33,7 +33,7 @@ pub use search::{SearchHit, SearchMatch};
 pub use series::{adjust_time, SeriesScope};
 pub use time::{project_day_items, project_range};
 pub use travel::{
-    TravelApplyResult, TravelAuto, TravelEstimate, TravelEstimateValue, TravelMode, TravelOrigin,
+    demo_minutes, DemoTravel, TravelApplyResult, TravelAuto, TravelEstimate, TravelEstimateValue, TravelMode, TravelOrigin,
     TravelPlan, TravelRequest, TravelRequestReason, TravelSettings, TravelState,
 };
 pub use trip::{TripDay, TripEntry, TripPlan};

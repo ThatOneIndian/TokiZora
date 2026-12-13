@@ -9,8 +9,17 @@ struct WidgetData: Codable {
     var appearance: String
     /// `nil` follows the phone.
     var fixedZone: String?
+    /// Events of the phone's own calendars, when they are shown.
+    var device: DeviceContent?
 
     var zone: TimeZone { fixedZone.flatMap(TimeZone.init(identifier:)) ?? .current }
+
+    /// The calendar as the app shows it, the phone's own events included.
+    func engine() throws -> Engine {
+        let engine = try Engine(snapshot: snapshot)
+        if let device { try engine.setDevice(device) }
+        return engine
+    }
 
     private static var url: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.app.hoshizora.tokizora")?.appending(path: "widget.json")
@@ -31,6 +40,14 @@ struct WidgetData: Codable {
 /// Where a tap on the widget leads. Not a registered scheme, so other apps cannot send these.
 enum WidgetLink {
     static let add = URL(string: "tokizora-widget://add")!
+
+    static func day(_ date: String) -> URL { URL(string: "tokizora-widget://day?date=\(date)")! }
+
+    static func day(from url: URL) -> String? {
+        guard url.scheme == "tokizora-widget", url.host() == "day" else { return nil }
+        let date = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "date" }?.value
+        return date.flatMap { CivilTime.parseDay($0) == nil ? nil : $0 }
+    }
 
     static func event(_ occurrenceId: String, start: Date) -> URL {
         var parts = URLComponents(string: "tokizora-widget://event")!

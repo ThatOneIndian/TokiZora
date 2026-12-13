@@ -161,6 +161,8 @@ public struct TimedItem: Codable, Equatable, Identifiable, Sendable {
     public var layerColor: String?
     public var readOnly: Bool
     public var busyOnly: Bool
+    /// Set when the travel time is worked out automatically.
+    public var travelAuto: TravelAuto?
 }
 
 public struct ProjectedDay: Codable, Equatable, Identifiable, Sendable {
@@ -231,6 +233,85 @@ public struct SearchHit: Codable, Equatable, Identifiable, Sendable {
     public var date: String?
     public var isPast: Bool
     public var isRepeating: Bool
+}
+
+public enum TravelMode: String, Codable, CaseIterable, Sendable { case driving, transit, walking, cycling }
+
+/// Where a trip to an event starts. `auto`: the event before it that day, or else home.
+public enum TravelOrigin: Codable, Hashable, Sendable {
+    case auto, home, work, custom(String)
+
+    private enum Key: String, CodingKey { case kind, address }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        switch try c.decode(String.self, forKey: .kind) {
+        case "home": self = .home
+        case "work": self = .work
+        case "custom": self = .custom(try c.decode(String.self, forKey: .address))
+        default: self = .auto
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        switch self {
+        case .auto: try c.encode("auto", forKey: .kind)
+        case .home: try c.encode("home", forKey: .kind)
+        case .work: try c.encode("work", forKey: .kind)
+        case let .custom(address):
+            try c.encode("custom", forKey: .kind)
+            try c.encode(address, forKey: .address)
+        }
+    }
+}
+
+public struct TravelEstimate: Codable, Equatable, Sendable {
+    public var minutes: Int
+    public var provider: String
+    public var computedAtMs: Int64
+    public var originLabel: String
+    public var inputFingerprint: String
+}
+
+/// Automatic travel for one event, or for a whole series.
+public struct TravelPlan: Codable, Equatable, Sendable {
+    public var mode: TravelMode
+    public var origin: TravelOrigin
+    public var estimate: TravelEstimate?
+    public init(mode: TravelMode, origin: TravelOrigin = .auto) { (self.mode, self.origin) = (mode, origin) }
+}
+
+public struct TravelSettings: Codable, Equatable, Sendable {
+    public var enabled = false
+    public var defaultMode = TravelMode.driving
+    public var homeAddress: String?
+    public var workAddress: String?
+    public init() {}
+}
+
+public struct TravelState: Codable, Equatable, Sendable {
+    public var settings = TravelSettings()
+    public var plans: [String: TravelPlan] = [:]
+    public init() {}
+}
+
+public struct TravelAuto: Codable, Equatable, Sendable {
+    public var minutes: Int
+}
+
+public struct DemoTravel: Codable, Equatable, Sendable {
+    /// Items that can't be planned until it is known where they start from.
+    public var noOrigin: [String]
+    public var updated: Bool
+}
+
+/// What the phone's own calendars hold. Every id starts with `prefix`.
+public struct DeviceContent: Codable, Equatable, Sendable {
+    public static let prefix = "device:"
+    public var calendars: [Layer] = []
+    public var events: [CalendarItem] = []
+    public init() {}
 }
 
 public struct MutationResult: Codable, Equatable, Sendable {

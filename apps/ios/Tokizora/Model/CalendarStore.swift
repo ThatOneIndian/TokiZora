@@ -14,19 +14,23 @@ final class CalendarStore {
     }
 
     private(set) var today: String
-    var selectedDay: String
+    var selectedDay: String { didSet { if selectedDay != oldValue { refreshTravel() } } }
     var toast: Toast?
     private(set) var canUndo = false
     private(set) var canRedo = false
     /// Read by every query so views refresh after a change.
     private(set) var revision = 0
     private(set) var layerColors: [String: String] = [:]
+    private(set) var travel = TravelState()
+    /// Planned events with no known starting place.
+    private(set) var noOrigin: Set<String> = []
     /// False when the saved calendar could not be opened; nothing is written until it can.
     private(set) var isReady = false
 
     let settings: AppSettings
     private let file: SnapshotFile
     private var engine = Engine()
+    private var device = DeviceContent()
 
     init(settings: AppSettings, file: SnapshotFile = .standard) {
         self.settings = settings
@@ -53,8 +57,9 @@ final class CalendarStore {
                 toast = Toast(text: "Your saved calendar couldn’t be read. It was kept aside and a new one started.", isError: true)
             }
             isReady = true
-            revision += 1
-            layerColors = engine.layerColors()
+            try? engine.setDevice(device)
+            didChange()
+            refreshTravel()
         } catch {
             toast = Toast(text: "Your calendar can’t be opened right now. Unlock your iPhone and try again.", isError: true)
         }
@@ -63,6 +68,7 @@ final class CalendarStore {
     /// Called when the app becomes active and every minute: follows midnight and zone changes.
     func refreshToday(now: Date = .now) {
         load()
+        refreshTravel()
         let next = CivilTime.day(now, in: settings.viewZone)
         guard next != today else { return }
         if selectedDay == today { selectedDay = next }
@@ -111,7 +117,9 @@ final class CalendarStore {
     func draft(_ item: CalendarItem) -> ItemDraft {
         var item = item
         if let series = series(of: item) { item.rrule = series.rrule }
-        return ItemDraft(item: item, isNew: false, viewZone: settings.viewZone)
+        var draft = ItemDraft(item: item, isNew: false, viewZone: settings.viewZone)
+        draft.setTravel(travel.plans[item.travelKey])
+        return draft
     }
 
     struct CalendarRow: Identifiable {
@@ -204,11 +212,60 @@ final class CalendarStore {
     // MARK: Changing
 
     @discardableResult
-    func save(_ item: CalendarItem) -> Bool { change { try $0.save(item) } }
+    func save(_ item: CalendarItem, travel: Engine.TravelChange? = nil) -> Bool { change { try $0.save(item, travel: travel) } }
 
     @discardableResult
-    func save(_ item: CalendarItem, from base: CalendarItem, scope: SeriesScope) -> Bool {
-        change { try $0.editSeries(base, to: item, scope: scope, tz: settings.viewZone.identifier) }
+    func save(_ item: CalendarItem, from base: CalendarItem, scope: SeriesScope, travel: Engine.TravelChange? = nil) -> Bool {
+        change { try $0.editSeries(base, to: item, scope: scope, tz: settings.viewZone.identifier, travel: travel) }
+    }
+
+    @discardableResult
+    func setTravel(_ settings: TravelSettings) -> Bool {
+        guard settings != travel.settings else { return true }
+        guard change({ try $0.setTravel(settings) }) else { return false }
+        toast = nil // The switch itself shows what happened.
+        return true
+    }
+
+    @discardableResult
+    func setTravel(_ travel: Engine.TravelChange) -> Bool { change { try $0.setTravel(travel) } }
+
+    /// What the phone's own calendars hold now. Shown, never saved with Tokizora's.
+    func setDevice(_ content: DeviceContent) {
+        guard content != device else { return }
+        device = content
+        try? engine.setDevice(content)
+        revision += 1
+        updateWidget()
+    }
+
+    /// Works out travel times around today and the day on screen. The estimates are built in, so
+    /// this is instant; the engine skips what it already knows.
+    private func refreshTravel() {
+        if updateTravel() { persist() }
+    }
+
+    private func updateTravel() -> Bool {
+        guard isReady, travel.settings.enabled, !travel.plans.isEmpty else {
+            noOrigin = []
+            return false
+        }
+        var (missing, updated) = (Set<String>(), false)
+        // The engine looks two weeks around each day.
+        for day in Set([today, selectedDay]) {
+            guard let result = try? engine.refreshDemoTravel(day, day, tz: settings.viewZone.identifier) else { continue }
+            missing.formUnion(result.noOrigin)
+            updated = updated || result.updated
+        }
+        if missing != noOrigin { noOrigin = missing }
+        if updated { didChange() }
+        return updated
+    }
+
+    private func didChange() {
+        revision += 1
+        layerColors = engine.layerColors()
+        travel = (try? engine.travel()) ?? TravelState()
     }
 
     /// The item as it would be after a drag, for `save`.
@@ -311,26 +368,30 @@ final class CalendarStore {
             guard let result = try body(engine) else { return false }
             canUndo = result.canUndo
             canRedo = result.canRedo
-            revision += 1
-            layerColors = engine.layerColors()
+            didChange()
+            _ = updateTravel()
             toast = Toast(text: result.undoLabel, action: result.affectedIds.isEmpty ? nil : action)
         } catch {
             toast = Toast(text: Self.message(for: error), isError: true)
             return false
         }
+        persist()
+        return true
+    }
+
+    private func persist() {
         do {
             try file.write(engine.snapshot())
         } catch {
             toast = Toast(text: "This change isn’t saved yet. Check that your iPhone has free space.", isError: true)
         }
         updateWidget()
-        return true
     }
 
     /// Gives the home-screen widget the calendar as it is now. Test calendars stay out of it.
     func updateWidget() {
         guard isReady, file.url == SnapshotFile.standard.url, let snapshot = try? engine.snapshot() else { return }
-        WidgetData(snapshot: snapshot, appearance: settings.appearance.rawValue, fixedZone: settings.fixedZone).publish()
+        WidgetData(snapshot: snapshot, appearance: settings.appearance.rawValue, fixedZone: settings.fixedZone, device: device).publish()
     }
 
     static func message(for error: Error) -> String {
@@ -344,4 +405,9 @@ final class CalendarStore {
         default: "That change couldn’t be made."
         }
     }
+}
+
+extension CalendarItem {
+    /// The id a travel plan is kept under: a series has one plan.
+    var travelKey: String { recurrenceMasterId ?? id }
 }

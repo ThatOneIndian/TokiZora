@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use jiff::{civil, tz::TimeZone, Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
-use crate::engine::TokizoraEngine;
+use crate::engine::{TokizoraEngine, DEVICE_PREFIX};
 use crate::model::{CoreError, QuietHoursConfig, TimeMode};
 
 /// Longest look-ahead a host may ask for.
@@ -111,7 +111,8 @@ impl TokizoraEngine {
         for timed in range.days.iter().flat_map(|d| &d.timed_items) {
             let item = &timed.item;
             // Busy blocks are somebody else's event with its details hidden: nothing to leave for.
-            if timed.busy_only || item.is_completed || muted.contains(&item.calendar_id) {
+            // The device's calendar app has alerts of its own.
+            if timed.busy_only || item.is_completed || item.calendar_id.starts_with(DEVICE_PREFIX) || muted.contains(&item.calendar_id) {
                 continue;
             }
             let lead_min = item.alert_lead_min.map_or(i64::from(lead_min), i64::from);

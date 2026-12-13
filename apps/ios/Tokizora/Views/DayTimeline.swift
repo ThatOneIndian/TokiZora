@@ -299,7 +299,7 @@ struct DayTimeline: View {
             let x = gutter + Double(timed.columnIndex) * width
             ZStack(alignment: .topLeading) {
                 ForEach(Array([timed.prepWing, timed.travelWing, timed.recoveryWing].enumerated()), id: \.offset) { index, wing in
-                    if let wing { bufferWing(wing, label: ["prep", "travel", "recovery"][index], tint: [theme.gold, theme.teal, theme.blue][index], text: [theme.goldText, theme.tealText, theme.blueText][index]).frame(width: width - 3).offset(x: x, y: wing.topPx) }
+                    if let wing { bufferWing(wing, label: ["prep", timed.travelAuto == nil ? "travel" : "travel ✦ auto", "recovery"][index], tint: [theme.gold, theme.teal, theme.blue][index], text: [theme.goldText, theme.tealText, theme.blueText][index]).frame(width: width - 3).offset(x: x, y: wing.topPx) }
                 }
                 EventCard(timed: timed, companion: store.settings.companion) { if !timed.busyOnly { open(timed.item) } }
                     .frame(width: width - 3, height: max(timed.coreSpan.heightPx - 2, 18))

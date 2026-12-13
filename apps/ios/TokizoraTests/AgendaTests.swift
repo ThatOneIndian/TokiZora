@@ -36,6 +36,10 @@ final class AgendaTests: XCTestCase {
         XCTAssertEqual(link?.id, "gym::2026-12-13T10:00:00Z&x=1")
         XCTAssertEqual(link?.start, start)
         XCTAssertNil(WidgetLink.event(from: WidgetLink.add))
+        XCTAssertEqual(WidgetLink.day(from: WidgetLink.day("2026-12-13")), "2026-12-13")
+        XCTAssertNil(WidgetLink.day(from: WidgetLink.event("gym", start: start)))
+        XCTAssertNil(WidgetLink.event(from: WidgetLink.day("2026-12-13")))
+        XCTAssertNil(WidgetLink.day(from: URL(string: "tokizora-widget://day?date=tomorrow")!))
         XCTAssertNil(WidgetLink.event(from: URL(string: "https://example.com/?id=gym&start=1")!))
     }
 }

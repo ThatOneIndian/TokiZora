@@ -100,4 +100,59 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         XCTAssertEqual(title.value as? String, "Workshop")
     }
+
+    func testAutomaticTravelAndTheMonth() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTesting"]
+        app.launch()
+        let settings = app.tabBars.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let travel = app.switches["travel-toggle"].firstMatch
+        app.swipeUp() // Out from under the tab bar.
+        XCTAssertTrue(travel.waitForExistence(timeout: 5))
+        travel.switches.firstMatch.tap()
+        let home = app.textFields["travel-home"]
+        XCTAssertTrue(home.waitForExistence(timeout: 5))
+        home.tap()
+        home.typeText("12 Oak Street\n")
+        shot("travel-settings")
+
+        app.tabBars.buttons["Day"].tap()
+        app.swipeLeft() // Tomorrow: whatever the hour, its events are still ahead.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        let title = app.descendants(matching: .any)["editor-title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        title.typeText("Lunch")
+        let auto = app.switches["editor-travel"].firstMatch
+        while !auto.exists || !auto.isHittable { app.swipeUp() }
+        auto.switches.firstMatch.tap()
+        shot("travel-editor")
+        let place = app.textFields["Location"]
+        while !place.exists || !place.isHittable { app.swipeUp() }
+        place.tap()
+        place.typeText("Cafe Luna")
+        app.buttons["editor-save"].tap()
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Lunch' AND label CONTAINS 'minutes travel before'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        shot("travel-day")
+
+        app.tabBars.buttons["Month"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Lunch'")).firstMatch.waitForExistence(timeout: 5))
+        let month = app.staticTexts["month-title"]
+        let current = month.label
+        app.buttons["Next month"].tap()
+        XCTAssertNotEqual(month.label, current)
+        app.buttons["Today"].tap()
+        XCTAssertEqual(month.label, current)
+    }
+
+    private func shot(_ name: String) {
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
 }

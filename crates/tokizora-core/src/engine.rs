@@ -11,7 +11,7 @@ use crate::commands::{
 };
 use crate::ics::{parse_ics, IcsImportSummary, ImportIcsOptions, ImportWarning};
 use crate::model::{
-    is_hex_color, Buffers, CalendarItem, CoreError, EnginePreferences, ItemKind, Layer, LayerRole,
+    is_hex_color, Buffers, CalendarItem, CoreError, EnginePreferences, ItemKind, Layer, LayerRole, LayerSharing,
     ProjectedDay, ProjectedRange, QuietHoursConfig, RecurrenceTzMode, SyncState, TimeMode,
 };
 use crate::recurrence::{expand_items_in_window, validate_rrule};
@@ -19,7 +19,7 @@ use crate::series::{self, delete_following, edit_series};
 use crate::time::{project_day_items, project_range};
 use crate::travel::{
     self, clamp_minutes, TravelApplyResult, TravelAuto, TravelEstimate, TravelEstimateValue,
-    TravelPlan, TravelRequest, TravelSettings, TravelState, TravelWindow,
+    DemoTravel, TravelPlan, TravelRequest, TravelRequestReason, TravelSettings, TravelState, TravelWindow,
 };
 
 /// Title shown for items of a `free_busy` layer in projections.
@@ -70,7 +70,13 @@ pub struct TokizoraEngine {
     travel_plans: BTreeMap<String, TravelPlan>,
     /// Viewport of the latest tracked `plan_travel_requests` call (not persisted).
     travel_window: Option<TravelWindow>,
+    /// The device's own calendars, as the host last read them: shown, never stored or changed.
+    device_layers: Vec<Layer>,
+    device_items: Vec<CalendarItem>,
 }
+
+/// Every id of a device calendar or event starts with this, so they can't be mistaken for our own.
+pub const DEVICE_PREFIX: &str = "device:";
 
 impl TokizoraEngine {
     pub fn new() -> Self {
@@ -87,7 +93,33 @@ impl TokizoraEngine {
             travel_settings: TravelSettings::default(),
             travel_plans: BTreeMap::new(),
             travel_window: None,
+            device_layers: Vec::new(),
+            device_items: Vec::new(),
         }
+    }
+
+    /// Replaces the events shown from the device's own calendars (EventKit, `CalendarContract`).
+    /// They appear read-only in projections, search, trips and open times. They are not part of
+    /// snapshots, undo, exports, alerts (the device's calendar app has its own) or travel lookups.
+    /// Events that make no sense are left out. An id without [`DEVICE_PREFIX`] is an error.
+    pub fn set_device_calendars(&mut self, mut layers: Vec<Layer>, mut items: Vec<CalendarItem>) -> Result<(), CoreError> {
+        let ids = layers.iter().map(|l| &l.id).chain(items.iter().flat_map(|i| [&i.id, &i.calendar_id]));
+        if let Some(id) = ids.into_iter().find(|id| !id.starts_with(DEVICE_PREFIX)) {
+            return Err(CoreError::InvalidCommand(format!("not a device calendar id: {id}")));
+        }
+        for layer in &mut layers {
+            layer.sharing = Some(LayerSharing {
+                owner_id: String::new(),
+                owner_display_name: String::new(),
+                my_role: LayerRole::Viewer,
+                members: Vec::new(),
+                remote_id: None,
+            });
+        }
+        items.retain(|i| validate_item(i).is_ok());
+        self.device_layers = layers;
+        self.device_items = items;
+        Ok(())
     }
 
     /// Layers explicitly stored in the engine (no implicit ones); this is what hosts persist.
@@ -119,7 +151,7 @@ impl TokizoraEngine {
     }
 
     fn layer(&self, calendar_id: &str) -> Option<&Layer> {
-        self.layers.iter().find(|l| l.id == calendar_id)
+        self.layers.iter().chain(&self.device_layers).find(|l| l.id == calendar_id)
     }
 
     /// Executes a reversible `Command` and arms the 5-second sync-debounce queue.
@@ -578,11 +610,11 @@ impl TokizoraEngine {
     /// Items as the home calendar sees them: layer visibility, `free_busy` redaction and colours.
     pub(crate) fn projection_items(&self, options: ProjectionOptions) -> Cow<'_, [CalendarItem]> {
         let travel = self.travel_active();
-        if self.layers.is_empty() && !travel {
+        if self.layers.is_empty() && self.device_items.is_empty() && !travel {
             return Cow::Borrowed(&self.items);
         }
-        let mut out = Vec::with_capacity(self.items.len());
-        for item in &self.items {
+        let mut out = Vec::with_capacity(self.items.len() + self.device_items.len());
+        for item in self.items.iter().chain(&self.device_items) {
             let Some(layer) = self.layer(&item.calendar_id) else {
                 let mut copy = item.clone();
                 if travel {
@@ -714,7 +746,7 @@ impl TokizoraEngine {
     }
 
     fn annotate_day(&self, day: &mut ProjectedDay) {
-        if self.layers.is_empty() {
+        if self.layers.is_empty() && self.device_layers.is_empty() {
             return;
         }
         for item in day.all_day_items.iter_mut().chain(day.context_ribbons.iter_mut()) {
@@ -869,6 +901,40 @@ impl TokizoraEngine {
             view_tz: view_tz.to_string(),
         });
         Ok(requests)
+    }
+
+    /// Plans the range and answers from [`travel::demo_minutes`], for hosts without a maps
+    /// provider. Estimates that only got old are kept: the demo answer would be the same.
+    /// Not an undoable step.
+    pub fn refresh_demo_travel(
+        &mut self,
+        start_date: &str,
+        end_date: &str,
+        view_tz: &str,
+        now_ms: i64,
+    ) -> Result<DemoTravel, CoreError> {
+        let requests = self.plan_travel_requests_tracked_with(start_date, end_date, view_tz, now_ms, None)?;
+        let mut no_origin = Vec::new();
+        let mut estimates = Vec::new();
+        for r in requests {
+            let Some(origin) = r.origin_address else {
+                no_origin.push(r.item_id);
+                continue;
+            };
+            if r.reason == TravelRequestReason::Stale {
+                continue;
+            }
+            estimates.push(TravelEstimate {
+                minutes: travel::demo_minutes(&origin, &r.destination, r.mode),
+                provider: "mock".to_string(),
+                computed_at_ms: now_ms,
+                item_id: r.item_id,
+                origin_label: r.origin_label,
+                input_fingerprint: r.input_fingerprint,
+            });
+        }
+        let updated = !estimates.is_empty() && !self.apply_travel_estimates(estimates, false, now_ms)?.accepted.is_empty();
+        Ok(DemoTravel { no_origin, updated })
     }
 
     /// Stores provider answers. An estimate is accepted only when its fingerprint equals the
@@ -1422,6 +1488,18 @@ pub(crate) fn stamp_recurrence_mode(item: &mut CalendarItem, default: Recurrence
 
 fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>), CoreError> {
     let cmd = match cmd {
+        Command::Batch { commands } => {
+            let mut done: Option<(String, Vec<String>)> = None;
+            for command in commands {
+                let (label, mut ids) = execute_command(w, command)?;
+                match &mut done {
+                    // A change to an item says more than one to its travel plan.
+                    Some((_, all)) if !all.is_empty() || ids.is_empty() => all.append(&mut ids),
+                    _ => done = Some((label, ids)),
+                }
+            }
+            return done.ok_or_else(|| CoreError::InvalidCommand("nothing to do".to_string()));
+        }
         Command::EditSeries { base, item, scope, new_id, view_tz } => {
             return edit_series(w, &base, &item, scope, &new_id, &view_tz);
         }
@@ -1668,7 +1746,7 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
             }
             Ok((label, Vec::new()))
         }
-        Command::EditSeries { .. } | Command::DeleteFollowing { .. } => {
+        Command::Batch { .. } | Command::EditSeries { .. } | Command::DeleteFollowing { .. } => {
             unreachable!("handled above")
         }
     }

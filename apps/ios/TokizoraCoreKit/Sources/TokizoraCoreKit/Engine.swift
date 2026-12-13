@@ -78,6 +78,18 @@ public final class Engine {
         try call(Request(method: "exportIcs", viewTz: tz, options: .export(calendarId: calendarId, itemId: itemId)))
     }
 
+    public func travel() throws -> TravelState { try call(Request(method: "getTravelState")) }
+
+    /// Fills in travel times from built-in demo estimates. Not an undo step.
+    public func refreshDemoTravel(_ start: String, _ end: String, tz: String) throws -> DemoTravel {
+        try call(Request(method: "refreshDemoTravel", startDate: start, endDate: end, viewTz: tz))
+    }
+
+    /// Shows events of the phone's own calendars, read-only. The engine never saves them.
+    public func setDevice(_ content: DeviceContent) throws {
+        _ = try raw(Request(method: "setDeviceCalendars", calendars: content.calendars, events: content.events))
+    }
+
     public func layers() throws -> [Layer] { try call(Request(method: "listLayers")) }
     /// The colour of each calendar that has one.
     public func layerColors() -> [String: String] {
@@ -101,13 +113,28 @@ public final class Engine {
     /// Removes a calendar and everything in it.
     public func removeLayer(_ id: String) throws -> MutationResult { try apply(Command(kind: "deleteLayer", layerId: id, cascade: true)) }
 
+    public func setTravel(_ settings: TravelSettings) throws -> MutationResult {
+        try apply(Command(kind: "setTravelSettings", settings: settings))
+    }
+
     public func update(_ item: CalendarItem) throws -> MutationResult { try apply(Command(kind: "updateItem", item: item)) }
     public func delete(_ id: String) throws -> MutationResult { try apply(Command(kind: "deleteItem", itemId: id)) }
 
     /// Changes one occurrence (`base` as it was shown), it and the following ones, or the whole series.
-    public func editSeries(_ base: CalendarItem, to item: CalendarItem, scope: SeriesScope, tz: String) throws -> MutationResult {
-        try apply(Command(kind: "editSeries", item: item, base: base, scope: scope, newId: Self.newId(), viewTz: tz))
+    public func editSeries(_ base: CalendarItem, to item: CalendarItem, scope: SeriesScope, tz: String, travel: TravelChange? = nil) throws -> MutationResult {
+        // The plan goes first: the second half of a split takes it over.
+        try apply([travel?.command, Command(kind: "editSeries", item: item, base: base, scope: scope, newId: Self.newId(), viewTz: tz)])
     }
+
+    /// A new travel plan for an item or series, `nil` to go back to its own travel minutes.
+    public struct TravelChange {
+        public var itemId: String
+        public var plan: TravelPlan?
+        public init(itemId: String, plan: TravelPlan?) { (self.itemId, self.plan) = (itemId, plan) }
+        fileprivate var command: Command { Command(kind: "setTravelPlan", itemId: itemId, plan: plan) }
+    }
+
+    public func setTravel(_ change: TravelChange) throws -> MutationResult { try apply(change.command) }
 
     /// Ends a series just before this occurrence.
     public func removeFollowing(_ item: CalendarItem, tz: String) throws -> MutationResult {
@@ -124,17 +151,21 @@ public final class Engine {
 
     /// Saves an edit. One occurrence of a series is stored as an exception, leaving the series alone
     /// (same rules as apps/web/src/utils/occurrenceOps.ts).
-    public func save(_ item: CalendarItem) throws -> MutationResult {
-        if try self.item(item.id) != nil { return try update(item) }
-        guard item.recurrenceMasterId != nil else { return try create(item) }
+    public func save(_ item: CalendarItem, travel: TravelChange? = nil) throws -> MutationResult {
+        try apply([saving(item), travel?.command])
+    }
+
+    private func saving(_ item: CalendarItem) throws -> Command {
+        if try self.item(item.id) != nil { return Command(kind: "updateItem", item: item) }
+        guard item.recurrenceMasterId != nil else { return Command(kind: "createItem", item: item) }
         var exception = item
         exception.rrule = nil
         if let existing = try storedException(for: item) {
             exception.id = existing.id
-            return try update(exception)
+            return Command(kind: "updateItem", item: exception)
         }
         exception.id = Self.newId("override")
-        return try create(exception)
+        return Command(kind: "createItem", item: exception)
     }
 
     /// Deletes an item. One occurrence of a series is cancelled, or the series would show it again.
@@ -165,7 +196,7 @@ public final class Engine {
         }
     }
 
-    private struct Command: Encodable {
+    fileprivate struct Command: Encodable {
         var kind: String
         var item: CalendarItem?
         var itemId: String?
@@ -178,6 +209,9 @@ public final class Engine {
         var layerId: String?
         var subscription: LayerSubscription?
         var cascade: Bool?
+        var plan: TravelPlan?
+        var settings: TravelSettings?
+        var commands: [Command]?
     }
 
     private enum Options: Encodable {
@@ -216,6 +250,8 @@ public final class Engine {
         var id: String?
         var item: CalendarItem?
         var newId: String?
+        var calendars: [Layer]?
+        var events: [CalendarItem]?
     }
 
     private func storedException(for item: CalendarItem) throws -> CalendarItem? {
@@ -225,6 +261,12 @@ public final class Engine {
 
     private func apply(_ command: Command) throws -> MutationResult {
         try call(Request(method: "applyCommand", command: command))
+    }
+
+    /// Several changes as one undo step.
+    private func apply(_ commands: [Command?]) throws -> MutationResult {
+        let commands = commands.compactMap(\.self)
+        return try apply(commands.count == 1 ? commands[0] : Command(kind: "batch", commands: commands))
     }
 
     private func raw(_ request: Request) throws -> String {

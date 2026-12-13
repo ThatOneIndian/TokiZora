@@ -23,6 +23,7 @@ struct EditorView: View {
                     timeSection
                     if draft.when != .unscheduled, draft.when != .allDay {
                         bufferSection
+                        travelSection
                         alertSection
                     }
                     detailSection
@@ -49,16 +50,16 @@ struct EditorView: View {
 
     private func save() {
         let item = draft.build()
-        guard store.series(of: item) != nil else { return finish(store.save(item)) }
+        guard store.series(of: item) != nil else { return finish(store.save(item, travel: draft.travelChange)) }
         let scopes = SeriesScope.choices(from: draft.original, to: item)
         switch scopes {
-        case []: dismiss()
+        case []: finish(draft.travelChange.map { store.setTravel($0) } ?? true)
         case [.one]: save(.one)
         default: askScope = scopes
         }
     }
 
-    private func save(_ scope: SeriesScope) { finish(store.save(draft.build(), from: draft.original, scope: scope)) }
+    private func save(_ scope: SeriesScope) { finish(store.save(draft.build(), from: draft.original, scope: scope, travel: draft.travelChange)) }
 
     private var mainSection: some View {
         Section {
@@ -113,9 +114,53 @@ struct EditorView: View {
     private var bufferSection: some View {
         Section {
             stepper("Prep", $draft.item.buffers.prepMin)
-            stepper("Travel", $draft.item.buffers.travelMin)
+            if isTravelAuto { LabeledContent("Travel", value: "Automatic") } else { stepper("Travel", $draft.item.buffers.travelMin) }
             stepper("Recovery", $draft.item.buffers.recoveryMin)
         } header: { FormNote("Time around it") }
+    }
+
+    private var isTravelAuto: Bool { store.travel.settings.enabled && draft.travel != nil }
+
+    private var travelSection: some View {
+        let settings = store.travel.settings
+        return Section {
+            Toggle("Automatic travel time", isOn: Binding(get: { isTravelAuto }, set: { draft.travel = $0 ? TravelPlan(mode: settings.defaultMode) : nil }))
+                .tint(theme.gold).disabled(!settings.enabled).accessibilityIdentifier("editor-travel")
+            if let plan = draft.travel, settings.enabled {
+                Picker("Travel by", selection: Binding(get: { plan.mode }, set: { draft.travel?.mode = $0 })) {
+                    ForEach(TravelMode.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                Picker("Starting from", selection: Binding(get: { plan.origin.isCustom ? .custom("") : plan.origin }, set: { draft.travel?.origin = $0 })) {
+                    Text("The event before, or home").tag(TravelOrigin.auto)
+                    Text("Home").tag(TravelOrigin.home)
+                    Text("Work").tag(TravelOrigin.work)
+                    Text("Another place").tag(TravelOrigin.custom(""))
+                }
+                if case let .custom(address) = plan.origin {
+                    TextField("Starting address", text: Binding(get: { address }, set: { draft.travel?.origin = .custom($0) }))
+                        .textContentType(.fullStreetAddress).accessibilityIdentifier("editor-travel-from")
+                }
+            }
+        } footer: { FormNote(travelNote) }
+    }
+
+    private var travelNote: String {
+        guard store.travel.settings.enabled else { return "Turn on automatic travel time in Settings to use it here." }
+        guard let plan = draft.travel else { return "Works out when to leave. Only you see it." }
+        if draft.item.location.trimmingCharacters(in: .whitespaces).isEmpty { return "Add a location to this event to estimate travel." }
+        if plan == draft.originalTravel {
+            if store.noOrigin.contains(draft.item.travelKey) {
+                return switch plan.origin {
+                case .work: "Add a work address in Settings to plan travel from work."
+                case .custom: "Add a starting address to plan this trip."
+                default: "Add a home address in Settings to plan travel from home."
+                }
+            }
+            if let estimate = plan.estimate {
+                return "About \(CivilTime.duration(estimate.minutes)) \(plan.mode.phrase) · \(estimate.originLabel) · demo estimate"
+            }
+        }
+        return "Worked out when you save. Times are demo estimates until live maps arrive."
     }
 
     private static let alerts: [(Int?, String)] = [
@@ -228,4 +273,28 @@ extension View {
             }
         }
     }
+}
+
+extension TravelMode {
+    var label: String {
+        switch self {
+        case .driving: "Driving"
+        case .transit: "Public transport"
+        case .walking: "Walking"
+        case .cycling: "Cycling"
+        }
+    }
+
+    var phrase: String {
+        switch self {
+        case .driving: "driving"
+        case .transit: "by public transport"
+        case .walking: "on foot"
+        case .cycling: "by bike"
+        }
+    }
+}
+
+private extension TravelOrigin {
+    var isCustom: Bool { if case .custom = self { true } else { false } }
 }

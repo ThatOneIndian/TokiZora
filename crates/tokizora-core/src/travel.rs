@@ -186,6 +186,31 @@ pub struct TravelApplyResult {
     pub mutation: crate::commands::EngineMutationResult,
 }
 
+/// Outcome of `refresh_demo_travel`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DemoTravel {
+    /// Items with a plan whose starting place is unknown ("Add a home address").
+    pub no_origin: Vec<String>,
+    pub updated: bool,
+}
+
+/// Made-up but steady minutes between two places, the same as `mockTravelMinutes` in
+/// apps/web/src/travel/MockTravelProvider.ts: walking > transit > cycling > driving.
+pub fn demo_minutes(origin: &str, destination: &str, mode: TravelMode) -> u32 {
+    let pair = format!("{}|{}", origin.trim(), destination.trim());
+    let hash = pair.encode_utf16().fold(0x811c_9dc5_u32, |h, unit| (h ^ u32::from(unit)).wrapping_mul(0x0100_0193));
+    let distance = f64::from(1 + hash % 30);
+    let (base, per_unit) = match mode {
+        TravelMode::Driving => (3.0, 1.2),
+        TravelMode::Cycling => (3.0, 3.0),
+        TravelMode::Transit => (10.0, 3.5),
+        TravelMode::Walking => (8.0, 12.0),
+    };
+    let minutes = (base + per_unit * distance).round() as u32;
+    minutes.clamp(1, u32::from(MAX_TRAVEL_MINUTES))
+}
+
 /// Viewport the host last planned for; `ApplyTravelEstimates` re-derives fingerprints from it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TravelWindow {

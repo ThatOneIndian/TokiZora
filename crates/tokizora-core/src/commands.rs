@@ -88,6 +88,10 @@ pub enum Command {
         item_id: String,
         plan: Option<TravelPlan>,
     },
+    /// Runs several commands as one undoable step, named after the first that changes an item: all or none.
+    Batch {
+        commands: Vec<Command>,
+    },
 }
 
 /// Outbound sync action produced after the debounce grace window expires.

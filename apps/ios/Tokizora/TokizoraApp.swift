@@ -4,6 +4,7 @@ import SwiftUI
 struct TokizoraApp: App {
     @State private var store: CalendarStore
     @State private var alerts: Alerts
+    @State private var device = DeviceCalendars()
 
     init() {
         Self.useBrandFontInSystemControls()
@@ -37,6 +38,6 @@ struct TokizoraApp: App {
     }
 
     var body: some Scene {
-        WindowGroup { RootView().environment(store).environment(alerts) }
+        WindowGroup { RootView().environment(store).environment(alerts).environment(device) }
     }
 }

@@ -1,27 +1,27 @@
 import SwiftUI
 import TokizoraCoreKit
 
-/// Four weeks at a glance. Cells show real titles, never dots.
-struct WeeksView: View {
+/// One month at a glance, in whole weeks. Cells show real titles, never dots.
+struct MonthView: View {
     let openDay: (String) -> Void
 
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
-    @State private var start: String?
-
-    private let visible = 4
+    /// First day of the month on screen; `nil` follows today.
+    @State private var chosen: String?
+    @ScaledMetric(relativeTo: .caption2) private var line = 20
 
     var body: some View {
-        let first = start ?? CivilTime.weekStart(store.today)
-        let last = CivilTime.addDays(first, 27)
+        let month = chosen ?? CivilTime.month(store.today)
+        let (first, last) = CivilTime.monthGrid(month)
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Text(CivilTime.title(CivilTime.addDays(first, 7), "MMMM yyyy")).font(.editorial(.title)).foregroundStyle(theme.textPrimary)
-                    .lineLimit(1).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
+                Text(CivilTime.title(month, "MMMM yyyy")).font(.editorial(.title)).foregroundStyle(theme.textPrimary)
+                    .lineLimit(1).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader).accessibilityIdentifier("month-title")
                 Spacer(minLength: 4)
-                if start != nil { Button("Today") { start = nil }.font(.ui(15, .semibold)).frame(minWidth: 52, minHeight: 44) }
-                stepButton("chevron.left", "Earlier week", first, -7)
-                stepButton("chevron.right", "Later week", first, 7)
+                if chosen != nil { Button("Today") { chosen = nil }.font(.ui(15, .semibold)).frame(minWidth: 52, minHeight: 44) }
+                stepButton("chevron.left", "Previous month", month, -1)
+                stepButton("chevron.right", "Next month", month, 1)
             }
             .foregroundStyle(theme.goldText).padding(.horizontal, 16)
             HStack(spacing: 0) {
@@ -31,12 +31,13 @@ struct WeeksView: View {
                 }
             }
             .padding(.bottom, 6).accessibilityHidden(true)
-            if let range = store.range(from: first, to: last) {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(0..<4, id: \.self) { week in
-                            weekRow(Array(range.days.dropFirst(week * 7).prefix(7)))
-                        }
+            if let days = store.range(from: first, to: last)?.days {
+                let weeks = stride(from: 0, to: days.count, by: 7).map { Array(days[$0..<min($0 + 7, days.count)]) }
+                GeometryReader { geo in
+                    // The weeks share the screen; busy ones may need more, then the month scrolls.
+                    let height = max(geo.size.height / Double(max(weeks.count, 1)), 96)
+                    ScrollView {
+                        VStack(spacing: 0) { ForEach(weeks, id: \.first?.date) { weekRow($0, month: month, height: height) } }
                     }
                 }
             }
@@ -44,21 +45,24 @@ struct WeeksView: View {
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
-    private func stepButton(_ image: String, _ label: String, _ first: String, _ days: Int) -> some View {
-        Button { start = CivilTime.addDays(first, days) } label: { Image(systemName: image).frame(width: 44, height: 44) }.accessibilityLabel(label)
+    private func stepButton(_ image: String, _ label: String, _ month: String, _ delta: Int) -> some View {
+        Button { chosen = CivilTime.month(month, adding: delta) } label: { Image(systemName: image).frame(width: 44, height: 44) }.accessibilityLabel(label)
     }
 
-    private func weekRow(_ days: [ProjectedDay]) -> some View {
+    private func weekRow(_ days: [ProjectedDay], month: String, height: Double) -> some View {
         var seen = Set<String>()
         let ribbons = days.flatMap(\.contextRibbons).filter { seen.insert($0.id).inserted }
+        // What is left of the row after its ribbons, the day number and the "+2" line.
+        let room = height - 4 - Double(ribbons.count) * 20 - 26 - 16
         return VStack(spacing: 2) {
             ForEach(ribbons) { ribbon in
                 let covered = days.indices.filter { days[$0].contextRibbons.contains { $0.id == ribbon.id } }
                 ribbonBar(ribbon, from: covered.first ?? 0, to: covered.last ?? 0)
             }
-            HStack(alignment: .top, spacing: 0) { ForEach(days) { dayCell($0) } }
+            HStack(alignment: .top, spacing: 0) { ForEach(days) { dayCell($0, isOutside: $0.date.prefix(7) != month.prefix(7), visible: max(2, Int(room / line)), height: room + 42) } }
         }
         .padding(.top, 4)
+        .frame(minHeight: height, alignment: .top)
         .overlay(alignment: .top) { theme.border.frame(height: 1) }
     }
 
@@ -73,7 +77,7 @@ struct WeeksView: View {
         .frame(height: 18).accessibilityHidden(true)
     }
 
-    private func dayCell(_ day: ProjectedDay) -> some View {
+    private func dayCell(_ day: ProjectedDay, isOutside: Bool, visible: Int, height: Double) -> some View {
         let entries = day.allDayItems.map { (id: $0.id, title: $0.shownTitle, color: theme.accent(for: $0)) }
             + day.timedItems.map { (id: $0.occurrenceId, title: $0.busyOnly ? "Busy" : $0.item.shownTitle, color: theme.accent(for: $0)) }
         let isToday = day.date == store.today
@@ -98,7 +102,7 @@ struct WeeksView: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 1.5)
-            .frame(maxWidth: .infinity, minHeight: 130, alignment: .top).contentShape(.rect)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .top).contentShape(.rect).opacity(isOutside ? 0.45 : 1)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(CivilTime.title(day.date, "EEEE, MMMM d")), \(spoken.isEmpty ? "nothing planned" : spoken.joined(separator: ", "))")

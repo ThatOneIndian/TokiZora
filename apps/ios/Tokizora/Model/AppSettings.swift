@@ -25,6 +25,9 @@ final class AppSettings {
     var alertsOn: Bool { didSet { defaults.set(alertsOn, forKey: "alertsOn") } }
     /// Minutes before prep and travel begin.
     var alertLead: Int { didSet { defaults.set(alertLead, forKey: "alertLead") } }
+    /// Events of the iPhone's own calendar. Off until asked for.
+    var deviceCalendarsOn: Bool { didSet { defaults.set(deviceCalendarsOn, forKey: "deviceCalendarsOn") } }
+    var hiddenDeviceCalendars: Set<String> { didSet { defaults.set(hiddenDeviceCalendars.sorted(), forKey: "hiddenDeviceCalendars") } }
     private(set) var deviceZone = TimeZone.current
 
     private let defaults: UserDefaults
@@ -37,6 +40,8 @@ final class AppSettings {
         companionZone = defaults.string(forKey: "companionZone")
         alertsOn = defaults.bool(forKey: "alertsOn")
         alertLead = defaults.object(forKey: "alertLead") as? Int ?? 5
+        deviceCalendarsOn = defaults.bool(forKey: "deviceCalendarsOn")
+        hiddenDeviceCalendars = Set(defaults.stringArray(forKey: "hiddenDeviceCalendars") ?? [])
     }
 
     var viewZone: TimeZone { fixedZone.flatMap(TimeZone.init(identifier:)) ?? deviceZone }

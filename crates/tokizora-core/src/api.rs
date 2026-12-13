@@ -12,7 +12,7 @@ use crate::engine::{ProjectionOptions, TokizoraEngine};
 use crate::find_time::FindTimeOptions;
 use crate::ics::ImportIcsOptions;
 use crate::ics_export::ExportIcsOptions;
-use crate::model::{CoreError, QuietHoursConfig, TimeMode};
+use crate::model::{CalendarItem, CoreError, Layer, QuietHoursConfig, TimeMode};
 use crate::nlp::parse_quick_add;
 use crate::series::adjust_time;
 use crate::travel::TravelEstimate;
@@ -102,7 +102,7 @@ pub enum EngineRequest {
     },
     /// A fresh copy to change and save as a new item (see [`TokizoraEngine::duplicate`]). Changes nothing.
     DuplicateItem {
-        item: Box<crate::model::CalendarItem>,
+        item: Box<CalendarItem>,
         new_id: String,
     },
     ImportIcs {
@@ -137,6 +137,17 @@ pub enum EngineRequest {
         estimates: Vec<TravelEstimate>,
         #[serde(default)]
         record_history: bool,
+    },
+    /// Plans and answers with demo minutes (see [`TokizoraEngine::refresh_demo_travel`]).
+    RefreshDemoTravel {
+        start_date: String,
+        end_date: String,
+        view_tz: String,
+    },
+    /// The device's own calendars, to show but not keep (see [`TokizoraEngine::set_device_calendars`]).
+    SetDeviceCalendars {
+        calendars: Vec<Layer>,
+        events: Vec<CalendarItem>,
     },
 }
 
@@ -244,6 +255,12 @@ impl TokizoraEngine {
                 estimates,
                 record_history,
             } => to_value(&self.apply_travel_estimates(estimates, record_history, now_ms)?),
+            EngineRequest::RefreshDemoTravel { start_date, end_date, view_tz } => {
+                to_value(&self.refresh_demo_travel(&start_date, &end_date, &view_tz, now_ms)?)
+            }
+            EngineRequest::SetDeviceCalendars { calendars, events } => {
+                to_value(&self.set_device_calendars(calendars, events)?)
+            }
         }
     }
 

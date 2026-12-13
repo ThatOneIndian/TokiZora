@@ -29,6 +29,9 @@ struct Theme: Equatable {
         teal: Color(hex: 0x1E8F85), tealText: Color(hex: 0x116A64), rose: Color(hex: 0xC7537F), roseText: Color(hex: 0xA33A64),
         coral: Color(hex: 0xD94B54), coralText: Color(hex: 0xAE2F38))
 
+    /// `name` is the setting's: yozora, asazora or system.
+    static func named(_ name: String, isNight: Bool) -> Theme { name == "asazora" || (name == "system" && !isNight) ? .asazora : .yozora }
+
     func with(layerColors: [String: String]) -> Theme {
         var copy = self
         copy.layerColors = layerColors

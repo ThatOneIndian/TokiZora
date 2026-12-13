@@ -52,12 +52,13 @@ struct SettingsView: View {
                             LabeledContent("Second", value: settings.companion.map(AppSettings.cityName) ?? "None")
                         }
                     } header: { FormNote("Time zones") } footer: { FormNote("The second zone’s start time appears on each fixed event.") }
+                    TravelSettingsSection()
                     Section {
                         Toggle("Fold quiet hours", isOn: $settings.quietHoursCollapsed).tint(theme.gold)
                     } footer: { FormNote("Shows 00:00–06:00 as one slim line.") }
                     Section {
                         NavigationLink("Calendars and files") { CalendarsView() }.accessibilityIdentifier("calendars")
-                    } footer: { FormNote("Make calendars, choose which show, and import or export .ics files.") }
+                    } footer: { FormNote("Make calendars, show the ones on your iPhone, and import or export .ics files.") }
                     Section {
                         LabeledContent("Calendar", value: "On this iPhone only")
                         LabeledContent("Engine", value: coreVersion())
@@ -70,6 +71,59 @@ struct SettingsView: View {
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
         }
         .onChange(of: settings.viewZone) { store.refreshToday() }
+    }
+}
+
+private struct TravelSettingsSection: View {
+    @Environment(CalendarStore.self) private var store
+    @Environment(\.theme) private var theme
+    @State private var home = ""
+    @State private var work = ""
+    @FocusState private var focus: Field?
+    private enum Field { case home, work }
+
+    var body: some View {
+        let settings = store.travel.settings
+        Section {
+            Toggle("Automatic travel time", isOn: Binding(get: { settings.enabled }, set: { isOn in update { $0.enabled = isOn } })).tint(theme.gold)
+                .accessibilityIdentifier("travel-toggle")
+            if settings.enabled {
+                Picker("Travel by", selection: Binding(get: { settings.defaultMode }, set: { mode in update { $0.defaultMode = mode } })) {
+                    ForEach(TravelMode.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                address("Home", $home, .home).accessibilityIdentifier("travel-home")
+                address("Work", $work, .work)
+            }
+        } footer: {
+            FormNote("Choose it on each event to get the time it takes to get there. Times are demo estimates until live maps arrive; addresses stay on this iPhone.")
+        }
+        .textContentType(.fullStreetAddress).submitLabel(.done)
+        .onAppear { (home, work) = (settings.homeAddress ?? "", settings.workAddress ?? "") }
+        .onChange(of: focus) { old, _ in if old != nil { saveAddresses() } }
+        .onSubmit(saveAddresses)
+        .onDisappear(perform: saveAddresses)
+    }
+
+    private func address(_ name: String, _ text: Binding<String>, _ field: Field) -> some View {
+        LabeledContent(name) {
+            TextField("Address", text: text).multilineTextAlignment(.trailing).focused($focus, equals: field)
+        }
+    }
+
+    private func saveAddresses() {
+        update { next in
+            func clean(_ text: String) -> String? {
+                let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                return text.isEmpty ? nil : text
+            }
+            (next.homeAddress, next.workAddress) = (clean(home), clean(work))
+        }
+    }
+
+    private func update(_ body: (inout TravelSettings) -> Void) {
+        var next = store.travel.settings
+        body(&next)
+        store.setTravel(next)
     }
 }
 

@@ -35,6 +35,17 @@ enum CivilTime {
         return addDays(day, -((calendar(utc).component(.weekday, from: date) + 5) % 7))
     }
 
+    /// First day of the month `delta` months after the one containing `day`.
+    static func month(_ day: String, adding delta: Int = 0) -> String {
+        guard let date = parseDay(String(day.prefix(7)) + "-01"), let moved = calendar(utc).date(byAdding: .month, value: delta, to: date) else { return day }
+        return self.day(moved, in: utc)
+    }
+
+    /// First and last day of the whole weeks that show a month.
+    static func monthGrid(_ month: String) -> (first: String, last: String) {
+        (weekStart(month), addDays(weekStart(addDays(self.month(month, adding: 1), -1)), 6))
+    }
+
     static func minuteOfDay(_ date: Date, in tz: TimeZone) -> Int {
         let parts = calendar(tz).dateComponents([.hour, .minute], from: date)
         return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)

@@ -1,11 +1,13 @@
+import EventKit
 import SwiftUI
 import TokizoraCoreKit
 
 struct RootView: View {
-    enum Tab: Hashable { case day, weeks, todo, settings }
+    enum Tab: Hashable { case day, month, todo, settings }
 
     @Environment(CalendarStore.self) private var store
     @Environment(Alerts.self) private var alerts
+    @Environment(DeviceCalendars.self) private var device
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab = Tab.day
@@ -16,8 +18,13 @@ struct RootView: View {
     @State private var found: ItemDraft?
     @State private var offered: URL?
     @State private var trip: OpenTrip?
+    @State private var deviceEvent: OpenDeviceEvent?
 
     private struct OpenTrip: Identifiable { let id: String }
+    private struct OpenDeviceEvent: Identifiable {
+        let id: String
+        let event: EKEvent
+    }
 
     private var theme: Theme {
         let base: Theme = switch store.settings.appearance {
@@ -30,15 +37,15 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            page { DayView(openDraft: { draft = $0 }, openTrip: { trip = OpenTrip(id: $0) }, openSearch: { searchOpen = true }, openFindTime: { findTimeOpen = true }) }
+            page { DayView(openDraft: edit, openTrip: { trip = OpenTrip(id: $0) }, openSearch: { searchOpen = true }, openFindTime: { findTimeOpen = true }) }
                 .tabItem { Label("Day", systemImage: "calendar.day.timeline.left") }.tag(Tab.day)
             page {
-                WeeksView { day in
+                MonthView { day in
                     store.selectedDay = day
                     tab = .day
                 }
             }
-            .tabItem { Label("4 Weeks", systemImage: "calendar") }.tag(Tab.weeks)
+            .tabItem { Label("Month", systemImage: "calendar") }.tag(Tab.month)
             page { TodoView(openDraft: { draft = $0 }) }
                 .tabItem { Label("To do", systemImage: "checklist") }.tag(Tab.todo)
             SettingsView()
@@ -46,14 +53,14 @@ struct RootView: View {
         }
         .tint(theme.goldText)
         .sheet(isPresented: $quickAddOpen) { QuickAddSheet().themed(theme) }
-        .sheet(isPresented: $searchOpen, onDismiss: { (draft, found) = (found, nil) }) {
+        .sheet(isPresented: $searchOpen, onDismiss: openFound) {
             SearchView { hit in
                 if let day = hit.date { store.selectedDay = day }
                 found = store.draft(hit.item)
             }
             .themed(theme)
         }
-        .sheet(isPresented: $findTimeOpen, onDismiss: { (draft, found) = (found, nil) }) {
+        .sheet(isPresented: $findTimeOpen, onDismiss: openFound) {
             FindTimeView { time, options in
                 store.selectedDay = time.date
                 var item = CalendarItem(id: Engine.newId())
@@ -70,6 +77,10 @@ struct RootView: View {
             }
             .themed(theme)
         }
+        .sheet(item: $deviceEvent) { open in
+            DeviceEventView(event: open.event) { deviceEvent = nil }.ignoresSafeArea().tint(theme.goldText)
+        }
+        .task(id: deviceTrigger) { await device.sync(store) }
         .sheet(item: $draft) { EditorView(draft: $0).themed(theme) }
         .environment(\.theme, theme)
         .onOpenURL { open($0) }
@@ -92,6 +103,35 @@ struct RootView: View {
                      zone: settings.viewZone.identifier, followsPhone: settings.fixedZone == nil, isActive: scenePhase == .active)
     }
 
+    private struct DeviceTrigger: Equatable {
+        var isOn: Bool
+        var hidden: Set<String>
+        var changes: Int
+        var isActive: Bool
+        var zone: String
+        var today: String
+    }
+
+    /// Read again when anything that decides what is shown changes, and when coming back to the app.
+    private var deviceTrigger: DeviceTrigger {
+        let settings = store.settings
+        return .init(isOn: settings.deviceCalendarsOn, hidden: settings.hiddenDeviceCalendars, changes: device.changes,
+                     isActive: scenePhase == .active, zone: settings.deviceZone.identifier, today: store.today)
+    }
+
+    private func openFound() {
+        guard let next = found else { return }
+        found = nil
+        edit(next)
+    }
+
+    /// The form, or Apple's own page for an event that lives in the phone's calendar.
+    private func edit(_ next: ItemDraft?) {
+        guard let next, next.item.isFromDevice else { return draft = next }
+        deviceEvent = device.event(next.item.id).map { OpenDeviceEvent(id: next.item.id, event: $0) }
+        if deviceEvent == nil { store.toast = .init(text: "That event is no longer in your iPhone’s calendar.", isError: true) }
+    }
+
     private func showOpenedAlert() {
         guard let opened = alerts.opened else { return }
         alerts.opened = nil
@@ -104,6 +144,9 @@ struct RootView: View {
             offered = url
         } else if url == WidgetLink.add {
             if !isBusy { quickAddOpen = true }
+        } else if let day = WidgetLink.day(from: url) {
+            store.selectedDay = day
+            tab = .day
         } else if let event = WidgetLink.event(from: url) {
             show(event.id, near: event.start)
         }
@@ -114,11 +157,11 @@ struct RootView: View {
         let event = store.occurrence(occurrenceId, near: start)
         store.selectedDay = event?.date ?? CivilTime.day(start, in: store.settings.viewZone)
         tab = .day
-        if let event, !isBusy { draft = store.draft(event.item) }
+        if let event, !isBusy { edit(store.draft(event.item)) }
     }
 
     /// Never replace something being written.
-    private var isBusy: Bool { draft != nil || trip != nil || quickAddOpen || searchOpen || findTimeOpen }
+    private var isBusy: Bool { draft != nil || trip != nil || deviceEvent != nil || quickAddOpen || searchOpen || findTimeOpen }
 
     private func refresh() {
         store.settings.refreshDeviceZone()

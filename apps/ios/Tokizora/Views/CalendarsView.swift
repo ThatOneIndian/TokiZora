@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 /// The calendars on this phone: show, export or remove one, and bring one in from a file.
 struct CalendarsView: View {
     @Environment(CalendarStore.self) private var store
+    @Environment(DeviceCalendars.self) private var device
+    @Environment(\.openURL) private var openURL
     @Environment(\.theme) private var theme
     @State private var importing = false
     @State private var sharing: SharedFile?
@@ -41,6 +43,7 @@ struct CalendarsView: View {
                         }
                     }
                 } footer: { FormNote(store.calendars.isEmpty ? "Your calendar appears here once it has something in it." : "Turned-off calendars stay here but don’t show in your days.") }
+                deviceSection
                 Section {
                     Button("New calendar") { editing = Editing() }.accessibilityIdentifier("new-calendar")
                     Button("Import .ics file") { importing = true }.accessibilityIdentifier("import-ics")
@@ -65,6 +68,37 @@ struct CalendarsView: View {
                             titleVisibility: .visible, presenting: removing) { layer in
             Button("Remove", role: .destructive) { store.removeCalendar(layer) }
         } message: { _ in Text("Everything in it goes too. You can undo this right after.") }
+    }
+
+    private var deviceSection: some View {
+        let settings = store.settings
+        return Section {
+            Toggle("Show my iPhone’s calendars", isOn: Binding(get: { settings.deviceCalendarsOn && !device.isBlocked }, set: { isOn in
+                Task { settings.deviceCalendarsOn = isOn ? await device.requestAccess() : false }
+            }))
+            .tint(theme.gold).disabled(device.isBlocked).accessibilityIdentifier("device-calendars")
+            if device.isBlocked {
+                Button("Allow in iPhone Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }.foregroundStyle(theme.goldText)
+            } else if settings.deviceCalendarsOn {
+                ForEach(device.calendars) { calendar in
+                    Toggle(isOn: Binding(get: { !settings.hiddenDeviceCalendars.contains(calendar.id) }, set: {
+                        if $0 { settings.hiddenDeviceCalendars.remove(calendar.id) } else { settings.hiddenDeviceCalendars.insert(calendar.id) }
+                    })) {
+                        HStack(spacing: 12) {
+                            Circle().fill(calendar.colorHex.map(theme.accent(hex:)) ?? theme.gold).frame(width: 12, height: 12)
+                            VStack(alignment: .leading) {
+                                Text(calendar.name)
+                                Text(calendar.account).font(.ui(13)).foregroundStyle(theme.textSecondary)
+                            }
+                        }
+                    }
+                    .tint(theme.gold)
+                }
+            }
+        } header: { FormNote("On this iPhone") } footer: {
+            if device.isBlocked { FormNote("Tokizora isn’t allowed to read your calendars.", isError: true) }
+            else { FormNote("Everything in your iPhone’s Calendar app, Google and iCloud included, from a year ago to two years ahead. Tokizora only shows these; tap one to open it.") }
+        }
     }
 
     private func share(calendar: String? = nil) { sharing = store.exportFile(calendar: calendar).map(SharedFile.init) }
