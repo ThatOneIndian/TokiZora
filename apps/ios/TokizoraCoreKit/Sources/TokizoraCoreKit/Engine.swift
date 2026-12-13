@@ -79,6 +79,10 @@ public final class Engine {
     }
 
     public func layers() throws -> [Layer] { try call(Request(method: "listLayers")) }
+    /// The colour of each calendar that has one.
+    public func layerColors() -> [String: String] {
+        Dictionary(((try? layers()) ?? []).compactMap { layer in layer.color.map { (layer.id, $0) } }, uniquingKeysWith: { $1 })
+    }
 
     public func snapshot() throws -> String { try raw(Request(method: "exportSnapshot")) }
 
@@ -90,6 +94,9 @@ public final class Engine {
     public func subscribe(_ layerId: String, _ subscription: LayerSubscription) throws -> MutationResult {
         try apply(Command(kind: "setLayerSubscription", layerId: layerId, subscription: subscription))
     }
+
+    /// Adds a calendar or changes its name and colour. Only for calendars that aren't shared: `Layer` keeps just a part of `sharing`.
+    public func saveLayer(_ layer: Layer) throws -> MutationResult { try apply(Command(kind: "upsertLayer", layer: layer)) }
 
     /// Removes a calendar and everything in it.
     public func removeLayer(_ id: String) throws -> MutationResult { try apply(Command(kind: "deleteLayer", layerId: id, cascade: true)) }
@@ -167,6 +174,7 @@ public final class Engine {
         var newId: String?
         var originalStart: String?
         var viewTz: String?
+        var layer: Layer?
         var layerId: String?
         var subscription: LayerSubscription?
         var cascade: Bool?

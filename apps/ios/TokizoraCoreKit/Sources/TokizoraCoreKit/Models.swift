@@ -248,6 +248,13 @@ public struct Layer: Codable, Equatable, Identifiable, Sendable {
     public var sharing: Sharing?
     public var subscription: LayerSubscription
 
+    public init(id: String, name: String, colorHex: String? = nil) {
+        (self.id, self.name, self.colorHex) = (id, name, colorHex)
+        subscription = LayerSubscription(showOnHome: true, colorOverride: nil, muted: false)
+    }
+
+    public var color: String? { subscription.colorOverride ?? colorHex }
+    public var isWritable: Bool { sharing.map { ["owner", "editor"].contains($0.myRole) } ?? true }
     /// Holds everything made on this phone, so it can't be removed.
     public var isMain: Bool { sharing == nil && ["local", "tokizora-local"].contains(id) }
     public var displayName: String { isMain && ["", "Local", id].contains(name) ? "Personal" : name }

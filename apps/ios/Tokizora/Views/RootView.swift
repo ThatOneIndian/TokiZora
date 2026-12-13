@@ -20,11 +20,12 @@ struct RootView: View {
     private struct OpenTrip: Identifiable { let id: String }
 
     private var theme: Theme {
-        switch store.settings.appearance {
+        let base: Theme = switch store.settings.appearance {
         case .yozora: .yozora
         case .asazora: .asazora
         case .system: systemScheme == .dark ? .yozora : .asazora
         }
+        return base.with(layerColors: store.layerColors)
     }
 
     var body: some View {

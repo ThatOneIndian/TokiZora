@@ -26,6 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -40,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.hoshizora.tokizora.core.IcsExport
+import app.hoshizora.tokizora.core.Layer
 import app.hoshizora.tokizora.model.CalendarStore
 import java.io.File
 import java.io.IOException
@@ -52,6 +56,8 @@ private const val MAX_IMPORT_BYTES = 25 * 1024 * 1024
 fun CalendarsScreen(store: CalendarStore, back: () -> Unit) {
     val theme = LocalTheme.current
     val context = LocalContext.current
+    /** The calendar in the form ("" for a new one). */
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     /** The calendar being saved ("" for all): Android answers after this screen may have been rebuilt. */
     var saving by rememberSaveable { mutableStateOf("") }
@@ -72,12 +78,15 @@ fun CalendarsScreen(store: CalendarStore, back: () -> Unit) {
                 val layer = row.layer
                 Card {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val color = (layer.subscription.colorOverride ?: layer.colorHex)?.let(theme::accent) ?: theme.gold
+                        val color = layer.color?.let(theme::accent) ?: theme.gold
                         Box(Modifier.padding(end = 12.dp).size(12.dp).background(color, CircleShape))
                         Box(Modifier.weight(1f)) { Switching(layer.displayName, layer.subscription.showOnHome) { store.setShown(layer, it) } }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { Note("${row.count} ${if (row.count == 1) "item" else "items"}") }
+                        if (layer.sharing == null) {
+                            TextButton({ editing = layer.id }, Modifier.semantics { contentDescription = "Edit ${layer.displayName}" }) { Text("Edit", style = ui(15, 500, theme.goldText)) }
+                        }
                         if (row.count > 0) {
                             TextButton({ export(layer.id) }, Modifier.semantics { contentDescription = "Export ${layer.displayName}" }) { Text("Export", style = ui(15, 500, theme.goldText)) }
                         }
@@ -89,6 +98,7 @@ fun CalendarsScreen(store: CalendarStore, back: () -> Unit) {
             }
             Note(if (rows.isEmpty()) "Your calendar appears here once it has something in it." else "Turned-off calendars stay here but don’t show in your days.")
             Card {
+                TextButton({ editing = "" }, Modifier.testTag("new-calendar"), contentPadding = PaddingValues()) { Text("New calendar", style = ui(16, 500, theme.goldText)) }
                 // Some file apps label .ics files as something else, so any file can be chosen; the engine says if it isn't one.
                 TextButton({ open.launch(arrayOf(MIME, "*/*")) }, Modifier.testTag("import-ics"), contentPadding = PaddingValues()) {
                     Text("Import .ics file", style = ui(16, 500, theme.goldText))
@@ -100,6 +110,7 @@ fun CalendarsScreen(store: CalendarStore, back: () -> Unit) {
             }
         }
     }
+    editing?.let { id -> CalendarForm(store.calendars.firstOrNull { it.layer.id == id }?.layer, store) { editing = null } }
     val layer = removing?.let { id -> store.calendars.firstOrNull { it.layer.id == id }?.layer } ?: return
     AlertDialog(
         { removing = null }, containerColor = theme.elevated,
@@ -107,6 +118,33 @@ fun CalendarsScreen(store: CalendarStore, back: () -> Unit) {
         text = { Text("Everything in it goes too. You can undo this right after.", style = ui(15)) },
         confirmButton = { TextButton({ removing = null; store.removeCalendar(layer) }) { Text("Remove", color = theme.coralText) } },
         dismissButton = { TextButton({ removing = null }) { Text("Keep") } },
+    )
+}
+
+/** Makes a calendar, or changes the name and color of one. */
+@Composable
+private fun CalendarForm(layer: Layer?, store: CalendarStore, close: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf(layer?.displayName.orEmpty()) }
+    // A new one gets the first color that no other calendar has.
+    var color by rememberSaveable { mutableStateOf(if (layer == null) COLORS.map { it.first }.firstOrNull { it !in store.layerColors.values } else layer.color) }
+    val problem = store.nameProblem(name, layer)
+    val nameFocus = remember { FocusRequester() }
+    AlertDialog(
+        close, containerColor = LocalTheme.current.elevated,
+        title = { Text(if (layer == null) "New calendar" else "Edit calendar", style = ui(20, 600)) },
+        text = {
+            Column {
+                Field(name, "Name, such as Japan Trip", Modifier.focusRequester(nameFocus).testTag("calendar-name"), size = 18) { name = it }
+                LaunchedEffect(Unit) { if (layer == null) nameFocus.requestFocus() }
+                val custom = color?.takeIf { hex -> COLORS.none { it.first == hex } }?.let { listOf(it to "Custom") }.orEmpty()
+                Choice("Color", listOf(null to "None") + COLORS + custom, color) { color = it }
+                Note(problem ?: "Everything in it gets this color. Floating times stay teal.", isError = problem != null)
+            }
+        },
+        confirmButton = {
+            TextButton({ if (store.saveCalendar(layer, name, color)) close() }, Modifier.testTag("calendar-save"), enabled = problem == null && name.isNotBlank()) { Text("Save") }
+        },
+        dismissButton = { TextButton(close) { Text("Cancel") } },
     )
 }
 

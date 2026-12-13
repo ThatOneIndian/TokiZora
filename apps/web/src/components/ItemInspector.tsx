@@ -135,6 +135,8 @@ export function ItemInspector({
 
   const draftLayer = layers.find((l) => l.id === draft?.calendarId);
   const readOnly = !isNew && !!draftLayer && isLayerReadOnly(draftLayer);
+  // The changed days of a series would stay behind in the old calendar.
+  const canChangeCalendar = isNew || (!!draft && !draft.rrule && !draft.recurrenceMasterId);
   const draftIsSeriesMaster = !!draft && isRecurringFixedUtcMaster(draft);
   const tzAppliesToSeries =
     !draftIsSeriesMaster &&
@@ -497,7 +499,7 @@ export function ItemInspector({
                 >
                   CALENDAR
                 </Text>
-                {isNew ? (
+                {canChangeCalendar ? (
                   <View style={styles.segmentRow}>
                     {calendarChoices(layers).map((l) => (
                       <ChipButton
@@ -506,7 +508,7 @@ export function ItemInspector({
                         label={layerDisplayName(l)}
                         tone="neutral"
                         active={draft.calendarId === l.id}
-                        accessibilityLabel={`Add to calendar ${layerDisplayName(l)}`}
+                        accessibilityLabel={`${isNew ? 'Add' : 'Move'} to calendar ${layerDisplayName(l)}`}
                         onPress={() =>
                           setDraft((prev) =>
                             prev ? { ...prev, calendarId: l.id } : prev,

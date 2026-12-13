@@ -143,6 +143,31 @@ class StoreTest {
     }
 
     @Test
+    fun calendarsCanBeMadeRenamedAndFilled() {
+        val store = store()
+        assertTrue(store.saveCalendar(null, " Japan Trip ", "#E684A7"))
+        val trip = store.calendars.first { it.layer.name == "Japan Trip" }.layer
+        assertTrue(store.nameProblem("japan trip", null) != null)
+        assertEquals(null, store.nameProblem("Japan Trip", trip))
+
+        assertTrue(store.save(task("Pack")))
+        val item = store.search("Pack").first().item
+        val draft = store.draft(item)
+        assertEquals(listOf("Personal", "Japan Trip"), store.choices(draft).map { it.displayName })
+        assertTrue(store.save(draft.copy(item = draft.item.copy(calendarId = trip.id)).build()))
+        assertEquals(1, store.calendars.first { it.layer.id == trip.id }.count)
+
+        assertTrue(store.saveCalendar(trip, "Kyoto", null))
+        assertEquals(emptyMap<String, String>(), store.layerColors)
+        store.undo()
+        assertEquals(mapOf(trip.id to "#E684A7"), store.layerColors)
+
+        val series = CalendarItem("s", title = "Tea", timeMode = TimeMode.AllDay("2026-12-07", "2026-12-07"), rrule = "FREQ=DAILY")
+        assertTrue(store.save(series))
+        assertEquals(emptyList<Any>(), store.choices(store.draft(series)))
+    }
+
+    @Test
     fun openTimesMissWhatIsOnTheCalendar() {
         val store = store()
         store.settings.fixedZone = "UTC"

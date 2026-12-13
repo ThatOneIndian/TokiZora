@@ -42,6 +42,8 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
         private set
 
     /** Read by every query so screens refresh after a change. */
+    var layerColors by mutableStateOf(emptyMap<String, String>())
+        private set
     var revision by mutableIntStateOf(0)
         private set
 
@@ -69,6 +71,7 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
             }
             isReady = true
             revision++
+            layerColors = engine.layerColors()
         } catch (_: IOException) {
             toast = Toast("Your calendar can’t be opened right now. Close Tokizora and try again.", isError = true)
         }
@@ -132,6 +135,35 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
         val counts = query { engine.items() }.orEmpty().filter { it.recurrenceMasterId == null }.groupingBy { it.calendarId }.eachCount()
         return query { engine.layers() }.orEmpty().map { CalendarRow(it, counts[it.id] ?: 0) }
             .sortedWith(compareBy({ !it.layer.isMain }, { it.layer.displayName }))
+    }
+
+    /** The calendars an item can go in: hidden ones only when it is already there. Empty when it can't be moved. */
+    fun choices(draft: ItemDraft): List<Layer> {
+        // The changed days of a series would stay behind.
+        if (!draft.isNew && (draft.original.rrule != null || draft.isOccurrence)) return emptyList()
+        val current = draft.item.calendarId
+        val all = query { engine.layers() }.orEmpty()
+        val main = if (all.none { it.isMain }) listOf(Layer("local", "Local")) else emptyList()
+        val layers = main + all.filter { it.isWritable && (it.subscription.showOnHome || it.id == current) }
+        if (layers.size < 2 || layers.none { it.id == current }) return emptyList()
+        return layers.sortedWith(compareBy({ !it.isMain }, { it.displayName }))
+    }
+
+    fun nameProblem(name: String, layer: Layer?): String? = when {
+        name.trim().length > 60 -> "Keep the name under 60 characters."
+        query { engine.layers() }.orEmpty().any { it.id != layer?.id && it.displayName.equals(name.trim(), ignoreCase = true) } -> "You already have a calendar with that name."
+        else -> null
+    }
+
+    /** Adds a calendar, or renames and recolours [layer]. */
+    fun saveCalendar(layer: Layer?, name: String, color: String?): Boolean {
+        val old = layer ?: Layer(Engine.newId("calendar"), name.trim())
+        return change {
+            it.saveLayer(old.copy(
+                name = if (name.trim() == old.displayName) old.name else name.trim(),
+                colorHex = color, subscription = old.subscription.copy(colorOverride = null),
+            ))
+        }
     }
 
     /** An `.ics` file to hand to another app: one item, one calendar, or everything. */
@@ -202,6 +234,7 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
             canUndo = result.canUndo
             canRedo = result.canRedo
             revision++
+            layerColors = engine.layerColors()
             toast = Toast(result.undoLabel, then.takeIf { result.affectedIds.isNotEmpty() })
         } catch (e: EngineException) {
             toast = Toast(message(e), isError = true)

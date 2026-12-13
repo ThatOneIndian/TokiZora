@@ -184,10 +184,13 @@ data class Layer(
     val name: String,
     val colorHex: String? = null,
     val sharing: Sharing? = null,
-    val subscription: LayerSubscription,
+    val subscription: LayerSubscription = LayerSubscription(showOnHome = true, muted = false),
 ) {
     @Serializable
     data class Sharing(val myRole: String)
+
+    val color get() = subscription.colorOverride ?: colorHex
+    val isWritable get() = sharing == null || sharing.myRole in setOf("owner", "editor")
 
     /** Holds everything made on this phone, so it can't be removed. */
     val isMain get() = sharing == null && id in setOf("local", "tokizora-local")

@@ -30,9 +30,9 @@
 
 **Agenda widget** (`model/AgendaWidget.kt`): what is left of today, then tomorrow, with titles and times; each line opens its event and + opens Quick Add. Settings has a row that places it. It is plain `RemoteViews`, not Glance, to avoid another dependency. It is redrawn after every change, when the app is left, when the next event ends, at midnight and hourly. It follows the app's theme, but home screens ignore an app's own fonts.
 
-**Calendars and files** (`ui/CalendarsScreen.kt`, in Settings): import and export `.ics` files and choose which calendars show. A file from another app is offered, never added without a yes. **Find a time** (`ui/FindTimeScreen.kt`) is in the ⋮ menu; a **trip** opens as a plan by day (`ui/TripScreen.kt`). The rules for all three are in the core.
+**Calendars and files** (`ui/CalendarsScreen.kt`, in Settings): make, rename and color calendars, choose which show, and import and export `.ics` files. An item's calendar is chosen in its form; repeating items stay where they were made. A file from another app is offered, never added without a yes. **Find a time** (`ui/FindTimeScreen.kt`) is in the ⋮ menu; a **trip** opens as a plan by day (`ui/TripScreen.kt`). The rules for all three are in the core.
 
-**Not in this version:** a month widget, CalendarContract, creating or sharing calendars, auto travel, a tablet layout, sync, release signing.
+**Not in this version:** a month widget, CalendarContract, sharing calendars, auto travel, a tablet layout, sync, release signing.
 
 ### Build and test
 

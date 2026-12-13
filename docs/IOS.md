@@ -28,11 +28,11 @@
 
 **Running late on an alert:** press and hold an alert for "Running 15 min late" and "Running 30 min late". They move that event and everything after it that day, with the phone unlocked but the app closed, and a banner says how many moved.
 
-**Calendars and files** (`Views/CalendarsView.swift`, in Settings): import and export `.ics` files and choose which calendars show. A file opened from another app is offered, never added without a yes. **Find a time** (`FindTimeView.swift`) is in the ⋯ menu; a **trip** opens as a plan by day (`TripView.swift`). The rules for all three are in the core.
+**Calendars and files** (`Views/CalendarsView.swift`, in Settings): make, rename and color calendars, choose which show, and import and export `.ics` files. An item's calendar is chosen in its form; repeating items stay where they were made. A file opened from another app is offered, never added without a yes. **Find a time** (`FindTimeView.swift`) is in the ⋯ menu; a **trip** opens as a plan by day (`TripView.swift`). The rules for all three are in the core.
 
 **Agenda widget** (small, medium, large, lock screen): what is left of today, then tomorrow; same rules as Android's. The calendar file stays in the app's own storage. After every change the app writes a copy with the theme and time zone to the App Group `group.app.hoshizora.tokizora` (`Shared/WidgetData.swift`), which the widget only reads. It redraws after a change, when something ends and at midnight, without the app being opened. The App Group must be registered to the developer account before a release.
 
-**Not in this version:** a month widget, EventKit, creating or sharing calendars, auto travel, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
+**Not in this version:** a month widget, EventKit, sharing calendars, auto travel, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test
 

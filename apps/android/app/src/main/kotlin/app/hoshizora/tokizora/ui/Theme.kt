@@ -35,6 +35,8 @@ data class Theme(
     val teal: Color, val tealText: Color,
     val rose: Color,
     val coral: Color, val coralText: Color,
+    /** Colours of the calendars that have one, by calendar id. */
+    val layerColors: Map<String, String> = emptyMap(),
 ) {
     /** Text and icons on a gold button. */
     val onGold get() = if (isDark) sky else Color.White
@@ -59,6 +61,7 @@ data class Theme(
 
     fun accent(item: CalendarItem): Color = when {
         item.timeMode is TimeMode.FloatingLocal -> teal
+        item.calendarId in layerColors -> accent(layerColors.getValue(item.calendarId))
         item.colorHex != null -> accent(item.colorHex)
         item.kind == ItemKind.Event -> blue
         else -> gold

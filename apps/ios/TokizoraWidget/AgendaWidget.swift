@@ -19,6 +19,7 @@ struct Entry: TimelineEntry {
     var agenda: Agenda?
     var appearance = "yozora"
     var zone = TimeZone.current
+    var layerColors: [String: String] = [:]
 }
 
 struct Provider: TimelineProvider {
@@ -40,7 +41,7 @@ struct Provider: TimelineProvider {
         func entry(at date: Date) -> Entry? {
             let today = CivilTime.day(date, in: zone)
             guard let days = try? engine.range(today, CivilTime.addDays(today, 1), tz: zone.identifier).days else { return nil }
-            return Entry(date: date, agenda: Agenda(days: days, today: today, minute: CivilTime.minuteOfDay(date, in: zone)), appearance: data.appearance, zone: zone)
+            return Entry(date: date, agenda: Agenda(days: days, today: today, minute: CivilTime.minuteOfDay(date, in: zone)), appearance: data.appearance, zone: zone, layerColors: engine.layerColors())
         }
         guard let first = entry(at: now), let agenda = first.agenda else { return [Entry(date: now)] }
         let changes = agenda.endings.filter { $0 < 1440 }.compactMap { CivilTime.parseLocal("\(agenda.today)T\(CivilTime.clock(minute: $0)):00", in: zone) }
@@ -55,11 +56,12 @@ struct AgendaView: View {
     @Environment(\.colorScheme) private var scheme
 
     private var theme: Theme {
-        switch entry.appearance {
+        let base: Theme = switch entry.appearance {
         case "asazora": .asazora
         case "system": scheme == .dark ? .yozora : .asazora
         default: .yozora
         }
+        return base.with(layerColors: entry.layerColors)
     }
 
     var body: some View {

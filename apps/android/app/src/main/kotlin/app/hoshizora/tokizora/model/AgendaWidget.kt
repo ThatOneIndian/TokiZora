@@ -99,13 +99,14 @@ class AgendaWidget : AppWidgetProvider() {
             val zone = settings.viewZone
             val now = Instant.now().local(zone)
             val today = now.toLocalDate()
-            val agenda = Agenda.of(TokizoraApp.engine(app).range(today, today.plusDays(1), zone).days, now)
+            val engine = TokizoraApp.engine(app)
+            val agenda = Agenda.of(engine.range(today, today.plusDays(1), zone).days, now)
             val isNight = app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
             val theme = when (settings.appearance) {
                 Appearance.Yozora -> Theme.Yozora
                 Appearance.Asazora -> Theme.Asazora
                 Appearance.System -> if (isNight) Theme.Yozora else Theme.Asazora
-            }
+            }.copy(layerColors = engine.layerColors())
             for (id in ids) widgets.updateAppWidget(id, views(app, agenda, today, zone, theme, rows(app, widgets.getAppWidgetOptions(id))))
 
             // Does not wake the phone; it runs when the screen is next on.

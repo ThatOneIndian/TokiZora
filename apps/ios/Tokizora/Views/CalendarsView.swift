@@ -9,6 +9,12 @@ struct CalendarsView: View {
     @State private var importing = false
     @State private var sharing: SharedFile?
     @State private var removing: Layer?
+    @State private var editing: Editing?
+
+    private struct Editing: Identifiable {
+        var layer: Layer?
+        var id: String { layer?.id ?? "new" }
+    }
 
     var body: some View {
         Form {
@@ -16,13 +22,14 @@ struct CalendarsView: View {
                 Section {
                     ForEach(store.calendars) { row in
                         HStack(spacing: 12) {
-                            Circle().fill((row.layer.subscription.colorOverride ?? row.layer.colorHex).map(theme.accent(hex:)) ?? theme.gold).frame(width: 12, height: 12)
+                            Circle().fill(row.layer.color.map(theme.accent(hex:)) ?? theme.gold).frame(width: 12, height: 12)
                             Toggle(isOn: Binding(get: { row.layer.subscription.showOnHome }, set: { store.setShown(row.layer, $0) })) {
                                 Text(row.layer.displayName)
                                 Text("\(row.count) \(row.count == 1 ? "item" : "items")").font(.ui(13)).monospacedDigit().foregroundStyle(theme.textSecondary)
                             }
                             .tint(theme.gold)
                             Menu {
+                                if row.layer.sharing == nil { Button("Edit", systemImage: "pencil") { editing = Editing(layer: row.layer) } }
                                 Button("Export", systemImage: "square.and.arrow.up") { share(calendar: row.id) }.disabled(row.count == 0)
                                 if !row.layer.isMain {
                                     Button("Remove", systemImage: "trash", role: .destructive) { removing = row.layer }
@@ -35,6 +42,7 @@ struct CalendarsView: View {
                     }
                 } footer: { FormNote(store.calendars.isEmpty ? "Your calendar appears here once it has something in it." : "Turned-off calendars stay here but don’t show in your days.") }
                 Section {
+                    Button("New calendar") { editing = Editing() }.accessibilityIdentifier("new-calendar")
                     Button("Import .ics file") { importing = true }.accessibilityIdentifier("import-ics")
                     Button("Export everything") { share() }.disabled(store.calendars.isEmpty).accessibilityIdentifier("export-all")
                 } footer: {
@@ -51,6 +59,7 @@ struct CalendarsView: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [.calendarEvent]) { result in
             if case let .success(url) = result { store.importFile(url) }
         }
+        .sheet(item: $editing) { CalendarForm(layer: $0.layer).themed(theme) }
         .sheet(item: $sharing) { ShareSheet(url: $0.url) }
         .confirmationDialog("Remove “\(removing?.displayName ?? "")”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { layer in
@@ -59,6 +68,57 @@ struct CalendarsView: View {
     }
 
     private func share(calendar: String? = nil) { sharing = store.exportFile(calendar: calendar).map(SharedFile.init) }
+}
+
+/// Makes a calendar, or changes the name and color of one.
+private struct CalendarForm: View {
+    let layer: Layer?
+    @State private var name = ""
+    @State private var color: String?
+    @State private var failure: String?
+    @Environment(CalendarStore.self) private var store
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var nameFocused: Bool
+
+    var body: some View {
+        let problem = store.nameProblem(name, for: layer)
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name, such as Japan Trip", text: $name).font(.ui(18, .medium)).focused($nameFocused).accessibilityIdentifier("calendar-name")
+                    Picker("Color", selection: $color) {
+                        Text("None").tag(String?.none)
+                        ForEach(EditorView.colors, id: \.0) { Text($0.1).tag(Optional($0.0)) }
+                        if let color, !EditorView.colors.contains(where: { $0.0 == color }) { Text("Custom").tag(Optional(color)) }
+                    }
+                } footer: {
+                    if let message = failure ?? problem { FormNote(message, isError: true) }
+                    else { FormNote("Everything in it gets this color. Floating times stay teal.") }
+                }
+                .listRowBackground(theme.elevated)
+            }
+            .scrollContentBackground(.hidden).background(theme.sky)
+            .font(.ui(16)).foregroundStyle(theme.textPrimary)
+            .navigationTitle(layer == nil ? "New calendar" : "Edit calendar").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if store.saveCalendar(layer, name: name, color: color) { dismiss() } else { failure = store.toast?.text }
+                    }
+                    .disabled(problem != nil || name.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityIdentifier("calendar-save")
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .onAppear {
+            name = layer?.displayName ?? ""
+            // A new one gets the first color that no other calendar has.
+            color = layer == nil ? EditorView.colors.map(\.0).first { !store.layerColors.values.contains($0) } : layer?.color
+            nameFocused = layer == nil
+        }
+    }
 }
 
 struct SharedFile: Identifiable {

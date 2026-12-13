@@ -20,6 +20,7 @@ final class CalendarStore {
     private(set) var canRedo = false
     /// Read by every query so views refresh after a change.
     private(set) var revision = 0
+    private(set) var layerColors: [String: String] = [:]
     /// False when the saved calendar could not be opened; nothing is written until it can.
     private(set) var isReady = false
 
@@ -53,6 +54,7 @@ final class CalendarStore {
             }
             isReady = true
             revision += 1
+            layerColors = engine.layerColors()
         } catch {
             toast = Toast(text: "Your calendar can’t be opened right now. Unlock your iPhone and try again.", isError: true)
         }
@@ -124,6 +126,37 @@ final class CalendarStore {
         let counts = Dictionary(grouping: ((try? engine.items()) ?? []).filter { $0.recurrenceMasterId == nil }, by: \.calendarId).mapValues(\.count)
         return ((try? engine.layers()) ?? []).map { CalendarRow(layer: $0, count: counts[$0.id] ?? 0) }
             .sorted { ($0.layer.isMain ? 0 : 1, $0.layer.displayName) < ($1.layer.isMain ? 0 : 1, $1.layer.displayName) }
+    }
+
+    /// The calendars an item can go in: hidden ones only when it is already there. Empty when it can't be moved.
+    func choices(for draft: ItemDraft) -> [Layer] {
+        _ = revision
+        // The changed days of a series would stay behind.
+        guard draft.isNew || (draft.original.rrule == nil && !draft.isOccurrence) else { return [] }
+        let current = draft.item.calendarId
+        let all = (try? engine.layers()) ?? []
+        var layers = all.filter { $0.isWritable && ($0.subscription.showOnHome || $0.id == current) }
+        if !all.contains(where: \.isMain) { layers.insert(Layer(id: "local", name: "Local"), at: 0) }
+        guard layers.count > 1, layers.contains(where: { $0.id == current }) else { return [] }
+        return layers.sorted { ($0.isMain ? 0 : 1, $0.displayName) < ($1.isMain ? 0 : 1, $1.displayName) }
+    }
+
+    func nameProblem(_ name: String, for layer: Layer?) -> String? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.count > 60 { return "Keep the name under 60 characters." }
+        let isTaken = ((try? engine.layers()) ?? []).contains { $0.id != layer?.id && $0.displayName.lowercased() == name.lowercased() }
+        return isTaken ? "You already have a calendar with that name." : nil
+    }
+
+    /// Adds a calendar, or renames and recolours `layer`.
+    @discardableResult
+    func saveCalendar(_ layer: Layer?, name: String, color: String?) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        var next = layer ?? Layer(id: Engine.newId("calendar"), name: name)
+        if name != next.displayName { next.name = name }
+        next.colorHex = color
+        next.subscription.colorOverride = nil
+        return change { try $0.saveLayer(next) }
     }
 
     /// Writes an `.ics` file to hand to another app: one item, one calendar, or everything.
@@ -279,6 +312,7 @@ final class CalendarStore {
             canUndo = result.canUndo
             canRedo = result.canRedo
             revision += 1
+            layerColors = engine.layerColors()
             toast = Toast(text: result.undoLabel, action: result.affectedIds.isEmpty ? nil : action)
         } catch {
             toast = Toast(text: Self.message(for: error), isError: true)

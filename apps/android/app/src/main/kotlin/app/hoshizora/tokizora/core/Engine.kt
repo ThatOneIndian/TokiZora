@@ -103,6 +103,9 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
 
     fun layers(): List<Layer> = call("listLayers")
 
+    /** The colour of each calendar that has one. */
+    fun layerColors(): Map<String, String> = buildMap { for (layer in layers()) layer.color?.let { put(layer.id, it) } }
+
     fun snapshot(): String = raw("exportSnapshot")
 
     // Changes
@@ -117,6 +120,14 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
             put("kind", "setLayerSubscription")
             put("layerId", layerId)
             put("subscription", json.encodeToJsonElement(subscription))
+        }
+    }
+
+    /** Adds a calendar or changes its name and colour. Only for calendars that aren't shared: `Layer` keeps just a part of `sharing`. */
+    fun saveLayer(layer: Layer): MutationResult = call("applyCommand") {
+        putJsonObject("command") {
+            put("kind", "upsertLayer")
+            put("layer", json.encodeToJsonElement(layer))
         }
     }
 

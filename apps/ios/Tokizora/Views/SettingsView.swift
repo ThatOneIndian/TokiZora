@@ -57,7 +57,7 @@ struct SettingsView: View {
                     } footer: { FormNote("Shows 00:00–06:00 as one slim line.") }
                     Section {
                         NavigationLink("Calendars and files") { CalendarsView() }.accessibilityIdentifier("calendars")
-                    } footer: { FormNote("Import or export .ics files, and choose which calendars show.") }
+                    } footer: { FormNote("Make calendars, choose which show, and import or export .ics files.") }
                     Section {
                         LabeledContent("Calendar", value: "On this iPhone only")
                         LabeledContent("Engine", value: coreVersion())

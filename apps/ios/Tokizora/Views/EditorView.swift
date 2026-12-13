@@ -13,7 +13,7 @@ struct EditorView: View {
     @State private var sharing: SharedFile?
     @FocusState private var titleFocused: Bool
 
-    private static let colors = [("#7C9EF8", "Periwinkle"), ("#E684A7", "Rose"), ("#E8C87A", "Gold"), ("#64D2C5", "Teal"), ("#F07178", "Coral")]
+    static let colors = [("#7C9EF8", "Periwinkle"), ("#E684A7", "Rose"), ("#E8C87A", "Gold"), ("#64D2C5", "Teal"), ("#F07178", "Coral")]
 
     var body: some View {
         NavigationStack {
@@ -66,6 +66,11 @@ struct EditorView: View {
                 Text("Task").tag(ItemKind.task)
                 Text("To be decided").tag(ItemKind.tbdDraft)
                 Text("Trip or theme").tag(ItemKind.context)
+            }
+            let calendars = store.choices(for: draft)
+            if !calendars.isEmpty {
+                Picker("Calendar", selection: $draft.item.calendarId) { ForEach(calendars) { Text($0.displayName).tag($0.id) } }
+                    .accessibilityIdentifier("editor-calendar")
             }
             if draft.item.kind == .task { Toggle("Done", isOn: $draft.item.isCompleted).tint(theme.gold) }
         } footer: {
@@ -124,7 +129,8 @@ struct EditorView: View {
         Section {
             TextField("Location", text: $draft.item.location)
             TextField("Notes", text: $draft.item.notes, axis: .vertical).lineLimit(2...8)
-            if draft.when != .floating {
+            // A calendar with a color colors everything in it.
+            if draft.when != .floating, store.layerColors[draft.item.calendarId] == nil {
                 Picker("Color", selection: $draft.item.colorHex) {
                     Text("Automatic").tag(String?.none)
                     ForEach(Self.colors, id: \.0) { Text($0.1).tag(Optional($0.0)) }

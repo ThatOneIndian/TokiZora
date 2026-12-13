@@ -8,6 +8,8 @@ struct Theme: Equatable {
     var sky, surface, elevated, border, gridLine: Color
     var textPrimary, textSecondary, textTertiary: Color
     var gold, goldText, blue, blueText, teal, tealText, rose, roseText, coral, coralText: Color
+    /// Colours of the calendars that have one, by calendar id.
+    var layerColors: [String: String] = [:]
 
     static let yozora = Theme(
         isDark: true,
@@ -26,6 +28,12 @@ struct Theme: Equatable {
         gold: Color(hex: 0xB58B2E), goldText: Color(hex: 0x7A5A10), blue: Color(hex: 0x4A6FE0), blueText: Color(hex: 0x2F52C4),
         teal: Color(hex: 0x1E8F85), tealText: Color(hex: 0x116A64), rose: Color(hex: 0xC7537F), roseText: Color(hex: 0xA33A64),
         coral: Color(hex: 0xD94B54), coralText: Color(hex: 0xAE2F38))
+
+    func with(layerColors: [String: String]) -> Theme {
+        var copy = self
+        copy.layerColors = layerColors
+        return copy
+    }
 
     /// Stored colours are the night accents; daylight needs their darker partners.
     func accent(hex: String) -> Color {
@@ -49,6 +57,7 @@ struct Theme: Equatable {
 
     func accent(for item: CalendarItem) -> Color {
         if case .floatingLocal = item.timeMode { return teal }
+        if let layer = layerColors[item.calendarId] { return accent(hex: layer) }
         if let hex = item.colorHex { return accent(hex: hex) }
         return item.kind == .event ? blue : gold
     }

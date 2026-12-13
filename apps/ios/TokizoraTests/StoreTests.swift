@@ -113,6 +113,31 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(store.toast?.text, "That isn’t a calendar (.ics) file.")
     }
 
+    func testCalendarsCanBeMadeRenamedAndFilled() throws {
+        let store = store()
+        XCTAssertTrue(store.saveCalendar(nil, name: " Japan Trip ", color: "#E684A7"))
+        let trip = try XCTUnwrap(store.calendars.first { $0.layer.name == "Japan Trip" }?.layer)
+        XCTAssertNotNil(store.nameProblem("japan trip", for: nil))
+        XCTAssertNil(store.nameProblem("Japan Trip", for: trip))
+
+        XCTAssertTrue(store.save(CalendarItem(id: "t", title: "Pack")))
+        var draft = store.draft(try XCTUnwrap(store.stored("t")))
+        XCTAssertEqual(store.choices(for: draft).map(\.displayName), ["Personal", "Japan Trip"])
+        draft.item.calendarId = trip.id
+        XCTAssertTrue(store.save(draft.build()))
+        XCTAssertEqual(store.calendars.first { $0.id == trip.id }?.count, 1)
+
+        XCTAssertTrue(store.saveCalendar(trip, name: "Kyoto", color: nil))
+        XCTAssertEqual(store.layerColors, [:])
+        store.undo()
+        XCTAssertEqual(store.layerColors, [trip.id: "#E684A7"])
+
+        var series = CalendarItem(id: "s", title: "Tea", timeMode: .allDay(startDate: "2026-12-07", endDate: "2026-12-07"))
+        series.rrule = "FREQ=DAILY"
+        XCTAssertTrue(store.save(series))
+        XCTAssertEqual(store.choices(for: store.draft(series)), [])
+    }
+
     func testOpenTimesMissWhatIsOnTheCalendar() throws {
         let store = store()
         store.settings.fixedZone = "UTC"

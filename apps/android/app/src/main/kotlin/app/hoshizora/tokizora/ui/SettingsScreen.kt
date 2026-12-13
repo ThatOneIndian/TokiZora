@@ -119,7 +119,7 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
         }
         Card {
             ValueRow("Calendars and files", "") { open(Page.Calendars) }
-            Note("Import or export .ics files, and choose which calendars show.")
+            Note("Make calendars, choose which show, and import or export .ics files.")
         }
         if (AgendaWidget.canPin(context)) {
             Card {

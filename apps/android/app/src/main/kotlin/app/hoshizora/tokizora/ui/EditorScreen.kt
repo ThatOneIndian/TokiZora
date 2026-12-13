@@ -71,7 +71,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
-private val COLORS = listOf("#7C9EF8" to "Periwinkle", "#E684A7" to "Rose", "#E8C87A" to "Gold", "#64D2C5" to "Teal", "#F07178" to "Coral")
+val COLORS = listOf("#7C9EF8" to "Periwinkle", "#E684A7" to "Rose", "#E8C87A" to "Gold", "#64D2C5" to "Teal", "#F07178" to "Coral")
 private val KINDS = listOf(ItemKind.Event to "Event", ItemKind.Task to "Task", ItemKind.TbdDraft to "To be decided", ItemKind.Context to "Trip or theme")
 
 @Composable
@@ -123,6 +123,8 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
             Card {
                 Field(item.title, "Title", Modifier.focusRequester(titleFocus).testTag("editor-title"), size = 18) { edit { i -> i.copy(title = it) } }
                 Choice("Type", KINDS, item.kind) { edit { i -> i.copy(kind = it) } }
+                val calendars = store.choices(draft)
+                if (calendars.isNotEmpty()) Choice("Calendar", calendars.map { it.id to it.displayName }, item.calendarId) { edit { i -> i.copy(calendarId = it) } }
                 if (item.kind == ItemKind.Task) Switching("Done", item.isCompleted) { edit { i -> i.copy(isCompleted = it) } }
             }
             TimeCard(draft, ::change)
@@ -130,7 +132,8 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
             Card {
                 Field(item.location, "Location") { edit { i -> i.copy(location = it) } }
                 Field(item.notes, "Notes", isMultiline = true) { edit { i -> i.copy(notes = it) } }
-                if (draft.mode != When.Floating) {
+                // A calendar with a color colors everything in it.
+                if (draft.mode != When.Floating && item.calendarId !in store.layerColors) {
                     val custom = item.colorHex?.takeIf { hex -> COLORS.none { it.first == hex } }?.let { listOf(it to "Custom") }.orEmpty()
                     Choice("Color", listOf(null to "Automatic") + COLORS + custom, item.colorHex) { edit { i -> i.copy(colorHex = it) } }
                 }

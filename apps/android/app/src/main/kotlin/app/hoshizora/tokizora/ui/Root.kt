@@ -100,7 +100,7 @@ fun CalendarStore.theme(): Theme = when (settings.appearance) {
     Appearance.Yozora -> Theme.Yozora
     Appearance.Asazora -> Theme.Asazora
     Appearance.System -> if (isSystemInDarkTheme()) Theme.Yozora else Theme.Asazora
-}
+}.copy(layerColors = layerColors)
 
 @Composable
 fun Root(store: CalendarStore, screens: Screens) {
