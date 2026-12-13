@@ -99,8 +99,8 @@ describe('CoreBridge + tokizora-wasm integration', () => {
     expect(unscheduled.filter((i) => i.kind === 'task').length).toBeGreaterThanOrEqual(3);
 
     // Rolling 4-week range projects 28 days cleanly
-    const rolling4w = bridge.projectRange('2026-12-07', '2027-01-03', DEFAULT_VIEW_TZ);
-    expect(rolling4w.days).toHaveLength(28);
+    const days = bridge.projectRange('2026-12-07', '2027-01-03', DEFAULT_VIEW_TZ);
+    expect(days.days).toHaveLength(28);
   });
 
   it('shifts FixedUtc meetings by exact timezone offset while keeping FloatingLocal pinned at wall-clock time', async () => {
@@ -234,7 +234,7 @@ describe('CoreBridge + tokizora-wasm integration', () => {
     const updatedPrefs = bridge1.updatePreferences({
       theme: 'asazora',
       viewTz: 'Asia/Tokyo',
-      viewMode: 'rolling4w',
+      viewMode: 'month',
       quietHoursCollapsed: false,
       tbdDrawerOpen: false,
     });
@@ -256,7 +256,7 @@ describe('CoreBridge + tokizora-wasm integration', () => {
       theme: 'asazora',
       viewTz: 'Asia/Tokyo',
       secondaryTimeZones: ['America/Los_Angeles'],
-      viewMode: 'rolling4w',
+      viewMode: 'month',
       quietHoursCollapsed: false,
       tbdDrawerOpen: false,
     });

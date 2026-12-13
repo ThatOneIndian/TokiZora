@@ -1,7 +1,7 @@
 import { DEFAULT_SECONDARY_TZS, DEFAULT_VIEW_TZ } from '../data/seed';
 import type { ThemeMode } from '../theme/tokens';
 
-export type ViewMode = 'day' | 'week' | 'rolling4w';
+export type ViewMode = 'day' | 'week' | 'month';
 
 export interface UserPreferences {
   theme: ThemeMode;
@@ -224,9 +224,11 @@ export function sanitizePreferences(
   const viewMode: ViewMode =
     candidate.viewMode === 'day' ||
     candidate.viewMode === 'week' ||
-    candidate.viewMode === 'rolling4w'
+    candidate.viewMode === 'month'
       ? candidate.viewMode
-      : base.viewMode;
+      : candidate.viewMode === 'rolling4w' // Saved before Month replaced the 4-week view.
+        ? 'month'
+        : base.viewMode;
   const viewTz = resolveValidTimeZone(candidate.viewTz, safeBaseTz);
   const secondaryTimeZones = sanitizeSecondaryTimeZones(
     candidate.secondaryTimeZones,

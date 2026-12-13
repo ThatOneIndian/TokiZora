@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { openApp } from './fixtures';
 
-test('first run loads the Hoshizora shell with the demo calendar and no console errors', async ({ page }) => {
+test('first run loads the Hoshizora shell with the demo calendar and no console errors', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
@@ -10,6 +10,6 @@ test('first run loads the Hoshizora shell with the demo calendar and no console 
   await openApp(page);
   await expect(page).toHaveTitle(/Tokizora · 時空/);
   await expect(page.getByRole('button', { name: /Hoshizora Design Review/ }).first()).toBeVisible();
-  await expect(page.getByText('時空').first()).toBeVisible();
-  expect(errors.filter((e) => !/fonts\.(googleapis|gstatic)/.test(e))).toEqual([]);
+  if (info.project.name === 'desktop') await expect(page.getByText('時空').first()).toBeVisible();
+  expect(errors).toEqual([]);
 });

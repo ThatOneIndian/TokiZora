@@ -653,7 +653,7 @@ describe('Adversarial QA: Web Flexbox, EventCard Wings, Typography & Context Rib
     const disallowedIn = [
       'components/TimeGrid.tsx',
       'components/EventCard.tsx',
-      'components/RollingWeeks.tsx',
+      'components/MonthGrid.tsx',
       'components/ContextRibbon.tsx',
       'components/ItemInspector.tsx',
       'components/QuickAddModal.tsx',
@@ -668,7 +668,7 @@ describe('Adversarial QA: Web Flexbox, EventCard Wings, Typography & Context Rib
     for (const rel of [
       'components/TimeGrid.tsx',
       'components/EventCard.tsx',
-      'components/RollingWeeks.tsx',
+      'components/MonthGrid.tsx',
       'components/TopBar.tsx',
       'components/BulkShiftBar.tsx',
       'components/TbdDrawer.tsx',
@@ -679,7 +679,7 @@ describe('Adversarial QA: Web Flexbox, EventCard Wings, Typography & Context Rib
     }
   });
 
-  it('splits a multi-day Context ribbon spanning Fri -> Tue cleanly across RollingWeeks week boundaries without mystery dots', async () => {
+  it('splits a multi-day Context ribbon spanning Fri -> Tue cleanly across MonthGrid week boundaries without mystery dots', async () => {
     const crossWeekCtx: CalendarItem = {
       id: 'ctx-fri-tue',
       calendarId: 'tokizora-local',
@@ -740,9 +740,9 @@ describe('Adversarial QA: Web Flexbox, EventCard Wings, Typography & Context Rib
       }),
     ]);
 
-    // Zero untitled mystery dots: RollingWeeks renders title + timeLabel
+    // Zero untitled mystery dots: MonthGrid renders title + timeLabel
     const rollingSrc = readFileSync(
-      resolve(SRC_ROOT, 'components/RollingWeeks.tsx'),
+      resolve(SRC_ROOT, 'components/MonthGrid.tsx'),
       'utf8',
     );
     expect(rollingSrc).toContain('pill.timeLabel');

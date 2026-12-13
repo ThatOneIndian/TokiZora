@@ -753,6 +753,16 @@ fn reconcile_outbox(
     Ok(())
 }
 
+fn known_view_mode(mode: &str) -> Option<&'static str> {
+    match mode {
+        "day" => Some("day"),
+        "week" => Some("week"),
+        // "rolling4w" was saved before Month replaced the 4-week view.
+        "month" | "rolling4w" => Some("month"),
+        _ => None,
+    }
+}
+
 /// Reads sanitized `UserPreferences` from the SQLite `preferences` table.
 pub fn get_preferences(conn: &Connection) -> Result<UserPreferences, IpcError> {
     let mut prefs = UserPreferences::default();
@@ -787,8 +797,8 @@ pub fn get_preferences(conn: &Connection) -> Result<UserPreferences, IpcError> {
             sanitize_secondary_tzs(&prefs.secondary_time_zones, &prefs.view_tz);
     }
     if let Some(view_mode) = read_str("viewMode")? {
-        if matches!(view_mode.as_str(), "day" | "week" | "rolling4w") {
-            prefs.view_mode = view_mode;
+        if let Some(view_mode) = known_view_mode(&view_mode) {
+            prefs.view_mode = view_mode.into();
         }
     }
     if let Some(raw_qh) = read_str("quietHoursCollapsed")? {
@@ -820,8 +830,8 @@ pub fn update_preferences(
         }
     }
     if let Some(view_mode) = patch.view_mode {
-        if matches!(view_mode.as_str(), "day" | "week" | "rolling4w") {
-            next.view_mode = view_mode;
+        if let Some(view_mode) = known_view_mode(&view_mode) {
+            next.view_mode = view_mode.into();
         }
     }
     if let Some(qh) = patch.quiet_hours_collapsed {

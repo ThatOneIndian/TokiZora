@@ -177,13 +177,13 @@ describe('CoreBridgeTransport', () => {
   it('keeps the CoreBridge.create(...) web path hydrating from localStorage-style storage', async () => {
     const storage = createMemoryStorage();
     const first = await CoreBridge.create({ wasmBytes, storage, seedItems: createDemoSeed(ANCHOR_DATE) });
-    first.updatePreferences({ viewMode: 'rolling4w', theme: 'asazora' });
+    first.updatePreferences({ viewMode: 'month', theme: 'asazora' });
     first.bulkShiftRemaining('2026-12-07', 0, 30, DEFAULT_VIEW_TZ, 5_000);
     const shifted = first.exportSnapshotJson();
     first.dispose();
 
     const second = await CoreBridge.create({ wasmBytes, storage });
-    expect(second.getPreferences().viewMode).toBe('rolling4w');
+    expect(second.getPreferences().viewMode).toBe('month');
     expect(second.getPreferences().theme).toBe('asazora');
     expect(second.exportSnapshotJson()).toBe(shifted);
     second.dispose();
@@ -279,16 +279,15 @@ describe('Toast auto-dismiss timing', () => {
 describe('Web shell assets (public/)', () => {
   const publicDir = join(WEB_ROOT, 'public');
 
-  it('ships a custom index.html with title, theme-color, manifest, favicon and font preconnect', () => {
+  it('ships a custom index.html with title, theme-color, manifest, favicon and its own fonts', () => {
     const html = readFileSync(join(publicDir, 'index.html'), 'utf8');
     expect(html).toContain('<title>Tokizora · 時空 — Time with room to breathe.</title>');
     expect(html).toContain('<meta name="theme-color" content="#0B0C1A" />');
     expect(html).toContain('rel="manifest" href="/manifest.json"');
     expect(html).toContain('rel="icon" type="image/svg+xml" href="/favicon.svg"');
-    expect(html).toContain('rel="preconnect" href="https://fonts.googleapis.com"');
-    expect(html).toContain('rel="preconnect" href="https://fonts.gstatic.com" crossorigin');
-    for (const family of ['Cormorant+Garamond', 'Outfit', 'Noto+Sans+JP']) {
-      expect(html).toContain(family);
+    expect(html).not.toMatch(/https?:\/\/(?!necolas)/); // nothing is loaded from other sites
+    for (const [, font] of html.matchAll(/url\('\/(fonts\/[^']+)'\)/g)) {
+      expect(readFileSync(join(publicDir, font)).subarray(0, 4).toString()).toBe('wOFF');
     }
     expect(html).toContain('<div id="root"></div>');
     expect(html).toContain('background-color: #0b0c1a');

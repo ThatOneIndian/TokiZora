@@ -17,7 +17,7 @@ import {
 import { ItemInspector } from './src/components/ItemInspector';
 import type { InspectorTravel } from './src/components/TravelInspectorSection';
 import { QuickAddModal } from './src/components/QuickAddModal';
-import { RollingWeeks } from './src/components/RollingWeeks';
+import { MonthGrid } from './src/components/MonthGrid';
 import { FindTimeSheet } from './src/components/FindTimeSheet';
 import { SearchModal } from './src/components/SearchModal';
 import { SettingsSheet } from './src/components/SettingsSheet';
@@ -328,7 +328,7 @@ function TokizoraBoundView({
       redo: engine.redo,
       viewDay: () => engine.setViewMode('day'),
       viewWeek: () => engine.setViewMode('week'),
-      viewRolling: () => engine.setViewMode('rolling4w'),
+      viewMonth: () => engine.setViewMode('month'),
       today: engine.goToday,
       toggleDrawer: engine.toggleTbdDrawer,
       toggleTheme: engine.toggleTheme,
@@ -591,8 +591,9 @@ function TokizoraBoundView({
       })}
 
       <View style={styles.workspace}>
-        {engine.preferences.viewMode === 'rolling4w' ? (
-          <RollingWeeks
+        {engine.preferences.viewMode === 'month' ? (
+          <MonthGrid
+            month={engine.anchorDate.slice(0, 7)}
             projectedRange={engine.projectedRange}
             todayDateStr={engine.todayDateStr}
             onSelectItem={handleSelectOnCalendar}

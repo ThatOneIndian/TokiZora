@@ -10,13 +10,21 @@
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.json" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      id="tokizora-google-fonts"
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&family=Outfit:wght@300;400;500;600;700&display=swap"
-    />
+    <link rel="preload" href="/fonts/outfit.woff" as="font" type="font/woff" crossorigin />
+    <style id="tokizora-fonts">
+      @font-face {
+        font-family: 'Outfit';
+        src: url('/fonts/outfit.woff') format('woff');
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: 'Cormorant Garamond';
+        src: url('/fonts/cormorant-garamond.woff') format('woff');
+        font-weight: 300 700;
+        font-display: swap;
+      }
+    </style>
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
       html,

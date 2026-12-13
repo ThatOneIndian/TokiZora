@@ -325,7 +325,7 @@ describe('preferences sanitisation against corrupt storage (real path)', () => {
       const b = await CoreBridge.create({ wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
       const p = b.getPreferences();
       expect(['yozora', 'asazora']).toContain(p.theme);
-      expect(['day', 'week', 'rolling4w']).toContain(p.viewMode);
+      expect(['day', 'week', 'month']).toContain(p.viewMode);
       expect(typeof p.viewTz).toBe('string');
       expect(() => b.projectDay(ANCHOR, p.viewTz)).not.toThrow();
       expect(p.secondaryTimeZones.length).toBeLessThanOrEqual(3);

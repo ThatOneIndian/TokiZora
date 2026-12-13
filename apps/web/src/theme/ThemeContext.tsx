@@ -7,10 +7,7 @@ import {
   type ThemeTokens,
 } from './tokens';
 
-const GOOGLE_FONTS_LINK_ID = 'tokizora-google-fonts';
 const THEME_STYLE_ID = 'tokizora-theme-styles';
-const GOOGLE_FONTS_HREF =
-  'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&family=Outfit:wght@300;400;500;600;700&display=swap';
 
 export interface ThemeContextValue {
   mode: ThemeMode;
@@ -48,14 +45,6 @@ export function ThemeProvider({
   useEffect(() => {
     if (typeof document === 'undefined') {
       return;
-    }
-
-    if (!document.getElementById(GOOGLE_FONTS_LINK_ID)) {
-      const link = document.createElement('link');
-      link.id = GOOGLE_FONTS_LINK_ID;
-      link.rel = 'stylesheet';
-      link.href = GOOGLE_FONTS_HREF;
-      document.head.appendChild(link);
     }
 
     const themeColorMeta = document.querySelector('meta[name="theme-color"]');

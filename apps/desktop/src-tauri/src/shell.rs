@@ -293,7 +293,7 @@ fn install_app_menu(app: &AppHandle) -> tauri::Result<()> {
         &Submenu::with_items(app, "View", true, &[
             &item("menu:viewDay", "Day", Some("Cmd+1"))?,
             &item("menu:viewWeek", "Week", Some("Cmd+2"))?,
-            &item("menu:viewRolling", "4 Weeks", Some("Cmd+3"))?,
+            &item("menu:viewMonth", "Month", Some("Cmd+3"))?,
             &sep()?,
             &item("menu:today", "Go to Today", Some("Cmd+T"))?,
             &item("menu:toggleDrawer", "Show or Hide TBD & Tasks", None)?,

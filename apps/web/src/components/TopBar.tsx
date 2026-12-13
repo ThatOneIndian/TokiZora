@@ -51,7 +51,7 @@ export interface TopBarProps {
 const VIEW_MODES: { mode: ViewMode; label: string }[] = [
   { mode: 'day', label: 'Day' },
   { mode: 'week', label: 'Week' },
-  { mode: 'rolling4w', label: '4-Week' },
+  { mode: 'month', label: 'Month' },
 ];
 
 export function TopBar({
@@ -125,6 +125,7 @@ export function TopBar({
           onPress={() => runSecondary(onOpenImport)}
           style={({ pressed }) => [
             styles.pillButton,
+            compact && styles.buttonCompact,
             webViewStyle({ cursor: 'pointer' }),
             { backgroundColor: tokens.surface, borderColor: tokens.border },
             pressed && { opacity: 0.8 },
@@ -147,6 +148,7 @@ export function TopBar({
           onPress={() => runSecondary(onOpenFindTime)}
           style={({ pressed }) => [
             styles.pillButton,
+            compact && styles.buttonCompact,
             webViewStyle({ cursor: 'pointer' }),
             { backgroundColor: tokens.surface, borderColor: tokens.border },
             pressed && { opacity: 0.8 },
@@ -169,6 +171,7 @@ export function TopBar({
           onPress={() => runSecondary(onOpenCalendars)}
           style={({ pressed }) => [
             styles.pillButton,
+            compact && styles.buttonCompact,
             webViewStyle({ cursor: 'pointer' }),
             { backgroundColor: tokens.surface, borderColor: tokens.border },
             pressed && { opacity: 0.8 },
@@ -191,6 +194,7 @@ export function TopBar({
           onPress={() => runSecondary(onOpenSettings)}
           style={({ pressed }) => [
             styles.pillButton,
+            compact && styles.buttonCompact,
             webViewStyle({ cursor: 'pointer' }),
             { backgroundColor: tokens.surface, borderColor: tokens.border },
             pressed && { opacity: 0.8 },
@@ -213,6 +217,7 @@ export function TopBar({
           onPress={() => runSecondary(onToggleTheme)}
           style={({ pressed }) => [
             styles.pillButton,
+            compact && styles.buttonCompact,
             webViewStyle({ cursor: 'pointer' }),
             {
               backgroundColor: tokens.surface,
@@ -255,168 +260,7 @@ export function TopBar({
     </>
   );
 
-  return (
-    <View
-      style={[
-        styles.bar,
-        glassBlurStyle(),
-        webViewStyle({ position: 'sticky' }),
-        {
-          backgroundColor: tokens.glassStrong,
-          borderBottomColor: tokens.border,
-          zIndex: 40,
-        },
-      ]}
-    >
-      {/* Left: Brand mark, editorial Month/Year hero, date navigation */}
-      <View style={styles.leftCluster}>
-        <View style={styles.brandGroup}>
-          <TokizoraIcon size={30} />
-          <Text
-            style={[
-              styles.kanjiMark,
-              webTextStyle({ userSelect: 'none' }),
-              {
-                fontFamily: typography.editorialFont,
-                color: tokens.goldText,
-              },
-            ]}
-          >
-            時空
-          </Text>
-        </View>
-
-        <View
-          style={[styles.divider, { backgroundColor: tokens.border }]}
-        />
-
-        <Text
-          style={[
-            styles.monthHero,
-            {
-              fontFamily: typography.editorialFont,
-              color: tokens.textPrimary,
-            },
-          ]}
-        >
-          {formatMonthYear(anchorDate)}
-        </Text>
-
-        <View
-          style={[
-            styles.navPillGroup,
-            {
-              backgroundColor: tokens.surface,
-              borderColor: tokens.border,
-            },
-          ]}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Previous period"
-            onPress={onPrev}
-            style={({ pressed }) => [
-              styles.navButton,
-              webViewStyle({ cursor: 'pointer' }),
-              pressed && { opacity: 0.7 },
-            ]}
-          >
-            <Text style={[styles.navSymbol, { color: tokens.textSecondary }]}>
-              ‹
-            </Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Jump to today"
-            onPress={onToday}
-            style={({ pressed }) => [
-              styles.todayButton,
-              webViewStyle({ cursor: 'pointer' }),
-              {
-                borderLeftColor: tokens.border,
-                borderRightColor: tokens.border,
-              },
-              pressed && { opacity: 0.75 },
-            ]}
-          >
-            <Text
-              style={[
-                styles.todayText,
-                { fontFamily: typography.uiFont, color: tokens.goldText },
-              ]}
-            >
-              Today
-            </Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Next period"
-            onPress={onNext}
-            style={({ pressed }) => [
-              styles.navButton,
-              webViewStyle({ cursor: 'pointer' }),
-              pressed && { opacity: 0.7 },
-            ]}
-          >
-            <Text style={[styles.navSymbol, { color: tokens.textSecondary }]}>
-              ›
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Right: View mode, TZ selector, Quick Add, Undo/Redo, Sync pill, TBD, Theme, Reset */}
-      <View style={styles.rightCluster}>
-        {/* View Mode Segmented Switcher */}
-        <View
-          accessibilityRole="tablist"
-          accessibilityLabel="Calendar view"
-          style={[
-            styles.segmentGroup,
-            {
-              backgroundColor: tokens.surface,
-              borderColor: tokens.border,
-            },
-          ]}
-        >
-          {VIEW_MODES.map((item) => {
-            const active = viewMode === item.mode;
-            return (
-              <Pressable
-                key={item.mode}
-                accessibilityRole="tab"
-                accessibilityLabel={`${item.label} view`}
-                aria-selected={active}
-                onPress={() => onSelectViewMode(item.mode)}
-                style={[
-                  styles.segmentBtn,
-                  webViewStyle({ cursor: 'pointer' }),
-                  active && {
-                    backgroundColor: tokens.goldSoft,
-                    borderColor: tokens.gold,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.segmentLabel,
-                    {
-                      fontFamily: typography.uiFont,
-                      color: active ? tokens.goldText : tokens.textSecondary,
-                      fontWeight: active ? '600' : '500',
-                    },
-                  ]}
-                >
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {/* Multi-Timezone Selector + One-Click Primary/Companion Swap */}
+  const timeZones = (
         <View style={styles.tzAnchor}>
           <View style={styles.tzControlGroup}>
             <Pressable
@@ -425,6 +269,7 @@ export function TopBar({
               onPress={() => setTzMenuOpen((prev) => !prev)}
               style={({ pressed }) => [
                 styles.pillButton,
+            compact && styles.buttonCompact,
                 webViewStyle({ cursor: 'pointer' }),
                 {
                   backgroundColor: tzMenuOpen ? tokens.goldSoft : tokens.surface,
@@ -442,7 +287,7 @@ export function TopBar({
               >
                 {activeTzOpt.shortLabel}
               </Text>
-              {secondaryTimeZones.length > 0 && (
+              {secondaryTimeZones.length > 0 && !compact && (
                 <View style={styles.tzCompanionBadges}>
                   {secondaryTimeZones.map((secTz) => (
                     <View
@@ -470,7 +315,7 @@ export function TopBar({
               <Text style={[styles.caret, { color: tokens.textTertiary }]}>▾</Text>
             </Pressable>
 
-            {secondaryTimeZones.length > 0 && (
+            {secondaryTimeZones.length > 0 && !compact && (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Swap primary timezone with ${getTimezoneOption(secondaryTimeZones[0]).label}`}
@@ -501,6 +346,7 @@ export function TopBar({
             <View
               style={[
                 styles.tzDropdown,
+                compact && { right: -46, width: Math.min(332, viewportWidth - 24) },
                 glassBlurStyle(),
                 webViewStyle({
                   boxShadow: isDark
@@ -678,120 +524,9 @@ export function TopBar({
             </View>
           )}
         </View>
+  );
 
-        {/* Search */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Search"
-          onPress={onOpenSearch}
-          style={({ pressed }) => [
-            styles.pillButton,
-            webViewStyle({ cursor: 'pointer' }),
-            { backgroundColor: tokens.surface, borderColor: tokens.border },
-            pressed && { opacity: 0.8 },
-          ]}
-        >
-          <Text
-            style={[
-              styles.pillLabel,
-              { fontFamily: typography.uiFont, color: tokens.textPrimary },
-              compact && { fontSize: 20, lineHeight: 18 },
-            ]}
-          >
-            {compact ? '⌕' : '⌕ Search'}
-          </Text>
-        </Pressable>
-
-        {/* Quick Add Cmd+K */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Quick Add"
-          onPress={onOpenQuickAdd}
-          style={({ pressed }) => [
-            styles.quickAddButton,
-            webViewStyle({ cursor: 'pointer' }),
-            {
-              backgroundColor: tokens.goldSoft,
-              borderColor: tokens.gold,
-            },
-            pressed && { opacity: 0.8 },
-          ]}
-        >
-          <Text
-            style={[
-              styles.quickAddLabel,
-              { fontFamily: typography.uiFont, color: tokens.goldText },
-            ]}
-          >
-            + Quick Add
-          </Text>
-          <View
-            style={[
-              styles.kbdBadge,
-              {
-                backgroundColor: tokens.surface,
-                borderColor: tokens.borderHover,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.kbdText,
-                typography.tabularNumsStyle,
-                { fontFamily: typography.uiFont, color: tokens.goldText },
-              ]}
-            >
-              ⌘K
-            </Text>
-          </View>
-        </Pressable>
-
-        {/* Undo / Redo */}
-        <View
-          style={[
-            styles.undoGroup,
-            {
-              backgroundColor: tokens.surface,
-              borderColor: tokens.border,
-            },
-          ]}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Undo"
-            disabled={!canUndo}
-            onPress={onUndo}
-            style={[
-              styles.iconButton,
-              webViewStyle({ cursor: canUndo ? 'pointer' : 'not-allowed' }),
-              !canUndo && { opacity: 0.35 },
-            ]}
-          >
-            <Text style={[styles.undoIcon, { color: tokens.textPrimary }]}>
-              ↶
-            </Text>
-          </Pressable>
-          <View
-            style={[styles.miniDivider, { backgroundColor: tokens.border }]}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Redo"
-            disabled={!canRedo}
-            onPress={onRedo}
-            style={[
-              styles.iconButton,
-              webViewStyle({ cursor: canRedo ? 'pointer' : 'not-allowed' }),
-              !canRedo && { opacity: 0.35 },
-            ]}
-          >
-            <Text style={[styles.undoIcon, { color: tokens.textPrimary }]}>
-              ↷
-            </Text>
-          </Pressable>
-        </View>
-
-        {/* Sync Status Pill */}
+  const syncStatus = (
         <View
           style={[
             styles.syncPill,
@@ -828,6 +563,342 @@ export function TopBar({
               : 'Local-first · Ready'}
           </Text>
         </View>
+  );
+
+  const moreActions = (
+          <View style={styles.moreAnchor}>
+            <Pressable
+              testID="topbar-more"
+              accessibilityRole="button"
+              accessibilityLabel="More actions"
+              aria-expanded={moreOpen} aria-busy={importing}
+              onPress={() => setMoreOpen((prev) => !prev)}
+              style={({ pressed }) => [
+                styles.pillButton,
+            compact && styles.buttonCompact,
+                webViewStyle({ cursor: 'pointer' }),
+                {
+                  backgroundColor: moreOpen ? tokens.goldSoft : tokens.surface,
+                  borderColor: moreOpen ? tokens.gold : tokens.border,
+                },
+                pressed && { opacity: 0.8 },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.pillLabel,
+                  { fontFamily: typography.uiFont, color: tokens.textPrimary },
+                ]}
+              >
+                {importing ? '…' : '⋯'}
+              </Text>
+            </Pressable>
+            {moreOpen && (
+              <View
+                testID="topbar-more-menu"
+                accessibilityRole="menu"
+                style={[
+                  styles.moreMenu,
+                  {
+                    backgroundColor: tokens.glassStrong,
+                    borderColor: tokens.borderHover,
+                  },
+                  webViewStyle({ boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)' }),
+                ]}
+              >
+                {syncStatus}
+                {secondaryActions}
+              </View>
+            )}
+          </View>
+  );
+
+  return (
+    <View
+      testID="topbar"
+      style={[
+        styles.bar,
+        compact && styles.barCompact,
+        glassBlurStyle(),
+        webViewStyle({ position: 'sticky' }),
+        {
+          backgroundColor: tokens.glassStrong,
+          borderBottomColor: tokens.border,
+          zIndex: 40,
+        },
+      ]}
+    >
+      {/* Left: Brand mark, editorial Month/Year hero, date navigation */}
+      <View style={[styles.leftCluster, compact && styles.clusterCompact, compact && { zIndex: 2 }]}>
+        <View style={styles.brandGroup}>
+          <TokizoraIcon size={compact ? 26 : 30} />
+          {compact ? null : <Text
+            style={[
+              styles.kanjiMark,
+              webTextStyle({ userSelect: 'none' }),
+              {
+                fontFamily: typography.editorialFont,
+                color: tokens.goldText,
+              },
+            ]}
+          >
+            時空
+          </Text>}
+        </View>
+
+        {compact ? null : (
+          <View style={[styles.divider, { backgroundColor: tokens.border }]} />
+        )}
+
+        <Text
+          style={[
+            styles.monthHero,
+            compact && styles.monthHeroCompact,
+            {
+              fontFamily: typography.editorialFont,
+              color: tokens.textPrimary,
+            },
+          ]}
+        >
+          {compact ? formatMonthYear(anchorDate).replace(/^(\w{3})\w*/, '$1') : formatMonthYear(anchorDate)}
+        </Text>
+
+        <View
+          style={[
+            styles.navPillGroup,
+            {
+              backgroundColor: tokens.surface,
+              borderColor: tokens.border,
+            },
+          ]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Previous period"
+            onPress={onPrev}
+            style={({ pressed }) => [
+              styles.navButton,
+              webViewStyle({ cursor: 'pointer' }),
+              pressed && { opacity: 0.7 },
+            ]}
+          >
+            <Text style={[styles.navSymbol, { color: tokens.textSecondary }]}>
+              ‹
+            </Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Jump to today"
+            onPress={onToday}
+            style={({ pressed }) => [
+              styles.todayButton,
+              webViewStyle({ cursor: 'pointer' }),
+              {
+                borderLeftColor: tokens.border,
+                borderRightColor: tokens.border,
+              },
+              pressed && { opacity: 0.75 },
+            ]}
+          >
+            <Text
+              style={[
+                styles.todayText,
+                { fontFamily: typography.uiFont, color: tokens.goldText },
+              ]}
+            >
+              Today
+            </Text>
+          </Pressable>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Next period"
+            onPress={onNext}
+            style={({ pressed }) => [
+              styles.navButton,
+              webViewStyle({ cursor: 'pointer' }),
+              pressed && { opacity: 0.7 },
+            ]}
+          >
+            <Text style={[styles.navSymbol, { color: tokens.textSecondary }]}>
+              ›
+            </Text>
+          </Pressable>
+        </View>
+        {compact ? timeZones : null}
+        {compact ? moreActions : null}
+      </View>
+
+      {/* Right: View mode, TZ selector, Quick Add, Undo/Redo, Sync pill, TBD, Theme, Reset */}
+      <View style={[styles.rightCluster, compact && styles.clusterCompact]}>
+        {/* View Mode Segmented Switcher */}
+        <View
+          accessibilityRole="tablist"
+          accessibilityLabel="Calendar view"
+          style={[
+            styles.segmentGroup,
+            {
+              backgroundColor: tokens.surface,
+              borderColor: tokens.border,
+            },
+          ]}
+        >
+          {VIEW_MODES.map((item) => {
+            const active = viewMode === item.mode;
+            return (
+              <Pressable
+                key={item.mode}
+                accessibilityRole="tab"
+                accessibilityLabel={`${item.label} view`}
+                aria-selected={active}
+                onPress={() => onSelectViewMode(item.mode)}
+                style={[
+                  styles.segmentBtn,
+                  compact && styles.segmentBtnCompact,
+                  webViewStyle({ cursor: 'pointer' }),
+                  active && {
+                    backgroundColor: tokens.goldSoft,
+                    borderColor: tokens.gold,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.segmentLabel,
+                    {
+                      fontFamily: typography.uiFont,
+                      color: active ? tokens.goldText : tokens.textSecondary,
+                      fontWeight: active ? '600' : '500',
+                    },
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {compact ? null : timeZones}
+
+        {/* Search */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Search"
+          onPress={onOpenSearch}
+          style={({ pressed }) => [
+            styles.pillButton,
+            compact && styles.buttonCompact,
+            webViewStyle({ cursor: 'pointer' }),
+            { backgroundColor: tokens.surface, borderColor: tokens.border },
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Text
+            style={[
+              styles.pillLabel,
+              { fontFamily: typography.uiFont, color: tokens.textPrimary },
+              compact && { fontSize: 20, lineHeight: 18 },
+            ]}
+          >
+            {compact ? '⌕' : '⌕ Search'}
+          </Text>
+        </Pressable>
+
+        {/* Quick Add Cmd+K */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Quick Add"
+          onPress={onOpenQuickAdd}
+          style={({ pressed }) => [
+            styles.quickAddButton,
+            compact && styles.quickAddCompact,
+            webViewStyle({ cursor: 'pointer' }),
+            {
+              backgroundColor: tokens.goldSoft,
+              borderColor: tokens.gold,
+            },
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Text
+            style={[
+              styles.quickAddLabel,
+              { fontFamily: typography.uiFont, color: tokens.goldText },
+            ]}
+          >
+            {compact ? '+' : '+ Quick Add'}
+          </Text>
+          {compact ? null : <View
+            style={[
+              styles.kbdBadge,
+              {
+                backgroundColor: tokens.surface,
+                borderColor: tokens.borderHover,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.kbdText,
+                typography.tabularNumsStyle,
+                { fontFamily: typography.uiFont, color: tokens.goldText },
+              ]}
+            >
+              ⌘K
+            </Text>
+          </View>}
+        </Pressable>
+
+        {/* Undo / Redo */}
+        <View
+          style={[
+            styles.undoGroup,
+            {
+              backgroundColor: tokens.surface,
+              borderColor: tokens.border,
+            },
+          ]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Undo"
+            disabled={!canUndo}
+            onPress={onUndo}
+            style={[
+              styles.iconButton,
+              compact && styles.iconButtonCompact,
+              webViewStyle({ cursor: canUndo ? 'pointer' : 'not-allowed' }),
+              !canUndo && { opacity: 0.35 },
+            ]}
+          >
+            <Text style={[styles.undoIcon, { color: tokens.textPrimary }]}>
+              ↶
+            </Text>
+          </Pressable>
+          <View
+            style={[styles.miniDivider, { backgroundColor: tokens.border }]}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Redo"
+            disabled={!canRedo}
+            onPress={onRedo}
+            style={[
+              styles.iconButton,
+              compact && styles.iconButtonCompact,
+              webViewStyle({ cursor: canRedo ? 'pointer' : 'not-allowed' }),
+              !canRedo && { opacity: 0.35 },
+            ]}
+          >
+            <Text style={[styles.undoIcon, { color: tokens.textPrimary }]}>
+              ↷
+            </Text>
+          </Pressable>
+        </View>
+
+        {compact ? null : syncStatus}
 
         {/* TBD Drawer Toggle */}
         <Pressable
@@ -836,6 +907,7 @@ export function TopBar({
           onPress={onToggleTbdDrawer}
           style={({ pressed }) => [
             styles.pillButton,
+            compact && styles.buttonCompact,
             webViewStyle({ cursor: 'pointer' }),
             {
               backgroundColor: tbdDrawerOpen ? tokens.tealSoft : tokens.surface,
@@ -853,7 +925,7 @@ export function TopBar({
               },
             ]}
           >
-            TBD & Tasks
+            {compact ? 'TBD' : 'TBD & Tasks'}
           </Text>
           <View
             style={[
@@ -882,53 +954,7 @@ export function TopBar({
           </View>
         </Pressable>
 
-        {compact ? (
-          <View style={styles.moreAnchor}>
-            <Pressable
-              testID="topbar-more"
-              accessibilityRole="button"
-              accessibilityLabel="More actions"
-              aria-expanded={moreOpen} aria-busy={importing}
-              onPress={() => setMoreOpen((prev) => !prev)}
-              style={({ pressed }) => [
-                styles.pillButton,
-                webViewStyle({ cursor: 'pointer' }),
-                {
-                  backgroundColor: moreOpen ? tokens.goldSoft : tokens.surface,
-                  borderColor: moreOpen ? tokens.gold : tokens.border,
-                },
-                pressed && { opacity: 0.8 },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.pillLabel,
-                  { fontFamily: typography.uiFont, color: tokens.textPrimary },
-                ]}
-              >
-                {importing ? 'Importing…' : 'More ▾'}
-              </Text>
-            </Pressable>
-            {moreOpen && (
-              <View
-                testID="topbar-more-menu"
-                accessibilityRole="menu"
-                style={[
-                  styles.moreMenu,
-                  {
-                    backgroundColor: tokens.glassStrong,
-                    borderColor: tokens.borderHover,
-                  },
-                  webViewStyle({ boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)' }),
-                ]}
-              >
-                {secondaryActions}
-              </View>
-            )}
-          </View>
-        ) : (
-          secondaryActions
-        )}
+        {compact ? null : secondaryActions}
       </View>
     </View>
   );
@@ -958,6 +984,13 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
   },
+  barCompact: { gap: 8, paddingHorizontal: 10, paddingVertical: 8 },
+  clusterCompact: { width: '100%', justifyContent: 'space-between', gap: 3 },
+  monthHeroCompact: { fontSize: 21 },
+  segmentBtnCompact: { paddingHorizontal: 6, paddingVertical: 6 },
+  buttonCompact: { paddingHorizontal: 8, gap: 4, minHeight: 34 },
+  quickAddCompact: { minWidth: 34, paddingHorizontal: 6, minHeight: 34, justifyContent: 'center' },
+  iconButtonCompact: { paddingHorizontal: 7, minHeight: 32 },
   leftCluster: {
     flexDirection: 'row',
     alignItems: 'center',

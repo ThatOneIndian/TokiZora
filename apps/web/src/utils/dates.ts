@@ -71,9 +71,23 @@ export function getWeekDates(anchorDateStr: string): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 }
 
-export function getRolling4WeekDates(anchorDateStr: string): string[] {
-  const monday = getMondayOfWeek(anchorDateStr);
-  return Array.from({ length: 28 }, (_, i) => addDays(monday, i));
+/** The same day `delta` months away, or that month's last day when it is shorter. */
+export function addMonths(dateStr: string, delta: number): string {
+  const [y, m, d] = parseDateParts(dateStr);
+  const lastDay = new Date(Date.UTC(y, m + delta, 0));
+  return `${lastDay.getUTCFullYear()}-${pad2(lastDay.getUTCMonth() + 1)}-${pad2(Math.min(d, lastDay.getUTCDate()))}`;
+}
+
+/** Whole Monday-first weeks covering the month of `anchorDateStr`: 28, 35 or 42 days. */
+export function getMonthGridDates(anchorDateStr: string): string[] {
+  const first = `${anchorDateStr.trim().slice(0, 8)}01`;
+  const start = getMondayOfWeek(first);
+  const end = addDays(getMondayOfWeek(addDays(addMonths(first, 1), -1)), 6);
+  const dates = [start];
+  while (dates[dates.length - 1] !== end) {
+    dates.push(addDays(dates[dates.length - 1], 1));
+  }
+  return dates;
 }
 
 const MONTH_NAMES = [

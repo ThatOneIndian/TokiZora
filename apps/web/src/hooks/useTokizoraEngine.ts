@@ -55,7 +55,8 @@ import {
   buildTimeModeForSlot,
   createItemId,
   getNowInTimeZone,
-  getRolling4WeekDates,
+  addMonths,
+  getMonthGridDates,
   getWeekDates,
 } from '../utils/dates';
 import {
@@ -287,8 +288,15 @@ function computeRangeBounds(anchorDate: string, viewMode: ViewMode) {
     const week = getWeekDates(anchorDate);
     return { startDate: week[0], endDate: week[6] };
   }
-  const rolling = getRolling4WeekDates(anchorDate);
-  return { startDate: rolling[0], endDate: rolling[rolling.length - 1] };
+  const month = getMonthGridDates(anchorDate);
+  return { startDate: month[0], endDate: month[month.length - 1] };
+}
+
+function stepPeriod(date: string, viewMode: ViewMode, direction: 1 | -1): string {
+  if (viewMode === 'month') {
+    return addMonths(date, direction);
+  }
+  return addDays(date, viewMode === 'day' ? direction : 7 * direction);
 }
 
 function buildQuietHoursConfig(collapsed: boolean): QuietHoursConfig {
@@ -728,13 +736,11 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
 
   const goPrev = useCallback(() => {
-    const step = preferences.viewMode === 'day' ? -1 : -7;
-    setAnchorDate((prev) => addDays(prev, step));
+    setAnchorDate((prev) => stepPeriod(prev, preferences.viewMode, -1));
   }, [preferences.viewMode]);
 
   const goNext = useCallback(() => {
-    const step = preferences.viewMode === 'day' ? 1 : 7;
-    setAnchorDate((prev) => addDays(prev, step));
+    setAnchorDate((prev) => stepPeriod(prev, preferences.viewMode, 1));
   }, [preferences.viewMode]);
 
   const goToday = useCallback(() => {

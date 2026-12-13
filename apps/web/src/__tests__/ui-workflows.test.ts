@@ -17,7 +17,8 @@ import {
   formatDuration,
   formatMinutes,
   formatMonthYear,
-  getRolling4WeekDates,
+  addMonths,
+  getMonthGridDates,
   getWeekDates,
   gridYToMinute,
   minuteToGridY,
@@ -45,17 +46,21 @@ async function createTestBridge(): Promise<CoreBridge> {
 }
 
 describe('utils/dates', () => {
-  it('computes 7-day week and 28-day rolling 4-week Monday-anchored dates', () => {
+  it('computes the Monday-first week and the whole weeks of a month', () => {
     // 2026-12-09 is a Wednesday -> Monday is 2026-12-07
     const week = getWeekDates('2026-12-09');
     expect(week).toHaveLength(7);
     expect(week[0]).toBe('2026-12-07');
     expect(week[6]).toBe('2026-12-13');
 
-    const rolling = getRolling4WeekDates('2026-12-09');
-    expect(rolling).toHaveLength(28);
-    expect(rolling[0]).toBe('2026-12-07');
-    expect(rolling[27]).toBe('2027-01-03');
+    const month = getMonthGridDates('2026-12-09');
+    expect([month.length, month[0], month[34]]).toEqual([35, '2026-11-30', '2027-01-03']);
+    expect(getMonthGridDates('2027-02-28')).toHaveLength(28); // starts on a Monday, four weeks exactly
+    expect(getMonthGridDates('2026-08-31')).toHaveLength(42);
+
+    expect(addMonths('2027-01-31', 1)).toBe('2027-02-28');
+    expect(addMonths('2026-12-09', 1)).toBe('2027-01-09');
+    expect(addMonths('2026-01-15', -1)).toBe('2025-12-15');
   });
 
   it('formats editorial month/year, day headers, minutes, and durations', () => {
@@ -365,21 +370,21 @@ describe('Real-WASM UI workflows via CoreBridge', () => {
     expect(bridge.pendingSyncCount()).toBe(0);
   });
 
-  it('projects Rolling 4-Week (28 days) with scannable non-empty titles on every item', async () => {
+  it('projects a month with scannable non-empty titles on every item', async () => {
     const bridge = await createTestBridge();
     bridges.push(bridge);
 
-    const dates = getRolling4WeekDates(ANCHOR_DATE);
-    const rolling = bridge.projectRange(
+    const dates = getMonthGridDates(ANCHOR_DATE);
+    const month = bridge.projectRange(
       dates[0],
       dates[dates.length - 1],
       DEFAULT_VIEW_TZ,
       DEFAULT_QH_CONFIG,
     );
 
-    expect(rolling.days).toHaveLength(28);
+    expect(month.days).toHaveLength(35);
     let totalTimed = 0;
-    for (const day of rolling.days) {
+    for (const day of month.days) {
       for (const timed of day.timedItems) {
         totalTimed += 1;
         expect(timed.item.title.trim().length).toBeGreaterThan(0);

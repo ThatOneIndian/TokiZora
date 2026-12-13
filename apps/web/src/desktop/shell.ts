@@ -24,7 +24,7 @@ export type MenuAction =
   | 'redo'
   | 'viewDay'
   | 'viewWeek'
-  | 'viewRolling'
+  | 'viewMonth'
   | 'today'
   | 'toggleDrawer'
   | 'toggleTheme';

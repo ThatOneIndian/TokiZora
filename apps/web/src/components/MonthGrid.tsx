@@ -11,10 +11,13 @@ import { resolveThemeAccent } from '../utils/accent';
 import { formatDayHeaderParts } from '../utils/dates';
 import { resolveCardAccent, softTint } from '../utils/layerStyle';
 import { planGridWidth } from '../utils/gridWidth';
+import { shouldCollapseTopBar } from '../utils/sheetLayout';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
 
-export interface RollingWeeksProps {
+export interface MonthGridProps {
+  /** `YYYY-MM`; days of the months around it are dimmed. */
+  month: string;
   projectedRange: ProjectedRange;
   todayDateStr: string;
   onSelectItem: (item: CalendarItem) => void;
@@ -25,7 +28,7 @@ export interface RollingWeeksProps {
 }
 
 const WEEKDAY_HEADERS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-const MAX_VISIBLE_PILLS = 4;
+const MAX_VISIBLE_PILLS = 3;
 
 interface CellPillEntry {
   key: string;
@@ -119,21 +122,22 @@ function buildCellPills(
   return entries;
 }
 
-export function RollingWeeks({
+export function MonthGrid({
+  month,
   projectedRange,
   todayDateStr,
   onSelectItem,
   onZoomToDay,
   onEmptySlotClick,
   layerColors,
-}: RollingWeeksProps): React.ReactElement {
+}: MonthGridProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
-  const { minContentWidth, needsHorizontalScroll } = planGridWidth(
-    containerSize.width,
-    0,
-    7,
-  );
+  // On a phone the whole week fits: titles alone, as in the phone apps.
+  const isNarrow = shouldCollapseTopBar(containerSize.width);
+  const plan = planGridWidth(containerSize.width, 0, 7);
+  const { minContentWidth } = plan;
+  const needsHorizontalScroll = plan.needsHorizontalScroll && !isNarrow;
 
   const weeks = useMemo(() => {
     const rows: ProjectedDay[][] = [];
@@ -250,6 +254,8 @@ export function RollingWeeks({
                       key={day.date}
                       style={[
                         styles.dayCell,
+                        isNarrow && styles.dayCellNarrow,
+                        !day.date.startsWith(month) && { opacity: 0.45 },
                         colIdx < weekDays.length - 1 && {
                           borderRightWidth: 1,
                           borderRightColor: tokens.border,
@@ -295,7 +301,7 @@ export function RollingWeeks({
                           </Text>
                         </Pressable>
 
-                        <Pressable
+                        {isNarrow ? null : <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={`Add event on ${day.date}`}
                           onPress={() => onEmptySlotClick(day.date, 9 * 60)}
@@ -314,7 +320,7 @@ export function RollingWeeks({
                           >
                             +
                           </Text>
-                        </Pressable>
+                        </Pressable>}
                       </View>
 
                       {/* Scannable Event Title Pills (Zero Mystery Dots) */}
@@ -327,6 +333,7 @@ export function RollingWeeks({
                             onPress={() => onSelectItem(pill.item)}
                             style={({ pressed }) => [
                               styles.eventPill,
+                              isNarrow && styles.eventPillNarrow,
                               webViewStyle({ cursor: 'pointer' }),
                               {
                                 backgroundColor: pill.bgTint,
@@ -347,10 +354,10 @@ export function RollingWeeks({
                                 },
                               ]}
                             >
-                              {pill.timeLabel}
+                              {isNarrow ? null : pill.timeLabel}
                             </Text>
                             <Text
-                              numberOfLines={2}
+                              numberOfLines={1}
                               style={[
                                 styles.pillTitle,
                                 pill.item.isCompleted && styles.completedText,
@@ -410,7 +417,7 @@ export function RollingWeeks({
                                 },
                               ]}
                             >
-                              +{overflowCount} more
+                              +{overflowCount}{isNarrow ? '' : ' more'}
                             </Text>
                           </Pressable>
                         )}
@@ -488,9 +495,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
+    flexGrow: 1,
     paddingBottom: 96,
   },
   weekRow: {
+    flexGrow: 1,
     borderBottomWidth: 1,
   },
   weekRibbonBand: {
@@ -500,7 +509,8 @@ const styles = StyleSheet.create({
   },
   weekCellsRow: {
     flexDirection: 'row',
-    minHeight: 146,
+    flexGrow: 1,
+    minHeight: 98,
   },
   dayCell: {
     flex: 1,
@@ -508,6 +518,8 @@ const styles = StyleSheet.create({
     padding: 6,
     gap: 6,
   },
+  dayCellNarrow: { padding: 2, gap: 3 },
+  eventPillNarrow: { paddingHorizontal: 3, gap: 0, borderLeftWidth: 2 },
   cellTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
