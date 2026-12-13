@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -34,21 +36,28 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.hoshizora.tokizora.core.TravelMode
 import app.hoshizora.tokizora.core.city
 import app.hoshizora.tokizora.core.clock
 import app.hoshizora.tokizora.core.local
@@ -56,6 +65,7 @@ import app.hoshizora.tokizora.model.AgendaWidget
 import app.hoshizora.tokizora.model.Alerts
 import app.hoshizora.tokizora.model.Appearance
 import app.hoshizora.tokizora.model.CalendarStore
+import app.hoshizora.tokizora.model.MonthWidget
 import java.time.Instant
 import java.time.ZoneId
 import uniffi.tokizora_uniffi.coreVersion
@@ -107,6 +117,7 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
             Note("Yozora is the night sky, Asazora is daylight.")
         }
         AlertsCard(store)
+        TravelCard(store)
         Card("Time zones") {
             val main = settings.fixedZone?.let { settings.viewZone.city } ?: "Follow phone (${settings.deviceZone.city})"
             ValueRow("Main", main) { open(Page.MainZone) }
@@ -119,12 +130,13 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
         }
         Card {
             ValueRow("Calendars and files", "") { open(Page.Calendars) }
-            Note("Make calendars, choose which show, and import or export .ics files.")
+            Note("Make calendars, show the ones on your phone, and import or export .ics files.")
         }
         if (AgendaWidget.canPin(context)) {
             Card {
-                ValueRow("Agenda widget", "Add") { AgendaWidget.pin(context) }
-                Note("Today and tomorrow on your home screen.")
+                ValueRow("Agenda widget", "Add") { AgendaWidget.pin(context, AgendaWidget::class.java) }
+                ValueRow("Month widget", "Add") { AgendaWidget.pin(context, MonthWidget::class.java) }
+                Note("Your next events, or the whole month, on your home screen.")
             }
         }
         Card {
@@ -133,6 +145,32 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
             Note("Nothing is sent anywhere unless you share it.")
         }
     }
+}
+
+@Composable
+private fun TravelCard(store: CalendarStore) = Card {
+    val settings = store.travel.settings
+    Switching("Automatic travel time", settings.enabled, Modifier.testTag("travel-toggle")) { store.setTravel(store.travel.settings.copy(enabled = it)) }
+    if (settings.enabled) {
+        Choice("Travel by", TravelMode.entries.map { it to it.label }, settings.defaultMode) { store.setTravel(store.travel.settings.copy(defaultMode = it)) }
+        Address("Home address", settings.homeAddress, Modifier.testTag("travel-home")) { store.setTravel(store.travel.settings.copy(homeAddress = it)) }
+        Address("Work address", settings.workAddress) { store.setTravel(store.travel.settings.copy(workAddress = it)) }
+    }
+    Note("Choose it on each event to get the time it takes to get there. Times are demo estimates until live maps arrive; addresses stay on this phone.")
+}
+
+/** Saved once the typing is over: when the field is left, or the app or page is. */
+@Composable
+private fun Address(label: String, saved: String?, modifier: Modifier = Modifier, save: (String?) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(saved.orEmpty()) }
+    val focus = LocalFocusManager.current
+    val keep by rememberUpdatedState { save(text.trim().ifEmpty { null }) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { keep() }
+    DisposableEffect(Unit) { onDispose { keep() } }
+    Field(
+        text, label, modifier.onFocusChanged { if (!it.isFocused) keep() },
+        options = KeyboardOptions(KeyboardCapitalization.Words, imeAction = ImeAction.Done), actions = KeyboardActions { focus.clearFocus() },
+    ) { text = it }
 }
 
 @Composable

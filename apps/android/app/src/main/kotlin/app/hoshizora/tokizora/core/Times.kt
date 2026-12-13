@@ -24,6 +24,10 @@ val LocalDateTime.minuteOfDay: Int get() = hour * 60 + minute
 /** Monday of this day's week. */
 fun LocalDate.weekStart(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
+/** First and last day of the whole weeks that show this day's month. */
+fun LocalDate.monthGrid(): Pair<LocalDate, LocalDate> =
+    withDayOfMonth(1).weekStart() to withDayOfMonth(lengthOfMonth()).weekStart().plusDays(6)
+
 private val formatters = java.util.concurrent.ConcurrentHashMap<String, DateTimeFormatter>()
 
 /** Text for people, e.g. `"EEEE, MMMM d"`. The interface is English, so dates are too. */

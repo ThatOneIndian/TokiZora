@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.IntentCompat
+import app.hoshizora.tokizora.core.DeviceContent
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.model.AgendaWidget
 import app.hoshizora.tokizora.model.Alerts
@@ -18,6 +19,7 @@ import app.hoshizora.tokizora.ui.Root
 import app.hoshizora.tokizora.ui.Tab
 import app.hoshizora.tokizora.ui.theme
 import java.time.Instant
+import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as TokizoraApp
@@ -63,6 +65,11 @@ class MainActivity : ComponentActivity() {
         // Other apps' files only: a `file:` address could point at our own.
         if (file != null) app.screens.offered = file.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT && it.authority != "$packageName.files" }
         else if (intent.action == AgendaWidget.QUICK_ADD) app.screens.quickAdd = true
+        else if (intent.action == AgendaWidget.OPEN_DAY) {
+            app.store.selectedDay = LocalDate.parse(intent.getStringExtra(AgendaWidget.OPEN_DAY) ?: return)
+            app.screens.tab = Tab.Day
+            app.screens.close()
+        }
         else openAlert(intent)
     }
 
@@ -73,14 +80,10 @@ class MainActivity : ComponentActivity() {
         val (store, screens) = app.store to app.screens
         store.refreshToday()
         val event = store.occurrence(id, start)
-        store.selectedDay = event?.let { java.time.LocalDate.parse(it.date) } ?: start.local(store.settings.viewZone).toLocalDate()
+        store.selectedDay = event?.let { LocalDate.parse(it.date) } ?: start.local(store.settings.viewZone).toLocalDate()
         screens.tab = Tab.Day
-        // Never replace something being written.
-        if (event != null && !screens.quickAdd && !screens.isDraftChanged) {
-            screens.query = null
-            screens.findTime = null
-            screens.trip = null
-            screens.edit(event.item, store)
-        }
+        // Events of the phone's own calendar may not be read yet, but open by their id alone.
+        if (id.startsWith(DeviceContent.PREFIX)) screens.deviceEvent = id
+        else if (event != null && screens.close()) screens.edit(event.item, store)
     }
 }

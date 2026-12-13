@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.TimeMode
+import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.model.AppSettings
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.SettingsStorage
@@ -94,6 +96,36 @@ class SmokeTest {
         rule.onNodeWithTag("editor-title").performTextInput("Workshop")
         rule.onNodeWithTag("editor-save").performClick()
         val card = hasTestTag("event-card") and hasContentDescription("Workshop, 10:00 to 11:30", substring = true)
+        rule.waitUntilExactlyOneExists(card, 5_000)
+    }
+
+    @Test
+    fun automaticTravelAndTheMonth() {
+        val file = File(rule.activity.cacheDir, "travel.json").also { it.delete() }
+        val store = CalendarStore(AppSettings(settings), SnapshotFile(file))
+        val screens = Screens()
+        rule.setContent { Root(store, screens) }
+
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithTag("travel-toggle").performScrollTo().performClick()
+        rule.onNodeWithTag("travel-home").performScrollTo().performTextInput("Home")
+        // Leaving the page saves what was typed.
+        rule.onNodeWithText("Month").performClick()
+        rule.waitUntil(5_000) { store.travel.settings.homeAddress == "Home" }
+
+        val day = store.today.withDayOfMonth(15)
+        rule.onNodeWithTag("month-title").assertTextEquals(day.text("MMMM yyyy"))
+        rule.onNodeWithContentDescription("Next month").performClick()
+        rule.onNodeWithTag("month-title").assertTextEquals(day.plusMonths(1).text("MMMM yyyy"))
+        rule.onNodeWithText("Today").performClick()
+        rule.onNodeWithContentDescription(day.text("EEEE, MMMM d"), substring = true).performScrollTo().performClick()
+        assertEquals(day, store.selectedDay)
+
+        fun at(hour: Int) = day.atTime(hour, 0).atZone(store.settings.viewZone).toInstant().toString()
+        rule.runOnIdle { screens.edit(CalendarItem("l", title = "Lunch", location = "Office", timeMode = TimeMode.FixedUtc(at(12), at(13))), store) }
+        rule.onNodeWithTag("editor-travel").performScrollTo().performClick()
+        rule.onNodeWithTag("editor-save").performClick()
+        val card = hasTestTag("event-card") and hasContentDescription("Lunch, 12:00 to 13:00, 9 minutes travel before", substring = true)
         rule.waitUntilExactlyOneExists(card, 5_000)
     }
 

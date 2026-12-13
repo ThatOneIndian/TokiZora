@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.hoshizora.tokizora.core.CalendarItem
+import app.hoshizora.tokizora.core.DeviceContent
 import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.EngineException
 import app.hoshizora.tokizora.core.FindTimeOptions
@@ -19,8 +20,11 @@ import app.hoshizora.tokizora.core.ProjectedRange
 import app.hoshizora.tokizora.core.SearchHit
 import app.hoshizora.tokizora.core.SeriesScope
 import app.hoshizora.tokizora.core.TimedItem
+import app.hoshizora.tokizora.core.TravelSettings
+import app.hoshizora.tokizora.core.TravelState
 import app.hoshizora.tokizora.core.TripPlan
 import app.hoshizora.tokizora.core.local
+import app.hoshizora.tokizora.core.travelKey
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
@@ -34,7 +38,14 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
 
     var today: LocalDate by mutableStateOf(Instant.now().local(settings.viewZone).toLocalDate())
         private set
-    var selectedDay: LocalDate by mutableStateOf(today)
+    private var day by mutableStateOf(today)
+    var selectedDay: LocalDate
+        get() = day
+        set(value) {
+            if (value == day) return
+            day = value
+            refreshTravel()
+        }
     var toast: Toast? by mutableStateOf(null)
     var canUndo by mutableStateOf(false)
         private set
@@ -46,6 +57,18 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
         private set
     var revision by mutableIntStateOf(0)
         private set
+
+    var travel by mutableStateOf(TravelState())
+        private set
+
+    /** Planned events with no known starting place. */
+    var noOrigin by mutableStateOf(emptySet<String>())
+        private set
+
+    /** Every calendar the phone keeps, shown or not. */
+    var deviceCalendars by mutableStateOf(emptyList<DeviceCalendar>())
+        private set
+    private var device = DeviceContent()
 
     /** False when the saved calendar could not be opened; nothing is written until it can. */
     var isReady = false
@@ -70,8 +93,9 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
                 }
             }
             isReady = true
-            revision++
-            layerColors = engine.layerColors()
+            engine.setDevice(device)
+            didChange()
+            refreshTravel()
         } catch (_: IOException) {
             toast = Toast("Your calendar can’t be opened right now. Close Tokizora and try again.", isError = true)
         }
@@ -82,9 +106,11 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
         load()
         settings.refreshDeviceZone()
         val next = now.local(settings.viewZone).toLocalDate()
-        if (next == today) return
-        if (selectedDay == today) selectedDay = next
-        today = next
+        if (next != today) {
+            if (day == today) day = next
+            today = next
+        }
+        refreshTravel()
     }
 
     // Reading
@@ -111,7 +137,7 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
 
     /** A form for an item. An occurrence shows its series' rule, so that the form can change it. */
     fun draft(item: CalendarItem): ItemDraft =
-        ItemDraft.of(series(item)?.let { item.copy(rrule = it.rrule) } ?: item, isNew = false, zone = settings.viewZone)
+        ItemDraft.of(series(item)?.let { item.copy(rrule = it.rrule) } ?: item, isNew = false, zone = settings.viewZone, travel = travel.plans[item.travelKey])
 
     fun search(query: String): List<SearchHit> =
         if (query.isBlank()) emptyList() else query { engine.search(query, settings.viewZone) }.orEmpty()
@@ -184,8 +210,46 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
 
     // Changing
 
-    fun save(item: CalendarItem) = change { it.save(item) }
-    fun save(item: CalendarItem, base: CalendarItem, scope: SeriesScope) = change { it.editSeries(base, item, scope, settings.viewZone) }
+    fun save(item: CalendarItem, travel: Engine.TravelChange? = null) = change { it.save(item, travel) }
+    fun save(item: CalendarItem, base: CalendarItem, scope: SeriesScope, travel: Engine.TravelChange? = null) =
+        change { it.editSeries(base, item, scope, settings.viewZone, travel) }
+    fun setTravel(change: Engine.TravelChange) = change { it.setTravel(change) }
+    fun setTravel(settings: TravelSettings) {
+        // The switch itself shows what happened.
+        if (settings != travel.settings && change { it.setTravel(settings) }) toast = null
+    }
+
+    /** What the phone's own calendars hold now. Shown, never saved with Tokizora's. */
+    fun setDevice(read: DeviceRead) {
+        deviceCalendars = read.calendars
+        if (read.content == device) return
+        device = read.content
+        query { engine.setDevice(device) }
+        revision++
+        onSaved()
+    }
+
+    /**
+     * Works out travel times around today and the day on screen. The estimates are built in, so
+     * this is instant; the engine skips what it already knows.
+     */
+    private fun refreshTravel() {
+        if (updateTravel()) persist()
+    }
+
+    private fun updateTravel(): Boolean {
+        val isNeeded = isReady && travel.settings.enabled && travel.plans.isNotEmpty()
+        // The engine looks two weeks around each day.
+        val results = if (isNeeded) setOf(today, day).mapNotNull { query { engine.refreshDemoTravel(it, it, settings.viewZone) } } else emptyList()
+        noOrigin = results.flatMap { it.noOrigin }.toSet()
+        return results.any { it.updated }.also { if (it) didChange() }
+    }
+
+    private fun didChange() {
+        revision++
+        layerColors = engine.layerColors()
+        travel = query { engine.travel() } ?: TravelState()
+    }
     fun removeFollowing(item: CalendarItem) = change { it.removeFollowing(item, settings.viewZone) }
     fun remove(item: CalendarItem) = change { it.remove(item) }
     fun removeSeries(item: CalendarItem) = change { it.delete(item.recurrenceMasterId ?: item.id) }
@@ -233,20 +297,24 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
             val result = body(engine) ?: return false
             canUndo = result.canUndo
             canRedo = result.canRedo
-            revision++
-            layerColors = engine.layerColors()
+            didChange()
+            updateTravel()
             toast = Toast(result.undoLabel, then.takeIf { result.affectedIds.isNotEmpty() })
         } catch (e: EngineException) {
             toast = Toast(message(e), isError = true)
             return false
         }
+        persist()
+        return true
+    }
+
+    private fun persist() {
         try {
             file.write(engine.snapshot())
             onSaved()
         } catch (_: IOException) {
             toast = Toast("This change isn’t saved yet. Check that your phone has free space.", isError = true)
         }
-        return true
     }
 
     private fun message(error: EngineException) = when (error.kind) {

@@ -60,9 +60,13 @@ import app.hoshizora.tokizora.core.ChecklistItem
 import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.ItemKind
 import app.hoshizora.tokizora.core.SeriesScope
+import app.hoshizora.tokizora.core.TravelMode
+import app.hoshizora.tokizora.core.TravelOrigin
+import app.hoshizora.tokizora.core.TravelPlan
 import app.hoshizora.tokizora.core.clock
 import app.hoshizora.tokizora.core.durationText
 import app.hoshizora.tokizora.core.text
+import app.hoshizora.tokizora.core.travelKey
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.ItemDraft
 import app.hoshizora.tokizora.model.Repeat
@@ -92,13 +96,13 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
         if (done) close() else failure = store.toast?.text ?: "That change couldn’t be made."
     }
     var askScope by remember { mutableStateOf(emptyList<SeriesScope>()) }
-    fun save(scope: SeriesScope) = finish(store.save(draft.build(), draft.original, scope))
+    fun save(scope: SeriesScope) = finish(store.save(draft.build(), draft.original, scope, draft.travelChange))
     fun save() {
         val item = draft.build()
-        if (store.series(item) == null) return finish(store.save(item))
+        if (store.series(item) == null) return finish(store.save(item, draft.travelChange))
         val scopes = SeriesScope.choices(draft.original, item)
         when (scopes) {
-            emptyList<SeriesScope>() -> close()
+            emptyList<SeriesScope>() -> finish(draft.travelChange?.let(store::setTravel) ?: true)
             listOf(SeriesScope.One) -> save(SeriesScope.One)
             else -> askScope = scopes
         }
@@ -133,7 +137,9 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
             }
             TimeCard(draft, ::change)
             if (draft.mode == When.Fixed || draft.mode == When.Floating) {
-                BufferCard(item.buffers) { edit { i -> i.copy(buffers = it) } }
+                val isAuto = store.travel.settings.enabled && draft.travel != null
+                BufferCard(item.buffers, isAuto) { edit { i -> i.copy(buffers = it) } }
+                TravelCard(draft, store, isAuto) { change(draft.copy(travel = it)) }
                 Card {
                     val custom = item.alertLeadMin.takeIf { min -> ALERTS.none { it.first == min } }?.let { listOf(it to "Custom") }.orEmpty()
                     Choice("Alert", ALERTS + custom, item.alertLeadMin) { edit { i -> i.copy(alertLeadMin = it) } }
@@ -224,10 +230,42 @@ private fun Moment(label: String, value: LocalDateTime, hasClock: Boolean, chang
 }
 
 @Composable
-private fun BufferCard(buffers: Buffers, change: (Buffers) -> Unit) = Card("Time around it") {
+private fun BufferCard(buffers: Buffers, isTravelAuto: Boolean, change: (Buffers) -> Unit) = Card("Time around it") {
     Stepper("Prep", buffers.prepMin) { change(buffers.copy(prepMin = it)) }
-    Stepper("Travel", buffers.travelMin) { change(buffers.copy(travelMin = it)) }
+    if (isTravelAuto) ValueRow("Travel", "Automatic") else Stepper("Travel", buffers.travelMin) { change(buffers.copy(travelMin = it)) }
     Stepper("Recovery", buffers.recoveryMin) { change(buffers.copy(recoveryMin = it)) }
+}
+
+@Composable
+private fun TravelCard(draft: ItemDraft, store: CalendarStore, isOn: Boolean, change: (TravelPlan?) -> Unit) = Card {
+    val settings = store.travel.settings
+    Switching("Automatic travel time", isOn, Modifier.testTag("editor-travel"), settings.enabled) { change(if (it) TravelPlan(settings.defaultMode) else null) }
+    val plan = draft.travel
+    if (plan != null && isOn) {
+        Choice("Travel by", TravelMode.entries.map { it to it.label }, plan.mode) { change(plan.copy(mode = it)) }
+        val place = TravelOrigin.Custom("")
+        val places = listOf(TravelOrigin.Auto to "The event before, or home", TravelOrigin.Home to "Home", TravelOrigin.Work to "Work", place to "Another place")
+        Choice("Starting from", places, if (plan.origin is TravelOrigin.Custom) place else plan.origin) { change(plan.copy(origin = it)) }
+        if (plan.origin is TravelOrigin.Custom) {
+            Field(plan.origin.address, "Starting address", Modifier.testTag("editor-travel-from")) { change(plan.copy(origin = TravelOrigin.Custom(it))) }
+        }
+    }
+    Note(travelNote(draft, store))
+}
+
+private fun travelNote(draft: ItemDraft, store: CalendarStore): String {
+    if (!store.travel.settings.enabled) return "Turn on automatic travel time in Settings to use it here."
+    val plan = draft.travel ?: return "Works out when to leave. Only you see it."
+    if (draft.item.location.isBlank()) return "Add a location to this event to estimate travel."
+    if (draft.isTravelAsOpened) {
+        if (draft.item.travelKey in store.noOrigin) return when (plan.origin) {
+            TravelOrigin.Work -> "Add a work address in Settings to plan travel from work."
+            is TravelOrigin.Custom -> "Add a starting address to plan this trip."
+            else -> "Add a home address in Settings to plan travel from home."
+        }
+        plan.estimate?.let { return "About ${durationText(it.minutes)} ${plan.mode.phrase} · ${it.originLabel} · demo estimate" }
+    }
+    return "Worked out when you save. Times are demo estimates until live maps arrive."
 }
 
 @Composable

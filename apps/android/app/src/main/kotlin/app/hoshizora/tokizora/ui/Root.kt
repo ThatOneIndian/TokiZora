@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -53,13 +54,15 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.hoshizora.tokizora.R
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.FindTimeOptions
+import app.hoshizora.tokizora.core.isFromDevice
 import app.hoshizora.tokizora.core.isTrip
 import app.hoshizora.tokizora.model.Appearance
 import app.hoshizora.tokizora.model.CalendarStore
+import app.hoshizora.tokizora.model.DeviceCalendars
 import app.hoshizora.tokizora.model.ItemDraft
 import kotlinx.coroutines.delay
 
-enum class Tab { Day, Weeks, Todo, Settings }
+enum class Tab { Day, Month, Todo, Settings }
 
 /** What is open. Lives as long as the app, so turning the phone does not lose a half-written event. */
 class Screens {
@@ -73,6 +76,8 @@ class Screens {
     var trip by mutableStateOf<String?>(null)
     /** A file another app handed over, waiting for a yes. */
     var offered by mutableStateOf<Uri?>(null)
+    /** An event of the phone's own calendar, about to open in that app. */
+    var deviceEvent by mutableStateOf<String?>(null)
     var draft by mutableStateOf<ItemDraft?>(null)
         private set
 
@@ -85,10 +90,20 @@ class Screens {
         this.draft = draft
     }
 
-    fun edit(item: CalendarItem, store: CalendarStore) = open(store.draft(item))
+    fun edit(item: CalendarItem, store: CalendarStore) = if (item.isFromDevice) deviceEvent = item.id else open(store.draft(item))
 
     /** On the calendar, a trip opens as its plan. */
     fun show(item: CalendarItem, store: CalendarStore) = if (item.isTrip) trip = item.id else edit(item, store)
+
+    /** Back to the tabs, unless something is being written. True when it worked. */
+    fun close(): Boolean {
+        if (quickAdd || isDraftChanged) return false
+        query = null
+        findTime = null
+        trip = null
+        open(null)
+        return true
+    }
 
     fun change(draft: ItemDraft) {
         this.draft = draft
@@ -112,6 +127,19 @@ fun Root(store: CalendarStore, screens: Screens) {
                 delay(30_000)
             }
         }
+    }
+    val context = LocalContext.current
+    val settings = store.settings
+    // Read again on coming back to the app too: access may have been given or taken away.
+    LaunchedEffect(lifecycle, settings.deviceCalendarsOn, settings.hiddenDeviceCalendars, store.today) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            DeviceCalendars.watch(context.applicationContext, settings.deviceCalendarsOn, settings.hiddenDeviceCalendars, store.today).collect(store::setDevice)
+        }
+    }
+    LaunchedEffect(screens.deviceEvent) {
+        val id = screens.deviceEvent ?: return@LaunchedEffect
+        screens.deviceEvent = null
+        if (!DeviceCalendars.open(context, id)) store.fail("No calendar app on this phone can show that event.")
     }
     TokizoraTheme(store.theme()) {
         Box(Modifier.fillMaxSize().background(LocalTheme.current.sky)) {
@@ -137,7 +165,7 @@ private fun Tabs(store: CalendarStore, screens: Screens) {
         bottomBar = {
             NavigationBar(containerColor = theme.surface) {
                 TabItem(screens, Tab.Day, "Day", icon = Icons.Default.DateRange)
-                TabItem(screens, Tab.Weeks, "4 Weeks", drawable = R.drawable.ic_weeks)
+                TabItem(screens, Tab.Month, "Month", drawable = R.drawable.ic_month)
                 TabItem(screens, Tab.Todo, "To do", drawable = R.drawable.ic_todo)
                 TabItem(screens, Tab.Settings, "Settings", icon = Icons.Default.Settings)
             }
@@ -147,7 +175,7 @@ private fun Tabs(store: CalendarStore, screens: Screens) {
             saved.SaveableStateProvider(screens.tab) {
                 when (screens.tab) {
                     Tab.Day -> DayScreen(store, screens)
-                    Tab.Weeks -> WeeksScreen(store) { day ->
+                    Tab.Month -> MonthScreen(store) { day ->
                         store.selectedDay = day
                         screens.tab = Tab.Day
                     }

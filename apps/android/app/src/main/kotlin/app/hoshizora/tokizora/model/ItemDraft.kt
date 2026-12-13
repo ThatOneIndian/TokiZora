@@ -1,10 +1,14 @@
 package app.hoshizora.tokizora.model
 
 import app.hoshizora.tokizora.core.CalendarItem
+import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.ItemKind
 import app.hoshizora.tokizora.core.TimeMode
+import app.hoshizora.tokizora.core.TravelOrigin
+import app.hoshizora.tokizora.core.TravelPlan
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.core.toInstant
+import app.hoshizora.tokizora.core.travelKey
 import app.hoshizora.tokizora.core.wire
 import java.time.Duration
 import java.time.Instant
@@ -39,8 +43,29 @@ data class ItemDraft(
     val end: LocalDateTime,
     /** As it was when the form opened. */
     val original: CalendarItem = item,
+    /** Automatic travel time, null while the item has its own minutes. */
+    val travel: TravelPlan? = null,
+    private val originalTravel: TravelPlan? = travel,
 ) {
     val isOccurrence get() = item.recurrenceMasterId != null
+
+    val isTravelAsOpened get() = travel == originalTravel
+
+    /** What to change about travel when saving, if anything. */
+    val travelChange: Engine.TravelChange? get() {
+        // Not asked for items without a clock time.
+        val origin = travel?.origin
+        val address = (origin as? TravelOrigin.Custom)?.address?.trim()
+        val plan = if (mode == When.AllDay || mode == When.Unscheduled) originalTravel
+        else travel?.copy(origin = when {
+            origin == null || address?.isEmpty() == true -> TravelOrigin.Auto
+            address != null -> TravelOrigin.Custom(address)
+            else -> origin
+        })
+        if (plan == originalTravel) return null
+        val isSameTrip = plan?.mode == originalTravel?.mode && plan?.origin == originalTravel?.origin
+        return Engine.TravelChange(item.travelKey, if (isSameTrip) plan else plan?.copy(estimate = null))
+    }
 
     /** Moving the start keeps the length. */
     fun withStart(next: LocalDateTime) = copy(start = next, end = end + Duration.between(start, next))
@@ -98,8 +123,8 @@ data class ItemDraft(
     companion object {
         private const val END_FIRST = "The end is before the start."
 
-        fun of(item: CalendarItem, isNew: Boolean, zone: ZoneId, now: Instant = Instant.now()): ItemDraft {
-            fun draft(mode: When, start: LocalDateTime, end: LocalDateTime) = ItemDraft(item, isNew, zone, mode, start, end)
+        fun of(item: CalendarItem, isNew: Boolean, zone: ZoneId, now: Instant = Instant.now(), travel: TravelPlan? = null): ItemDraft {
+            fun draft(mode: When, start: LocalDateTime, end: LocalDateTime) = ItemDraft(item, isNew, zone, mode, start, end, travel = travel)
             return when (val time = item.timeMode) {
                 is TimeMode.FixedUtc -> draft(When.Fixed, time.startUtc.toInstant().local(zone), time.endUtc.toInstant().local(zone))
                 is TimeMode.FloatingLocal -> draft(When.Floating, LocalDateTime.parse(time.startLocal), LocalDateTime.parse(time.endLocal))

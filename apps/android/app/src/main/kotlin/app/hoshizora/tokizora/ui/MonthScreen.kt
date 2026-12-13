@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,8 +37,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -46,54 +50,70 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.times
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.ProjectedDay
+import app.hoshizora.tokizora.core.monthGrid
 import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.core.text
-import app.hoshizora.tokizora.core.weekStart
 import app.hoshizora.tokizora.model.CalendarStore
 import java.time.LocalDate
 
-private const val VISIBLE = 4
-
-/** Four weeks at a glance. Cells show real titles, never dots. */
+/** One month at a glance, in whole weeks. Cells show real titles, never dots. */
 @Composable
-fun WeeksScreen(store: CalendarStore, openDay: (LocalDate) -> Unit) = CappedText(1.15f) {
+fun MonthScreen(store: CalendarStore, openDay: (LocalDate) -> Unit) = CappedText(1.15f) {
     val theme = LocalTheme.current
-    var weeks by rememberSaveable { mutableLongStateOf(0) }
-    val first = store.today.weekStart().plusWeeks(weeks)
+    /** Months away from this one. */
+    var offset by rememberSaveable { mutableLongStateOf(0) }
+    val month = store.today.withDayOfMonth(1).plusMonths(offset)
+    val (first, last) = month.monthGrid()
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                first.plusDays(7).text("MMMM yyyy"), Modifier.weight(1f).semantics { heading() },
+                month.text("MMMM yyyy"), Modifier.weight(1f).semantics { heading() }.testTag("month-title"),
                 style = editorial(30, theme.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (weeks != 0L) TextButton({ weeks = 0 }) { Text("Today", style = ui(15, 600, theme.goldText)) }
-            IconButton({ weeks-- }) { Icon(Icons.AutoMirrored.Default.KeyboardArrowLeft, "Earlier week", tint = theme.goldText) }
-            IconButton({ weeks++ }) { Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, "Later week", tint = theme.goldText) }
+            if (offset != 0L) TextButton({ offset = 0 }) { Text("Today", style = ui(15, 600, theme.goldText)) }
+            IconButton({ offset-- }) { Icon(Icons.AutoMirrored.Default.KeyboardArrowLeft, "Previous month", tint = theme.goldText) }
+            IconButton({ offset++ }) { Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, "Next month", tint = theme.goldText) }
         }
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).clearAndSetSemantics { }) {
             for (i in 0L..6L) Box(Modifier.weight(1f), Alignment.Center) { Text(first.plusDays(i).text("EEE"), style = ui(12, 500, theme.textTertiary)) }
         }
-        val days = store.range(first, first.plusDays(27))?.days.orEmpty()
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 88.dp)) {
-            days.chunked(7).forEach { Week(it, store.today, openDay) }
+        val weeks = store.range(first, last)?.days.orEmpty().chunked(7)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // The weeks share the screen; busy ones may need more, then the month scrolls.
+            val height = (maxHeight / weeks.size.coerceAtLeast(1)).coerceAtLeast(96.dp)
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for (week in weeks) Week(week, month, store.today, height, openDay)
+            }
         }
     }
 }
 
+private val LINE = 20.dp
+
 @Composable
-private fun Week(days: List<ProjectedDay>, today: LocalDate, openDay: (LocalDate) -> Unit) {
-    val theme = LocalTheme.current
-    HorizontalDivider(color = theme.border)
+private fun Week(days: List<ProjectedDay>, month: LocalDate, today: LocalDate, height: Dp, openDay: (LocalDate) -> Unit) {
+    val ribbons = days.flatMap { it.contextRibbons }.distinctBy { it.id }
+    // What is left of the row after its ribbons, the day number and the "+2" line.
+    val cell = height - 5.dp - LINE * ribbons.size
+    val line = LINE * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val visible = ((cell - 44.dp) / line).toInt().coerceAtLeast(2)
+    HorizontalDivider(color = LocalTheme.current.border)
     Column(Modifier.padding(top = 4.dp), Arrangement.spacedBy(2.dp)) {
-        for (ribbon in days.flatMap { it.contextRibbons }.distinctBy { it.id }) {
+        for (ribbon in ribbons) {
             val covered = days.indices.filter { i -> days[i].contextRibbons.any { it.id == ribbon.id } }
             Ribbon(ribbon, covered.first(), covered.last())
         }
-        Row(Modifier.height(IntrinsicSize.Min).heightIn(min = 130.dp)) {
-            for (day in days) DayCell(day, today, Modifier.weight(1f).fillMaxHeight(), openDay)
+        Row(Modifier.height(IntrinsicSize.Min).heightIn(min = cell)) {
+            for (day in days) {
+                val date = LocalDate.parse(day.date)
+                DayCell(day, date, date == today, visible, Modifier.weight(1f).fillMaxHeight().alpha(if (date.month == month.month) 1f else 0.45f), openDay)
+            }
         }
     }
 }
@@ -113,10 +133,8 @@ private fun Ribbon(ribbon: CalendarItem, from: Int, to: Int) {
 }
 
 @Composable
-private fun DayCell(day: ProjectedDay, today: LocalDate, modifier: Modifier, openDay: (LocalDate) -> Unit) {
+private fun DayCell(day: ProjectedDay, date: LocalDate, isToday: Boolean, visible: Int, modifier: Modifier, openDay: (LocalDate) -> Unit) {
     val theme = LocalTheme.current
-    val date = LocalDate.parse(day.date)
-    val isToday = date == today
     val entries = day.allDayItems.map { it.shownTitle to theme.accent(it) } +
         day.timedItems.map { (if (it.busyOnly) "Busy" else it.item.shownTitle) to theme.accent(it) }
     val titles = day.contextRibbons.map { it.shownTitle } + entries.map { it.first }
@@ -132,7 +150,7 @@ private fun DayCell(day: ProjectedDay, today: LocalDate, modifier: Modifier, ope
             Modifier.align(Alignment.CenterHorizontally).size(26.dp).border(1.5.dp, if (isToday) theme.gold else Color.Transparent, CircleShape),
             Alignment.Center,
         ) { Text(date.text("d"), style = ui(14, if (isToday) 700 else 400, if (isToday) theme.goldText else theme.textSecondary)) }
-        for ((title, color) in entries.take(VISIBLE)) {
+        for ((title, color) in entries.take(visible)) {
             Row(
                 Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = if (theme.isDark) 0.22f else 0.16f)),
             ) {
@@ -140,6 +158,6 @@ private fun DayCell(day: ProjectedDay, today: LocalDate, modifier: Modifier, ope
                 Text(title, Modifier.padding(start = 3.dp, end = 1.dp, top = 2.dp, bottom = 2.dp), style = ui(11, 500, theme.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (entries.size > VISIBLE) Text("+${entries.size - VISIBLE}", Modifier.padding(start = 5.dp), style = ui(11, 500, theme.textTertiary))
+        if (entries.size > visible) Text("+${entries.size - visible}", Modifier.padding(start = 5.dp), style = ui(11, 500, theme.textTertiary))
     }
 }

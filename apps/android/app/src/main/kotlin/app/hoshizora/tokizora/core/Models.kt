@@ -101,6 +101,8 @@ data class TimedItem(
     val coreSpan: LayoutSpan,
     val prepWing: LayoutSpan? = null,
     val travelWing: LayoutSpan? = null,
+    /** Set when the travel time is worked out automatically. */
+    val travelAuto: TravelAuto? = null,
     val recoveryWing: LayoutSpan? = null,
     val hasBufferConflict: Boolean,
     val hasCoreConflict: Boolean,
@@ -201,6 +203,64 @@ data class Layer(
 
 @Serializable
 data class LayerSubscription(val showOnHome: Boolean, val colorOverride: String? = null, val muted: Boolean)
+
+// Automatic travel time (crates/tokizora-core/src/travel.rs)
+
+@Serializable
+enum class TravelMode(val label: String, val phrase: String) {
+    @SerialName("driving") Driving("Driving", "driving"),
+    @SerialName("transit") Transit("Public transport", "by public transport"),
+    @SerialName("walking") Walking("Walking", "on foot"),
+    @SerialName("cycling") Cycling("Cycling", "by bike"),
+}
+
+/** Where a trip to an event starts. `Auto`: the event before it that day, or else home. */
+@Serializable
+@JsonClassDiscriminator("kind")
+sealed interface TravelOrigin {
+    @Serializable @SerialName("auto") data object Auto : TravelOrigin
+    @Serializable @SerialName("home") data object Home : TravelOrigin
+    @Serializable @SerialName("work") data object Work : TravelOrigin
+    @Serializable @SerialName("custom") data class Custom(val address: String) : TravelOrigin
+}
+
+@Serializable
+data class TravelEstimate(val minutes: Int, val provider: String, val computedAtMs: Long, val originLabel: String, val inputFingerprint: String)
+
+/** Automatic travel for one event, or for a whole series. */
+@Serializable
+data class TravelPlan(val mode: TravelMode, val origin: TravelOrigin = TravelOrigin.Auto, val estimate: TravelEstimate? = null)
+
+@Serializable
+data class TravelSettings(
+    val enabled: Boolean = false,
+    val defaultMode: TravelMode = TravelMode.Driving,
+    val homeAddress: String? = null,
+    val workAddress: String? = null,
+)
+
+@Serializable
+data class TravelState(val settings: TravelSettings = TravelSettings(), val plans: Map<String, TravelPlan> = emptyMap())
+
+@Serializable
+data class TravelAuto(val minutes: Int)
+
+/** `noOrigin`: items that can't be planned until it is known where they start from. */
+@Serializable
+data class DemoTravel(val noOrigin: List<String>, val updated: Boolean)
+
+/** The id a travel plan is kept under: a series has one plan. */
+val CalendarItem.travelKey: String get() = recurrenceMasterId ?: id
+
+/** What the phone's own calendars hold. Every id starts with [PREFIX]. */
+data class DeviceContent(val calendars: List<Layer> = emptyList(), val events: List<CalendarItem> = emptyList()) {
+    companion object {
+        const val PREFIX = "device:"
+    }
+}
+
+/** From the phone's own calendar: shown here, changed there. */
+val CalendarItem.isFromDevice: Boolean get() = id.startsWith(DeviceContent.PREFIX)
 
 @Serializable
 data class IcsExport(val fileName: String, val text: String, val count: Int)

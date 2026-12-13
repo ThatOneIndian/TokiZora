@@ -480,7 +480,7 @@ private fun EventBlock(timed: TimedItem, gutter: Dp, width: Dp, companion: ZoneI
     val column = width / timed.columnCount.coerceAtLeast(1)
     fun at(span: LayoutSpan) = Modifier.offset(gutter + column * timed.columnIndex, TOP + span.topPx.dp).width(column - 3.dp)
     timed.prepWing?.let { Wing(it, "prep", theme.gold, theme.goldText, at(it)) }
-    timed.travelWing?.let { Wing(it, "travel", theme.teal, theme.tealText, at(it)) }
+    timed.travelWing?.let { Wing(it, if (timed.travelAuto == null) "travel" else "travel ✦ auto", theme.teal, theme.tealText, at(it)) }
     timed.recoveryWing?.let { Wing(it, "recovery", theme.blue, theme.blueText, at(it)) }
     EventCard(timed, companion, at(timed.coreSpan).alpha(if (isMoving) 0.35f else 1f).height(maxOf(timed.coreSpan.heightPx - 2, 18.0).dp), drag, open)
 }
@@ -514,7 +514,7 @@ private fun EventCard(timed: TimedItem, companion: ZoneId?, modifier: Modifier, 
     val place = item.location.takeIf { it.isNotEmpty() && !timed.busyOnly }
     val spoken = listOfNotNull(
         title, "${timed.startLabel} to ${timed.endLabel}",
-        "${item.buffers.travelMin} minutes travel before".takeIf { item.buffers.travelMin > 0 },
+        timed.travelWing?.let { "${it.durationMin} minutes travel before" },
         place, "overlaps another event".takeIf { timed.hasCoreConflict }, "done".takeIf { item.isCompleted },
     ).joinToString(", ")
     Row(

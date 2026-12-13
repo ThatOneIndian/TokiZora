@@ -124,14 +124,17 @@ fun ValueRow(label: String, value: String, open: (() -> Unit)? = null) {
 }
 
 @Composable
-fun Switching(label: String, isOn: Boolean, modifier: Modifier = Modifier, change: (Boolean) -> Unit) {
+fun Switching(label: String, isOn: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, detail: String? = null, change: (Boolean) -> Unit) {
     val theme = LocalTheme.current
     Row(
-        modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(isOn, role = Role.Switch, onValueChange = change),
+        modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(isOn, enabled, Role.Switch, onValueChange = change),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), style = ui(16, color = theme.textPrimary))
-        Switch(isOn, null, colors = SwitchDefaults.colors(checkedTrackColor = theme.gold, checkedThumbColor = theme.onGold, uncheckedTrackColor = theme.surface))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = ui(16, color = if (enabled) theme.textPrimary else theme.textTertiary))
+            if (detail != null) Text(detail, style = ui(13, color = theme.textSecondary))
+        }
+        Switch(isOn, null, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = theme.gold, checkedThumbColor = theme.onGold, uncheckedTrackColor = theme.surface))
     }
 }
 

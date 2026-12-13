@@ -1,11 +1,13 @@
 package app.hoshizora.tokizora.ui
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,9 +44,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.hoshizora.tokizora.core.IcsExport
 import app.hoshizora.tokizora.core.Layer
 import app.hoshizora.tokizora.model.CalendarStore
+import app.hoshizora.tokizora.model.DeviceCalendars
 import java.io.File
 import java.io.IOException
 
@@ -97,6 +102,7 @@ fun CalendarsScreen(store: CalendarStore, back: () -> Unit) {
                 }
             }
             Note(if (rows.isEmpty()) "Your calendar appears here once it has something in it." else "Turned-off calendars stay here but don’t show in your days.")
+            DeviceCard(store)
             Card {
                 TextButton({ editing = "" }, Modifier.testTag("new-calendar"), contentPadding = PaddingValues()) { Text("New calendar", style = ui(16, 500, theme.goldText)) }
                 // Some file apps label .ics files as something else, so any file can be chosen; the engine says if it isn't one.
@@ -119,6 +125,41 @@ fun CalendarsScreen(store: CalendarStore, back: () -> Unit) {
         confirmButton = { TextButton({ removing = null; store.removeCalendar(layer) }) { Text("Remove", color = theme.coralText) } },
         dismissButton = { TextButton({ removing = null }) { Text("Keep") } },
     )
+}
+
+/** The calendars of the phone's own calendar app. */
+@Composable
+private fun DeviceCard(store: CalendarStore) = Card("On this phone") {
+    val theme = LocalTheme.current
+    val context = LocalContext.current
+    val settings = store.settings
+    var isAllowed by remember { mutableStateOf(DeviceCalendars.isAllowed(context)) }
+    var wasRefused by rememberSaveable { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        isAllowed = it
+        wasRefused = !it
+        settings.deviceCalendarsOn = it
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { isAllowed = DeviceCalendars.isAllowed(context) }
+    Switching("Show my phone’s calendars", settings.deviceCalendarsOn && isAllowed, Modifier.testTag("device-calendars")) {
+        if (it && !isAllowed) ask.launch(Manifest.permission.READ_CALENDAR) else settings.deviceCalendarsOn = it
+    }
+    if (wasRefused && !isAllowed) {
+        Note("Tokizora isn’t allowed to read your calendars.", isError = true)
+        TextButton({
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        }, contentPadding = PaddingValues()) { Text("Allow in phone settings", style = ui(16, 500, theme.goldText)) }
+        return@Card
+    }
+    if (settings.deviceCalendarsOn) for (calendar in store.deviceCalendars) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.padding(end = 12.dp).size(12.dp).background(theme.accent(calendar.colorHex), CircleShape))
+            Switching(calendar.name, calendar.id !in settings.hiddenDeviceCalendars, detail = calendar.account.takeIf { it != calendar.name }) {
+                settings.hiddenDeviceCalendars = if (it) settings.hiddenDeviceCalendars - calendar.id else settings.hiddenDeviceCalendars + calendar.id
+            }
+        }
+    }
+    Note("Everything in your phone’s calendar app, Google included, from a year ago to two years ahead. Tokizora only shows these; tap one to open it there.")
 }
 
 /** Makes a calendar, or changes the name and color of one. */

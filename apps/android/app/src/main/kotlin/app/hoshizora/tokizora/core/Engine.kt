@@ -5,6 +5,8 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
@@ -106,68 +108,54 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
     /** The colour of each calendar that has one. */
     fun layerColors(): Map<String, String> = buildMap { for (layer in layers()) layer.color?.let { put(layer.id, it) } }
 
+    fun travel(): TravelState = call("getTravelState")
+
     fun snapshot(): String = raw("exportSnapshot")
 
     // Changes
 
-    fun create(item: CalendarItem): MutationResult = apply("createItem", item)
-    fun update(item: CalendarItem): MutationResult = apply("updateItem", item)
+    fun create(item: CalendarItem): MutationResult = apply(creating(item))
+    fun update(item: CalendarItem): MutationResult = apply(updating(item))
 
     fun importIcs(text: String): IcsImport = call("importIcs") { put("text", text) }
 
-    fun subscribe(layerId: String, subscription: LayerSubscription): MutationResult = call("applyCommand") {
-        putJsonObject("command") {
-            put("kind", "setLayerSubscription")
-            put("layerId", layerId)
-            put("subscription", json.encodeToJsonElement(subscription))
-        }
-    }
+    fun subscribe(layerId: String, subscription: LayerSubscription): MutationResult = apply(command("setLayerSubscription") {
+        put("layerId", layerId)
+        put("subscription", json.encodeToJsonElement(subscription))
+    })
 
     /** Adds a calendar or changes its name and colour. Only for calendars that aren't shared: `Layer` keeps just a part of `sharing`. */
-    fun saveLayer(layer: Layer): MutationResult = call("applyCommand") {
-        putJsonObject("command") {
-            put("kind", "upsertLayer")
-            put("layer", json.encodeToJsonElement(layer))
-        }
-    }
+    fun saveLayer(layer: Layer): MutationResult = apply(command("upsertLayer") {
+        put("layer", json.encodeToJsonElement(layer))
+    })
 
     /** Removes a calendar and everything in it. */
-    fun removeLayer(id: String): MutationResult = call("applyCommand") {
-        putJsonObject("command") {
-            put("kind", "deleteLayer")
-            put("layerId", id)
-            put("cascade", true)
-        }
-    }
+    fun removeLayer(id: String): MutationResult = apply(command("deleteLayer") {
+        put("layerId", id)
+        put("cascade", true)
+    })
 
-    fun delete(id: String): MutationResult = call("applyCommand") {
-        putJsonObject("command") {
-            put("kind", "deleteItem")
-            put("itemId", id)
-        }
-    }
+    fun delete(id: String): MutationResult = apply(command("deleteItem") {
+        put("itemId", id)
+    })
 
     /** Changes one occurrence (`base` as it was shown), it and the following ones, or the whole series. */
-    fun editSeries(base: CalendarItem, item: CalendarItem, scope: SeriesScope, zone: ZoneId): MutationResult = call("applyCommand") {
-        putJsonObject("command") {
-            put("kind", "editSeries")
+    fun editSeries(base: CalendarItem, item: CalendarItem, scope: SeriesScope, zone: ZoneId, travel: TravelChange? = null): MutationResult =
+        // The plan goes first: the second half of a split takes it over.
+        apply(travel?.command, command("editSeries") {
             put("base", json.encodeToJsonElement(base))
             put("item", json.encodeToJsonElement(item))
             put("scope", json.encodeToJsonElement(scope))
             put("newId", newId())
             put("viewTz", zone.id)
-        }
-    }
+        })
 
     /** Ends a series just before this occurrence. */
-    fun removeFollowing(item: CalendarItem, zone: ZoneId): MutationResult = call("applyCommand") {
-        putJsonObject("command") {
-            put("kind", "deleteFollowing")
-            put("itemId", item.recurrenceMasterId)
-            put("originalStart", item.originalStartUtc)
-            put("viewTz", zone.id)
-        }
-    }
+    fun removeFollowing(item: CalendarItem, zone: ZoneId): MutationResult = apply(command("deleteFollowing") {
+        put("itemId", item.recurrenceMasterId)
+        put("originalStart", item.originalStartUtc)
+        put("viewTz", zone.id)
+    })
 
     /** Moves everything still ahead today by `deltaMin`. */
     fun shiftRemaining(now: LocalDateTime, deltaMin: Int, zone: ZoneId): MutationResult = call("bulkShiftRemaining") {
@@ -177,6 +165,32 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         put("deltaMin", deltaMin)
     }
 
+    fun setTravel(settings: TravelSettings): MutationResult = apply(command("setTravelSettings") { put("settings", json.encodeToJsonElement(settings)) })
+    fun setTravel(change: TravelChange): MutationResult = apply(change.command)
+
+    /** A new travel plan for an item or series, null to go back to its own travel minutes. */
+    data class TravelChange(val itemId: String, val plan: TravelPlan?)
+
+    private val TravelChange.command get() = command("setTravelPlan") {
+        put("itemId", itemId)
+        if (plan != null) put("plan", json.encodeToJsonElement(plan))
+    }
+
+    /** Fills in travel times from built-in demo estimates. Not an undo step. */
+    fun refreshDemoTravel(start: LocalDate, end: LocalDate, zone: ZoneId): DemoTravel = call("refreshDemoTravel") {
+        put("startDate", start.toString())
+        put("endDate", end.toString())
+        put("viewTz", zone.id)
+    }
+
+    /** Shows events of the phone's own calendars, read-only. The engine never saves them. */
+    fun setDevice(content: DeviceContent) {
+        raw("setDeviceCalendars") {
+            put("calendars", json.encodeToJsonElement(content.calendars))
+            put("events", json.encodeToJsonElement(content.events))
+        }
+    }
+
     fun undo(): MutationResult? = call("undo")
     fun redo(): MutationResult? = call("redo")
 
@@ -184,12 +198,14 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
      * Saves an edit. One occurrence of a series is stored as an exception, leaving the series alone
      * (same rules as apps/web/src/utils/occurrenceOps.ts).
      */
-    fun save(item: CalendarItem): MutationResult {
-        if (item(item.id) != null) return update(item)
-        if (item.recurrenceMasterId == null) return create(item)
+    fun save(item: CalendarItem, travel: TravelChange? = null): MutationResult = apply(saving(item), travel?.command)
+
+    private fun saving(item: CalendarItem): JsonObject {
+        if (item(item.id) != null) return updating(item)
+        if (item.recurrenceMasterId == null) return creating(item)
         val existing = storedException(item)
-        return if (existing != null) update(item.copy(id = existing.id, rrule = null))
-        else create(item.copy(id = newId("override"), rrule = null))
+        return if (existing != null) updating(item.copy(id = existing.id, rrule = null))
+        else creating(item.copy(id = newId("override"), rrule = null))
     }
 
     /** Deletes an item. One occurrence of a series is cancelled, or the series would show it again. */
@@ -206,11 +222,14 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
 
     // Plumbing
 
-    private fun apply(kind: String, item: CalendarItem): MutationResult = call("applyCommand") {
-        putJsonObject("command") {
-            put("kind", kind)
-            put("item", json.encodeToJsonElement(item))
-        }
+    private fun command(kind: String, fields: JsonObjectBuilder.() -> Unit): JsonObject = buildJsonObject { put("kind", kind); fields() }
+    private fun creating(item: CalendarItem) = command("createItem") { put("item", json.encodeToJsonElement(item)) }
+    private fun updating(item: CalendarItem) = command("updateItem") { put("item", json.encodeToJsonElement(item)) }
+
+    /** Several commands are one undo step. */
+    private fun apply(vararg commands: JsonObject?): MutationResult {
+        val all = commands.filterNotNull()
+        return call("applyCommand") { put("command", all.singleOrNull() ?: command("batch") { put("commands", JsonArray(all)) }) }
     }
 
     private fun raw(method: String, fields: JsonObjectBuilder.() -> Unit = {}): String = mapped {

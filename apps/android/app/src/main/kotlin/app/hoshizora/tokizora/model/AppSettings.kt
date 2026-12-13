@@ -38,6 +38,10 @@ class AppSettings(private val storage: SettingsStorage) {
     /** Minutes before prep and travel begin. */
     var alertLead by stored({ it?.toIntOrNull() ?: 5 }, { it.toString() })
 
+    /** Show what is in the phone's own calendar app. Off until asked for. */
+    var deviceCalendarsOn by stored({ it == "true" }, { it.toString() })
+    var hiddenDeviceCalendars by stored({ it.orEmpty().split(',').filter(String::isNotEmpty).toSet() }, { it.joinToString(",") })
+
     var deviceZone: ZoneId by mutableStateOf(ZoneId.systemDefault())
         private set
 

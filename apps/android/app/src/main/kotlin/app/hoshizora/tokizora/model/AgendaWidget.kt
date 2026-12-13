@@ -21,6 +21,7 @@ import app.hoshizora.tokizora.core.ItemKind
 import app.hoshizora.tokizora.core.ProjectedDay
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.core.minuteOfDay
+import app.hoshizora.tokizora.core.monthGrid
 import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.ui.Theme
@@ -57,34 +58,40 @@ class Agenda(val lines: List<Line>, val nextChange: LocalDateTime) {
     }
 }
 
-/** The agenda on the home screen. Redrawn after every change, when something ends and at midnight. */
-class AgendaWidget : AppWidgetProvider() {
+/** Something on the home screen. Redrawn after every change, when something ends and at midnight. */
+abstract class HomeWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         // Adding, resizing, the clock and the hourly update all mean the same here.
         val pending = goAsync()
-        refresh(context) { pending?.finish() }
+        AgendaWidget.refresh(context) { pending?.finish() }
     }
+}
 
+/** The agenda on the home screen. What all widgets share is here too. */
+class AgendaWidget : HomeWidget() {
     companion object {
         const val QUICK_ADD = "app.hoshizora.tokizora.QUICK_ADD"
+        const val OPEN_DAY = "app.hoshizora.tokizora.OPEN_DAY"
         private val worker = Executors.newSingleThreadExecutor()
 
         fun canPin(context: Context) = AppWidgetManager.getInstance(context)?.isRequestPinAppWidgetSupported == true
 
         /** The phone asks where to put it. */
-        fun pin(context: Context) {
-            AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, AgendaWidget::class.java), null, null)
+        fun pin(context: Context, widget: Class<out HomeWidget>) {
+            AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, widget), null, null)
         }
 
         fun refresh(context: Context, done: () -> Unit = {}) {
             val app = context.applicationContext
             val widgets = AppWidgetManager.getInstance(app)
-            val ids = widgets?.getAppWidgetIds(ComponentName(app, AgendaWidget::class.java)) ?: IntArray(0)
-            if (ids.isEmpty()) return done()
+            fun ids(widget: Class<out HomeWidget>) = widgets?.getAppWidgetIds(ComponentName(app, widget)) ?: IntArray(0)
+            val agendas = ids(AgendaWidget::class.java)
+            val months = ids(MonthWidget::class.java)
+            if (agendas.isEmpty() && months.isEmpty()) return done()
             worker.execute {
                 try {
-                    draw(app, widgets, ids)
+                    draw(app, widgets, agendas, months)
                 } catch (e: Exception) {
                     // For example a damaged file; the app itself reports those.
                     Log.w("Tokizora", "Widget not updated", e)
@@ -94,12 +101,14 @@ class AgendaWidget : AppWidgetProvider() {
             }
         }
 
-        private fun draw(app: Context, widgets: AppWidgetManager, ids: IntArray) {
+        private fun draw(app: Context, widgets: AppWidgetManager, agendas: IntArray, months: IntArray) {
             val settings = AppSettings(TokizoraApp.storage(app))
             val zone = settings.viewZone
             val now = Instant.now().local(zone)
             val today = now.toLocalDate()
             val engine = TokizoraApp.engine(app)
+            val (first, last) = if (months.isEmpty()) today to today.plusDays(1) else today.monthGrid()
+            if (settings.deviceCalendarsOn) engine.setDevice(DeviceCalendars.read(app, settings.hiddenDeviceCalendars, first, maxOf(last, today.plusDays(1))).content)
             val agenda = Agenda.of(engine.range(today, today.plusDays(1), zone).days, now)
             val isNight = app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
             val theme = when (settings.appearance) {
@@ -107,7 +116,11 @@ class AgendaWidget : AppWidgetProvider() {
                 Appearance.Asazora -> Theme.Asazora
                 Appearance.System -> if (isNight) Theme.Yozora else Theme.Asazora
             }.copy(layerColors = engine.layerColors())
-            for (id in ids) widgets.updateAppWidget(id, views(app, agenda, today, zone, theme, rows(app, widgets.getAppWidgetOptions(id))))
+            for (id in agendas) widgets.updateAppWidget(id, views(app, agenda, today, zone, theme, rows(app, widgets.getAppWidgetOptions(id))))
+            if (months.isNotEmpty()) {
+                val days = engine.range(first, last, zone).days
+                for (id in months) widgets.updateAppWidget(id, MonthWidget.views(app, days, today, theme, height(widgets.getAppWidgetOptions(id), 300)))
+            }
 
             // Does not wake the phone; it runs when the screen is next on.
             val again = PendingIntent.getBroadcast(
@@ -117,11 +130,12 @@ class AgendaWidget : AppWidgetProvider() {
             app.getSystemService(AlarmManager::class.java).set(AlarmManager.RTC, agenda.nextChange.atZone(zone).toInstant().toEpochMilli(), again)
         }
 
+        private fun height(options: Bundle, otherwise: Int) = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: otherwise
+
         /** How many lines fit under the title at this size. */
         private fun rows(app: Context, options: Bundle): Int {
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 150
             val line = 36 * app.resources.configuration.fontScale.coerceAtLeast(1f)
-            return ((height - 62) / line).toInt().coerceIn(1, 14)
+            return ((height(options, 150) - 62) / line).toInt().coerceIn(1, 14)
         }
 
         private fun views(app: Context, agenda: Agenda, today: LocalDate, zone: ZoneId, theme: Theme, rows: Int): RemoteViews {
@@ -171,7 +185,7 @@ class AgendaWidget : AppWidgetProvider() {
             return root
         }
 
-        private fun open(app: Context, key: String, fill: Intent.() -> Unit): PendingIntent {
+        fun open(app: Context, key: String, fill: Intent.() -> Unit): PendingIntent {
             val intent = Intent(app, MainActivity::class.java)
                 .setData("tokizora:widget/$key".toUri()) // Keeps each line's intent separate.
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)

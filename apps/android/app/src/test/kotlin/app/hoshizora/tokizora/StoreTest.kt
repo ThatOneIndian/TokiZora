@@ -24,7 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-private class MapStorage : SettingsStorage {
+internal class MapStorage : SettingsStorage {
     private val values = mutableMapOf<String, String?>()
     override fun get(key: String) = values[key]
     override fun set(key: String, value: String?) { values[key] = value }
