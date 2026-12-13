@@ -53,6 +53,8 @@ import {
 import { REPEAT_OPTIONS } from '../utils/seriesEdit';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { ChipButton, Toggle } from './SheetKit';
+import { ClockField } from './ClockField';
+import { clockText } from '../utils/clock';
 import {
   TravelInspectorSection,
   type InspectorTravel,
@@ -841,10 +843,10 @@ export function ItemInspector({
                         >
                           Start
                         </Text>
-                        <TextInput
+                        <ClockField
                           value={startTimeStr}
-                          onChangeText={setStartTimeStr}
-                          placeholder="09:00"
+                          onChange={setStartTimeStr}
+                          placeholderMin={9 * 60}
                           placeholderTextColor={tokens.textTertiary}
                           style={[
                             styles.textInput,
@@ -873,10 +875,10 @@ export function ItemInspector({
                             ? 'End'
                             : `End (+${diffDateDays(dateStr, timedEndDateStr)}d)`}
                         </Text>
-                        <TextInput
+                        <ClockField
                           value={endTimeStr}
-                          onChangeText={setEndTimeStr}
-                          placeholder="10:00"
+                          onChange={setEndTimeStr}
+                          placeholderMin={10 * 60}
                           placeholderTextColor={tokens.textTertiary}
                           style={[
                             styles.textInput,
@@ -987,8 +989,8 @@ export function ItemInspector({
                             },
                           ]}
                         >
-                          Floating Local · stays pinned at {startTimeStr}–
-                          {endTimeStr} in all timezones (
+                          Floating Local · stays pinned at {clockText(startTimeStr)}–
+                          {clockText(endTimeStr)} in all timezones (
                           {entryTzOptions
                             .map((tz) => getTimezoneOption(tz).shortLabel)
                             .join(', ')}

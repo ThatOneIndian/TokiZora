@@ -5,6 +5,7 @@ import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.SeriesScope
 import app.hoshizora.tokizora.core.TimeMode
 import app.hoshizora.tokizora.core.firstDay
+import app.hoshizora.tokizora.core.WeekStart
 import app.hoshizora.tokizora.core.weekStart
 import app.hoshizora.tokizora.core.whenText
 import app.hoshizora.tokizora.model.ItemDraft
@@ -100,9 +101,11 @@ class ModelTest {
         assertTrue(scale.move(lunch, scale.y(12 * 60 + 13)).isUnchanged)
         val later = scale.move(lunch, scale.y(13 * 60 + 20))
         assertEquals(listOf(795, 855, 65, 0), listOf(later.start, later.end, later.minutes, later.lengthDelta))
-        assertEquals("13:15–14:15", later.label)
+        assertEquals("13:15–14:15", later.label(false))
+        assertEquals("1:15 PM–2:15 PM", later.label(true))
         assertEquals(6 * 60, scale.move(lunch, 0.0).start)
-        assertEquals("23:45–00:45", scale.move(lunch, 5000.0).label)
+        assertEquals("23:45–00:45", scale.move(lunch, 5000.0).label(false))
+        assertEquals("11:45 PM–12:45 AM", scale.move(lunch, 5000.0).label(true))
         assertEquals(50, scale.resize(lunch, scale.y(14 * 60 + 2)).lengthDelta)
         assertEquals(12 * 60 + 25, scale.resize(lunch, 0.0).end)
         assertEquals(TimeMode.FixedUtc("2026-12-12T21:15:00Z", "2026-12-12T21:45:00Z"), engine.adjusted(lunch.item.timeMode, la, 65, -30))
@@ -154,11 +157,14 @@ class ModelTest {
 
     @Test
     fun datesReadTheWayPeopleWriteThem() {
-        assertEquals(LocalDate.parse("2026-12-07"), LocalDate.parse("2026-12-13").weekStart())
-        assertEquals(LocalDate.parse("2026-12-07"), LocalDate.parse("2026-12-07").weekStart())
+        assertEquals(LocalDate.parse("2026-12-07"), LocalDate.parse("2026-12-13").weekStart(WeekStart.Monday))
+        assertEquals(LocalDate.parse("2026-12-07"), LocalDate.parse("2026-12-07").weekStart(WeekStart.Monday))
+        assertEquals(LocalDate.parse("2026-12-13"), LocalDate.parse("2026-12-13").weekStart(WeekStart.Sunday))
+        assertEquals(LocalDate.parse("2026-12-12"), LocalDate.parse("2026-12-13").weekStart(WeekStart.Saturday))
         val late = event("Late call", "2026-12-12T17:00:00Z", "2026-12-12T18:00:00Z")
         assertEquals(LocalDate.parse("2026-12-12"), late.firstDay(la))
         assertEquals(LocalDate.parse("2026-12-13"), late.firstDay(tokyo))
-        assertEquals("Sat, Dec 12 · 09:00–10:00", late.whenText(la))
+        assertEquals("Sat, Dec 12 · 09:00–10:00", late.whenText(la, hour12 = false))
+        assertEquals("Sat, Dec 12 · 9:00 AM–10:00 AM", late.whenText(la, hour12 = true))
     }
 }

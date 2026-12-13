@@ -40,6 +40,8 @@ export function DesktopPanel(): React.ReactElement {
 
   const refresh = useCallback(async () => {
     try {
+      // The clock may have changed since the window was last shown; its labels come from the host.
+      await transport.syncDeviceLocale();
       const nextPrefs = await transport.getPreferences();
       const today = getNowInTimeZone(nextPrefs.viewTz).dateStr;
       const nextDay = await transport.projectDay(today, nextPrefs.viewTz);

@@ -16,7 +16,7 @@ struct BackupSection: View {
                 Button("Back up now") { Task { await backups.backUpNow(store) } }.disabled(backups.isBusy).accessibilityIdentifier("backup-now")
                 Button("Restore…") { Task { await backups.restoreTapped(store) } }.accessibilityIdentifier("backup-restore")
                 if let replaced = store.replaced {
-                    Text("Before the last restore · \(Backups.stamp(replaced.date, zone: zone))").monospacedDigit()
+                    Text("Before the last restore · \(Backups.stamp(replaced.date, zone: zone, clock: store.locale))").monospacedDigit()
                         .foregroundStyle(theme.textSecondary).accessibilityIdentifier("backup-before-restore")
                     Button("Bring back") { backups.bringBack(store) }.accessibilityIdentifier("backup-bring-back")
                 }
@@ -28,7 +28,7 @@ struct BackupSection: View {
                 Button("Stop keeping copies") { backups.stopKeepingCopies() }.foregroundStyle(theme.goldText).accessibilityIdentifier("backup-stop")
             }
             if let last = backups.lastCopy {
-                Text("Last copy: \(Backups.stamp(last, zone: zone))").monospacedDigit().foregroundStyle(theme.textSecondary)
+                Text("Last copy: \(Backups.stamp(last, zone: zone, clock: store.locale))").monospacedDigit().foregroundStyle(theme.textSecondary)
                     .accessibilityIdentifier("backup-last")
             }
         } header: { FormNote("Backup") } footer: {

@@ -22,6 +22,7 @@ import {
 } from '../utils/gridWidth';
 import { glassBlurStyle } from '../utils/webStyle';
 import { computeToastExpiryMs, TOAST_MIN_VISIBLE_MS } from '../utils/toast';
+import { MONDAY_24H } from './fixtures/locale';
 
 const WEB_ROOT = resolve(__dirname, '../..');
 const wasmBytes = readFileSync(resolve(__dirname, '../wasm/tokizora_wasm_bg.wasm'));
@@ -59,7 +60,7 @@ describe('CoreBridgeTransport', () => {
   });
 
   async function createTransport(storage = createMemoryStorage()): Promise<WasmCoreTransport> {
-    const transport = await WasmCoreTransport.create({
+    const transport = await WasmCoreTransport.create({ readLocale: MONDAY_24H,
       wasmBytes,
       storage,
       seedItems: createDemoSeed(ANCHOR_DATE),
@@ -71,7 +72,7 @@ describe('CoreBridgeTransport', () => {
   it('WasmCoreTransport exposes every method listed in docs/DESKTOP.md', async () => {
     const transport = await createTransport();
     const documented = [
-      'getVersion', 'projectDay', 'projectRange', 'listItems', 'listUnscheduled', 'getItem',
+      'getVersion', 'projectDay', 'projectRange', 'projectMonth', 'syncDeviceLocale', 'listItems', 'listUnscheduled', 'getItem',
       'listLayers', 'getEnginePreferences', 'getTravelState', 'planTravelRequests', 'applyTravelEstimates', 'parseQuickAdd', 'applyCommand', 'bulkShiftRemaining', 'importIcs', 'undo', 'redo', 'flushDueSync',
       'pendingSyncOperations', 'canUndo', 'canRedo', 'pendingSyncCount', 'nextSyncDeadlineMs',
       'exportSnapshot', 'exportSnapshotJson', 'resetDemoData', 'getPreferences',
@@ -177,13 +178,13 @@ describe('CoreBridgeTransport', () => {
 
   it('keeps the CoreBridge.create(...) web path hydrating from localStorage-style storage', async () => {
     const storage = createMemoryStorage();
-    const first = await CoreBridge.create({ wasmBytes, storage, seedItems: createDemoSeed(ANCHOR_DATE) });
+    const first = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: createDemoSeed(ANCHOR_DATE) });
     first.updatePreferences({ viewMode: 'month', theme: 'asazora' });
     first.bulkShiftRemaining('2026-12-07', 0, 30, DEFAULT_VIEW_TZ, 5_000);
     const shifted = first.exportSnapshotJson();
     first.dispose();
 
-    const second = await CoreBridge.create({ wasmBytes, storage });
+    const second = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage });
     expect(second.getPreferences().viewMode).toBe('month');
     expect(second.getPreferences().theme).toBe('asazora');
     expect(second.exportSnapshotJson()).toBe(shifted);
@@ -257,7 +258,7 @@ describe('Toast auto-dismiss timing', () => {
   });
 
   it('matches the real engine: undoing a create leaves no pending sync deadline', async () => {
-    const bridge = await CoreBridge.create({
+    const bridge = await CoreBridge.create({ readLocale: MONDAY_24H,
       wasmBytes,
       storage: createMemoryStorage(),
       seedItems: createDemoSeed(ANCHOR_DATE),

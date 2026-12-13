@@ -24,6 +24,7 @@ import {
   type TravelRunnerTimers,
   type TravelTimeProvider,
 } from '../travel';
+import { MONDAY_24H } from './fixtures/locale';
 
 beforeAll(async () => {
   await initWasm({
@@ -106,7 +107,7 @@ async function rig(
   opts: { items?: CalendarItem[]; layers?: unknown[]; settings?: TravelSettings | null; plans?: string[] } = {},
 ): Promise<Rig> {
   const storage = createMemoryStorage();
-  const seeded = await WasmCoreTransport.create({
+  const seeded = await WasmCoreTransport.create({ readLocale: MONDAY_24H,
     storage,
     seedItems: opts.items ?? SEED,
     defaultPreferences: DEFAULT_PREFERENCES,
@@ -118,7 +119,7 @@ async function rig(
     seeded.dispose();
   }
   const backend = opts.layers
-    ? await WasmCoreTransport.create({ storage, defaultPreferences: DEFAULT_PREFERENCES })
+    ? await WasmCoreTransport.create({ readLocale: MONDAY_24H, storage, defaultPreferences: DEFAULT_PREFERENCES })
     : seeded;
   const t: AsyncCoreBridgeTransport =
     kind === 'wasm'

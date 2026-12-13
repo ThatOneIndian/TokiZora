@@ -8,6 +8,7 @@ import type {
 } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import { resolveThemeAccent } from '../utils/accent';
+import { formatClockShort } from '../utils/clock';
 import { formatDayHeaderParts } from '../utils/dates';
 import { resolveCardAccent, softTint } from '../utils/layerStyle';
 import { planGridWidth } from '../utils/gridWidth';
@@ -27,7 +28,6 @@ export interface MonthGridProps {
   layerColors?: Record<string, string>;
 }
 
-const WEEKDAY_HEADERS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 const MAX_VISIBLE_PILLS = 3;
 
 interface CellPillEntry {
@@ -112,7 +112,8 @@ function buildCellPills(
       busyOnly: !!timed.busyOnly,
       key: timed.occurrenceId,
       item: timed.item,
-      timeLabel: timed.startLabel,
+      // `2 PM` on the hour: the pill is narrow.
+      timeLabel: formatClockShort(timed.startMin),
       accentColor: colors.accentColor,
       bgTint: colors.bgTint,
       isFloating: timed.isFloating,
@@ -147,6 +148,11 @@ export function MonthGrid({
     return rows;
   }, [projectedRange.days]);
 
+  // The first week's days name the columns, so the header always agrees with the cells.
+  const weekdayHeaders = projectedRange.days
+    .slice(0, 7)
+    .map((day) => formatDayHeaderParts(day.date).weekdayShort.toUpperCase());
+
   const grid = (
     <View
       style={[
@@ -170,12 +176,12 @@ export function MonthGrid({
           },
         ]}
       >
-        {WEEKDAY_HEADERS.map((label, idx) => (
+        {weekdayHeaders.map((label, idx) => (
           <View
             key={label}
             style={[
               styles.weekdayHeaderCell,
-              idx < WEEKDAY_HEADERS.length - 1 && {
+              idx < weekdayHeaders.length - 1 && {
                 borderRightWidth: 1,
                 borderRightColor: tokens.border,
               },

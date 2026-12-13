@@ -16,7 +16,7 @@ final class StoreTests: XCTestCase {
     override func tearDown() async throws { try? FileManager.default.removeItem(at: folder) }
 
     private func store() -> CalendarStore {
-        CalendarStore(settings: AppSettings(defaults: UserDefaults(suiteName: UUID().uuidString)!), file: file)
+        CalendarStore(settings: AppSettings(defaults: UserDefaults(suiteName: UUID().uuidString)!), file: file, locale: { DeviceLocale() })
     }
 
     func testChangesSurviveARelaunchAndUndoIsSavedToo() {

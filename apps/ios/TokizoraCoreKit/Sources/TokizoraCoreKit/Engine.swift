@@ -39,6 +39,18 @@ public final class Engine {
         try call(Request(method: "projectRange", startDate: start, endDate: end, viewTz: tz))
     }
 
+    /// The whole weeks that show a month (`YYYY-MM`), from the first day of the week on.
+    public func month(_ month: String, tz: String) throws -> ProjectedRange {
+        try call(Request(method: "projectMonth", viewTz: tz, month: month))
+    }
+
+    public func preferences() throws -> EnginePreferences { try call(Request(method: "getPreferences")) }
+
+    /// How the phone writes times and starts weeks. Not stored: send it whenever an engine is made.
+    public func setDeviceLocale(hour12: Bool, weekStart: WeekStart) throws {
+        _ = try raw(Request(method: "setDeviceLocale", hour12: hour12, weekStart: weekStart))
+    }
+
     /// Alerts for events that have not started, soonest first.
     public func alerts(tz: String, leadMin: Int, days: Int) throws -> [EventAlert] {
         try call(Request(method: "upcomingAlerts", viewTz: tz, leadMin: leadMin, days: days))
@@ -126,6 +138,11 @@ public final class Engine {
 
     /// Removes a calendar and everything in it.
     public func removeLayer(_ id: String) throws -> MutationResult { try apply(Command(kind: "deleteLayer", layerId: id, cascade: true)) }
+
+    /// Replaces every preference, so start from `preferences()`.
+    public func setPreferences(_ preferences: EnginePreferences) throws -> MutationResult {
+        try apply(Command(kind: "setPreferences", preferences: preferences))
+    }
 
     public func setTravel(_ settings: TravelSettings) throws -> MutationResult {
         try apply(Command(kind: "setTravelSettings", settings: settings))
@@ -225,6 +242,7 @@ public final class Engine {
         var cascade: Bool?
         var plan: TravelPlan?
         var settings: TravelSettings?
+        var preferences: EnginePreferences?
         var commands: [Command]?
     }
 
@@ -266,6 +284,9 @@ public final class Engine {
         var newId: String?
         var calendars: [Layer]?
         var events: [CalendarItem]?
+        var month: String?
+        var hour12: Bool?
+        var weekStart: WeekStart?
     }
 
     private func storedException(for item: CalendarItem) throws -> CalendarItem? {

@@ -25,6 +25,7 @@ import {
   uiFont,
 } from '../theme/tokens';
 import { ThemeProvider, useTheme } from '../theme/ThemeContext';
+import { MONDAY_24H } from './fixtures/locale';
 
 const WASM_PATH = resolve(__dirname, '../wasm/tokizora_wasm_bg.wasm');
 const SRC_ROOT = resolve(__dirname, '..');
@@ -36,7 +37,7 @@ async function createSeededBridge(
   storage: StorageAdapter = createMemoryStorage(),
   anchorDate: string = ANCHOR_DATE,
 ): Promise<CoreBridge> {
-  return CoreBridge.create({
+  return CoreBridge.create({ readLocale: MONDAY_24H,
     wasmBytes,
     storage,
     seedItems: createDemoSeed(anchorDate),
@@ -231,7 +232,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       });
 
       try {
-        const bridge = await CoreBridge.create({
+        const bridge = await CoreBridge.create({ readLocale: MONDAY_24H,
           wasmBytes,
           seedItems: createDemoSeed(ANCHOR_DATE),
         });
@@ -293,7 +294,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       ).toBe(true);
 
       // Reload verifies scheduled item persisted
-      const bridgeReloaded = await CoreBridge.create({ wasmBytes, storage });
+      const bridgeReloaded = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage });
       activeBridges.push(bridgeReloaded);
       expect(
         bridgeReloaded
@@ -329,7 +330,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
         bridge1.listUnscheduled().some((item) => item.id === 'seed-tbd-sam'),
       ).toBe(false);
 
-      const bridgeAfterRedo = await CoreBridge.create({ wasmBytes, storage });
+      const bridgeAfterRedo = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage });
       activeBridges.push(bridgeAfterRedo);
       expect(
         bridgeAfterRedo
@@ -383,7 +384,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       expect(bridge1.nextSyncDeadlineMs()).toBeUndefined();
       expect(bridge1.getItem('seed-design-review')?.syncState).toBe('clean');
 
-      const bridge2 = await CoreBridge.create({ wasmBytes, storage });
+      const bridge2 = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage });
       activeBridges.push(bridge2);
       expect(bridge2.pendingSyncCount()).toBe(0);
       expect(bridge2.getItem('seed-design-review')?.syncState).toBe('clean');

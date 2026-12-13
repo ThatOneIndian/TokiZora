@@ -4,6 +4,7 @@ import type {
   RestoredBackup,
   CalendarItem,
   Command,
+  DeviceLocale,
   EngineMutationResult,
   EnginePreferences,
   EngineSnapshot,
@@ -67,6 +68,19 @@ export interface CoreBridgeTransportShape<
     quietHours?: QuietHoursConfig | null,
     includeHiddenLayers?: boolean,
   ): TransportResult<Mode, ProjectedRange>;
+  /** The whole weeks that show `month` (`YYYY-MM`), from the first day of the week on. */
+  projectMonth(
+    month: string,
+    viewTz: string,
+    quietHours?: QuietHoursConfig | null,
+    includeHiddenLayers?: boolean,
+  ): TransportResult<Mode, ProjectedRange>;
+  /**
+   * Reads what the device says about weeks and the clock, gives it to the engine (never stored) and
+   * returns it. Call it at the start and when the app comes forward; engines made later get it too.
+   * On the Mac the host asks macOS itself.
+   */
+  syncDeviceLocale(): TransportResult<Mode, DeviceLocale>;
   /** Stored layers plus implicit ones (calendar ids used by items without a stored layer). */
   listLayers(): TransportResult<Mode, Layer[]>;
   /**
@@ -211,6 +225,8 @@ export const CORE_BRIDGE_TRANSPORT_METHODS = [
   'getVersion',
   'projectDay',
   'projectRange',
+  'projectMonth',
+  'syncDeviceLocale',
   'listItems',
   'listUnscheduled',
   'listLayers',

@@ -22,6 +22,10 @@ final class CalendarStore {
     private(set) var revision = 0
     private(set) var layerColors: [String: String] = [:]
     private(set) var travel = TravelState()
+    /// The engine's own settings, such as the week start chosen in Settings.
+    private(set) var preferences = EnginePreferences()
+    /// How this iPhone writes times and starts weeks, as last sent to the engine.
+    private(set) var locale: DeviceLocale
     /// Planned events with no known starting place.
     private(set) var noOrigin: Set<String> = []
     /// False when the saved calendar could not be opened; nothing is written until it can.
@@ -36,15 +40,20 @@ final class CalendarStore {
 
     let settings: AppSettings
     private let file: SnapshotFile
-    private var engine = Engine()
+    private let readLocale: () -> DeviceLocale
+    /// Every new engine is told how the phone writes times and starts weeks, before anything is read from it.
+    private var engine = Engine() { didSet { sendLocale() } }
     private var device = DeviceContent()
 
-    init(settings: AppSettings, file: SnapshotFile = .standard) {
+    init(settings: AppSettings, file: SnapshotFile = .standard, locale: @escaping () -> DeviceLocale = { .current }) {
         self.settings = settings
         self.file = file
+        readLocale = locale
+        self.locale = locale()
         let day = CivilTime.day(.now, in: settings.viewZone)
         today = day
         selectedDay = day
+        sendLocale()
         load()
     }
 
@@ -81,6 +90,21 @@ final class CalendarStore {
         updateWidget()
     }
 
+    private func sendLocale() { try? engine.setDeviceLocale(hour12: locale.hour12, weekStart: locale.weekStart) }
+
+    /// Follows a change of the phone's 24-Hour Time switch or first weekday, made while the app is open.
+    func refreshLocale() {
+        let next = readLocale()
+        guard next != locale else { return }
+        locale = next
+        sendLocale()
+        revision += 1
+        updateWidget()
+    }
+
+    /// The first day of the week: the choice in Settings, else the phone's.
+    var weekStart: WeekStart { preferences.weekStart ?? locale.weekStart }
+
     /// Called when the app becomes active and every minute: follows midnight and zone changes.
     func refreshToday(now: Date = .now) {
         load()
@@ -102,6 +126,12 @@ final class CalendarStore {
     func range(from start: String, to end: String) -> ProjectedRange? {
         _ = revision
         return try? engine.range(start, end, tz: settings.viewZone.identifier)
+    }
+
+    /// The whole weeks that show a month (`YYYY-MM`), from the first day of the week on.
+    func month(_ month: String) -> ProjectedRange? {
+        _ = revision
+        return try? engine.month(String(month.prefix(7)), tz: settings.viewZone.identifier)
     }
 
     var unscheduled: [CalendarItem] {
@@ -304,6 +334,17 @@ final class CalendarStore {
         return true
     }
 
+    /// `nil` follows the phone. A command like any other, but the picker shows what happened.
+    @discardableResult
+    func setWeekStart(_ start: WeekStart?) -> Bool {
+        var next = preferences
+        next.weekStart = start
+        guard next != preferences else { return true }
+        guard change({ try $0.setPreferences(next) }) else { return false }
+        toast = nil
+        return true
+    }
+
     @discardableResult
     func setTravel(_ travel: Engine.TravelChange) -> Bool { change { try $0.setTravel(travel) } }
 
@@ -343,6 +384,7 @@ final class CalendarStore {
         revision += 1
         layerColors = engine.layerColors()
         travel = (try? engine.travel()) ?? TravelState()
+        preferences = (try? engine.preferences()) ?? EnginePreferences()
     }
 
     /// The item as it would be after a drag, for `save`.

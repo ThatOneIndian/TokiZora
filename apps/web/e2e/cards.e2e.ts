@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { fixedEvent, openApp, openCard, sharedLayer } from './fixtures';
 
+// These assert times as HH:MM, so they run on a 24-hour, Monday-first device; en-US is covered in week-and-clock.e2e.ts.
+test.use({ locale: 'en-GB' });
+
 const snapshot = {
   version: 1,
   layers: [sharedLayer('trip', 'Japan Trip', 'viewer'), sharedLayer('aiko-work', 'Aiko (work)', 'free_busy')],

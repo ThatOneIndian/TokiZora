@@ -36,6 +36,7 @@ import { isTopLayer, layerCount, registerLayer, resetLayers, unregisterLayer } f
 import { shouldCollapseTopBar } from '../utils/sheetLayout';
 import { isRecurringFixedUtcMaster } from '../utils/recurrenceTz';
 import { vi } from 'vitest';
+import { MONDAY_24H } from './fixtures/locale';
 
 const wasmBytes = readFileSync(resolve(__dirname, '../wasm/tokizora_wasm_bg.wasm'));
 beforeAll(async () => {
@@ -46,7 +47,7 @@ afterEach(() => {
   while (disposers.length) disposers.pop()?.();
 });
 async function makeTransport(): Promise<AsyncCoreBridgeTransport> {
-  const sync = await WasmCoreTransport.create({ wasmBytes, storage: createMemoryStorage(), seedItems: [] });
+  const sync = await WasmCoreTransport.create({ readLocale: MONDAY_24H, wasmBytes, storage: createMemoryStorage(), seedItems: [] });
   disposers.push(() => sync.dispose());
   return toAsyncTransport(sync);
 }
@@ -191,7 +192,7 @@ function ev(id: string, calendarId: string, extra: Record<string, unknown> = {})
 
 describe('QA read-only / busy: every UI mutation path is rejected without mutating', () => {
   it('create, update, delete, nudge, toggle, schedule, bulk shift all fail or skip on a viewer layer', async () => {
-    const sync = await WasmCoreTransport.create({
+    const sync = await WasmCoreTransport.create({ readLocale: MONDAY_24H,
       wasmBytes,
       storage: createMemoryStorage(),
       seedItems: [ev('a', 'v'), ev('b', 'v', { timeMode: { kind: 'unscheduled' }, kind: 'task' })],
@@ -237,7 +238,7 @@ describe('QA read-only / busy: every UI mutation path is rejected without mutati
   });
 
   it('free/busy layer projects redacted, readOnly+busyOnly cards', async () => {
-    const sync = await WasmCoreTransport.create({
+    const sync = await WasmCoreTransport.create({ readLocale: MONDAY_24H,
       wasmBytes,
       storage: createMemoryStorage(),
       seedItems: [ev('a', 'fb', { title: 'secret', notes: 'n', location: 'l' })],
@@ -253,7 +254,7 @@ describe('QA read-only / busy: every UI mutation path is rejected without mutati
   });
 
   it('demoting the layer after the draft was opened still rejects the save', async () => {
-    const sync = await WasmCoreTransport.create({
+    const sync = await WasmCoreTransport.create({ readLocale: MONDAY_24H,
       wasmBytes,
       storage: createMemoryStorage(),
       seedItems: [ev('a', 'trip')],
@@ -371,7 +372,7 @@ describe('QA calendars: names, removal protection, roles', () => {
   });
 
   it('upserting a layer for an id that already has items is an Update (implicit layer), not Create', async () => {
-    const sync = await WasmCoreTransport.create({ wasmBytes, storage: createMemoryStorage(), seedItems: [ev('a', 'tokizora-local')] });
+    const sync = await WasmCoreTransport.create({ readLocale: MONDAY_24H, wasmBytes, storage: createMemoryStorage(), seedItems: [ev('a', 'tokizora-local')] });
     disposers.push(() => sync.dispose());
     const t = toAsyncTransport(sync);
     const res = await t.applyCommand(
@@ -382,7 +383,7 @@ describe('QA calendars: names, removal protection, roles', () => {
   });
 
   it('deleting the default layer with cascade is undoable in one step (core safety net)', async () => {
-    const sync = await WasmCoreTransport.create({ wasmBytes, storage: createMemoryStorage(), seedItems: [ev('a', 'tokizora-local'), ev('b', 'tokizora-local')] });
+    const sync = await WasmCoreTransport.create({ readLocale: MONDAY_24H, wasmBytes, storage: createMemoryStorage(), seedItems: [ev('a', 'tokizora-local'), ev('b', 'tokizora-local')] });
     disposers.push(() => sync.dispose());
     const t = toAsyncTransport(sync);
     await t.applyCommand({ kind: 'deleteLayer', layerId: 'tokizora-local', cascade: true }, 1);
@@ -395,7 +396,7 @@ describe('QA calendars: names, removal protection, roles', () => {
 describe('QA settings: undo + persistence + no-op double taps', () => {
   it('toggle is undoable and persists across a snapshot reload; patch no-op detection prevents empty undo steps', async () => {
     const storage = createMemoryStorage();
-    const sync = await WasmCoreTransport.create({ wasmBytes, storage, seedItems: [] });
+    const sync = await WasmCoreTransport.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: [] });
     disposers.push(() => sync.dispose());
     const t = toAsyncTransport(sync);
     const cur = await t.getEnginePreferences();
@@ -427,7 +428,7 @@ describe('QA settings: undo + persistence + no-op double taps', () => {
 });
 
 async function makeTransportFrom(storage: ReturnType<typeof createMemoryStorage>): Promise<AsyncCoreBridgeTransport> {
-  const sync = await WasmCoreTransport.create({ wasmBytes, storage, seedItems: [] });
+  const sync = await WasmCoreTransport.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: [] });
   disposers.push(() => sync.dispose());
   return toAsyncTransport(sync);
 }
@@ -445,7 +446,7 @@ describe('QA inspector fluid toggle gating', () => {
   });
 
   it('a projected occurrence is never a master (no fluid toggle) and the master still holds the rrule', async () => {
-    const sync = await WasmCoreTransport.create({
+    const sync = await WasmCoreTransport.create({ readLocale: MONDAY_24H,
       wasmBytes,
       storage: createMemoryStorage(),
       seedItems: [ev('m', 'tokizora-local', { rrule: 'FREQ=DAILY;COUNT=5', originTz: 'Asia/Tokyo', recurrenceTzMode: 'origin' })],

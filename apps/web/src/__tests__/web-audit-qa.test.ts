@@ -24,6 +24,7 @@ import {
   TOAST_POST_DEADLINE_MS,
   computeToastExpiryMs,
 } from '../utils/toast';
+import { MONDAY_24H } from './fixtures/locale';
 
 const WEB_ROOT = resolve(__dirname, '../..');
 const wasmBytes = readFileSync(resolve(__dirname, '../wasm/tokizora_wasm_bg.wasm'));
@@ -206,7 +207,7 @@ describe('toast expiry edge cases', () => {
     }
   });
   it('real engine: every mutation kind yields a finite expiry within the grace window + tail', async () => {
-    const bridge = await CoreBridge.create({ wasmBytes, storage: createMemoryStorage(), seedItems: createDemoSeed(ANCHOR) });
+    const bridge = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage: createMemoryStorage(), seedItems: createDemoSeed(ANCHOR) });
     const now = 10_000_000;
     const results = [
       bridge.bulkShiftRemaining(ANCHOR, 0, 15, DEFAULT_VIEW_TZ, now),
@@ -229,7 +230,7 @@ describe('CoreBridge error propagation (real WASM)', () => {
     while (disposers.length) disposers.pop()!();
   });
   async function mk(storage: StorageAdapter = createMemoryStorage()) {
-    const t = await WasmCoreTransport.create({ wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
+    const t = await WasmCoreTransport.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
     disposers.push(() => t.dispose());
     return t;
   }
@@ -322,7 +323,7 @@ describe('preferences sanitisation against corrupt storage (real path)', () => {
   for (const [name, raw] of garbage) {
     it(`survives ${name}`, async () => {
       const storage = createMemoryStorage({ [PREFERENCES_STORAGE_KEY]: raw });
-      const b = await CoreBridge.create({ wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
+      const b = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
       const p = b.getPreferences();
       expect(['yozora', 'asazora']).toContain(p.theme);
       expect(['day', 'week', 'month']).toContain(p.viewMode);
@@ -341,7 +342,7 @@ describe('preferences sanitisation against corrupt storage (real path)', () => {
 
   it('updatePreferences with hostile patches never persists invalid state', async () => {
     const storage = createMemoryStorage();
-    const b = await CoreBridge.create({ wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
+    const b = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
     const hostile = [
       { viewTz: 'Mars/Olympus' },
       { viewTz: '   ' },
@@ -372,7 +373,7 @@ describe('preferences sanitisation against corrupt storage (real path)', () => {
   });
 
   it('switching viewTz to a pinned companion swaps instead of duplicating', async () => {
-    const b = await CoreBridge.create({ wasmBytes, storage: createMemoryStorage(), seedItems: createDemoSeed(ANCHOR) });
+    const b = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage: createMemoryStorage(), seedItems: createDemoSeed(ANCHOR) });
     const home = b.getPreferences().viewTz;
     b.updatePreferences({ secondaryTimeZones: ['Asia/Tokyo'] });
     const p = b.updatePreferences({ viewTz: 'Asia/Tokyo' });
@@ -385,7 +386,7 @@ describe('preferences sanitisation against corrupt storage (real path)', () => {
 describe('snapshot persistence round trip after history operations (real path)', () => {
   it('restores identical items after undo/redo/bulk shift; history itself is not required to survive', async () => {
     const storage = createMemoryStorage();
-    const a = await CoreBridge.create({ wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
+    const a = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
     const parsed = a.parseQuickAdd('Standup Tue 9am 30m', '2026-12-07T09:00:00', DEFAULT_VIEW_TZ);
     a.applyCommand({ kind: 'createItem', item: parsed.draft }, 1_000);
     a.bulkShiftRemaining(ANCHOR, 0, 45, DEFAULT_VIEW_TZ, 2_000);
@@ -400,7 +401,7 @@ describe('snapshot persistence round trip after history operations (real path)',
     const expectedItems = a.listItems();
     a.dispose();
 
-    const b = await CoreBridge.create({ wasmBytes, storage });
+    const b = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage });
     expect(b.listItems()).toEqual(expectedItems);
     expect(b.exportSnapshotJson()).toBe(expectedJson);
     // The engine is fully usable after hydration.
@@ -411,10 +412,10 @@ describe('snapshot persistence round trip after history operations (real path)',
 
   it('a no-op undo/redo on empty history does not rewrite storage', async () => {
     const storage = createMemoryStorage();
-    const a = await CoreBridge.create({ wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
+    const a = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
     let writes = 0;
     const counting: StorageAdapter = { ...storage, setItem: (k, v) => { writes++; storage.setItem(k, v); } };
-    const t = await WasmCoreTransport.create({ wasmBytes, storage: counting });
+    const t = await WasmCoreTransport.create({ readLocale: MONDAY_24H, wasmBytes, storage: counting });
     const w0 = writes;
     expect(t.undo()).toBeNull();
     expect(t.redo()).toBeNull();
@@ -435,7 +436,7 @@ describe('snapshot persistence round trip after history operations (real path)',
     ];
     for (const raw of bad) {
       const storage = createMemoryStorage({ [SNAPSHOT_STORAGE_KEY]: raw });
-      const b = await CoreBridge.create({ wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
+      const b = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
       const recovery = b.getStartupRecovery();
       const seedIds = new Set(createDemoSeed(ANCHOR).map((i) => i.id));
       expect(b.listItems().some((i) => seedIds.has(i.id)), raw).toBe(false);
@@ -454,7 +455,7 @@ describe('snapshot persistence round trip after history operations (real path)',
       setItem() { throw new Error('quota'); },
       removeItem() { throw new Error('denied'); },
     };
-    const b = await CoreBridge.create({ wasmBytes, storage: hostile, seedItems: createDemoSeed(ANCHOR) });
+    const b = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage: hostile, seedItems: createDemoSeed(ANCHOR) });
     const parsed = b.parseQuickAdd('Walk Wed 6pm', '2026-12-07T09:00:00', DEFAULT_VIEW_TZ);
     expect(() => b.applyCommand({ kind: 'createItem', item: parsed.draft }, 1)).not.toThrow();
     expect(() => b.updatePreferences({ theme: 'asazora' })).not.toThrow();

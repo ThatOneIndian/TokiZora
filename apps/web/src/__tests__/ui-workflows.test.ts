@@ -18,12 +18,12 @@ import {
   formatMinutes,
   formatMonthYear,
   addMonths,
-  getMonthGridDates,
   getWeekDates,
   gridYToMinute,
   minuteToGridY,
   shiftTimeModeByMinutes,
 } from '../utils/dates';
+import { MONDAY_24H } from './fixtures/locale';
 
 const WASM_PATH = resolve(__dirname, '../wasm/tokizora_wasm_bg.wasm');
 const wasmBytes = readFileSync(WASM_PATH);
@@ -38,7 +38,7 @@ const DEFAULT_QH_CONFIG: QuietHoursConfig = {
 };
 
 async function createTestBridge(): Promise<CoreBridge> {
-  return CoreBridge.create({
+  return CoreBridge.create({ readLocale: MONDAY_24H,
     wasmBytes,
     storage: createMemoryStorage(),
     seedItems: createDemoSeed(ANCHOR_DATE),
@@ -46,17 +46,17 @@ async function createTestBridge(): Promise<CoreBridge> {
 }
 
 describe('utils/dates', () => {
-  it('computes the Monday-first week and the whole weeks of a month', () => {
-    // 2026-12-09 is a Wednesday -> Monday is 2026-12-07
-    const week = getWeekDates('2026-12-09');
+  it('computes the week from its first day and steps months', () => {
+    // 2026-12-09 is a Wednesday.
+    const week = getWeekDates('2026-12-09', 'monday');
     expect(week).toHaveLength(7);
     expect(week[0]).toBe('2026-12-07');
     expect(week[6]).toBe('2026-12-13');
-
-    const month = getMonthGridDates('2026-12-09');
-    expect([month.length, month[0], month[34]]).toEqual([35, '2026-11-30', '2027-01-03']);
-    expect(getMonthGridDates('2027-02-28')).toHaveLength(28); // starts on a Monday, four weeks exactly
-    expect(getMonthGridDates('2026-08-31')).toHaveLength(42);
+    expect(getWeekDates('2026-12-09')[0]).toBe('2026-12-07');
+    expect(getWeekDates('2026-12-09', 'sunday').slice(0, 2)).toEqual(['2026-12-06', '2026-12-07']);
+    expect(getWeekDates('2026-12-12', 'saturday')[0]).toBe('2026-12-12');
+    expect(getWeekDates('2026-12-11', 'saturday')[0]).toBe('2026-12-05');
+    expect(getWeekDates('2026-12-13', 'monday')[0]).toBe('2026-12-07');
 
     expect(addMonths('2027-01-31', 1)).toBe('2027-02-28');
     expect(addMonths('2026-12-09', 1)).toBe('2027-01-09');
@@ -374,13 +374,7 @@ describe('Real-WASM UI workflows via CoreBridge', () => {
     const bridge = await createTestBridge();
     bridges.push(bridge);
 
-    const dates = getMonthGridDates(ANCHOR_DATE);
-    const month = bridge.projectRange(
-      dates[0],
-      dates[dates.length - 1],
-      DEFAULT_VIEW_TZ,
-      DEFAULT_QH_CONFIG,
-    );
+    const month = bridge.projectMonth('2026-12', DEFAULT_VIEW_TZ, DEFAULT_QH_CONFIG);
 
     expect(month.days).toHaveLength(35);
     let totalTimed = 0;

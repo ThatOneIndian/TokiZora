@@ -10,6 +10,7 @@ use crate::commands::{
     EngineSnapshot, HistoryEntry, PendingSyncOperation, PlanChange, PersistedPendingSync, SyncOperationKind, SYNC_GRACE_WINDOW_MS,
 };
 use crate::ics::{parse_ics, IcsImportSummary, ImportIcsOptions, ImportWarning};
+use crate::locale::DeviceLocale;
 use crate::model::{
     is_hex_color, Buffers, CalendarItem, CoreError, EnginePreferences, ItemKind, Layer, LayerRole, LayerSharing,
     ProjectedDay, ProjectedRange, QuietHoursConfig, RecurrenceTzMode, SyncState, TimeMode,
@@ -73,6 +74,7 @@ pub struct TokizoraEngine {
     /// The device's own calendars, as the host last read them: shown, never stored or changed.
     device_layers: Vec<Layer>,
     device_items: Vec<CalendarItem>,
+    pub(crate) locale: DeviceLocale,
 }
 
 /// Every id of a device calendar or event starts with this, so they can't be mistaken for our own.
@@ -95,6 +97,7 @@ impl TokizoraEngine {
             travel_window: None,
             device_layers: Vec::new(),
             device_items: Vec::new(),
+            locale: DeviceLocale::default(),
         }
     }
 
@@ -563,6 +566,7 @@ impl TokizoraEngine {
         self.annotate_day(&mut day);
         let expected = self.expected_travel_fingerprints(date_str, date_str, view_tz);
         self.annotate_travel(&mut day, &expected);
+        self.clock_labels(&mut day);
         Ok(day)
     }
 
@@ -596,6 +600,7 @@ impl TokizoraEngine {
         for day in &mut range.days {
             self.annotate_day(day);
             self.annotate_travel(day, &expected);
+            self.clock_labels(day);
         }
         for item in &mut range.context_ribbons {
             self.scrub_busy_zone_hints(item);
@@ -1091,7 +1096,8 @@ impl TokizoraEngine {
     pub(crate) fn replace_stored(&mut self, snapshot: EngineSnapshot) {
         let device_layers = std::mem::take(&mut self.device_layers);
         let device_items = std::mem::take(&mut self.device_items);
-        *self = Self { device_layers, device_items, ..Self::from_snapshot(snapshot) };
+        let locale = self.locale;
+        *self = Self { device_layers, device_items, locale, ..Self::from_snapshot(snapshot) };
     }
 
     pub fn export_snapshot_json(&self) -> Result<String, CoreError> {

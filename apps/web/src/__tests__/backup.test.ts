@@ -13,6 +13,7 @@ import {
 import { createSafeBrowserStorage } from '../bridge/preferences';
 import { createDemoSeed } from '../data/seed';
 import { describeEngineError } from '../utils/engineErrors';
+import { MONDAY_24H } from './fixtures/locale';
 
 const wasmBytes = readFileSync(resolve(__dirname, '../wasm/tokizora_wasm_bg.wasm'));
 /** The file the core's own tests use: every field of every stored type. */
@@ -28,7 +29,7 @@ describe('backup and restore (real WASM)', () => {
   });
 
   async function boot(storage: StorageAdapter = createMemoryStorage()): Promise<CoreBridge> {
-    const bridge = await CoreBridge.create({ wasmBytes, storage, seedItems: createDemoSeed('2026-12-07') });
+    const bridge = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: createDemoSeed('2026-12-07') });
     open.push(bridge);
     return bridge;
   }
@@ -145,7 +146,7 @@ describe('a refused write (real WASM)', () => {
       },
       persisted: (key) => !lastSilent.has(key),
     };
-    const bridge = await CoreBridge.create({ wasmBytes, storage, seedItems: createDemoSeed('2026-12-07') });
+    const bridge = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: createDemoSeed('2026-12-07') });
     open.push(bridge);
     bridge.applyCommand({ kind: 'setPreferences', preferences: { syncLocalOnlyItems: true, defaultRecurrenceTzMode: 'origin' } } as never, NOW);
     return { bridge, inner, state };

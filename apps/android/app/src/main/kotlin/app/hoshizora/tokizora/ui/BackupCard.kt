@@ -54,7 +54,7 @@ fun BackupCard(store: CalendarStore) = Card("Backup") {
     }
     store.keptSummary?.createdMs?.let { made ->
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Before the last restore · ${Backups.stamp(made, zone)}", Modifier.weight(1f), style = ui(16, color = theme.textPrimary))
+            Text("Before the last restore · ${Backups.stamp(made, zone, LocalHour12.current)}", Modifier.weight(1f), style = ui(16, color = theme.textPrimary))
             TextButton({ store.askBringBack() }, Modifier.testTag("backup-bring-back")) { Text("Bring back", style = ui(15, 500, theme.goldText)) }
         }
     }
@@ -63,7 +63,7 @@ fun BackupCard(store: CalendarStore) = Card("Backup") {
     if (state.folder != null) {
         TextButton({ BackupJob.stop(context) }, Modifier.testTag("backup-stop"), contentPadding = PaddingValues()) { Text("Stop keeping copies", style = ui(16, 500, theme.goldText)) }
     }
-    state.lastMs?.let { Note("Last copy: ${Backups.stamp(it, zone)}") }
+    state.lastMs?.let { Note("Last copy: ${Backups.stamp(it, zone, LocalHour12.current)}") }
     state.problem?.let { Note(it, isError = true) }
     Note("With a folder chosen, a copy is made once a week, even with Tokizora closed. The newest 8 are kept; nothing else in the folder is touched.")
 

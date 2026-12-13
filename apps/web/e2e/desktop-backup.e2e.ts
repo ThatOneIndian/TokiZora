@@ -2,6 +2,9 @@ import { expect, test } from '@playwright/test';
 import { installDesktopHost, hostCalls } from './desktopHost';
 import { NOW, openApp, topbarAction } from './fixtures';
 
+// These assert times as HH:MM, so they run on a 24-hour, Monday-first device; en-US is covered in week-and-clock.e2e.ts.
+test.use({ locale: 'en-GB' });
+
 const REMINDER_KEY = 'tokizora.v1.backupReminder';
 const COPIES = [
   { name: 'Tokizora 2026-12-08 0900.json', date: '2026-12-08', minute: 540 },

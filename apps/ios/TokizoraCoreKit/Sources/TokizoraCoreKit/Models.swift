@@ -314,6 +314,31 @@ public struct DeviceContent: Codable, Equatable, Sendable {
     public init() {}
 }
 
+/// First day of the week (`WeekStart` in model.rs).
+public enum WeekStart: String, Codable, CaseIterable, Sendable { case sunday, monday, saturday }
+
+/// The engine's own preferences (`EnginePreferences` in model.rs). Every field is kept, because
+/// `setPreferences` replaces them all: read, change what you mean to, write back.
+public struct EnginePreferences: Codable, Equatable, Sendable {
+    public var syncLocalOnlyItems = false
+    /// `origin` or `followCurrent`.
+    public var defaultRecurrenceTzMode = "origin"
+    /// `nil` follows the device.
+    public var weekStart: WeekStart?
+    /// Country codes of the holiday calendars that are on (`jp`, `us`).
+    public var holidays: [String] = []
+
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        syncLocalOnlyItems = try c.decodeIfPresent(Bool.self, forKey: .syncLocalOnlyItems) ?? false
+        defaultRecurrenceTzMode = try c.decodeIfPresent(String.self, forKey: .defaultRecurrenceTzMode) ?? "origin"
+        weekStart = try c.decodeIfPresent(WeekStart.self, forKey: .weekStart)
+        holidays = try c.decodeIfPresent([String].self, forKey: .holidays) ?? []
+    }
+}
+
 public struct MutationResult: Codable, Equatable, Sendable {
     public var undoLabel: String
     public var affectedIds: [String]

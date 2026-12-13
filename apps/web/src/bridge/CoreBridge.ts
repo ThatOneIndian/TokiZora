@@ -7,6 +7,7 @@ import type {
   ChecklistItem,
   Command,
   CoreErrorKind,
+  DeviceLocale,
   EnginePreferences,
   EngineMutationResult,
   EngineSnapshot,
@@ -55,6 +56,7 @@ import type {
   TravelRequestReason,
   TravelSettings,
   TravelState,
+  WeekStart,
 } from '../wasm/tokizora_wasm';
 import type { ThemeMode } from '../theme/tokens';
 import type { ReplacedBackup, SyncCoreBridgeTransport } from './CoreBridgeTransport';
@@ -85,6 +87,7 @@ export type {
   ChecklistItem,
   Command,
   CoreErrorKind,
+  DeviceLocale,
   EnginePreferences,
   EngineMutationResult,
   EngineSnapshot,
@@ -134,6 +137,7 @@ export type {
   TravelRequestReason,
   TravelSettings,
   TravelState,
+  WeekStart,
 };
 
 export {
@@ -152,6 +156,8 @@ export interface CoreBridgeOptions {
   storage?: StorageAdapter;
   seedItems?: CalendarItem[];
   defaultPreferences?: Partial<UserPreferences>;
+  /** What the device says about weeks and the clock (tests replace it). */
+  readLocale?: () => DeviceLocale;
 }
 
 /**
@@ -224,6 +230,21 @@ export class CoreBridge {
       quietHours,
       includeHiddenLayers,
     );
+  }
+
+  /** The whole weeks that show `month` (`YYYY-MM`), from the first day of the week on. */
+  projectMonth(
+    month: string,
+    viewTz: string,
+    quietHours?: QuietHoursConfig | null,
+    includeHiddenLayers?: boolean,
+  ): ProjectedRange {
+    return this.active().projectMonth(month, viewTz, quietHours, includeHiddenLayers);
+  }
+
+  /** What the device says about weeks and the clock, given to the engine (see the transport docs). */
+  syncDeviceLocale(): DeviceLocale {
+    return this.active().syncDeviceLocale();
   }
 
   /** Stored plus implicit layers (calendar ids used by items without a stored layer). */

@@ -1,5 +1,6 @@
 import type { ProjectedTimedItem, QuietHoursSummary, TimeAdjustment } from '../bridge';
-import { diffDateDays, formatMinutes } from './dates';
+import { formatClock } from './clock';
+import { diffDateDays } from './dates';
 
 /** Where a dragged event would land, and the change that puts it there. */
 export interface EventDrag {
@@ -85,5 +86,5 @@ export function isUnchanged({ by }: EventDrag): boolean {
 }
 
 export function dragLabel({ startMin, endMin }: EventDrag): string {
-  return `${formatMinutes(startMin)}–${formatMinutes(endMin > DAY_MIN ? endMin - DAY_MIN : endMin)}`;
+  return `${formatClock(startMin)}–${formatClock(endMin > DAY_MIN ? endMin - DAY_MIN : endMin)}`;
 }

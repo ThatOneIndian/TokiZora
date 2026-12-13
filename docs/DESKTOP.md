@@ -329,6 +329,20 @@ Capabilities (`capabilities/default.json`): `core:default` for `main` and `panel
 
 **Not verified.** The folder picker (`NSOpenPanel` through `objc2-app-kit`, completion handler on the main thread) compiles but was never opened or clicked through, and the iCloud Drive folder was never tried. The page is tested against a stubbed host (`e2e/desktopHost.ts`), the host against real files and SQLite (`tests/backup_desktop.rs`).
 
+## 7b. Week start and clock style (item 1.2)
+
+What exists:
+- The week starts on the day the device says (Sunday, Monday or Saturday) and times are written in the device's clock (`2:30 PM` or `14:30`). Settings has "Week starts on" (As on this device, Sunday, Monday, Saturday); the choice is the `weekStart` preference and "As on this device" clears it.
+- The engine is told the device facts with `setDeviceLocale {hour12, weekStart}`. They are never stored, so a backup restored on another machine follows that machine. Web reads `Intl` (`resolvedOptions().hourCycle`, `Locale.getWeekInfo()`). The Mac host asks macOS directly (`src-tauri/src/locale.rs`: `NSDateFormatter dateFormatFromTemplate:"j"` and `NSCalendar firstWeekday`) through the new `tokizora_sync_device_locale` command, and re-asks on window focus and on every alert tick. Off macOS it uses the page's answer.
+- Month and week views come from the engine: `projectMonth {month, viewTz}` returns whole weeks (4 to 6). Labels, alerts, Find a time, trips and Quick Add (including "next week") follow the same clock and first day. The time fields in the item form show the device clock and accept either style.
+- Week cards write `2:30–3:30 PM` when both ends share AM/PM; in 24-hour it is `14:30–15:30`.
+
+Behaviour notes:
+- I used the autoupdating NSCalendar and NSLocale variants, so a change in System Settings is seen without a restart.
+- Tests: `week-and-clock.test.ts`, `week-and-clock.e2e.ts` (en-US, de-DE, a changing device, 375 px, Mac stub), `tests/locale_desktop.rs`. Older e2e files that assert 24-hour text pin `locale: 'en-GB'`.
+
+Not verified: the real macOS toggle for 24-hour time and first weekday (only the pure parsing and a "answers something" test run), and `Locale.getWeekInfo()` in Firefox (falls back to Monday-first when missing).
+
 ## 8. Packaging, Signing, Notarization
 
 Verify flag names against the Tauri v2 docs of the pinned version when implementing. All credentials are CI secrets or the developer's keychain; never commit them.

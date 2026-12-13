@@ -27,6 +27,8 @@ struct Entry: TimelineEntry {
     var appearance = "yozora"
     var zone = TimeZone.current
     var layerColors: [String: String] = [:]
+    /// A 12-hour clock writes longer times, so the time column is wider.
+    var hour12 = false
 }
 
 struct Provider: TimelineProvider {
@@ -43,15 +45,16 @@ struct Provider: TimelineProvider {
 
     /// One for now, one for each time something ends today, and one for midnight.
     private func entries(from now: Date) -> [Entry] {
-        guard let data = WidgetData.read(), let engine = try? data.engine() else { return [Entry(date: now)] }
+        let locale = DeviceLocale.current
+        guard let data = WidgetData.read(), let engine = try? data.engine(locale: locale) else { return [Entry(date: now)] }
         let zone = data.zone
         func entry(at date: Date) -> Entry? {
             let today = CivilTime.day(date, in: zone)
             guard let days = try? engine.range(today, CivilTime.addDays(today, 1), tz: zone.identifier).days else { return nil }
-            return Entry(date: date, agenda: Agenda(days: days, today: today, minute: CivilTime.minuteOfDay(date, in: zone)), appearance: data.appearance, zone: zone, layerColors: engine.layerColors())
+            return Entry(date: date, agenda: Agenda(days: days, today: today, minute: CivilTime.minuteOfDay(date, in: zone)), appearance: data.appearance, zone: zone, layerColors: engine.layerColors(), hour12: locale.hour12)
         }
         guard let first = entry(at: now), let agenda = first.agenda else { return [Entry(date: now)] }
-        let changes = agenda.endings.filter { $0 < 1440 }.compactMap { CivilTime.parseLocal("\(agenda.today)T\(CivilTime.clock(minute: $0)):00", in: zone) }
+        let changes = agenda.endings.filter { $0 < 1440 }.compactMap { CivilTime.parseLocal("\(agenda.today)T\(CivilTime.hhmm(minute: $0)):00", in: zone) }
         let midnight = CivilTime.parseLocal("\(CivilTime.addDays(agenda.today, 1))T00:00:00", in: zone)
         return [first] + (changes + [midnight].compactMap { $0 }).filter { $0 > now }.compactMap(entry)
     }
@@ -153,7 +156,9 @@ struct AgendaView: View {
         HStack(spacing: 8) {
             line.color(theme).frame(width: 3, height: 20).clipShape(.capsule)
             if family != .systemSmall || line.time != "All day" {
-                Text(line.time).font(.ui(13)).monospacedDigit().foregroundStyle(theme.textSecondary).frame(minWidth: family == .systemSmall ? nil : 48, alignment: .leading)
+                // The time never gives way to the title.
+                Text(line.time).font(.ui(13)).monospacedDigit().foregroundStyle(theme.textSecondary).fixedSize()
+                    .frame(minWidth: family == .systemSmall ? nil : entry.hour12 ? 64 : 48, alignment: .leading)
             }
             Text(line.title).font(.ui(15, .medium)).foregroundStyle(theme.textPrimary)
             Spacer(minLength: 0)
@@ -162,7 +167,7 @@ struct AgendaView: View {
     }
 
     private func link(_ line: Agenda.Line) -> URL {
-        let start = CivilTime.parseLocal("\(line.date)T\(CivilTime.clock(minute: line.startMin)):00", in: entry.zone) ?? entry.date
+        let start = CivilTime.parseLocal("\(line.date)T\(CivilTime.hhmm(minute: line.startMin)):00", in: entry.zone) ?? entry.date
         return WidgetLink.event(line.id, start: start)
     }
 }

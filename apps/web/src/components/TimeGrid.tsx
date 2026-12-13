@@ -9,13 +9,13 @@ import type {
   TimeAdjustment,
 } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
+import { formatClock, formatClockShort } from '../utils/clock';
 import {
   convertZonedHourToTimezone,
   dragSpan,
   formatDayDeltaShort,
   formatDayHeaderParts,
   formatDuration,
-  formatMinutes,
   getCompanionDayLabel,
   getNowInTimeZone,
   getTimezoneOption,
@@ -630,7 +630,8 @@ export function TimeGrid({
                     );
                     const converted = isPrimary
                       ? {
-                          timeLabel: formatMinutes(hour * 60),
+                          timeLabel: formatClockShort(hour * 60),
+                          minuteOfDay: hour * 60,
                           dayDelta: 0,
                           isMidnight: hour === 0,
                         }
@@ -641,6 +642,9 @@ export function TimeGrid({
                           tz,
                         );
                     const deltaShort = formatDayDeltaShort(converted.dayDelta);
+                    const hourText = isPrimary
+                      ? converted.timeLabel
+                      : formatClockShort(converted.minuteOfDay);
                     return (
                       <View
                         key={hour}
@@ -665,7 +669,7 @@ export function TimeGrid({
                             },
                           ]}
                         >
-                          {converted.timeLabel}
+                          {hourText}
                         </Text>
                         {!isPrimary && deltaShort.length > 0 && (
                           <Text
@@ -752,7 +756,7 @@ export function TimeGrid({
                           { fontFamily: typography.uiFont, color: tokens.tealText },
                         ]}
                       >
-                        {formatMinutes(companionNow.minuteOfDay)}
+                        {formatClock(companionNow.minuteOfDay)}
                       </Text>
                     </View>
                   )}
@@ -891,7 +895,7 @@ export function TimeGrid({
                         key={hour}
                         {...EMPTY_SLOT}
                         accessibilityRole="button"
-                        accessibilityLabel={`Create item on ${day.date} at ${formatMinutes(hour * 60)}`}
+                        accessibilityLabel={`Create item on ${day.date} at ${formatClock(hour * 60)}`}
                         onPress={() => onEmptySlotClick(day.date, hour * 60)}
                         style={[
                           styles.hourSlot,
@@ -940,7 +944,7 @@ export function TimeGrid({
                           { fontFamily: typography.uiFont, color: tokens.goldText },
                         ]}
                       >
-                        Drop at {formatMinutes(dragPreview.startMin)}
+                        Drop at {formatClock(dragPreview.startMin)}
                       </Text>
                     </View>
                   )}
@@ -967,7 +971,7 @@ export function TimeGrid({
                       testID="drag-selection"
                       topPx={minuteToGridY(picked.startMin, quietHours, pxPerHour)}
                       bottomPx={minuteToGridY(picked.endMin, quietHours, pxPerHour)}
-                      label={`${formatMinutes(picked.startMin)}–${formatMinutes(picked.endMin)} · ${formatDuration(picked.endMin - picked.startMin)}`}
+                      label={`${formatClock(picked.startMin)}–${formatClock(picked.endMin)} · ${formatDuration(picked.endMin - picked.startMin)}`}
                     />
                   )}
 

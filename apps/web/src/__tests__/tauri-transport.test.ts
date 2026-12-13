@@ -17,6 +17,7 @@ import {
   type TauriInvokeFn,
   type TauriListenFn,
 } from '../bridge';
+import { MONDAY_24H } from './fixtures/locale';
 
 const WASM_PATH = resolve(__dirname, '../wasm/tokizora_wasm_bg.wasm');
 
@@ -241,14 +242,14 @@ describe('TauriCoreTransport', () => {
   });
 
   it('matches WasmCoreTransport contract-parity sequence identically', async () => {
-    const wasm = await WasmCoreTransport.create({
+    const wasm = await WasmCoreTransport.create({ readLocale: MONDAY_24H,
       storage: createMemoryStorage(),
       seedItems: [],
       defaultPreferences: DEFAULT_PREFERENCES,
     });
 
     // Wire a mock Tauri IPC router directly to a second WasmCoreTransport instance
-    const backend = await WasmCoreTransport.create({
+    const backend = await WasmCoreTransport.create({ readLocale: MONDAY_24H,
       storage: createMemoryStorage(),
       seedItems: [],
       defaultPreferences: DEFAULT_PREFERENCES,

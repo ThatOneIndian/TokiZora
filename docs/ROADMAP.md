@@ -66,6 +66,7 @@
 ### Feature Plan, Sections 1 and 2 (`FEATURE_PLAN.md`)
 Rules in `SPEC.md`, "Later Features".
 - **1.1 Backup and restore** (all apps), 2026-12-13.
+- **1.2 Week start and clock** (all apps), 2026-12-13.
 
 ---
 

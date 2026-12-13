@@ -22,7 +22,7 @@ pub struct Alert {
     /// What to do first ("Time to leave soon · 20 min travel"); absent without prep or travel.
     pub lead_text: Option<String>,
     pub location: String,
-    /// Start as `HH:MM` in the view timezone, after the day (`Sat Dec 12, 10:00`) when the alert comes on
+    /// Start as `HH:MM` (or `2:30 PM`, as the device has it) in the view timezone, after the day (`Sat Dec 12, 10:00`) when the alert comes on
     /// an earlier one.
     pub starts_at: String,
     /// The start is a wall-clock time that moves with the traveller.
@@ -140,7 +140,7 @@ impl TokizoraEngine {
                 title: if item.title.trim().is_empty() { "Untitled event".into() } else { item.title.clone() },
                 lead_text: lead_text(item.buffers.prep_min, item.buffers.travel_min, lead_min),
                 location: item.location.trim().to_string(),
-                starts_at: starts.strftime(if same_day { "%H:%M" } else { "%a %b %-d, %H:%M" }).to_string(),
+                starts_at: self.clock(&starts.strftime(if same_day { "%H:%M" } else { "%a %b %-d, %H:%M" }).to_string()),
                 is_floating: timed.is_floating,
                 fire_at_ms,
                 start_ms,

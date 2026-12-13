@@ -52,10 +52,17 @@ struct SettingsView: View {
                             LabeledContent("Second", value: settings.companion.map(AppSettings.cityName) ?? "None")
                         }
                     } header: { FormNote("Time zones") } footer: { FormNote("The second zone’s start time appears on each fixed event.") }
+                    Section {
+                        Picker("Week starts on", selection: Binding(get: { store.preferences.weekStart }, set: { store.setWeekStart($0) })) {
+                            Text("As on this device").tag(WeekStart?.none)
+                            ForEach(WeekStart.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
+                        }
+                        .accessibilityIdentifier("week-start")
+                    } footer: { FormNote("The month, the week strip and the widgets begin on this day.") }
                     TravelSettingsSection()
                     Section {
                         Toggle("Fold quiet hours", isOn: $settings.quietHoursCollapsed).tint(theme.gold)
-                    } footer: { FormNote("Shows 00:00–06:00 as one slim line.") }
+                    } footer: { FormNote("Shows \(store.locale.clock(minute: 0))–\(store.locale.clock(minute: 360)) as one slim line.") }
                     Section {
                         NavigationLink("Calendars and files") { CalendarsView() }.accessibilityIdentifier("calendars")
                     } footer: { FormNote("Make calendars, show the ones on your iPhone, and import or export .ics files.") }
@@ -75,6 +82,10 @@ struct SettingsView: View {
         }
         .onChange(of: settings.viewZone) { store.refreshToday() }
     }
+}
+
+extension WeekStart {
+    var label: String { rawValue.capitalized }
 }
 
 private struct TravelSettingsSection: View {
@@ -137,6 +148,7 @@ struct ZonePicker: View {
 
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(CalendarStore.self) private var store
     @State private var search = ""
 
     private var zones: [String] {
@@ -166,7 +178,7 @@ struct ZonePicker: View {
             HStack {
                 Text(label).font(.ui(16)).foregroundStyle(theme.textPrimary)
                 Spacer()
-                if let zone { Text(CivilTime.clock(.now, in: zone)).font(.ui(14)).monospacedDigit().foregroundStyle(theme.textTertiary) }
+                if let zone { Text(store.locale.clock(.now, in: zone)).font(.ui(14)).monospacedDigit().foregroundStyle(theme.textTertiary) }
                 if selection == id { Image(systemName: "checkmark").foregroundStyle(theme.goldText) }
             }
         }

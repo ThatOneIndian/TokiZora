@@ -4,6 +4,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { installDesktopHost } from './desktopHost';
 import { openApp, topbarAction } from './fixtures';
 
+// These read 24-hour labels (09:00) and Monday-first weeks; en-US is covered by week-and-clock.e2e.ts.
+test.use({ locale: 'en-GB' });
+
 const BEFORE_KEY = 'tokizora.v1.beforeRestore';
 const SNAPSHOT_KEY = 'tokizora.v1.snapshot';
 const FIXTURE = readFile(resolve(process.cwd(), 'src/__tests__/fixtures/backup-full.json'));

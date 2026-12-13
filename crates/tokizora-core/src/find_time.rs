@@ -7,6 +7,7 @@ use jiff::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 use crate::engine::{ProjectionOptions, TokizoraEngine};
+use crate::locale::clock_text;
 use crate::model::{Buffers, CalendarItem, CoreError, ItemKind, TimeMode};
 use crate::recurrence::expand_items_in_window;
 
@@ -150,7 +151,7 @@ impl TokizoraEngine {
                 }
             }
             for start in starts.into_iter().take(PER_DAY).take(options.limit - out.len()) {
-                out.push(describe(start, start + length, &tz, other.as_ref(), day_note.clone())?);
+                out.push(describe(start, start + length, &tz, other.as_ref(), day_note.clone(), self.locale.hour12)?);
             }
             match date.tomorrow() {
                 Ok(next) => date = next,
@@ -270,12 +271,14 @@ fn describe(
     tz: &TimeZone,
     other: Option<&TimeZone>,
     day_note: Option<String>,
+    hour12: bool,
 ) -> Result<OpenTime, CoreError> {
     let stamp = |at: i64| {
         Timestamp::from_millisecond(at).map_err(|e| CoreError::InvalidTimestamp(format!("{at}: {e}")))
     };
     let (start, end) = (stamp(start)?, stamp(end)?);
     let label = |at: Timestamp, tz: &TimeZone| at.to_zoned(tz.clone()).strftime("%H:%M").to_string();
+    let label = |at: Timestamp, tz: &TimeZone| clock_text(&label(at, tz), hour12);
     let date = start.to_zoned(tz.clone()).date();
     Ok(OpenTime {
         date: date.to_string(),

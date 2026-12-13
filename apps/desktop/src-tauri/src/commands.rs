@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, State};
 use tokizora_core::{
-    core_version, parse_quick_add, CalendarItem, Command, EngineMutationResult, EngineSnapshot,
+    core_version, CalendarItem, Command, DeviceLocale, EngineMutationResult, EngineSnapshot,
     EnginePreferences, IcsImportSummary, ImportIcsOptions, Layer, ParsedQuickAdd,
     PendingSyncOperation, ProjectedDay, ProjectedRange, ProjectionOptions, QuietHoursConfig, Restored,
     TravelApplyResult, TravelEstimate, TravelRequest, TravelState,
@@ -178,11 +178,24 @@ pub fn tokizora_get_item(
 
 #[tauri::command]
 pub fn tokizora_parse_quick_add(
+    state: State<'_, DesktopState>,
     input: String,
     reference_local: String,
     view_tz: String,
 ) -> Result<ParsedQuickAdd, IpcError> {
-    Ok(parse_quick_add(&input, &reference_local, &view_tz)?)
+    // The engine's own, so "next week" and the labels follow the week start and the clock.
+    let engine = state.engine.read().map_err(IpcError::poisoned)?;
+    Ok(engine.parse_quick_add(&input, &reference_local, &view_tz)?)
+}
+
+/// What the device says about weeks and the clock: the Mac reads macOS, anything else takes the
+/// page's answer. Given to the engine at once and kept across engine replacements.
+#[tauri::command]
+pub fn tokizora_sync_device_locale(
+    state: State<'_, DesktopState>,
+    page_locale: DeviceLocale,
+) -> Result<DeviceLocale, IpcError> {
+    state.sync_device_locale_inner(page_locale)
 }
 
 #[tauri::command]

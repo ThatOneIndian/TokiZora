@@ -101,7 +101,7 @@ impl TokizoraEngine {
             let index = |d: Date| usize::try_from(first.until(d).map_or(0, |s| s.get_days())).unwrap_or(0);
             busy[index(from)..=index(to).max(index(from))].fill(true);
             let timed = !is_all_day(&item);
-            let label = |t: DateTime| timed.then(|| t.strftime("%H:%M").to_string());
+            let label = |t: DateTime| timed.then(|| self.clock(&t.strftime("%H:%M").to_string()));
             let ends = last_day(start, end);
             days[index(from)].entries.push(TripEntry {
                 start_label: label(start),

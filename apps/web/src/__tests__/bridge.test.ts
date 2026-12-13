@@ -9,6 +9,7 @@ import {
   type StorageAdapter,
 } from '../bridge';
 import { createDemoSeed, DEFAULT_VIEW_TZ } from '../data/seed';
+import { MONDAY_24H } from './fixtures/locale';
 
 const WASM_PATH = resolve(__dirname, '../wasm/tokizora_wasm_bg.wasm');
 const wasmBytes = readFileSync(WASM_PATH);
@@ -18,7 +19,7 @@ const ANCHOR_DATE = '2026-12-07';
 async function createSeededBridge(
   storage: StorageAdapter = createMemoryStorage(),
 ): Promise<CoreBridge> {
-  return CoreBridge.create({
+  return CoreBridge.create({ readLocale: MONDAY_24H,
     wasmBytes,
     storage,
     seedItems: createDemoSeed(ANCHOR_DATE),
@@ -242,7 +243,7 @@ describe('CoreBridge + tokizora-wasm integration', () => {
     expect(storage.getItem(PREFERENCES_STORAGE_KEY)).not.toBeNull();
 
     // Reload into a fresh CoreBridge sharing the same storage
-    const bridge2 = await CoreBridge.create({
+    const bridge2 = await CoreBridge.create({ readLocale: MONDAY_24H,
       wasmBytes,
       storage,
     });

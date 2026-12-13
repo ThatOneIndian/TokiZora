@@ -81,6 +81,17 @@ export interface EnginePreferences {
     syncLocalOnlyItems: boolean;
     /** Mode for recurring fixedUtc masters without their own recurrenceTzMode (default 'origin'). */
     defaultRecurrenceTzMode: RecurrenceTzMode;
+    /** First day of the week; absent follows the device. */
+    weekStart?: WeekStart | null;
+}
+
+export type WeekStart = 'sunday' | 'monday' | 'saturday';
+
+/** What the device says about weeks and clocks; sent at every start, never stored. */
+export interface DeviceLocale {
+    /** Labels say `2:30 PM` instead of `14:30`. */
+    hour12: boolean;
+    weekStart: WeekStart;
 }
 
 export type LayerRole = 'owner' | 'editor' | 'viewer' | 'free_busy';
@@ -497,6 +508,8 @@ export type EngineRequest =
 | { method: 'getItem'; itemId: string }
 | { method: 'projectDay'; date: string; viewTz: string; quietHours?: QuietHoursConfig | null; includeHiddenLayers?: boolean }
 | { method: 'projectRange'; startDate: string; endDate: string; viewTz: string; quietHours?: QuietHoursConfig | null; includeHiddenLayers?: boolean }
+| { method: 'projectMonth'; month: string; viewTz: string; quietHours?: QuietHoursConfig | null; includeHiddenLayers?: boolean }
+| ({ method: 'setDeviceLocale' } & DeviceLocale)
 | { method: 'listLayers' }
 | { method: 'getPreferences' }
 | { method: 'parseQuickAdd'; input: string; referenceLocal: string; viewTz: string }

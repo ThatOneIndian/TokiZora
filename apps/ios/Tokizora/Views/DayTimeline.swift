@@ -79,7 +79,7 @@ struct Landing: Equatable {
     var minutes: Int { start - timed.startMin }
     var lengthDelta: Int { end - start - (timed.endMin - timed.startMin) }
     var isUnchanged: Bool { minutes == 0 && lengthDelta == 0 }
-    var label: String { "\(CivilTime.clock(minute: start))–\(CivilTime.clock(minute: end > 1440 ? end - 1440 : end))" }
+    func label(_ locale: DeviceLocale) -> String { "\(locale.clock(minute: start))–\(locale.clock(minute: end > 1440 ? end - 1440 : end))" }
 }
 
 extension TimedItem {
@@ -124,7 +124,7 @@ struct DayTimeline: View {
                         grid(scale)
                         ForEach(projected.timedItems.filter { !folded($0, projected.quietHours) }) { eventCard($0, scale) }
                         if let landing {
-                            PickedTime(minutes: landing.start..<min(landing.end, 1440), scale: scale, label: landing.label, title: landing.timed.item.shownTitle)
+                            PickedTime(minutes: landing.start..<min(landing.end, 1440), scale: scale, label: landing.label(store.locale), title: landing.timed.item.shownTitle)
                                 .padding(.leading, gutter).padding(.trailing, 12).accessibilityIdentifier("landing-time")
                         }
                         if let picked { PickedTime(minutes: picked, scale: scale).padding(.leading, gutter).padding(.trailing, 12) }
@@ -188,12 +188,13 @@ struct DayTimeline: View {
     private static let overhang = 10.0
 
     private func grid(_ scale: GridScale) -> some View {
-        Canvas { context, size in
+        let locale = store.locale
+        return Canvas { context, size in
             for h in 0...24 where !hidden(h, scale) {
                 let y = scale.y(h * 60) + Self.overhang
                 context.fill(Path(CGRect(x: gutter, y: y, width: size.width - gutter, height: 1)), with: .color(theme.gridLine))
                 if h < 24 {
-                    let label = Text(String(format: "%02d:00", h)).font(.ui(12, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textTertiary)
+                    let label = Text(locale.gutter(hour: h)).font(.ui(12, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textTertiary)
                     context.draw(label, at: CGPoint(x: gutter - 10, y: y), anchor: .trailing)
                 }
             }
@@ -251,7 +252,7 @@ struct DayTimeline: View {
         let zone = store.settings.viewZone
         func at(_ minute: Int) -> Date? {
             let date = minute == 1440 ? CivilTime.addDays(day, 1) : day
-            return CivilTime.parseLocal("\(date)T\(CivilTime.clock(minute: minute % 1440)):00", in: zone)
+            return CivilTime.parseLocal("\(date)T\(CivilTime.hhmm(minute: minute % 1440)):00", in: zone)
         }
         guard let start = at(minutes.lowerBound) else { return }
         // When the clocks go forward, both ends can fall on the same moment.
@@ -328,6 +329,7 @@ private struct PickedTime: View {
     var label: String?
     var title: String?
     @Environment(\.theme) private var theme
+    @Environment(CalendarStore.self) private var store
 
     var body: some View {
         let top = scale.y(minutes.lowerBound)
@@ -345,8 +347,10 @@ private struct PickedTime: View {
             .allowsHitTesting(false).accessibilityIdentifier("picked-time")
     }
 
+    private var locale: DeviceLocale { store.locale }
+
     private var ownLabel: String {
-        "\(CivilTime.clock(minute: minutes.lowerBound))–\(CivilTime.clock(minute: minutes.upperBound)) · \(CivilTime.duration(minutes.count))"
+        "\(locale.clock(minute: minutes.lowerBound))–\(locale.clock(minute: minutes.upperBound)) · \(CivilTime.duration(minutes.count))"
     }
 }
 
@@ -355,6 +359,7 @@ struct EventCard: View {
     let companion: TimeZone?
     let action: () -> Void
     @Environment(\.theme) private var theme
+    @Environment(CalendarStore.self) private var store
 
     var body: some View {
         let accent = theme.accent(for: timed)
@@ -364,7 +369,7 @@ struct EventCard: View {
                 Text(title).font(.ui(14, .semibold)).foregroundStyle(theme.textPrimary)
                     .strikethrough(timed.item.isCompleted).lineLimit(timed.coreSpan.heightPx >= 60 ? 2 : 1)
                 if timed.coreSpan.heightPx >= 40 {
-                    Text(times).font(.ui(12, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textSecondary).lineLimit(1)
+                    Text(times).font(.ui(12, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textSecondary).lineLimit(1).minimumScaleFactor(0.75)
                 }
                 if timed.coreSpan.heightPx >= 76, !timed.item.location.isEmpty, !timed.busyOnly {
                     Text(timed.item.location).font(.ui(12, relativeTo: .caption)).foregroundStyle(theme.textTertiary).lineLimit(1)
@@ -399,7 +404,7 @@ struct EventCard: View {
         let own = "\(timed.startLabel)–\(timed.endLabel)"
         // Side by side there is only room for the event's own time.
         guard timed.columnCount == 1, let companion, case let .fixedUtc(start, _) = timed.item.timeMode, let date = CivilTime.parseInstant(start) else { return own }
-        return "\(own) · \(CivilTime.clock(date, in: companion)) \(AppSettings.cityName(companion))"
+        return "\(own) · \(store.locale.clock(date, in: companion)) \(AppSettings.cityName(companion))"
     }
 
     private var spoken: String {
@@ -417,11 +422,12 @@ private struct NowLine: View {
     let scale: GridScale
     let zone: TimeZone
     @Environment(\.theme) private var theme
+    @Environment(CalendarStore.self) private var store
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             HStack(spacing: 4) {
-                Text(CivilTime.clock(context.date, in: zone)).font(.ui(12, .semibold, relativeTo: .caption)).monospacedDigit()
+                Text(store.locale.clock(context.date, in: zone)).font(.ui(12, .semibold, relativeTo: .caption)).monospacedDigit()
                     .foregroundStyle(theme.goldText).padding(.horizontal, 3).background(theme.sky)
                 Text("✦").font(.system(size: 10)).foregroundStyle(theme.goldText)
                 theme.gold.frame(height: 1.5)

@@ -280,20 +280,17 @@ extension Backups {
     nonisolated static func question(_ summary: BackupSummary, zone: TimeZone) -> String {
         func count(_ n: Int, _ noun: String) -> String? { n > 0 ? "\(n) \(noun)\(n == 1 ? "" : "s")" : nil }
         var parts: [String] = []
-        if let ms = summary.createdMs { parts.append("Made " + stamp(Date(timeIntervalSince1970: Double(ms) / 1000), zone: zone, time: false)) }
+        if let ms = summary.createdMs { parts.append("Made " + stamp(Date(timeIntervalSince1970: Double(ms) / 1000), zone: zone)) }
         let counts = [count(summary.eventCount, "event"), count(summary.taskCount, "task"), count(summary.calendarCount, "calendar")].compactMap(\.self)
         if !counts.isEmpty { parts.append(counts.joined(separator: ", ")) }
         if let first = summary.firstDate.flatMap(day), let last = summary.lastDate.flatMap(day) { parts.append(first == last ? first : "\(first) to \(last)") }
         return (parts.isEmpty ? "" : parts.joined(separator: " · ") + ". ") + "What you have now is kept first."
     }
 
-    /// `13 Dec 2026` or `13 Dec 2026, 18:30`.
-    nonisolated static func stamp(_ date: Date, zone: TimeZone, time: Bool = true) -> String {
-        let format = DateFormatter()
-        format.locale = Locale(identifier: "en_US_POSIX")
-        format.timeZone = zone
-        format.dateFormat = time ? "d MMM yyyy, HH:mm" : "d MMM yyyy"
-        return format.string(from: date)
+    /// `13 Dec 2026` or, with a clock, `13 Dec 2026, 18:30`.
+    nonisolated static func stamp(_ date: Date, zone: TimeZone, clock: DeviceLocale? = nil) -> String {
+        let text = day(CivilTime.day(date, in: zone)) ?? ""
+        return clock.map { "\(text), \($0.clock(date, in: zone))" } ?? text
     }
 
     /// `2026-12-13` as `13 Dec 2026`.

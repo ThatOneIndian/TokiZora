@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fixedEvent, openApp, openCard, SNAPSHOT_KEY, TODAY } from './fixtures';
 
+// These assert times as HH:MM, so they run on a 24-hour, Monday-first device; en-US is covered in week-and-clock.e2e.ts.
+test.use({ locale: 'en-GB' });
+
 const workshop = fixedEvent('a', 'Workshop', `${TODAY}T14:00:00Z`, `${TODAY}T15:00:00Z`);
 const standup = fixedEvent('s', 'Standup', '2026-12-07T14:00:00Z', '2026-12-07T15:00:00Z', {
   rrule: 'FREQ=DAILY',

@@ -12,6 +12,7 @@ import {
   type Layer,
   type TauriInvokeFn,
 } from '../bridge';
+import { MONDAY_24H } from './fixtures/locale';
 
 const wasmBytes = readFileSync(resolve(__dirname, '../wasm/tokizora_wasm_bg.wasm'));
 
@@ -108,7 +109,7 @@ afterEach(() => {
 });
 
 async function wasmTransport(items: CalendarItem[]): Promise<WasmCoreTransport> {
-  const t = await WasmCoreTransport.create({
+  const t = await WasmCoreTransport.create({ readLocale: MONDAY_24H,
     wasmBytes,
     storage: createMemoryStorage(),
     seedItems: items,
@@ -173,7 +174,7 @@ describe('layers + engine preferences over the bridge', () => {
   });
 
   it('free_busy layers project untitled busy blocks through the bridge', async () => {
-    const bridge = await CoreBridge.create({
+    const bridge = await CoreBridge.create({ readLocale: MONDAY_24H,
       wasmBytes,
       storage: createMemoryStorage(),
       seedItems: SEED,
@@ -194,7 +195,7 @@ describe('layers + engine preferences over the bridge', () => {
       syncState: 'localOnly',
     });
     const storage = createMemoryStorage();
-    const t = await WasmCoreTransport.create({ wasmBytes, storage, seedItems: [] });
+    const t = await WasmCoreTransport.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: [] });
     disposers.push(() => t.dispose());
     expect(t.applyCommand({ kind: 'createItem', item: local }, 1_000).pendingSyncCount).toBe(0);
 
@@ -217,7 +218,7 @@ describe('layers + engine preferences over the bridge', () => {
     // Reload from the persisted snapshot keeps layers + preferences.
     t.applyCommand(optIn, 5_000);
     t.applyCommand({ kind: 'upsertLayer', layer: layer('trip', 'editor') }, 6_000);
-    const reloaded = await WasmCoreTransport.create({ wasmBytes, storage });
+    const reloaded = await WasmCoreTransport.create({ readLocale: MONDAY_24H, wasmBytes, storage });
     disposers.push(() => reloaded.dispose());
     expect(reloaded.getEnginePreferences()).toEqual(optIn.preferences);
     expect(reloaded.listLayers().some((l) => l.id === 'trip')).toBe(true);

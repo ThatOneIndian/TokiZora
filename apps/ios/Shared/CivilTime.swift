@@ -1,4 +1,5 @@
 import Foundation
+import TokizoraCoreKit
 
 /// Conversions between `Date` and the engine's text formats (`2026-12-12`, `2026-12-12T09:00:00`,
 /// `2026-12-12T17:00:00Z`).
@@ -29,21 +30,17 @@ enum CivilTime {
         return Int((b.timeIntervalSince(a) / 86_400).rounded())
     }
 
-    /// Monday of the week containing `day`.
-    static func weekStart(_ day: String) -> String {
+    /// First day of the week containing `day`.
+    static func weekStart(_ day: String, startingOn start: WeekStart) -> String {
         guard let date = parseDay(day) else { return day }
-        return addDays(day, -((calendar(utc).component(.weekday, from: date) + 5) % 7))
+        let first = switch start { case .sunday: 1; case .monday: 2; case .saturday: 7 }
+        return addDays(day, -((calendar(utc).component(.weekday, from: date) - first + 7) % 7))
     }
 
     /// First day of the month `delta` months after the one containing `day`.
     static func month(_ day: String, adding delta: Int = 0) -> String {
         guard let date = parseDay(String(day.prefix(7)) + "-01"), let moved = calendar(utc).date(byAdding: .month, value: delta, to: date) else { return day }
         return self.day(moved, in: utc)
-    }
-
-    /// First and last day of the whole weeks that show a month.
-    static func monthGrid(_ month: String) -> (first: String, last: String) {
-        (weekStart(month), addDays(weekStart(addDays(self.month(month, adding: 1), -1)), 6))
     }
 
     static func minuteOfDay(_ date: Date, in tz: TimeZone) -> Int {
@@ -62,18 +59,19 @@ enum CivilTime {
         return format(date, pattern, utc)
     }
 
-    static func clock(_ date: Date, in tz: TimeZone) -> String { format(date, "HH:mm", tz) }
-
-    static func clock(minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
+    /// `09:30`, always 24-hour: for building the engine's text formats, never for showing. What people
+    /// read goes through `DeviceLocale.clock`.
+    static func hhmm(minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
 
     static func duration(_ minutes: Int) -> String {
         let (h, m) = (minutes / 60, minutes % 60)
         return h == 0 ? "\(m)m" : m == 0 ? "\(h)h" : "\(h)h \(m)m"
     }
 
-    static func calendar(_ tz: TimeZone) -> Calendar {
+    static func calendar(_ tz: TimeZone, startingOn start: WeekStart? = nil) -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = tz
+        if let start { calendar.firstWeekday = switch start { case .sunday: 1; case .monday: 2; case .saturday: 7 } }
         return calendar
     }
 

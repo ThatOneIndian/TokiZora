@@ -78,6 +78,8 @@ import app.hoshizora.tokizora.core.TimeMode
 import app.hoshizora.tokizora.core.TimedItem
 import app.hoshizora.tokizora.core.city
 import app.hoshizora.tokizora.core.clock
+import app.hoshizora.tokizora.core.clockOfMinute
+import app.hoshizora.tokizora.core.hourLabel
 import app.hoshizora.tokizora.core.durationText
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.core.minuteOfDay
@@ -90,7 +92,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -173,10 +174,8 @@ data class Landing(val timed: TimedItem, val start: Int, val end: Int) {
     val minutes get() = start - timed.startMin
     val lengthDelta get() = end - start - (timed.endMin - timed.startMin)
     val isUnchanged get() = minutes == 0 && lengthDelta == 0
-    val label get() = "${clock(start)}–${clock(if (end > 1440) end - 1440 else end)}"
+    fun label(hour12: Boolean) = "${clockOfMinute(start, hour12)}–${clockOfMinute(if (end > 1440) end - 1440 else end, hour12)}"
 }
-
-private fun clock(minute: Int) = "%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
 
 /** False when the card is cut at midnight: its lower edge is not where the event ends. */
 private val TimedItem.endsHere: Boolean
@@ -204,7 +203,9 @@ private val BOTTOM = 88.dp
 fun DayTimeline(day: LocalDate, store: CalendarStore, screens: Screens) {
     val theme = LocalTheme.current
     val scaled = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val (hour, seam, gutter) = Triple(64.0 * scaled, 36.0 * scaled, 56.dp * scaled)
+    val hour12 = LocalHour12.current
+    // The current time, `12:45 PM`, is longer than `12:45`.
+    val (hour, seam, gutter) = Triple(64.0 * scaled, 36.0 * scaled, (if (hour12) 76.dp else 56.dp) * scaled)
     val projected = store.day(day, hour, seam)
     if (projected == null) {
         Text("This day can’t be shown.", Modifier.padding(32.dp).fillMaxWidth(), style = ui(15, color = theme.textSecondary), textAlign = TextAlign.Center)
@@ -246,11 +247,11 @@ fun DayTimeline(day: LocalDate, store: CalendarStore, screens: Screens) {
                     for (timed in projected.timedItems) {
                         if (!scale.folds(timed)) {
                             val drag = Modifier.dragEvent(timed, scale, scroll, { landing = it }, ::drop)
-                            EventBlock(timed, gutter, width, store.settings.companion, drag, isMoving = landing?.timed?.occurrenceId == timed.occurrenceId) { screens.edit(timed.item, store) }
+                            EventBlock(timed, gutter, width, store.settings.companion, hour12, drag, isMoving = landing?.timed?.occurrenceId == timed.occurrenceId) { screens.edit(timed.item, store) }
                         }
                     }
                     landing?.let {
-                        Picked(scale, it.start..minOf(it.end, 1440), Modifier.padding(start = gutter, end = 12.dp), it.label, it.timed.item.shownTitle, "landing-time")
+                        Picked(scale, it.start..minOf(it.end, 1440), Modifier.padding(start = gutter, end = 12.dp), it.label(hour12), it.timed.item.shownTitle, "landing-time")
                     }
                     picked?.let { Picked(scale, it, Modifier.padding(start = gutter, end = 12.dp)) }
                     if (now != null) NowLine(scale, now)
@@ -367,6 +368,7 @@ private fun HourGrid(scale: GridScale, gutter: Dp, now: Int?, scroll: ScrollStat
     val choose by rememberUpdatedState(add)
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val hour12 = LocalHour12.current
     Canvas(
         // The drag comes last, so it is asked first and a hold does not also count as a tap.
         Modifier.fillMaxSize().clearAndSetSemantics { testTag = "hour-grid" }.pointerInput(Unit) {
@@ -399,7 +401,7 @@ private fun HourGrid(scale: GridScale, gutter: Dp, now: Int?, scroll: ScrollStat
             drawRect(theme.gridLine, Offset(gutter.toPx(), y), Size(size.width - gutter.toPx(), 1.dp.toPx()))
             // The current time is written there instead.
             if (h == 24 || now != null && abs(scale.y(h * 60) - scale.y(now)) < 14 * fontScale) continue
-            val text = measurer.measure("%02d:00".format(Locale.ROOT, h), label)
+            val text = measurer.measure(hourLabel(h, hour12), label)
             drawText(text, topLeft = Offset(gutter.toPx() - 10.dp.toPx() - text.size.width, y - text.size.height / 2f))
         }
     }
@@ -445,6 +447,7 @@ private fun Modifier.dragEvent(timed: TimedItem, scale: GridScale, scroll: Scrol
 @Composable
 private fun Picked(scale: GridScale, minutes: IntRange, modifier: Modifier, label: String? = null, title: String? = null, tag: String = "picked-time") {
     val theme = LocalTheme.current
+    val hour12 = LocalHour12.current
     val (from, to) = scale.y(minutes.first) to scale.y(minutes.last)
     val shape = RoundedCornerShape(8.dp)
     Box(
@@ -453,7 +456,7 @@ private fun Picked(scale: GridScale, minutes: IntRange, modifier: Modifier, labe
     ) {
         Column(Modifier.padding(start = 10.dp, end = 10.dp, top = if (to - from >= 44) 4.dp else 0.dp)) {
             Text(
-                label ?: "${clock(minutes.first)}–${clock(minutes.last)} · ${durationText(minutes.last - minutes.first)}",
+                label ?: "${clockOfMinute(minutes.first, hour12)}–${clockOfMinute(minutes.last, hour12)} · ${durationText(minutes.last - minutes.first)}",
                 style = ui(13, 600, theme.goldText).copy(lineHeight = ui(15).fontSize), maxLines = 1,
             )
             if (title != null) Text(title, style = ui(13, 500, theme.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -475,14 +478,14 @@ private fun Seam(quiet: QuietHours, modifier: Modifier, unfold: () -> Unit) {
 }
 
 @Composable
-private fun EventBlock(timed: TimedItem, gutter: Dp, width: Dp, companion: ZoneId?, drag: Modifier, isMoving: Boolean, open: () -> Unit) {
+private fun EventBlock(timed: TimedItem, gutter: Dp, width: Dp, companion: ZoneId?, hour12: Boolean, drag: Modifier, isMoving: Boolean, open: () -> Unit) {
     val theme = LocalTheme.current
     val column = width / timed.columnCount.coerceAtLeast(1)
     fun at(span: LayoutSpan) = Modifier.offset(gutter + column * timed.columnIndex, TOP + span.topPx.dp).width(column - 3.dp)
     timed.prepWing?.let { Wing(it, "prep", theme.gold, theme.goldText, at(it)) }
     timed.travelWing?.let { Wing(it, if (timed.travelAuto == null) "travel" else "travel ✦ auto", theme.teal, theme.tealText, at(it)) }
     timed.recoveryWing?.let { Wing(it, "recovery", theme.blue, theme.blueText, at(it)) }
-    EventCard(timed, companion, at(timed.coreSpan).alpha(if (isMoving) 0.35f else 1f).height(maxOf(timed.coreSpan.heightPx - 2, 18.0).dp), drag, open)
+    EventCard(timed, companion, hour12, at(timed.coreSpan).alpha(if (isMoving) 0.35f else 1f).height(maxOf(timed.coreSpan.heightPx - 2, 18.0).dp), drag, open)
 }
 
 /** Prep, travel or recovery time, hatched like a margin around the event. */
@@ -502,7 +505,7 @@ private fun Wing(span: LayoutSpan, label: String, tint: Color, text: Color, modi
 }
 
 @Composable
-private fun EventCard(timed: TimedItem, companion: ZoneId?, modifier: Modifier, drag: Modifier, open: () -> Unit) {
+private fun EventCard(timed: TimedItem, companion: ZoneId?, hour12: Boolean, modifier: Modifier, drag: Modifier, open: () -> Unit) {
     val theme = LocalTheme.current
     val accent = theme.accent(timed)
     val item = timed.item
@@ -546,7 +549,7 @@ private fun EventCard(timed: TimedItem, companion: ZoneId?, modifier: Modifier, 
                 textDecoration = TextDecoration.LineThrough.takeIf { item.isCompleted },
             )
             if (height >= 40 * scale) {
-                Text(times(timed, companion), style = ui(12, color = theme.textSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(times(timed, companion, hour12), style = ui(12, color = theme.textSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (height >= 76 * scale && place != null) {
                 Text(place, style = ui(12, color = theme.textTertiary), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -555,12 +558,12 @@ private fun EventCard(timed: TimedItem, companion: ZoneId?, modifier: Modifier, 
     }
 }
 
-private fun times(timed: TimedItem, companion: ZoneId?): String {
+private fun times(timed: TimedItem, companion: ZoneId?, hour12: Boolean): String {
     val own = "${timed.startLabel}–${timed.endLabel}"
     val fixed = timed.item.timeMode as? TimeMode.FixedUtc
     // Side by side there is only room for the event's own time.
     if (timed.columnCount > 1 || companion == null || fixed == null) return own
-    return "$own · ${fixed.startUtc.toInstant().local(companion).clock()} ${companion.city}"
+    return "$own · ${fixed.startUtc.toInstant().local(companion).clock(hour12)} ${companion.city}"
 }
 
 @Composable
@@ -583,8 +586,8 @@ private fun NowLine(scale: GridScale, now: Int) {
         Modifier.offset(y = TOP + scale.y(now).dp - 10.dp).height(20.dp).padding(start = 8.dp).clearAndSetSemantics { },
         Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
     ) {
-        val clock = "%02d:%02d".format(Locale.ROOT, now / 60, now % 60)
-        Text(clock, Modifier.background(theme.sky).padding(horizontal = 3.dp), style = ui(12, 600, theme.goldText))
+        val clock = clockOfMinute(now, LocalHour12.current)
+        Text(clock, Modifier.background(theme.sky).padding(horizontal = 3.dp), style = ui(12, 600, theme.goldText), maxLines = 1, softWrap = false)
         Text("✦", style = ui(10, color = theme.goldText))
         Spacer(Modifier.weight(1f).height(1.5.dp).background(theme.gold))
     }

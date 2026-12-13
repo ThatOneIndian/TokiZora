@@ -7,6 +7,7 @@ import {
   type GestureResponderEvent,
 } from 'react-native';
 import type { CalendarItem, LayoutSpan, ProjectedTimedItem } from '../bridge';
+import { formatClockRange } from '../utils/clock';
 import { resolveCardAccent } from '../utils/layerStyle';
 import { useTheme } from '../theme/ThemeContext';
 import { formatFixedUtcStartShortInTimezone } from '../utils/dates';
@@ -305,7 +306,7 @@ export function EventCard({
                   },
                 ]}
               >
-                {startLabel}–{endLabel}
+                {formatClockRange(projected.startMin, projected.endMin)}
               </Text>
             )}
 
@@ -323,7 +324,6 @@ export function EventCard({
                 }
                 return (
                   <Text
-                    numberOfLines={1}
                     style={[
                       styles.timeLabel,
                       typography.tabularNumsStyle,
@@ -621,6 +621,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     flexShrink: 1,
+    flexWrap: 'wrap',
     overflow: 'hidden',
   },
   checkbox: {
@@ -642,7 +643,7 @@ const styles = StyleSheet.create({
     lineHeight: 14,
   },
   timeLabelCompact: {
-    fontSize: 10,
+    fontSize: 9.5,
     lineHeight: 13,
   },
   localBadge: {

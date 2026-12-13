@@ -3,6 +3,7 @@ package app.hoshizora.tokizora.model
 import app.hoshizora.tokizora.core.BackupSummary
 import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.EngineException
+import app.hoshizora.tokizora.core.clock
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.core.text
 import androidx.compose.runtime.getValue
@@ -189,8 +190,9 @@ object Backups {
         return "$facts. What you have now is kept first."
     }
 
-    /** `13 Dec 2026, 18:30`. */
-    fun stamp(ms: Long, zone: ZoneId) = Instant.ofEpochMilli(ms).local(zone).text("d MMM yyyy, HH:mm")
+    /** `13 Dec 2026, 18:30`, or `13 Dec 2026, 6:30 PM`. */
+    fun stamp(ms: Long, zone: ZoneId, hour12: Boolean = false) =
+        Instant.ofEpochMilli(ms).local(zone).let { it.text("d MMM yyyy") + ", " + it.clock(hour12) }
 
     /** The engine’s message for the user as a sentence: capital first, full stop last. */
     fun sentence(message: String): String {

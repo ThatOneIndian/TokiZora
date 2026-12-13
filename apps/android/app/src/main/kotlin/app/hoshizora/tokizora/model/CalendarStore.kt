@@ -8,7 +8,9 @@ import app.hoshizora.tokizora.core.Backup
 import app.hoshizora.tokizora.core.BackupSummary
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.DeviceContent
+import app.hoshizora.tokizora.core.DeviceLocale
 import app.hoshizora.tokizora.core.Engine
+import app.hoshizora.tokizora.core.EnginePreferences
 import app.hoshizora.tokizora.core.EngineException
 import app.hoshizora.tokizora.core.FindTimeOptions
 import app.hoshizora.tokizora.core.IcsExport
@@ -25,16 +27,20 @@ import app.hoshizora.tokizora.core.TimedItem
 import app.hoshizora.tokizora.core.TravelSettings
 import app.hoshizora.tokizora.core.TravelState
 import app.hoshizora.tokizora.core.TripPlan
+import app.hoshizora.tokizora.core.WeekStart
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.core.travelKey
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** App state: the engine, what is on screen, and saving. All engine calls from screens go through here. */
 class CalendarStore(
     val settings: AppSettings,
     private val file: SnapshotFile,
+    /** What the phone says about the clock and weeks. Tests use the default: 24-hour, Monday. */
+    private val readLocale: () -> DeviceLocale = { DeviceLocale() },
     /** What the Backup card shows. The default is its own, so a test never touches the app’s. */
     val backup: BackupState = BackupState(MemoryStorage()),
     /** What a restore replaced, kept until the next restore. */
@@ -72,6 +78,17 @@ class CalendarStore(
 
     var travel by mutableStateOf(TravelState())
         private set
+
+    var locale by mutableStateOf(readLocale())
+        private set
+    val hour12 get() = locale.hour12
+
+    /** The engine's preferences: week start, holidays and the like. */
+    var preferences by mutableStateOf(EnginePreferences())
+        private set
+
+    /** The user's choice, else the phone's. */
+    val weekStart: WeekStart get() = preferences.weekStart ?: locale.weekStart
 
     /** Planned events with no known starting place. */
     var noOrigin by mutableStateOf(emptySet<String>())
@@ -115,7 +132,7 @@ class CalendarStore(
                 }
             }
             isReady = true
-            engine.setDevice(device)
+            start(engine)
             didChange()
             refreshTravel()
         } catch (_: IOException) {
@@ -132,7 +149,25 @@ class CalendarStore(
             if (day == today) day = next
             today = next
         }
+        refreshLocale()
         refreshTravel()
+    }
+
+    /** An engine that takes over (loaded, or swapped in by a restore) first hears what the phone says and shows. */
+    private fun start(next: Engine) {
+        engine = next
+        next.setDeviceLocale(locale)
+        next.setDevice(device)
+    }
+
+    /** The phone's clock or week may have been switched while the app was open. */
+    private fun refreshLocale() {
+        val now = readLocale()
+        if (now == locale || !isReady) return
+        locale = now
+        engine.setDeviceLocale(now)
+        didChange()
+        onSaved()
     }
 
     // Reading
@@ -142,6 +177,9 @@ class CalendarStore(
     }
 
     fun range(start: LocalDate, end: LocalDate): ProjectedRange? = query { engine.range(start, end, settings.viewZone) }
+
+    /** The whole weeks that show `month`: four to six of them, from the first day of the week. */
+    fun month(month: YearMonth): ProjectedRange? = query { engine.month(month, settings.viewZone) }
 
     val unscheduled: List<CalendarItem> get() = query { engine.unscheduled() }.orEmpty()
 
@@ -236,6 +274,11 @@ class CalendarStore(
     fun save(item: CalendarItem, base: CalendarItem, scope: SeriesScope, travel: Engine.TravelChange? = null) =
         change { it.editSeries(base, item, scope, settings.viewZone, travel) }
     fun setTravel(change: Engine.TravelChange) = change { it.setTravel(change) }
+
+    /** `null` follows the phone. The switch itself shows what happened, so no toast. */
+    fun setWeekStart(start: WeekStart?) {
+        if (change { engine -> engine.editPreferences { it.copy(weekStart = start) } }) toast = null
+    }
     fun setTravel(settings: TravelSettings) {
         // The switch itself shows what happened.
         if (settings != travel.settings && change { it.setTravel(settings) }) toast = null
@@ -271,6 +314,7 @@ class CalendarStore(
         revision++
         layerColors = engine.layerColors()
         travel = query { engine.travel() } ?: TravelState()
+        preferences = query { engine.preferences() } ?: EnginePreferences()
     }
     fun removeFollowing(item: CalendarItem) = change { it.removeFollowing(item, settings.viewZone) }
     fun remove(item: CalendarItem) = change { it.remove(item) }
@@ -394,8 +438,7 @@ class CalendarStore(
             fail("Your calendar wasn’t changed: the backup couldn’t be saved. Check that your phone has free space.")
             return false
         }
-        engine = next
-        engine.setDevice(device)
+        start(next)
         canUndo = false
         canRedo = false
         didChange()

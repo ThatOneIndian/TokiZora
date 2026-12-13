@@ -96,7 +96,7 @@ struct EditorView: View {
                     DatePicker("Ends", selection: $draft.end, in: draft.start..., displayedComponents: parts)
                 }
                 .environment(\.timeZone, draft.pickerZone)
-                .environment(\.calendar, CivilTime.calendar(draft.pickerZone))
+                .environment(\.calendar, CivilTime.calendar(draft.pickerZone, startingOn: store.weekStart))
                 if !draft.isOccurrence || draft.original.rrule != nil { repeatPicker }
             }
         } footer: {

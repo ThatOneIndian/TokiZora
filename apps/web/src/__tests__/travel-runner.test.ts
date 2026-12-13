@@ -27,6 +27,7 @@ import {
   type TravelRunnerTimers,
   type TravelTimeProvider,
 } from '../travel';
+import { MONDAY_24H } from './fixtures/locale';
 
 beforeAll(async () => {
   await initWasm({
@@ -77,7 +78,7 @@ const PLAN: TravelPlan = { mode: 'transit', origin: { kind: 'auto' } };
 
 /** Real WASM engine behind the same async transport shape the app (and desktop) uses. */
 async function engine(settings: TravelSettings = SETTINGS, planIds = ['a', 'b']) {
-  const wasm = await WasmCoreTransport.create({
+  const wasm = await WasmCoreTransport.create({ readLocale: MONDAY_24H,
     storage: createMemoryStorage(),
     seedItems: SEED,
     defaultPreferences: DEFAULT_PREFERENCES,

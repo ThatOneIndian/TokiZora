@@ -8,6 +8,7 @@ pub mod db;
 pub mod debounce;
 pub mod error;
 pub mod files;
+pub mod locale;
 pub mod login_item;
 pub mod settings;
 pub mod shell;
@@ -93,6 +94,7 @@ pub fn run() {
             commands::tokizora_restore_backup,
             commands::tokizora_replaced_backup,
             commands::tokizora_is_new_database,
+            commands::tokizora_sync_device_locale,
             commands::tokizora_get_open_at_login,
             commands::tokizora_set_open_at_login,
             shell::tokizora_panel_mode,

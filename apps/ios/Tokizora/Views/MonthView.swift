@@ -13,7 +13,9 @@ struct MonthView: View {
 
     var body: some View {
         let month = chosen ?? CivilTime.month(store.today)
-        let (first, last) = CivilTime.monthGrid(month)
+        // One question for the whole grid; the engine starts the weeks where the user wants them.
+        let days = store.month(month)?.days ?? []
+        let weeks = stride(from: 0, to: days.count, by: 7).map { Array(days[$0..<min($0 + 7, days.count)]) }
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Text(CivilTime.title(month, "MMMM yyyy")).font(.editorial(.title)).foregroundStyle(theme.textPrimary)
@@ -25,14 +27,16 @@ struct MonthView: View {
             }
             .foregroundStyle(theme.goldText).padding(.horizontal, 16)
             HStack(spacing: 0) {
-                ForEach(0..<7, id: \.self) { i in
-                    Text(CivilTime.title(CivilTime.addDays(first, i), "EEE")).font(.ui(12, .medium, relativeTo: .caption))
+                ForEach(weeks.first ?? [], id: \.date) { day in
+                    Text(CivilTime.title(day.date, "EEE")).font(.ui(12, .medium, relativeTo: .caption))
                         .foregroundStyle(theme.textTertiary).frame(maxWidth: .infinity)
                 }
             }
-            .padding(.bottom, 6).accessibilityHidden(true)
-            if let days = store.range(from: first, to: last)?.days {
-                let weeks = stride(from: 0, to: days.count, by: 7).map { Array(days[$0..<min($0 + 7, days.count)]) }
+            // One element that says in which order the weeks run; the days speak for themselves.
+            .padding(.bottom, 6).accessibilityElement(children: .ignore).accessibilityLabel("Weekdays")
+            .accessibilityValue(weeks.first.map { $0.map { CivilTime.title($0.date, "EEEE") }.joined(separator: ", ") } ?? "")
+            .accessibilityIdentifier("month-weekdays")
+            if !weeks.isEmpty {
                 GeometryReader { geo in
                     // The weeks share the screen; busy ones may need more, then the month scrolls.
                     let height = max(geo.size.height / Double(max(weeks.count, 1)), 96)

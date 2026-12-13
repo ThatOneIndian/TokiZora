@@ -29,7 +29,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +56,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.hoshizora.tokizora.R
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.FindTimeOptions
+import app.hoshizora.tokizora.core.WeekStart
 import app.hoshizora.tokizora.core.isFromDevice
 import app.hoshizora.tokizora.core.isTrip
 import app.hoshizora.tokizora.model.Appearance
@@ -63,6 +66,12 @@ import app.hoshizora.tokizora.model.ItemDraft
 import kotlinx.coroutines.delay
 
 enum class Tab { Day, Month, Todo, Settings }
+
+/** The phone's clock: 12 hours with AM and PM, or 24. */
+val LocalHour12 = compositionLocalOf { false }
+
+/** The first day of the week the user wants, which pickers drawn by the system library follow too. */
+val LocalWeekStart = compositionLocalOf { WeekStart.Monday }
 
 /** What is open. Lives as long as the app, so turning the phone does not lose a half-written event. */
 class Screens {
@@ -142,6 +151,7 @@ fun Root(store: CalendarStore, screens: Screens) {
         if (!DeviceCalendars.open(context, id)) store.fail("No calendar app on this phone can show that event.")
     }
     TokizoraTheme(store.theme()) {
+      CompositionLocalProvider(LocalHour12 provides store.hour12, LocalWeekStart provides store.weekStart) {
         Box(Modifier.fillMaxSize().background(LocalTheme.current.sky)) {
             // Kept in place under the editor (scroll positions), but hidden from screen readers.
             Box(if (screens.draft != null || screens.query != null || screens.findTime != null || screens.trip != null) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(store, screens) }
@@ -153,6 +163,7 @@ fun Root(store: CalendarStore, screens: Screens) {
             screens.offered?.let { OfferedFile(it, store, screens) }
             if (screens.quickAdd) QuickAddSheet(store) { screens.quickAdd = false }
         }
+      }
     }
 }
 

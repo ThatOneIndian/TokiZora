@@ -35,9 +35,7 @@ struct MonthProvider: TimelineProvider {
     private func entry(at date: Date) -> MonthEntry {
         guard let data = WidgetData.read(), let engine = try? data.engine() else { return MonthEntry(date: date, today: CivilTime.day(date, in: .current)) }
         let today = CivilTime.day(date, in: data.zone)
-        let grid = CivilTime.monthGrid(CivilTime.month(today))
-        let days = (try? engine.range(grid.first, grid.last, tz: data.zone.identifier).days) ?? []
-        return MonthEntry(date: date, today: today, weeks: stride(from: 0, to: days.count, by: 7).map { Array(days[$0..<min($0 + 7, days.count)]) },
+        return MonthEntry(date: date, today: today, weeks: monthWeeks(engine, today: today, zone: data.zone),
                           appearance: data.appearance, layerColors: engine.layerColors())
     }
 }
@@ -61,8 +59,8 @@ struct MonthWidgetView: View {
             }
             .padding(.horizontal, 6)
             HStack(spacing: 0) {
-                ForEach(0..<7, id: \.self) { i in
-                    Text(CivilTime.title(CivilTime.addDays(CivilTime.weekStart(entry.today), i), "EEE")).font(.ui(10, .medium)).foregroundStyle(theme.textTertiary).frame(maxWidth: .infinity)
+                ForEach(entry.weeks.first ?? [], id: \.date) { day in
+                    Text(CivilTime.title(day.date, "EEE")).font(.ui(10, .medium)).foregroundStyle(theme.textTertiary).frame(maxWidth: .infinity)
                 }
             }
             .accessibilityHidden(true)

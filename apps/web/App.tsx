@@ -39,7 +39,7 @@ import { useIcsDropTarget } from './src/hooks/useIcsDropTarget';
 import { useKeyboardShortcuts } from './src/hooks/useKeyboardShortcuts';
 import { PX_PER_HOUR, useTokizoraEngine } from './src/hooks/useTokizoraEngine';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
-import { buildTimeModeForSlot, createItemId } from './src/utils/dates';
+import { buildTimeModeForSlot, createItemId, minuteInZone } from './src/utils/dates';
 import { planDrawerLayout } from './src/utils/gridWidth';
 import { ICS_HELP_TEXT, pickIcsFile } from './src/utils/icsImport';
 import { buildLayerColorMap } from './src/utils/layerStyle';
@@ -747,10 +747,9 @@ function TokizoraBoundView({
         onPick={(time, travelMin) => {
           setFindTimeOpen(false);
           engine.selectDate(time.date);
-          const [hour, minute] = time.startLabel.split(':').map(Number);
           setInspector({
             item: {
-              ...makeDraftItem('event', time.date, hour * 60 + minute, engine.preferences.viewTz),
+              ...makeDraftItem('event', time.date, minuteInZone(time.startUtc, engine.preferences.viewTz), engine.preferences.viewTz),
               timeMode: { kind: 'fixedUtc', startUtc: time.startUtc, endUtc: time.endUtc },
               buffers: { prepMin: 0, travelMin, recoveryMin: travelMin },
             },
@@ -869,6 +868,7 @@ function TokizoraBoundView({
       <SettingsSheet
         visible={settingsOpen}
         enginePreferences={engine.enginePreferences}
+        deviceWeekStart={engine.deviceLocale.weekStart}
         pendingSyncCount={engine.pendingSyncCount}
         viewTz={engine.preferences.viewTz}
         isDark={isDark}

@@ -135,6 +135,7 @@ fn layers_preferences_and_new_item_fields_persist_across_restart_with_undo_redo(
                     preferences: EnginePreferences {
                         sync_local_only_items: true,
                         default_recurrence_tz_mode: RecurrenceTzMode::FollowCurrent,
+                        ..Default::default()
                     },
                 },
                 3_000,
@@ -249,7 +250,7 @@ fn ipc_parity_layers_prefs_and_projection_match_direct_core_and_replace_all_pers
         Command::CreateItem { item: ny_weekly() },
         Command::UpsertLayer { layer: trip_layer(LayerRole::FreeBusy) },
         Command::SetPreferences {
-            preferences: EnginePreferences { sync_local_only_items: false, default_recurrence_tz_mode: RecurrenceTzMode::Origin },
+            preferences: EnginePreferences { sync_local_only_items: false, default_recurrence_tz_mode: RecurrenceTzMode::Origin, ..Default::default() },
         },
         Command::SetLayerSubscription {
             layer_id: "trip".into(),
@@ -399,7 +400,7 @@ fn qa_stamped_recurrence_mode_persists_and_pref_flip_after_restart_moves_nothing
     state
         .apply_command_inner(
             Command::SetPreferences {
-                preferences: EnginePreferences { sync_local_only_items: false, default_recurrence_tz_mode: RecurrenceTzMode::FollowCurrent },
+                preferences: EnginePreferences { sync_local_only_items: false, default_recurrence_tz_mode: RecurrenceTzMode::FollowCurrent, ..Default::default() },
             },
             2_000,
         )

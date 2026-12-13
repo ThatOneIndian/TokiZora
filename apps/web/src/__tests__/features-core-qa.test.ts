@@ -10,6 +10,7 @@ import {
   type Layer,
   type TauriInvokeFn,
 } from '../bridge';
+import { MONDAY_24H } from './fixtures/locale';
 
 const wasmBytes = readFileSync(resolve(__dirname, '../wasm/tokizora_wasm_bg.wasm'));
 beforeAll(async () => {
@@ -62,7 +63,7 @@ afterEach(() => {
 });
 
 async function make(items: CalendarItem[], storage = createMemoryStorage()) {
-  const t = await WasmCoreTransport.create({ wasmBytes, storage, seedItems: items });
+  const t = await WasmCoreTransport.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: items });
   disposers.push(() => t.dispose());
   return { t, storage };
 }

@@ -3,6 +3,9 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { NOW, openApp, topbarAction } from './fixtures';
 
+// These assert times as HH:MM, so they run on a 24-hour, Monday-first device; en-US is covered in week-and-clock.e2e.ts.
+test.use({ locale: 'en-GB' });
+
 const REMINDER_KEY = 'tokizora.v1.backupReminder';
 const DAY = 86_400_000;
 const FIXTURE = readFile(resolve(process.cwd(), 'src/__tests__/fixtures/backup-full.json'));

@@ -46,6 +46,7 @@ export {
   type Command,
   type CoreBridgeOptions,
   type CoreErrorKind,
+  type DeviceLocale,
   type EngineMutationResult,
   type EnginePreferences,
   type EngineSnapshot,
@@ -99,4 +100,5 @@ export {
   type TravelState,
   type UserPreferences,
   type ViewMode,
+  type WeekStart,
 } from './CoreBridge';

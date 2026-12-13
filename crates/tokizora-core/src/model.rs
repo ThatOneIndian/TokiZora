@@ -142,6 +142,16 @@ pub enum RecurrenceTzMode {
     FollowCurrent,
 }
 
+/// First day of the week.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WeekStart {
+    Sunday,
+    #[default]
+    Monday,
+    Saturday,
+}
+
 /// Local engine preferences (distinct from host/UI `UserPreferences`). Part of reversible history.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -151,6 +161,9 @@ pub struct EnginePreferences {
     /// Default-for-new-items: stamped into `recurrence_tz_mode` when a recurring `FixedUtc` master is
     /// created (or imported). Never consulted at expansion time, so changing it moves no existing series.
     pub default_recurrence_tz_mode: RecurrenceTzMode,
+    /// `None` follows the device (see [`DeviceLocale`](crate::locale::DeviceLocale)).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub week_start: Option<WeekStart>,
 }
 
 /// Membership role on a shared layer. Mirrors `calendar_members.role` in supabase migration 0002.

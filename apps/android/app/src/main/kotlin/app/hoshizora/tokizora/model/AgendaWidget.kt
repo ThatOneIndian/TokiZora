@@ -21,13 +21,13 @@ import app.hoshizora.tokizora.core.ItemKind
 import app.hoshizora.tokizora.core.ProjectedDay
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.core.minuteOfDay
-import app.hoshizora.tokizora.core.monthGrid
 import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.ui.Theme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.util.concurrent.Executors
 
@@ -107,7 +107,9 @@ class AgendaWidget : HomeWidget() {
             val now = Instant.now().local(zone)
             val today = now.toLocalDate()
             val engine = TokizoraApp.engine(app)
-            val (first, last) = if (months.isEmpty()) today to today.plusDays(1) else today.monthGrid()
+            // Whichever day the week starts on, the month's weeks lie within a week of its ends.
+            val first = if (months.isEmpty()) today else today.withDayOfMonth(1).minusDays(6)
+            val last = if (months.isEmpty()) today.plusDays(1) else today.withDayOfMonth(today.lengthOfMonth()).plusDays(6)
             if (settings.deviceCalendarsOn) engine.setDevice(DeviceCalendars.read(app, settings.hiddenDeviceCalendars, first, maxOf(last, today.plusDays(1))).content)
             val agenda = Agenda.of(engine.range(today, today.plusDays(1), zone).days, now)
             val isNight = app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
@@ -116,9 +118,10 @@ class AgendaWidget : HomeWidget() {
                 Appearance.Asazora -> Theme.Asazora
                 Appearance.System -> if (isNight) Theme.Yozora else Theme.Asazora
             }.copy(layerColors = engine.layerColors())
-            for (id in agendas) widgets.updateAppWidget(id, views(app, agenda, today, zone, theme, rows(app, widgets.getAppWidgetOptions(id))))
+            val hour12 = DeviceLocales.read(app).hour12
+            for (id in agendas) widgets.updateAppWidget(id, views(app, agenda, today, zone, theme, rows(app, widgets.getAppWidgetOptions(id)), hour12))
             if (months.isNotEmpty()) {
-                val days = engine.range(first, last, zone).days
+                val days = engine.month(YearMonth.from(today), zone).days
                 for (id in months) widgets.updateAppWidget(id, MonthWidget.views(app, days, today, theme, height(widgets.getAppWidgetOptions(id), 300)))
             }
 
@@ -138,7 +141,7 @@ class AgendaWidget : HomeWidget() {
             return ((height(options, 150) - 62) / line).toInt().coerceIn(1, 14)
         }
 
-        private fun views(app: Context, agenda: Agenda, today: LocalDate, zone: ZoneId, theme: Theme, rows: Int): RemoteViews {
+        private fun views(app: Context, agenda: Agenda, today: LocalDate, zone: ZoneId, theme: Theme, rows: Int, hour12: Boolean): RemoteViews {
             val root = RemoteViews(app.packageName, R.layout.widget)
             root.setInt(android.R.id.background, "setBackgroundResource", if (theme.isDark) R.drawable.widget_night else R.drawable.widget_day)
             root.setTextViewText(R.id.widget_title, today.text("EEE, MMM d"))
@@ -169,7 +172,7 @@ class AgendaWidget : HomeWidget() {
                     day = line.date
                 }
                 if (left-- <= 0) break
-                val view = RemoteViews(app.packageName, R.layout.widget_line)
+                val view = RemoteViews(app.packageName, if (hour12) R.layout.widget_line_12 else R.layout.widget_line)
                 view.setInt(R.id.widget_bar, "setColorFilter", line.color(theme).toArgb())
                 view.setTextViewText(R.id.widget_time, line.time)
                 view.setTextColor(R.id.widget_time, theme.textSecondary.toArgb())

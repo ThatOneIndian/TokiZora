@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { EnginePreferences, RecurrenceTzMode } from '../bridge';
+import type { EnginePreferences, RecurrenceTzMode, WeekStart } from '../bridge';
 import type { BackupController, TravelController } from '../hooks/useTokizoraEngine';
 import { DEMO_PROVIDER_LINE, TRAVEL_MODES } from '../travel';
 import { TravelAddressField } from './TravelAddressField';
@@ -12,6 +12,8 @@ import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
 export interface SettingsSheetProps {
   visible: boolean;
   enginePreferences: EnginePreferences;
+  /** What this device says, for "As on this device". */
+  deviceWeekStart?: WeekStart;
   pendingSyncCount: number;
   viewTz: string;
   isDark: boolean;
@@ -23,6 +25,15 @@ export interface SettingsSheetProps {
   onToggleTheme: () => void;
   onClose: () => void;
 }
+
+const WEEK_STARTS: { value: WeekStart | null; label: string }[] = [
+  { value: null, label: 'As on this device' },
+  { value: 'sunday', label: 'Sunday' },
+  { value: 'monday', label: 'Monday' },
+  { value: 'saturday', label: 'Saturday' },
+];
+
+const WEEK_START_NAMES: Record<WeekStart, string> = { sunday: 'Sunday', monday: 'Monday', saturday: 'Saturday' };
 
 const MODES: { mode: RecurrenceTzMode; label: string; hint: string }[] = [
   {
@@ -40,6 +51,7 @@ const MODES: { mode: RecurrenceTzMode; label: string; hint: string }[] = [
 export function SettingsSheet({
   visible,
   enginePreferences,
+  deviceWeekStart = 'monday',
   pendingSyncCount,
   viewTz,
   isDark,
@@ -158,6 +170,42 @@ export function SettingsSheet({
           >
             Applies to new repeating events only. Existing series keep their
             setting; change one in its inspector. Viewing in {viewTz}.
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <SectionLabel>Week starts on</SectionLabel>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: tokens.glass, borderColor: tokens.border },
+          ]}
+        >
+          <View
+            style={styles.chipRow}
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Week starts on"
+          >
+            {WEEK_STARTS.map((w) => {
+              const active = (enginePreferences.weekStart ?? null) === w.value;
+              return (
+                <ChipButton
+                  key={w.label}
+                  testID={`week-start-${w.value ?? 'device'}`}
+                  label={w.label}
+                  active={active}
+                  tone={active ? 'gold' : 'neutral'}
+                  accessibilityLabel={`Week starts on ${w.label}`}
+                  onPress={() => onSetEnginePreferences({ weekStart: w.value })}
+                />
+              );
+            })}
+          </View>
+          <Text style={body}>
+            {enginePreferences.weekStart
+              ? `Month and week views begin on ${WEEK_START_NAMES[enginePreferences.weekStart]}.`
+              : `This device starts the week on ${WEEK_START_NAMES[deviceWeekStart]}.`}
           </Text>
         </View>
       </View>

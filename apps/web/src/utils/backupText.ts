@@ -1,5 +1,6 @@
 import type { BackupSummary } from '../bridge';
-import { formatFullDate, formatMinutes, getNowInTimeZone } from './dates';
+import { formatClock } from './clock';
+import { formatFullDate, getNowInTimeZone } from './dates';
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
@@ -12,11 +13,11 @@ export function safeDate(date: string): string {
   }
 }
 
-/** `13 Dec 2026, 18:30` in the zone the calendar is viewed in; empty for a time that cannot be shown. */
+/** `13 Dec 2026, 18:30` (or `6:30 PM`) in the zone the calendar is viewed in; empty for a time that cannot be shown. */
 export function formatStamp(ms: number, viewTz: string): string {
   try {
     const at = getNowInTimeZone(viewTz, new Date(ms));
-    return `${formatFullDate(at.dateStr)}, ${formatMinutes(at.minuteOfDay)}`;
+    return `${formatFullDate(at.dateStr)}, ${formatClock(at.minuteOfDay)}`;
   } catch {
     return '';
   }
@@ -25,7 +26,7 @@ export function formatStamp(ms: number, viewTz: string): string {
 /** The label of a daily copy in the Restore list: its own date and time, or its file name when damaged. */
 export function copyLabel(copy: { name: string; date: string; minute: number }): string {
   const date = safeDate(copy.date);
-  return date ? `${date}, ${formatMinutes(copy.minute)}` : copy.name;
+  return date ? `${date}, ${formatClock(copy.minute)}` : copy.name;
 }
 
 /** What a backup holds, in one line: parts that are missing or zero are left out. */

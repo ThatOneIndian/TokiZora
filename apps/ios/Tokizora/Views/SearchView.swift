@@ -81,9 +81,9 @@ struct SearchView: View {
             let zone = store.settings.viewZone
             switch hit.item.timeMode {
             case let .fixedUtc(start, end):
-                parts.append([start, end].compactMap(CivilTime.parseInstant).map { CivilTime.clock($0, in: zone) }.joined(separator: "–"))
+                parts.append([start, end].compactMap(CivilTime.parseInstant).map { store.locale.clock($0, in: zone) }.joined(separator: "–"))
             case let .floatingLocal(start, end, _):
-                parts.append([start, end].compactMap { CivilTime.parseLocal($0, in: CivilTime.utc) }.map { CivilTime.clock($0, in: CivilTime.utc) }.joined(separator: "–"))
+                parts.append([start, end].compactMap { CivilTime.parseLocal($0, in: CivilTime.utc) }.map { store.locale.clock($0, in: CivilTime.utc) }.joined(separator: "–"))
             default: parts.append("All day")
             }
         }

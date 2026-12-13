@@ -98,6 +98,7 @@ struct RootView: View {
         .task { await backups.check(store) }
         .onChange(of: store.lastImport) { Task { await backups.afterImport(items: store.lastImport.items, store) } }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in store.refreshLocale() }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in store.refreshToday() }
         .task(id: alertTrigger) { await alerts.sync(store) }
         .onChange(of: alerts.opened, initial: true) { showOpenedAlert() }
@@ -171,6 +172,7 @@ struct RootView: View {
 
     private func refresh() {
         store.settings.refreshDeviceZone()
+        store.refreshLocale()
         store.refreshToday()
     }
 

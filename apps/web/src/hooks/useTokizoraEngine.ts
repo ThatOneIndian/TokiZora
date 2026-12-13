@@ -10,6 +10,7 @@ import {
   type BackupSummary,
   type CalendarItem,
   type Command,
+  type DeviceLocale,
   type EngineMutationResult,
   type EnginePreferences,
   type Layer,
@@ -33,6 +34,7 @@ import {
   type TravelState,
   type UserPreferences,
   type ViewMode,
+  type WeekStart,
 } from '../bridge';
 import { computeToastExpiryMs } from '../utils/toast';
 import { describeEngineError } from '../utils/engineErrors';
@@ -40,6 +42,8 @@ import { desktopShell } from '../desktop/shell';
 import { downloadFile, downloadIcs } from '../utils/icsExport';
 import { describeBackup } from '../utils/backupText';
 import { runIcsImport, type IcsFileLike, type ImportReport } from '../utils/icsImport';
+import { setClock } from '../utils/clock';
+import { sameLocale } from '../utils/deviceLocale';
 import { stampOriginTz } from '../utils/recurrenceTz';
 import {
   friendlyUndoLabel,
@@ -59,7 +63,6 @@ import {
   createItemId,
   getNowInTimeZone,
   addMonths,
-  getMonthGridDates,
   getWeekDates,
 } from '../utils/dates';
 import {
@@ -192,6 +195,10 @@ export interface UseTokizoraEngineResult {
   /** Stored plus implicit layers (always includes hidden ones, for the Calendars panel). */
   layers: Layer[];
   enginePreferences: EnginePreferences;
+  /** What the device says about weeks and the clock (the engine's labels follow `hour12`). */
+  deviceLocale: DeviceLocale;
+  /** The choice in Settings, else the device's. */
+  weekStart: WeekStart;
   /** Latest finished .ics import, shown in the result sheet until dismissed. */
   importReport: ImportReport | null;
   importing: boolean;
@@ -274,7 +281,7 @@ export interface UseTokizoraEngineResult {
   dismissToast: () => void;
 }
 
-interface EngineViewSnapshot {
+export interface EngineViewSnapshot {
   projectedRange: ProjectedRange | null;
   unscheduledItems: CalendarItem[];
   allItems: CalendarItem[];
@@ -285,7 +292,12 @@ interface EngineViewSnapshot {
   layers: Layer[];
   enginePreferences: EnginePreferences;
   travel: TravelState;
+  /** What the labels in `projectedRange` were written for. */
+  locale: DeviceLocale;
+  weekStart: WeekStart;
 }
+
+const DEFAULT_LOCALE: DeviceLocale = { hour12: false, weekStart: 'monday' };
 
 const EMPTY_VIEW_SNAPSHOT: EngineViewSnapshot = {
   projectedRange: null,
@@ -298,19 +310,9 @@ const EMPTY_VIEW_SNAPSHOT: EngineViewSnapshot = {
   layers: [],
   enginePreferences: DEFAULT_ENGINE_PREFERENCES,
   travel: DEFAULT_TRAVEL_STATE,
+  locale: DEFAULT_LOCALE,
+  weekStart: DEFAULT_LOCALE.weekStart,
 };
-
-function computeRangeBounds(anchorDate: string, viewMode: ViewMode) {
-  if (viewMode === 'day') {
-    return { startDate: anchorDate, endDate: anchorDate };
-  }
-  if (viewMode === 'week') {
-    const week = getWeekDates(anchorDate);
-    return { startDate: week[0], endDate: week[6] };
-  }
-  const month = getMonthGridDates(anchorDate);
-  return { startDate: month[0], endDate: month[month.length - 1] };
-}
 
 function stepPeriod(date: string, viewMode: ViewMode, direction: 1 | -1): string {
   if (viewMode === 'month') {
@@ -329,13 +331,35 @@ function buildQuietHoursConfig(collapsed: boolean): QuietHoursConfig {
   };
 }
 
-async function fetchViewSnapshot(
+/** The days a view shows: the day, the week from its first day, or the month's whole weeks. */
+function projectView(
   transport: AsyncCoreBridgeTransport,
-  startDate: string,
-  endDate: string,
+  anchorDate: string,
+  viewMode: ViewMode,
+  weekStart: WeekStart,
+  viewTz: string,
+  quietHours: QuietHoursConfig,
+): Promise<ProjectedRange> {
+  if (viewMode === 'month') {
+    return Promise.resolve(transport.projectMonth(anchorDate.slice(0, 7), viewTz, quietHours));
+  }
+  const week = viewMode === 'week' ? getWeekDates(anchorDate, weekStart) : [anchorDate];
+  return Promise.resolve(
+    transport.projectRange(week[0], week[week.length - 1], viewTz, quietHours),
+  );
+}
+
+export async function fetchViewSnapshot(
+  transport: AsyncCoreBridgeTransport,
+  anchorDate: string,
+  viewMode: ViewMode,
+  locale: DeviceLocale,
   viewTz: string,
   quietHours: QuietHoursConfig,
 ): Promise<EngineViewSnapshot> {
+  // The week's first day decides what to project, so the preference is read first.
+  const enginePreferences = await transport.getEnginePreferences();
+  const weekStart = enginePreferences.weekStart ?? locale.weekStart;
   const [
     projectedRange,
     unscheduledItems,
@@ -345,10 +369,9 @@ async function fetchViewSnapshot(
     pendingSyncCount,
     nextSyncDeadline,
     layers,
-    enginePreferences,
     travel,
   ] = await Promise.all([
-    transport.projectRange(startDate, endDate, viewTz, quietHours),
+    projectView(transport, anchorDate, viewMode, weekStart, viewTz, quietHours),
     transport.listUnscheduled(),
     transport.listItems(),
     transport.canUndo(),
@@ -356,7 +379,6 @@ async function fetchViewSnapshot(
     transport.pendingSyncCount(),
     transport.nextSyncDeadlineMs(),
     transport.listLayers(),
-    transport.getEnginePreferences(),
     transport.getTravelState(),
   ]);
 
@@ -371,6 +393,8 @@ async function fetchViewSnapshot(
     layers,
     enginePreferences,
     travel,
+    locale,
+    weekStart,
   };
 }
 
@@ -398,6 +422,8 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   const [importing, setImporting] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const initialAnchorRef = useRef(anchorDate);
+  /** Set when the engine starts and whenever the app comes forward; engines made later get it too. */
+  const localeRef = useRef<DeviceLocale>(DEFAULT_LOCALE);
 
   useEffect(() => {
     let cancelled = false;
@@ -447,14 +473,13 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       }
 
       const prefs = await transport.getPreferences();
-      const bounds = computeRangeBounds(
-        initialAnchorRef.current,
-        prefs.viewMode,
-      );
+      // Before the first projection, so its labels already follow the device.
+      localeRef.current = await transport.syncDeviceLocale();
       const initialSnap = await fetchViewSnapshot(
         transport,
-        bounds.startDate,
-        bounds.endDate,
+        initialAnchorRef.current,
+        prefs.viewMode,
+        localeRef.current,
         prefs.viewTz,
         buildQuietHoursConfig(prefs.quietHoursCollapsed),
       );
@@ -514,11 +539,6 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [preferences.quietHoursCollapsed],
   );
 
-  const visibleRangeBounds = useMemo(
-    () => computeRangeBounds(anchorDate, preferences.viewMode),
-    [anchorDate, preferences.viewMode],
-  );
-
   // Refresh projection + engine state whenever revision, viewport, timezone, or quiet hours change.
   useEffect(() => {
     const transport = transportRef.current;
@@ -528,8 +548,9 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     let cancelled = false;
     fetchViewSnapshot(
       transport,
-      visibleRangeBounds.startDate,
-      visibleRangeBounds.endDate,
+      anchorDate,
+      preferences.viewMode,
+      localeRef.current,
       preferences.viewTz,
       quietHoursConfig,
     )
@@ -554,8 +575,8 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   }, [
     loading,
     revision,
-    visibleRangeBounds.startDate,
-    visibleRangeBounds.endDate,
+    anchorDate,
+    preferences.viewMode,
     preferences.viewTz,
     quietHoursConfig,
   ]);
@@ -571,7 +592,11 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     layers,
     enginePreferences,
     travel: travelState,
+    locale: deviceLocale,
+    weekStart,
   } = viewSnapshot;
+  // Before anything renders: every time the app writes follows the clock its labels were made for.
+  setClock(deviceLocale.hour12);
   const layersRef = useRef<Layer[]>(layers);
   layersRef.current = layers;
 
@@ -580,14 +605,17 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   const travelProviderRef = useRef(new MockTravelProvider());
   const [travelRunnerState, setTravelRunnerState] =
     useState<TravelRunnerState>(IDLE_TRAVEL_RUNNER);
+  // The days on screen (a month's own weeks come from the engine).
+  const rangeStart = projectedRange?.startDate ?? anchorDate;
+  const rangeEnd = projectedRange?.endDate ?? anchorDate;
   const travelRangeRef = useRef({
-    startDate: visibleRangeBounds.startDate,
-    endDate: visibleRangeBounds.endDate,
+    startDate: rangeStart,
+    endDate: rangeEnd,
     viewTz: preferences.viewTz,
   });
   travelRangeRef.current = {
-    startDate: visibleRangeBounds.startDate,
-    endDate: visibleRangeBounds.endDate,
+    startDate: rangeStart,
+    endDate: rangeEnd,
     viewTz: preferences.viewTz,
   };
   const travelEnabled = travelState.settings.enabled;
@@ -643,8 +671,8 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   }, [
     loading,
     travelEnabled,
-    visibleRangeBounds.startDate,
-    visibleRangeBounds.endDate,
+    rangeStart,
+    rangeEnd,
     preferences.viewTz,
   ]);
 
@@ -754,6 +782,35 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   );
 
   const refresh = useCallback(() => setRevision((r) => r + 1), []);
+
+  // The device's clock or first day can change while the app is open (System Settings, a new
+  // region): ask again when the window comes forward, and redraw only if it did change.
+  useEffect(() => {
+    if (loading || typeof document === 'undefined') {
+      return undefined;
+    }
+    const check = (): void => {
+      const transport = transportRef.current;
+      if (!transport || document.visibilityState === 'hidden') {
+        return;
+      }
+      void transport
+        .syncDeviceLocale()
+        .then((next) => {
+          if (!sameLocale(next, localeRef.current)) {
+            localeRef.current = next;
+            setRevision((r) => r + 1);
+          }
+        })
+        .catch(() => undefined);
+    };
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [loading]);
 
   const goPrev = useCallback(() => {
     setAnchorDate((prev) => stepPeriod(prev, preferences.viewMode, -1));
@@ -1603,6 +1660,8 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     activeToast,
     layers,
     enginePreferences,
+    deviceLocale,
+    weekStart,
     importReport,
     importing,
     importIcsFile,

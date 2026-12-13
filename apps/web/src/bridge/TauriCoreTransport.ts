@@ -7,6 +7,7 @@ import type {
   CalendarItem,
   Command,
   CoreErrorKind,
+  DeviceLocale,
   EngineMutationResult,
   EnginePreferences,
   EngineRequest,
@@ -34,6 +35,7 @@ import type {
   TokizoraWasmError,
 } from '../wasm/tokizora_wasm';
 import { createDemoSeed } from '../data/seed';
+import { readDeviceLocale } from '../utils/deviceLocale';
 import type { AsyncCoreBridgeTransport, ReplacedBackup } from './CoreBridgeTransport';
 import type { UserPreferences } from './preferences';
 
@@ -56,6 +58,8 @@ export interface TauriCoreTransportOptions {
   listenFn?: TauriListenFn;
   /** Default seed factory used when `resetDemoData()` is called without items. */
   seedItems?: CalendarItem[];
+  /** What this web view says about weeks and the clock; the Mac host asks macOS itself. */
+  readLocale?: () => DeviceLocale;
 }
 
 export interface TokizoraIpcError extends Error {
@@ -148,6 +152,7 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
   private readonly invokeFn: TauriInvokeFn;
   private readonly listenFn: TauriListenFn;
   private readonly defaultSeedItems?: CalendarItem[];
+  private readonly readLocale: () => DeviceLocale;
   private readonly unlisteners: UnlistenFn[] = [];
   private disposed = false;
 
@@ -159,6 +164,7 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
       options?.listenFn ??
       ((event, handler) => listen(event, handler));
     this.defaultSeedItems = options?.seedItems;
+    this.readLocale = options?.readLocale ?? readDeviceLocale;
   }
 
   private async call<T>(
@@ -232,6 +238,26 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
       quietHours: quietHours ?? null,
       includeHiddenLayers: includeHiddenLayers ?? false,
     });
+  }
+
+  projectMonth(
+    month: string,
+    viewTz: string,
+    quietHours?: QuietHoursConfig | null,
+    includeHiddenLayers?: boolean,
+  ): Promise<ProjectedRange> {
+    return this.request({
+      method: 'projectMonth',
+      month,
+      viewTz,
+      quietHours: quietHours ?? null,
+      includeHiddenLayers: includeHiddenLayers ?? false,
+    });
+  }
+
+  /** The host keeps the locale across engine replacements; on a Mac it reads macOS, not this page. */
+  syncDeviceLocale(): Promise<DeviceLocale> {
+    return this.call<DeviceLocale>('tokizora_sync_device_locale', { pageLocale: this.readLocale() });
   }
 
   listLayers(): Promise<Layer[]> {

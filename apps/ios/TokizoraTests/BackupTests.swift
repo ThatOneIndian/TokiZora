@@ -224,7 +224,9 @@ final class BackupTests: XCTestCase {
         let late = BackupSummary(createdMs: 1_797_154_200_000)
         XCTAssertTrue(Backups.question(late, zone: tokyo).hasPrefix("Made 13 Dec 2026"))
         XCTAssertTrue(Backups.question(late, zone: TimeZone(identifier: "Pacific/Honolulu")!).hasPrefix("Made 12 Dec 2026"))
-        XCTAssertEqual(Backups.stamp(Date(timeIntervalSince1970: 1_797_154_200), zone: tokyo), "13 Dec 2026, 18:30")
+        let made = Date(timeIntervalSince1970: 1_797_154_200)
+        XCTAssertEqual(Backups.stamp(made, zone: tokyo, clock: DeviceLocale(hour12: false)), "13 Dec 2026, 18:30")
+        XCTAssertEqual(Backups.stamp(made, zone: tokyo, clock: DeviceLocale(hour12: true)), "13 Dec 2026, 6:30 PM")
     }
 
     func testAFileThatIsTooBigOrUnreadableIsRefusedBeforeAsking() async throws {

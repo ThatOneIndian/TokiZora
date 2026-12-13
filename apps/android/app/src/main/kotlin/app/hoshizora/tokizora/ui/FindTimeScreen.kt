@@ -53,6 +53,7 @@ import app.hoshizora.tokizora.core.OpenTime
 import app.hoshizora.tokizora.core.TimeMode
 import app.hoshizora.tokizora.core.city
 import app.hoshizora.tokizora.core.durationText
+import app.hoshizora.tokizora.core.hourLabel
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.ItemDraft
@@ -61,7 +62,11 @@ import java.time.ZoneId
 
 private val LENGTHS = listOf(15, 30, 45, 60, 90, 120).map { it to durationText(it) }
 private val TRAVEL = listOf(0, 15, 30, 60).map { it to if (it == 0) "None" else durationText(it) }
-private val HOURS = listOf((9 to 18) to "Work hours 09–18", (8 to 21) to "Daytime 08–21", (6 to 23) to "Early to late 06–23")
+private fun hours(hour12: Boolean) = listOf("Work hours" to (9 to 18), "Daytime" to (8 to 21), "Early to late" to (6 to 23)).map { (name, span) ->
+    span to "$name ${hourRange(span.first, span.second, hour12)}"
+}
+
+private fun hourRange(from: Int, to: Int, hour12: Boolean) = "${hourLabel(from, hour12).removeSuffix(":00")}–${hourLabel(to, hour12).removeSuffix(":00")}"
 private val REACH = listOf(7, 14, 30, 60)
 
 /** Open times for a new event, also with somebody in another time zone. */
@@ -107,7 +112,7 @@ fun FindTimeScreen(options: FindTimeOptions, store: CalendarStore, screens: Scre
             Card {
                 Choice("How long", LENGTHS, options.durationMin) { change(options.copy(durationMin = it)) }
                 Choice("Travel each way", TRAVEL, options.buffers.travelMin) { change(options.copy(buffers = Buffers(travelMin = it, recoveryMin = it))) }
-                Choice("Between", HOURS, options.earliestMin / 60 to options.latestMin / 60) { (from, to) -> change(options.copy(earliestMin = from * 60, latestMin = to * 60)) }
+                Choice("Between", hours(LocalHour12.current), options.earliestMin / 60 to options.latestMin / 60) { (from, to) -> change(options.copy(earliestMin = from * 60, latestMin = to * 60)) }
                 Switching("Weekdays only", options.weekdaysOnly) { change(options.copy(weekdaysOnly = it)) }
                 ValueRow("With someone in", other?.city ?: "My time zone") { pickingZone = true }
                 if (other != null) Note("The hours apply in both places.")

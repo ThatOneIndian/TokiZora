@@ -140,9 +140,10 @@ private fun Hit(hit: SearchHit, store: CalendarStore, open: () -> Unit) {
 private fun detail(hit: SearchHit, store: CalendarStore): String {
     val day = hit.date?.let(LocalDate::parse)
     val zone = store.settings.viewZone
+    val h12 = store.hour12
     val time = when (val time = hit.item.timeMode) {
-        is TimeMode.FixedUtc -> "${time.startUtc.toInstant().local(zone).clock()}–${time.endUtc.toInstant().local(zone).clock()}"
-        is TimeMode.FloatingLocal -> "${LocalDateTime.parse(time.startLocal).clock()}–${LocalDateTime.parse(time.endLocal).clock()}"
+        is TimeMode.FixedUtc -> "${time.startUtc.toInstant().local(zone).clock(h12)}–${time.endUtc.toInstant().local(zone).clock(h12)}"
+        is TimeMode.FloatingLocal -> "${LocalDateTime.parse(time.startLocal).clock(h12)}–${LocalDateTime.parse(time.endLocal).clock(h12)}"
         is TimeMode.AllDay -> "All day"
         TimeMode.Unscheduled -> null
     }

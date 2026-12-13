@@ -14,7 +14,7 @@ final class TravelAndDeviceTests: XCTestCase {
     private func store() -> CalendarStore {
         let settings = AppSettings(defaults: UserDefaults(suiteName: UUID().uuidString)!)
         settings.fixedZone = "UTC"
-        return CalendarStore(settings: settings, file: file)
+        return CalendarStore(settings: settings, file: file, locale: { DeviceLocale() })
     }
 
     private func tomorrow(_ id: String, hour: Int, in store: CalendarStore) -> CalendarItem {
@@ -24,10 +24,14 @@ final class TravelAndDeviceTests: XCTestCase {
 
     func testMonthsAreWholeWeeks() {
         XCTAssertEqual(CivilTime.month("2026-12-31", adding: 2), "2027-02-01")
-        XCTAssertTrue(CivilTime.monthGrid("2026-12-01") == ("2026-11-30", "2027-01-03"))
+        let store = store()
+        func grid(_ month: String) -> String? {
+            store.month(month).map { "\($0.days.first!.date) \($0.days.last!.date) \($0.days.count)" }
+        }
+        XCTAssertEqual(grid("2026-12"), "2026-11-30 2027-01-03 35")
         // February 2027 fits in four weeks exactly, August 2026 needs six.
-        XCTAssertTrue(CivilTime.monthGrid("2027-02-01") == ("2027-02-01", "2027-02-28"))
-        XCTAssertEqual(CivilTime.days(from: CivilTime.monthGrid("2026-08-01").first, to: CivilTime.monthGrid("2026-08-01").last), 41)
+        XCTAssertEqual(grid("2027-02"), "2027-02-01 2027-02-28 28")
+        XCTAssertTrue(grid("2026-08")?.hasSuffix(" 42") == true)
     }
 
     func testTravelIsWorkedOutOnSaveAndSharesTheUndoStep() throws {

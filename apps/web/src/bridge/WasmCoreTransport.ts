@@ -5,6 +5,7 @@ import type {
   RestoredBackup,
   CalendarItem,
   Command,
+  DeviceLocale,
   EngineMutationResult,
   EnginePreferences,
   EngineRequest,
@@ -31,6 +32,7 @@ import type {
   TravelState,
 } from '../wasm/tokizora_wasm';
 import { createDemoSeed } from '../data/seed';
+import { readDeviceLocale } from '../utils/deviceLocale';
 import type { ReplacedBackup, SyncCoreBridgeTransport } from './CoreBridgeTransport';
 import {
   applyPreferencesPatch,
@@ -61,6 +63,8 @@ export interface WasmCoreTransportOptions {
   storage?: StorageAdapter;
   seedItems?: CalendarItem[];
   defaultPreferences?: Partial<UserPreferences>;
+  /** What the device says about weeks and the clock (tests replace it). */
+  readLocale?: () => DeviceLocale;
 }
 
 let wasmInitialized = false;
@@ -118,17 +122,34 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
   private readonly storage: StorageAdapter;
   private preferences: UserPreferences;
   private readonly recovery: StartupRecovery | null;
+  private readonly readLocale: () => DeviceLocale;
+  /** Given to every engine this transport makes; never stored. */
+  private locale: DeviceLocale;
 
   private constructor(
     engine: WasmEngine,
     storage: StorageAdapter,
     preferences: UserPreferences,
     recovery: StartupRecovery | null = null,
+    readLocale: () => DeviceLocale = readDeviceLocale,
   ) {
-    this.engine = engine;
+    this.readLocale = readLocale;
+    this.locale = readLocale();
+    this.engine = this.withLocale(engine);
     this.storage = storage;
     this.preferences = preferences;
     this.recovery = recovery;
+  }
+
+  private withLocale(engine: WasmEngine): WasmEngine {
+    engine.dispatchJson(JSON.stringify({ method: 'setDeviceLocale', ...this.locale }), null);
+    return engine;
+  }
+
+  syncDeviceLocale(): DeviceLocale {
+    this.locale = this.readLocale();
+    this.withLocale(this.engine);
+    return { ...this.locale };
   }
 
   /** Non-null when saved data existed but could not be loaded (see `StartupRecovery`). */
@@ -197,7 +218,7 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
       (tz) => isEngineSupportedTimeZone(bound, tz),
     );
 
-    return new WasmCoreTransport(engine, storage, preferences, recovery);
+    return new WasmCoreTransport(engine, storage, preferences, recovery, options?.readLocale);
   }
 
   private persistSnapshot(): void {
@@ -243,6 +264,21 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
       quietHours ?? null,
       includeHiddenLayers ?? false,
     );
+  }
+
+  projectMonth(
+    month: string,
+    viewTz: string,
+    quietHours?: QuietHoursConfig | null,
+    includeHiddenLayers?: boolean,
+  ): ProjectedRange {
+    return this.request({
+      method: 'projectMonth',
+      month,
+      viewTz,
+      quietHours: quietHours ?? null,
+      includeHiddenLayers: includeHiddenLayers ?? false,
+    });
   }
 
   listLayers(): Layer[] {
@@ -354,7 +390,7 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
     if (this.recovery && !this.recovery.persistenceEnabled) {
       throw restoreFailure('Changes can’t be saved in this browser right now, so nothing was restored.');
     }
-    const next = WasmEngine.fromSnapshot(this.engine.exportSnapshotJson());
+    const next = this.withLocale(WasmEngine.fromSnapshot(this.engine.exportSnapshotJson()));
     let restored: RestoredBackup;
     try {
       restored = JSON.parse(
@@ -514,7 +550,7 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
   }
 
   resetDemoData(seedItems?: CalendarItem[]): CalendarItem[] {
-    const nextEngine = new WasmEngine(seedItems ?? createDemoSeed());
+    const nextEngine = this.withLocale(new WasmEngine(seedItems ?? createDemoSeed()));
     try {
       this.engine.free();
     } catch {

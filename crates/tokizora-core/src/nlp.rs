@@ -3,7 +3,8 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Span, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Buffers, CalendarItem, CoreError, ItemKind, SyncState, TimeMode};
+use crate::locale::{clock_text, DeviceLocale};
+use crate::model::{Buffers, CalendarItem, CoreError, ItemKind, SyncState, TimeMode, WeekStart};
 
 /// Semantic category of a token highlighted in the Quick-Add (`Cmd+K`) input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +94,13 @@ enum BufferSlot {
     Recovery(u16),
 }
 
+/// When the text is read, and where weeks start.
+#[derive(Debug, Clone, Copy)]
+struct Now {
+    at: DateTime,
+    week_start: WeekStart,
+}
+
 /// What one or more words mean.
 struct MetadataMatch {
     consumed: usize,
@@ -135,10 +143,21 @@ pub fn parse_quick_add(
     reference_local: &str,
     view_tz: &str,
 ) -> Result<ParsedQuickAdd, CoreError> {
+    parse_quick_add_in(input, reference_local, view_tz, DeviceLocale::default())
+}
+
+/// [`parse_quick_add`] with the first day of "next week" and the clock used in labels.
+pub(crate) fn parse_quick_add_in(
+    input: &str,
+    reference_local: &str,
+    view_tz: &str,
+    locale: DeviceLocale,
+) -> Result<ParsedQuickAdd, CoreError> {
     let tz = TimeZone::get(view_tz)
         .map_err(|e| CoreError::InvalidTimeZone(format!("{view_tz}: {e}")))?;
     let ref_dt = parse_reference_local(reference_local, &tz)?;
     let ref_date = ref_dt.date();
+    let now = Now { at: ref_dt, week_start: locale.week_start };
     let draft_id = deterministic_draft_id(input, reference_local, view_tz);
 
     if input.trim().is_empty() {
@@ -194,7 +213,7 @@ pub fn parse_quick_add(
                 let mut end_idx = idx + 1;
                 while end_idx < words.len() {
                     if words[end_idx].text.starts_with('@')
-                        || match_metadata_at(&words, end_idx, ref_dt).is_some()
+                        || match_metadata_at(&words, end_idx, now).is_some()
                     {
                         break;
                     }
@@ -220,7 +239,7 @@ pub fn parse_quick_add(
             }
         }
 
-        if let Some(end_idx) = place_at(&words, idx, ref_dt).filter(|_| location.is_empty() && is_title_word[..idx].contains(&true)) {
+        if let Some(end_idx) = place_at(&words, idx, now).filter(|_| location.is_empty() && is_title_word[..idx].contains(&true)) {
             let place = input[words[idx + 1].start..words[end_idx - 1].end].trim_end_matches([',', '.']);
             location = place.to_string();
             tokens.push(ParsedToken {
@@ -234,7 +253,7 @@ pub fn parse_quick_add(
             continue;
         }
 
-        if let Some(MetadataMatch { consumed, label, meaning }) = match_metadata_at(&words, idx, ref_dt) {
+        if let Some(MetadataMatch { consumed, label, meaning }) = match_metadata_at(&words, idx, now) {
             let (start_index, end_index) = (words[idx].start, words[idx + consumed - 1].end);
             let token_kind = match meaning {
                 Meaning::Kind(k) => {
@@ -393,7 +412,13 @@ pub fn parse_quick_add(
         }
     }
 
-    let summary = build_summary(&draft, view_tz);
+    let summary = clock_text(&build_summary(&draft, view_tz), locale.hour12);
+    for token in tokens.iter_mut().filter(|t| !matches!(t.kind, ParsedTokenKind::Title | ParsedTokenKind::Location)) {
+        token.label = clock_text(&token.label, locale.hour12);
+    }
+    for warning in &mut warnings {
+        *warning = clock_text(warning, locale.hour12);
+    }
 
     Ok(ParsedQuickAdd {
         draft,
@@ -670,7 +695,7 @@ fn is_dash(word: &str) -> bool {
     matches!(word, "-" | "–" | "—")
 }
 
-fn match_metadata_at(words: &[Word<'_>], idx: usize, now: DateTime) -> Option<MetadataMatch> {
+fn match_metadata_at(words: &[Word<'_>], idx: usize, now: Now) -> Option<MetadataMatch> {
     // "at 2pm", "on Friday", "from 2 to 3pm", "for 90 min": the small word belongs to what follows.
     let small = word(words, idx);
     if matches!(small.as_str(), "at" | "on" | "from" | "for") && idx + 1 < words.len() {
@@ -686,7 +711,7 @@ fn match_metadata_at(words: &[Word<'_>], idx: usize, now: DateTime) -> Option<Me
 
 /// Where the place after "at" ends: "at Studio 4", "at the Museum of Modern Art". Only names count, so
 /// "Meet at the station" stays a title; `@` takes any words.
-fn place_at(words: &[Word<'_>], idx: usize, now: DateTime) -> Option<usize> {
+fn place_at(words: &[Word<'_>], idx: usize, now: Now) -> Option<usize> {
     let is_look = idx > 0 && matches!(word(words, idx - 1).as_str(), "look" | "looking");
     if word(words, idx) != "at" || is_look || match_metadata_at(words, idx, now).is_some() {
         return None;
@@ -712,8 +737,8 @@ fn place_at(words: &[Word<'_>], idx: usize, now: DateTime) -> Option<usize> {
     end
 }
 
-fn match_core(words: &[Word<'_>], idx: usize, now: DateTime) -> Option<MetadataMatch> {
-    let today = now.date();
+fn match_core(words: &[Word<'_>], idx: usize, now: Now) -> Option<MetadataMatch> {
+    let today = now.at.date();
     let first = word(words, idx);
     let second = word(words, idx + 1);
 
@@ -745,7 +770,7 @@ fn match_core(words: &[Word<'_>], idx: usize, now: DateTime) -> Option<MetadataM
         return MetadataMatch::new(consumed, label, Meaning::Repeat(repeat));
     }
     if matches!(first.as_str(), "until" | "till") {
-        let (consumed, date, _) = date_at(words, idx + 1, today)?;
+        let (consumed, date, _) = date_at(words, idx + 1, now)?;
         let last = date.end_date();
         return MetadataMatch::new(consumed + 1, format!("Until {last}"), Meaning::Until(last));
     }
@@ -753,7 +778,7 @@ fn match_core(words: &[Word<'_>], idx: usize, now: DateTime) -> Option<MetadataM
     // 5. From now: "in 20 min", "in 3 days"
     if first == "in" {
         if let Some((consumed, minutes)) = duration_at(words, idx + 1) {
-            let at = now.checked_add(SignedDuration::from_mins(i64::from(minutes))).ok()?;
+            let at = now.at.checked_add(SignedDuration::from_mins(i64::from(minutes))).ok()?;
             let at = at.date().at(at.hour(), at.minute(), 0, 0);
             return MetadataMatch::new(consumed + 1, format!("{} {}", at.date(), format_hhmm(at.time())), Meaning::Moment(at));
         }
@@ -772,7 +797,7 @@ fn match_core(words: &[Word<'_>], idx: usize, now: DateTime) -> Option<MetadataM
     if first == "tonight" {
         return MetadataMatch::new(1, format!("Tonight ({today})"), Meaning::Tonight(today));
     }
-    if let Some((consumed, date, label)) = date_at(words, idx, today) {
+    if let Some((consumed, date, label)) = date_at(words, idx, now) {
         return MetadataMatch::new(consumed, label, Meaning::Date(date));
     }
 
@@ -785,12 +810,13 @@ fn match_core(words: &[Word<'_>], idx: usize, now: DateTime) -> Option<MetadataM
 }
 
 /// A date, or a span of days: "Dec 14-18", "Dec 28 to Jan 3".
-fn date_at(words: &[Word<'_>], idx: usize, today: Date) -> Option<(usize, DateChoice, String)> {
+fn date_at(words: &[Word<'_>], idx: usize, now: Now) -> Option<(usize, DateChoice, String)> {
+    let today = now.at.date();
     let first = word(words, idx);
     let second = word(words, idx + 1);
     if first == "next" {
         if second == "week" {
-            let start = next_week_monday(today);
+            let start = now.week_start.week_of(today).checked_add(Span::new().days(7)).ok()?;
             let end = start.checked_add(Span::new().days(6)).ok()?;
             return Some((2, DateChoice::NextWeek(start, end), format!("Next week ({start})")));
         }
@@ -1300,15 +1326,6 @@ fn next_strict_weekday(from: Date, target: Weekday) -> Option<Date> {
         diff = 7;
     }
     from.checked_add(Span::new().days(diff)).ok()
-}
-
-fn next_week_monday(from: Date) -> Date {
-    let from_num = from.weekday().to_monday_zero_offset();
-    let mut diff = (7 - from_num).rem_euclid(7) as i64;
-    if diff == 0 {
-        diff = 7;
-    }
-    from.checked_add(Span::new().days(diff)).unwrap_or(from)
 }
 
 fn parse_month(lower: &str) -> Option<i8> {

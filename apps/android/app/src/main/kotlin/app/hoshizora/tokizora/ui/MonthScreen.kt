@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
@@ -56,11 +57,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.ProjectedDay
-import app.hoshizora.tokizora.core.monthGrid
 import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.model.CalendarStore
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** One month at a glance, in whole weeks. Cells show real titles, never dots. */
 @Composable
@@ -69,7 +70,7 @@ fun MonthScreen(store: CalendarStore, openDay: (LocalDate) -> Unit) = CappedText
     /** Months away from this one. */
     var offset by rememberSaveable { mutableLongStateOf(0) }
     val month = store.today.withDayOfMonth(1).plusMonths(offset)
-    val (first, last) = month.monthGrid()
+    val weeks = store.month(YearMonth.from(month))?.days.orEmpty().chunked(7)
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -81,9 +82,8 @@ fun MonthScreen(store: CalendarStore, openDay: (LocalDate) -> Unit) = CappedText
             IconButton({ offset++ }) { Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, "Next month", tint = theme.goldText) }
         }
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).clearAndSetSemantics { }) {
-            for (i in 0L..6L) Box(Modifier.weight(1f), Alignment.Center) { Text(first.plusDays(i).text("EEE"), style = ui(12, 500, theme.textTertiary)) }
+            for (day in weeks.firstOrNull().orEmpty()) Box(Modifier.weight(1f), Alignment.Center) { Text(LocalDate.parse(day.date).text("EEE"), Modifier.testTag("weekday"), style = ui(12, 500, theme.textTertiary), maxLines = 1) }
         }
-        val weeks = store.range(first, last)?.days.orEmpty().chunked(7)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // The weeks share the screen; busy ones may need more, then the month scrolls.
             val height = (maxHeight / weeks.size.coerceAtLeast(1)).coerceAtLeast(96.dp)
@@ -141,6 +141,7 @@ private fun DayCell(day: ProjectedDay, date: LocalDate, isToday: Boolean, visibl
     Column(
         modifier.clickable { openDay(date) }.clearAndSetSemantics {
             contentDescription = "${date.text("EEEE, MMMM d")}, ${titles.ifEmpty { listOf("nothing planned") }.joinToString(", ")}"
+            testTag = "month-day"
             role = Role.Button
             onClick { openDay(date); true }
         }.padding(horizontal = 1.5.dp).padding(bottom = 4.dp),

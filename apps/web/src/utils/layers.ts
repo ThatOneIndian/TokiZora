@@ -395,13 +395,22 @@ export function setPreferencesCommand(
   return { kind: 'setPreferences', preferences: { ...current, ...patch } };
 }
 
+/** Absent and null both mean "not set"; a list is the same list in the same order. */
+function samePreference(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    const [x, y] = [a, b].map((v) => (Array.isArray(v) ? v : []));
+    return x.length === y.length && x.every((value, i) => value === y[i]);
+  }
+  return (a ?? null) === (b ?? null);
+}
+
 /** True when applying `patch` would leave the preferences unchanged. */
 export function isNoopPreferencePatch(
   current: EnginePreferences,
   patch: Partial<EnginePreferences>,
 ): boolean {
   return (Object.keys(patch) as (keyof EnginePreferences)[]).every(
-    (k) => patch[k] === undefined || patch[k] === current[k],
+    (k) => patch[k] === undefined || samePreference(patch[k], current[k]),
   );
 }
 

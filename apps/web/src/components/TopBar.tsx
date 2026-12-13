@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { formatClock } from '../utils/clock';
 import { shouldCollapseTopBar } from '../utils/sheetLayout';
 import type { ViewMode } from '../bridge';
 import { PREVIEW_TIMEZONES } from '../data/seed';
@@ -7,7 +8,6 @@ import { useTheme } from '../theme/ThemeContext';
 import {
   diffDateDays,
   formatDayDeltaBadge,
-  formatMinutes,
   formatMonthYear,
   getNowInTimeZone,
   getTimezoneOption,
@@ -454,7 +454,7 @@ export function TopBar({
                               },
                             ]}
                           >
-                            {formatMinutes(tzNow.minuteOfDay)}
+                            {formatClock(tzNow.minuteOfDay)}
                             {dayDeltaBadge ? ` (${dayDeltaBadge})` : ''} · {tz}
                           </Text>
                         </View>

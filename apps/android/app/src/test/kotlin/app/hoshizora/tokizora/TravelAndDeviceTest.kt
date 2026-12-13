@@ -10,7 +10,6 @@ import app.hoshizora.tokizora.core.TravelOrigin
 import app.hoshizora.tokizora.core.TravelPlan
 import app.hoshizora.tokizora.core.TravelSettings
 import app.hoshizora.tokizora.core.isFromDevice
-import app.hoshizora.tokizora.core.monthGrid
 import app.hoshizora.tokizora.core.toInstant
 import app.hoshizora.tokizora.model.AppSettings
 import app.hoshizora.tokizora.model.CalendarStore
@@ -20,6 +19,7 @@ import app.hoshizora.tokizora.model.ItemDraft
 import app.hoshizora.tokizora.model.SnapshotFile
 import java.io.File
 import java.time.LocalDate
+import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -42,11 +42,11 @@ class TravelAndDeviceTest {
 
     @Test
     fun monthsAreWholeWeeks() {
-        fun grid(day: String) = LocalDate.parse(day).monthGrid().toList().joinToString(" ")
-        assertEquals("2026-11-30 2027-01-03", grid("2026-12-13"))
+        fun grid(month: String) = store().month(YearMonth.parse(month))!!.days.map { it.date }.let { it.first() + " " + it.last() }
+        assertEquals("2026-11-30 2027-01-03", grid("2026-12"))
         // February 2027 fits in four weeks exactly, August 2026 needs six.
-        assertEquals("2027-02-01 2027-02-28", grid("2027-02-28"))
-        assertEquals("2026-07-27 2026-09-06", grid("2026-08-01"))
+        assertEquals("2027-02-01 2027-02-28", grid("2027-02"))
+        assertEquals("2026-07-27 2026-09-06", grid("2026-08"))
     }
 
     @Test

@@ -60,6 +60,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import app.hoshizora.tokizora.core.TravelMode
 import app.hoshizora.tokizora.core.city
 import app.hoshizora.tokizora.core.clock
+import app.hoshizora.tokizora.core.clockOfMinute
+import app.hoshizora.tokizora.core.WeekStart
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.model.AgendaWidget
 import app.hoshizora.tokizora.model.Alerts
@@ -118,6 +120,7 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
         }
         AlertsCard(store)
         TravelCard(store)
+        WeekCard(store)
         Card("Time zones") {
             val main = settings.fixedZone?.let { settings.viewZone.city } ?: "Follow phone (${settings.deviceZone.city})"
             ValueRow("Main", main) { open(Page.MainZone) }
@@ -126,7 +129,7 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
         }
         Card {
             Switching("Fold quiet hours", settings.quietHoursCollapsed) { settings.quietHoursCollapsed = it }
-            Note("Shows 00:00–06:00 as one slim line.")
+            Note("Shows ${clockOfMinute(0, store.hour12)}–${clockOfMinute(6 * 60, store.hour12)} as one slim line.")
         }
         Card {
             ValueRow("Calendars and files", "") { open(Page.Calendars) }
@@ -146,6 +149,15 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
             Note("Nothing is sent anywhere unless you share it.")
         }
     }
+}
+
+/** Which day the Month view, the week strip and the widgets begin on. */
+@Composable
+private fun WeekCard(store: CalendarStore) = Card {
+    val phone = store.locale.weekStart
+    val options = listOf<Pair<WeekStart?, String>>(null to "As on this phone (${phone.label})") + WeekStart.entries.map { it to it.label }
+    Box(Modifier.testTag("week-start")) { Choice("Week starts on", options, store.preferences.weekStart) { store.setWeekStart(it) } }
+    Note("Used by Month, the week at the top of Day, the widgets and “next week” in Quick add.")
 }
 
 @Composable
@@ -215,6 +227,7 @@ internal fun ZonePicker(title: String, noneLabel: String, selection: String?, ba
     val theme = LocalTheme.current
     var search by rememberSaveable { mutableStateOf("") }
     val now = remember { Instant.now() }
+    val hour12 = LocalHour12.current
     BackHandler(onBack = back)
     Column(Modifier.fillMaxSize()) {
         BackTitle(title, back)
@@ -223,7 +236,7 @@ internal fun ZonePicker(title: String, noneLabel: String, selection: String?, ba
             val query = search.trim().replace(' ', '_')
             if (query.isEmpty()) item { ZoneRow(noneLabel, null, selection == null) { pick(null) } }
             items(ZONES.filter { it.contains(query, ignoreCase = true) }, key = { it }) { id ->
-                ZoneRow(id.replace('_', ' '), now.local(ZoneId.of(id)).clock(), selection == id) { pick(id) }
+                ZoneRow(id.replace('_', ' '), now.local(ZoneId.of(id)).clock(hour12), selection == id) { pick(id) }
             }
         }
     }

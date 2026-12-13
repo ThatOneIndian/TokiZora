@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fixedEvent, openApp, TODAY } from './fixtures';
 
+// These assert times as HH:MM, so they run on a 24-hour, Monday-first device; en-US is covered in week-and-clock.e2e.ts.
+test.use({ locale: 'en-GB' });
+
 const slot = (page: Page, time: string) => page.getByRole('button', { name: `Create item on ${TODAY} at ${time}` });
 
 /** Centred, so that a drag does not begin in the edge zone where the day scrolls by itself. */

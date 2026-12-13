@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NOW, fixedEvent, openApp, openCard, sharedLayer, topbarAction } from './fixtures';
 
+// These assert times as HH:MM, so they run on a 24-hour, Monday-first device; en-US is covered in week-and-clock.e2e.ts.
+test.use({ locale: 'en-GB' });
+
 /** Wed 2026-12-09 is inside the week of the fixed "now" (Tue 2026-12-08 17:00Z). */
 const items = [
   fixedEvent('review', 'Hoshizora Design Review', '2026-12-09T15:00:00Z', '2026-12-09T16:00:00Z', {

@@ -15,6 +15,7 @@ import {
   getUtcOffsetShort,
 } from '../utils/dates';
 import { extractEditableDates, prepareInspectorSaveItem } from '../utils/inspector';
+import { MONDAY_24H } from './fixtures/locale';
 
 const wasmBytes = readFileSync(
   resolve(__dirname, '../wasm/tokizora_wasm_bg.wasm'),
@@ -22,7 +23,7 @@ const wasmBytes = readFileSync(
 
 async function createTestBridge() {
   const storage = createMemoryStorage();
-  const bridge = await CoreBridge.create({ wasmBytes, storage });
+  const bridge = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage });
   return { bridge, storage };
 }
 
@@ -54,7 +55,7 @@ describe('Multi-Timezone Calendar & Trip Entry Workflows (Real WASM)', () => {
       expect(updated.secondaryTimeZones.length).toBe(MAX_SECONDARY_TIMEZONES);
 
       // Reload from storage verifies persistence
-      const reloaded = await CoreBridge.create({ wasmBytes, storage });
+      const reloaded = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage });
       try {
         expect(reloaded.getPreferences().secondaryTimeZones).toEqual([
           'Asia/Tokyo',

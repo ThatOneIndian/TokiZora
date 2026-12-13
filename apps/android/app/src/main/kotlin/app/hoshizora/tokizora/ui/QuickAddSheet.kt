@@ -90,7 +90,7 @@ fun QuickAddSheet(store: CalendarStore, close: () -> Unit) {
                     focusedBorderColor = theme.gold.copy(alpha = 0.6f), unfocusedBorderColor = theme.border,
                 ),
             )
-            if (draft != null) Preview(draft, parsed.repeatText, store.settings.viewZone) else Examples { text = TextFieldValue(it, TextRange(it.length)) }
+            if (draft != null) Preview(draft, parsed.repeatText, store.settings.viewZone, store.hour12) else Examples { text = TextFieldValue(it, TextRange(it.length)) }
             for (warning in parsed?.warnings.orEmpty()) {
                 Text(warning, Modifier.testTag("quick-add-warning"), style = ui(14, color = theme.coralText))
             }
@@ -117,7 +117,7 @@ private fun Examples(pick: (String) -> Unit) {
 }
 
 @Composable
-private fun Preview(item: CalendarItem, repeatText: String?, zone: ZoneId) {
+private fun Preview(item: CalendarItem, repeatText: String?, zone: ZoneId, hour12: Boolean) {
     val theme = LocalTheme.current
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(12.dp)).background(theme.surface)
@@ -126,7 +126,7 @@ private fun Preview(item: CalendarItem, repeatText: String?, zone: ZoneId) {
         Spacer(Modifier.width(4.dp).fillMaxHeight().background(theme.accent(item)))
         Column(Modifier.padding(14.dp), Arrangement.spacedBy(6.dp)) {
             Text(item.title, style = ui(17, 600, theme.textPrimary))
-            for (line in listOfNotNull(item.whenText(zone), repeatText, item.location.ifEmpty { null }, item.buffers.summary)) {
+            for (line in listOfNotNull(item.whenText(zone, hour12), repeatText, item.location.ifEmpty { null }, item.buffers.summary)) {
                 Text(line, style = ui(15, color = theme.textSecondary))
             }
         }

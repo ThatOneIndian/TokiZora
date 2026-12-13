@@ -1,4 +1,5 @@
-import type { QuietHoursSummary, TimeMode } from '../bridge';
+import type { QuietHoursSummary, TimeMode, WeekStart } from '../bridge';
+import { formatClock } from './clock';
 
 export interface TimezoneOption {
   tz: string;
@@ -58,17 +59,19 @@ export function addDays(dateStr: string, deltaDays: number): string {
   return `${utc.getUTCFullYear()}-${pad2(utc.getUTCMonth() + 1)}-${pad2(utc.getUTCDate())}`;
 }
 
-export function getMondayOfWeek(dateStr: string): string {
+/** Day of the week (0 Sunday ... 6 Saturday) each week start begins on. */
+const WEEK_START_DAY: Record<WeekStart, number> = { sunday: 0, monday: 1, saturday: 6 };
+
+/** The first day of the week `dateStr` is in. */
+export function getWeekStartOf(dateStr: string, weekStart: WeekStart): string {
   const [y, m, d] = parseDateParts(dateStr);
-  const utc = new Date(Date.UTC(y, m - 1, d));
-  const dayOfWeek = utc.getUTCDay(); // 0=Sun..6=Sat
-  const offsetToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  return addDays(dateStr, offsetToMonday);
+  const dayOfWeek = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return addDays(dateStr, -((dayOfWeek - WEEK_START_DAY[weekStart] + 7) % 7));
 }
 
-export function getWeekDates(anchorDateStr: string): string[] {
-  const monday = getMondayOfWeek(anchorDateStr);
-  return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+export function getWeekDates(anchorDateStr: string, weekStart: WeekStart = 'monday'): string[] {
+  const first = getWeekStartOf(anchorDateStr, weekStart);
+  return Array.from({ length: 7 }, (_, i) => addDays(first, i));
 }
 
 /** The same day `delta` months away, or that month's last day when it is shorter. */
@@ -76,18 +79,6 @@ export function addMonths(dateStr: string, delta: number): string {
   const [y, m, d] = parseDateParts(dateStr);
   const lastDay = new Date(Date.UTC(y, m + delta, 0));
   return `${lastDay.getUTCFullYear()}-${pad2(lastDay.getUTCMonth() + 1)}-${pad2(Math.min(d, lastDay.getUTCDate()))}`;
-}
-
-/** Whole Monday-first weeks covering the month of `anchorDateStr`: 28, 35 or 42 days. */
-export function getMonthGridDates(anchorDateStr: string): string[] {
-  const first = `${anchorDateStr.trim().slice(0, 8)}01`;
-  const start = getMondayOfWeek(first);
-  const end = addDays(getMondayOfWeek(addDays(addMonths(first, 1), -1)), 6);
-  const dates = [start];
-  while (dates[dates.length - 1] !== end) {
-    dates.push(addDays(dates[dates.length - 1], 1));
-  }
-  return dates;
 }
 
 const MONTH_NAMES = [
@@ -162,6 +153,11 @@ export function formatDayHeader(dateStr: string): string {
 export function formatFullDate(dateStr: string): string {
   const [y, m, d] = parseDateParts(dateStr);
   return `${d} ${MONTH_SHORT_NAMES[m - 1] ?? ''} ${y}`;
+}
+
+/** Minute of the day an instant falls on in `tz`. */
+export function minuteInZone(utcIso: string, tz: string): number {
+  return utcIsoToZonedParts(utcIso, tz).minuteOfDay;
 }
 
 export function formatMinutes(min: number): string {
@@ -660,6 +656,8 @@ export function getUtcOffsetShort(tz: string, refDate: Date = new Date()): strin
 
 export interface ConvertedGutterHour {
   timeLabel: string;
+  /** Minute of day in the other zone (the label in the device's clock is made from it). */
+  minuteOfDay: number;
   dateStr: string;
   dayDelta: number;
   isMidnight: boolean;
@@ -675,6 +673,7 @@ export function convertZonedHourToTimezone(
   if (fromTz === toTz) {
     return {
       timeLabel: `${pad2(safeHour)}:00`,
+      minuteOfDay: safeHour * 60,
       dateStr,
       dayDelta: 0,
       isMidnight: safeHour === 0,
@@ -685,6 +684,7 @@ export function convertZonedHourToTimezone(
   const dayDelta = diffDateDays(dateStr, target.dateStr);
   return {
     timeLabel: target.timeStr,
+    minuteOfDay: target.minuteOfDay,
     dateStr: target.dateStr,
     dayDelta,
     isMidnight: target.minuteOfDay < 60,
@@ -723,7 +723,7 @@ export function formatFixedUtcInTimezone(
     const endDelta = diffDateDays(start.dateStr, end.dateStr);
     const deltaText = formatDayDeltaBadge(refDelta);
     const endSuffix = endDelta > 0 ? ` (+${endDelta}d)` : '';
-    return `${start.timeStr}–${end.timeStr}${endSuffix} ${opt.shortLabel}${deltaText ? ` (${deltaText})` : ''}`;
+    return `${formatClock(start.minuteOfDay)}–${formatClock(end.minuteOfDay)}${endSuffix} ${opt.shortLabel}${deltaText ? ` (${deltaText})` : ''}`;
   } catch {
     return null;
   }
@@ -745,7 +745,7 @@ export function formatFixedUtcStartShortInTimezone(
         ? diffDateDays(referenceDateStr, start.dateStr)
         : 0;
     const deltaShort = formatDayDeltaShort(refDelta);
-    return `${start.timeStr}${deltaShort ? `${deltaShort}` : ''} ${opt.shortLabel}`;
+    return `${formatClock(start.minuteOfDay)}${deltaShort ? `${deltaShort}` : ''} ${opt.shortLabel}`;
   } catch {
     return null;
   }

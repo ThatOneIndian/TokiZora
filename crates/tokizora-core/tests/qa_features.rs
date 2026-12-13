@@ -34,7 +34,7 @@ fn layer(id: &str, role: Option<LayerRole>) -> Layer {
     }
 }
 fn prefs(on: bool, m: RecurrenceTzMode) -> EnginePreferences {
-    EnginePreferences { sync_local_only_items: on, default_recurrence_tz_mode: m }
+    EnginePreferences { sync_local_only_items: on, default_recurrence_tz_mode: m, ..Default::default() }
 }
 fn up(e: &mut TokizoraEngine, l: Layer) {
     e.apply(Command::UpsertLayer { layer: l }, 0).unwrap();

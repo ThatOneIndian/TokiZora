@@ -10,6 +10,7 @@ import {
   type CalendarItem,
   type TravelEstimate,
 } from '../bridge';
+import { MONDAY_24H } from './fixtures/locale';
 
 beforeAll(async () => {
   await initWasm({
@@ -40,7 +41,7 @@ const ans = (r: { itemId: string; originLabel: string; inputFingerprint: string 
   inputFingerprint: r.inputFingerprint, computedAtMs: NOW,
 });
 const create = (storage = createMemoryStorage(), seedItems: CalendarItem[] | undefined = SEED) =>
-  WasmCoreTransport.create({ storage, seedItems, defaultPreferences: DEFAULT_PREFERENCES });
+  WasmCoreTransport.create({ readLocale: MONDAY_24H, storage, seedItems, defaultPreferences: DEFAULT_PREFERENCES });
 
 describe('travel QA (real WASM)', () => {
   it('a stored snapshot with damaged travel fields still loads the calendar', async () => {

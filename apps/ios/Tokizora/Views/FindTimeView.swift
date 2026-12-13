@@ -15,7 +15,7 @@ struct FindTimeView: View {
             case .wide: (6, 23)
             }
         }
-        var label: String { String(format: "%@ %02d–%02d", rawValue, range.0, range.1) }
+        func label(_ locale: DeviceLocale) -> String { "\(rawValue) \(locale.compact(hour: range.0))–\(locale.compact(hour: range.1))" }
     }
 
     @Environment(CalendarStore.self) private var store
@@ -39,7 +39,7 @@ struct FindTimeView: View {
                     Picker("Travel each way", selection: $travel) {
                         ForEach([0, 15, 30, 60], id: \.self) { Text($0 == 0 ? "None" : CivilTime.duration($0)).tag($0) }
                     }
-                    Picker("Between", selection: $hours) { ForEach(Hours.allCases) { Text($0.label).tag($0) } }
+                    Picker("Between", selection: $hours) { ForEach(Hours.allCases) { Text($0.label(store.locale)).tag($0) } }
                     Toggle("Weekdays only", isOn: $options.weekdaysOnly).tint(theme.gold)
                     NavigationLink {
                         ZonePicker(title: "With someone in", noneLabel: "My time zone", selection: $options.otherTz)

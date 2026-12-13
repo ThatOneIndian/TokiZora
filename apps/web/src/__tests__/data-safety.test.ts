@@ -11,6 +11,7 @@ import {
 } from '../bridge';
 import { createDemoSeed } from '../data/seed';
 import { buildRecoveryToast, RECOVERY_TOAST_VISIBLE_MS } from '../hooks/useTokizoraEngine';
+import { MONDAY_24H } from './fixtures/locale';
 
 const wasmBytes = readFileSync(resolve(__dirname, '../wasm/tokizora_wasm_bg.wasm'));
 const ANCHOR = '2026-12-07';
@@ -32,7 +33,7 @@ describe('saved-data safety (real WASM)', () => {
   });
 
   async function boot(storage: StorageAdapter): Promise<CoreBridge> {
-    const b = await CoreBridge.create({ wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
+    const b = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
     open.push(b);
     return b;
   }

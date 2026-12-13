@@ -12,8 +12,8 @@ use crate::engine::{ProjectionOptions, TokizoraEngine};
 use crate::find_time::FindTimeOptions;
 use crate::ics::ImportIcsOptions;
 use crate::ics_export::ExportIcsOptions;
+use crate::locale::DeviceLocale;
 use crate::model::{CalendarItem, CoreError, Layer, QuietHoursConfig, TimeMode};
-use crate::nlp::parse_quick_add;
 use crate::series::adjust_time;
 use crate::travel::TravelEstimate;
 
@@ -47,6 +47,22 @@ pub enum EngineRequest {
         quiet_hours: Option<QuietHoursConfig>,
         #[serde(default)]
         include_hidden_layers: bool,
+    },
+    /// Whole weeks around a month (see [`TokizoraEngine::project_month`]); same result as `ProjectRange`.
+    ProjectMonth {
+        /// `YYYY-MM`.
+        month: String,
+        view_tz: String,
+        #[serde(default)]
+        quiet_hours: Option<QuietHoursConfig>,
+        #[serde(default)]
+        include_hidden_layers: bool,
+    },
+    /// How the device writes times and starts weeks (see [`DeviceLocale`]). Not stored: to be sent at
+    /// every start.
+    SetDeviceLocale {
+        #[serde(flatten)]
+        locale: DeviceLocale,
     },
     /// Stored plus implicit layers (see [`TokizoraEngine::list_layers`]).
     ListLayers,
@@ -206,13 +222,21 @@ impl TokizoraEngine {
                     include_hidden_layers,
                 },
             )?),
+            EngineRequest::ProjectMonth { month, view_tz, quiet_hours, include_hidden_layers } => {
+                let options = ProjectionOptions { include_hidden_layers };
+                to_value(&self.project_month(&month, &view_tz, quiet_hours.unwrap_or_default(), options)?)
+            }
+            EngineRequest::SetDeviceLocale { locale } => {
+                self.set_device_locale(locale);
+                Ok(Value::Null)
+            }
             EngineRequest::ListLayers => to_value(&self.list_layers()),
             EngineRequest::GetPreferences => to_value(self.preferences()),
             EngineRequest::ParseQuickAdd {
                 input,
                 reference_local,
                 view_tz,
-            } => to_value(&parse_quick_add(&input, &reference_local, &view_tz)?),
+            } => to_value(&self.parse_quick_add(&input, &reference_local, &view_tz)?),
             EngineRequest::ApplyCommand { command } => to_value(&self.apply(*command, now_ms)?),
             EngineRequest::BulkShiftRemaining {
                 date,

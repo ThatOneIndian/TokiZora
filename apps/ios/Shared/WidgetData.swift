@@ -14,9 +14,11 @@ struct WidgetData: Codable {
 
     var zone: TimeZone { fixedZone.flatMap(TimeZone.init(identifier:)) ?? .current }
 
-    /// The calendar as the app shows it, the phone's own events included.
-    func engine() throws -> Engine {
+    /// The calendar as the app shows it, the phone's own events included. The widget process reads the
+    /// phone's clock and week start itself, so it stays right when the app has not run since a change.
+    func engine(locale: DeviceLocale = .current) throws -> Engine {
         let engine = try Engine(snapshot: snapshot)
+        try engine.setDeviceLocale(hour12: locale.hour12, weekStart: locale.weekStart)
         if let device { try engine.setDevice(device) }
         return engine
     }

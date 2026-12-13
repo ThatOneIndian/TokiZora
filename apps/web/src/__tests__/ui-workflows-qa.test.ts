@@ -36,6 +36,7 @@ import {
   resolveSelectedItem,
 } from '../utils/occurrenceOps';
 import { computeContextRibbonSpans } from '../utils/ribbonLayout';
+import { MONDAY_24H } from './fixtures/locale';
 
 const WEB_ROOT = resolve(__dirname, '../..');
 const SRC_ROOT = resolve(__dirname, '..');
@@ -60,7 +61,7 @@ const EXPANDED_QH_CONFIG: QuietHoursConfig = {
 async function createTestBridge(
   seedItems: CalendarItem[] = createDemoSeed(ANCHOR_DATE),
 ): Promise<CoreBridge> {
-  return CoreBridge.create({
+  return CoreBridge.create({ readLocale: MONDAY_24H,
     wasmBytes,
     storage: createMemoryStorage(),
     seedItems,

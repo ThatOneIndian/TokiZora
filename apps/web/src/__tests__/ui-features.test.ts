@@ -47,6 +47,7 @@ import {
 } from '../utils/recurrenceTz';
 import { planSheetLayout } from '../utils/sheetLayout';
 import { YOZORA_TOKENS } from '../theme/tokens';
+import { MONDAY_24H } from './fixtures/locale';
 
 const wasmBytes = readFileSync(resolve(__dirname, '../wasm/tokizora_wasm_bg.wasm'));
 const FIXTURES = resolve(__dirname, '../../../../crates/tokizora-core/tests/fixtures');
@@ -64,7 +65,7 @@ async function makeTransport(
   storage = createMemoryStorage(),
   seedItems: CalendarItem[] = [],
 ): Promise<{ sync: WasmCoreTransport; t: AsyncCoreBridgeTransport }> {
-  const sync = await WasmCoreTransport.create({ wasmBytes, storage, seedItems });
+  const sync = await WasmCoreTransport.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems });
   disposers.push(() => sync.dispose());
   return { sync, t: toAsyncTransport(sync) };
 }

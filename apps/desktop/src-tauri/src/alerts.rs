@@ -155,6 +155,8 @@ fn tick(app: &AppHandle, tracker: &mut AlertTracker, saved_ms: &mut i64) -> Resu
         tracker.idle(now_ms);
         return remember(&state, saved_ms, now_ms, false);
     }
+    // The 24-hour switch or the first day of the week may have changed since the last look.
+    state.refresh_system_locale()?;
     let alerts = {
         let engine = state.engine.read().map_err(IpcError::poisoned)?;
         engine.upcoming_alerts(&view_tz, settings.alert_lead_min, LOOK_AHEAD_DAYS, now_ms)?

@@ -82,9 +82,10 @@ final class ModelTests: XCTestCase {
         XCTAssertTrue(scale.move(lunch, toY: scale.y(12 * 60 + 13)).isUnchanged)
         let later = scale.move(lunch, toY: scale.y(13 * 60 + 20))
         XCTAssertEqual([later.start, later.end, later.minutes, later.lengthDelta], [795, 855, 65, 0])
-        XCTAssertEqual(later.label, "13:15–14:15")
+        XCTAssertEqual(later.label(DeviceLocale()), "13:15–14:15")
+        XCTAssertEqual(later.label(DeviceLocale(hour12: true, weekStart: .monday)), "1:15 PM–2:15 PM")
         XCTAssertEqual(scale.move(lunch, toY: 0).start, 6 * 60)
-        XCTAssertEqual(scale.move(lunch, toY: 5000).label, "23:45–00:45")
+        XCTAssertEqual(scale.move(lunch, toY: 5000).label(DeviceLocale()), "23:45–00:45")
         XCTAssertEqual(scale.resize(lunch, toY: scale.y(14 * 60 + 2)).lengthDelta, 50)
         XCTAssertEqual(scale.resize(lunch, toY: 0).end, 12 * 60 + 25)
         XCTAssertEqual(try engine.adjusted(lunch.item.timeMode, tz: la.identifier, minutes: 65, lengthDeltaMin: -30),
@@ -134,8 +135,11 @@ final class ModelTests: XCTestCase {
     }
 
     func testCivilDates() {
-        XCTAssertEqual(CivilTime.weekStart("2026-12-13"), "2026-12-07")
-        XCTAssertEqual(CivilTime.weekStart("2026-12-07"), "2026-12-07")
+        XCTAssertEqual(CivilTime.weekStart("2026-12-13", startingOn: .monday), "2026-12-07")
+        XCTAssertEqual(CivilTime.weekStart("2026-12-07", startingOn: .monday), "2026-12-07")
+        XCTAssertEqual(CivilTime.weekStart("2026-12-13", startingOn: .sunday), "2026-12-13")
+        XCTAssertEqual(CivilTime.weekStart("2026-12-12", startingOn: .saturday), "2026-12-12")
+        XCTAssertEqual(CivilTime.weekStart("2026-12-11", startingOn: .saturday), "2026-12-05")
         XCTAssertEqual(CivilTime.addDays("2026-12-31", 1), "2027-01-01")
         XCTAssertEqual(CivilTime.days(from: "2026-03-01", to: "2026-04-01"), 31)
     }

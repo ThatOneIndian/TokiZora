@@ -124,10 +124,10 @@ private fun MoreMenu(store: CalendarStore, screens: Screens) {
 @Composable
 private fun WeekStrip(store: CalendarStore) {
     val theme = LocalTheme.current
-    val monday = store.selectedDay.weekStart()
+    val first = store.selectedDay.weekStart(store.weekStart)
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
         for (i in 0L..6L) {
-            val day = monday.plusDays(i)
+            val day = first.plusDays(i)
             val (isSelected, isToday) = (day == store.selectedDay) to (day == store.today)
             Column(
                 Modifier.weight(1f).selectable(isSelected, onClick = { store.selectedDay = day })

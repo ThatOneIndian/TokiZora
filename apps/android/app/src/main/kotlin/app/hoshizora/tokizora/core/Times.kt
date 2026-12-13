@@ -1,6 +1,5 @@
 package app.hoshizora.tokizora.core
 
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -21,20 +20,28 @@ fun Instant.local(zone: ZoneId): LocalDateTime = LocalDateTime.ofInstant(this, z
 
 val LocalDateTime.minuteOfDay: Int get() = hour * 60 + minute
 
-/** Monday of this day's week. */
-fun LocalDate.weekStart(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+/** First day of this day's week. The month grid itself comes from the engine (`Engine.month`). */
+fun LocalDate.weekStart(first: WeekStart): LocalDate = with(TemporalAdjusters.previousOrSame(first.day))
 
-/** First and last day of the whole weeks that show this day's month. */
-fun LocalDate.monthGrid(): Pair<LocalDate, LocalDate> =
-    withDayOfMonth(1).weekStart() to withDayOfMonth(lengthOfMonth()).weekStart().plusDays(6)
+/** `14:30`, or `2:30 PM` with an ordinary space. */
+fun LocalDateTime.clock(hour12: Boolean): String = text(if (hour12) "h:mm a" else "HH:mm")
+
+/** A time of day by its minute. The end of a day, 24:00, is midnight in the 12-hour clock. */
+fun clockOfMinute(minute: Int, hour12: Boolean): String =
+    if (hour12) "${twelve(minute / 60)}:${two(minute % 60)} ${meridiem(minute / 60)}" else "${two(minute / 60)}:${two(minute % 60)}"
+
+/** The short form of a whole hour, for gutters: `2 PM`, or `14:00`. */
+fun hourLabel(hour: Int, hour12: Boolean): String = if (hour12) "${twelve(hour)} ${meridiem(hour)}" else "${two(hour)}:00"
+
+private fun two(n: Int) = String.format(Locale.ROOT, "%02d", n)
+private fun twelve(hour: Int) = (hour % 12).let { if (it == 0) 12 else it }
+private fun meridiem(hour: Int) = if (hour % 24 < 12) "AM" else "PM"
 
 private val formatters = java.util.concurrent.ConcurrentHashMap<String, DateTimeFormatter>()
 
 /** Text for people, e.g. `"EEEE, MMMM d"`. The interface is English, so dates are too. */
 fun TemporalAccessor.text(pattern: String): String =
     formatters.getOrPut(pattern) { DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH) }.format(this)
-
-fun LocalDateTime.clock(): String = text("HH:mm")
 
 fun durationText(minutes: Int): String {
     val (h, m) = minutes / 60 to minutes % 60
@@ -55,11 +62,11 @@ fun CalendarItem.firstDay(zone: ZoneId): LocalDate? = when (val time = timeMode)
 }
 
 /** "Thu, Dec 17 · 14:00–15:00" in the zone on screen. */
-fun CalendarItem.whenText(zone: ZoneId): String {
+fun CalendarItem.whenText(zone: ZoneId, hour12: Boolean): String {
     val day = "EEE, MMM d"
     fun span(a: LocalDateTime, b: LocalDateTime): String {
         val endDay = if (a.toLocalDate() == b.toLocalDate()) "" else b.text(day) + " "
-        return "${a.text(day)} · ${a.clock()}–$endDay${b.clock()}"
+        return "${a.text(day)} · ${a.clock(hour12)}–$endDay${b.clock(hour12)}"
     }
     return when (val time = timeMode) {
         is TimeMode.FixedUtc -> span(time.startUtc.toInstant().local(zone), time.endUtc.toInstant().local(zone))

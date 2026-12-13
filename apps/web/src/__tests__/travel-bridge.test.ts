@@ -18,6 +18,7 @@ import {
   type TravelPlan,
   type TravelSettings,
 } from '../bridge';
+import { MONDAY_24H } from './fixtures/locale';
 
 beforeAll(async () => {
   await initWasm({
@@ -67,7 +68,7 @@ const SETTINGS: TravelSettings = {
 const PLAN: TravelPlan = { mode: 'transit', origin: { kind: 'auto' } };
 
 async function wasmTransport(storage = createMemoryStorage()) {
-  return WasmCoreTransport.create({
+  return WasmCoreTransport.create({ readLocale: MONDAY_24H,
     storage,
     seedItems: SEED,
     defaultPreferences: DEFAULT_PREFERENCES,
@@ -227,7 +228,7 @@ describe('travel bridge (real WASM engine)', () => {
     expect(storage.getItem(SNAPSHOT_STORAGE_KEY)).toContain('"minutes":27');
     t.dispose();
 
-    const reloaded = await WasmCoreTransport.create({ storage, defaultPreferences: DEFAULT_PREFERENCES });
+    const reloaded = await WasmCoreTransport.create({ readLocale: MONDAY_24H, storage, defaultPreferences: DEFAULT_PREFERENCES });
     const state = reloaded.getTravelState();
     expect(state.settings).toMatchObject({ enabled: true, homeAddress: '1 Home St' });
     expect(state.plans.b.estimate).toMatchObject({ minutes: 27, provider: 'mock' });

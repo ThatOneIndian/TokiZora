@@ -199,13 +199,14 @@ private fun TimeCard(draft: ItemDraft, change: (ItemDraft) -> Unit) = Card {
 private fun Moment(label: String, value: LocalDateTime, hasClock: Boolean, change: (LocalDateTime) -> Unit) {
     var isDateOpen by rememberSaveable { mutableStateOf(false) }
     var isTimeOpen by rememberSaveable { mutableStateOf(false) }
+    val hour12 = LocalHour12.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = ui(16))
         val day = value.text("EEE, MMM d, yyyy")
         TextButton({ isDateOpen = true }, Modifier.semantics { contentDescription = "$label on $day" }) { Text(day, style = ui(16)) }
-        if (hasClock) TextButton({ isTimeOpen = true }, Modifier.semantics { contentDescription = "$label at ${value.clock()}" }) { Text(value.clock(), style = ui(16)) }
+        if (hasClock) TextButton({ isTimeOpen = true }, Modifier.semantics { contentDescription = "$label at ${value.clock(hour12)}" }) { Text(value.clock(hour12), style = ui(16)) }
     }
-    if (isDateOpen) {
+    if (isDateOpen) WeekStartLocale {
         val state = rememberDatePickerState(value.toLocalDate().atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
         DatePickerDialog(
             { isDateOpen = false },
@@ -219,7 +220,7 @@ private fun Moment(label: String, value: LocalDateTime, hasClock: Boolean, chang
         ) { DatePicker(state, Modifier.verticalScroll(rememberScrollState())) }
     }
     if (isTimeOpen) {
-        val state = rememberTimePickerState(value.hour, value.minute, is24Hour = true)
+        val state = rememberTimePickerState(value.hour, value.minute, is24Hour = !hour12)
         AlertDialog(
             { isTimeOpen = false }, containerColor = LocalTheme.current.elevated,
             text = { TimePicker(state, colors = TimePickerDefaults.colors(clockDialColor = LocalTheme.current.surface)) },

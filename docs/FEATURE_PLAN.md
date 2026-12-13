@@ -40,7 +40,7 @@ Everything below is what competitors have and Tokizora lacks, filtered for a cal
 
 **Done when.** A backup from any app restores on any other with every field intact (a core round-trip test plus both phone field-survival tests), and a restore asks first and keeps the old data.
 
-### 1.2 Week start and clock style — S
+### 1.2 Week start and clock style — S — **done 2026-12-13**
 
 **Why.** Month view is fixed Monday-first. Most US calendars and many Japanese ones start on Sunday, and a calendar that disagrees with the wall calendar feels wrong every day.
 

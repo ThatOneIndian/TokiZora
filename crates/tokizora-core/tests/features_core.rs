@@ -36,6 +36,7 @@ fn prefs(sync_local: bool, mode: RecurrenceTzMode) -> EnginePreferences {
     EnginePreferences {
         sync_local_only_items: sync_local,
         default_recurrence_tz_mode: mode,
+        ..Default::default()
     }
 }
 

@@ -10,6 +10,8 @@ export interface DesktopHostConfig {
   itemCount?: number;
   /** What the host's saved preferences say; default `yozora`. */
   theme?: 'yozora' | 'asazora';
+  /** What the Mac says about its clock and weeks; without it the host takes what the page sends. */
+  locale?: { hour12: boolean; weekStart: string };
 }
 
 /**
@@ -41,6 +43,7 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
     });
     const answers: Record<string, (a: Record<string, unknown>) => unknown> = {
       tokizora_is_new_database: () => false,
+      tokizora_sync_device_locale: (a) => cfg.locale ?? a.pageLocale,
       tokizora_get_preferences: () => prefs,
       tokizora_update_preferences: (a) => ({ ...prefs, ...(a.patch as object) }),
       tokizora_project_range: (a) => ({ startDate: a.startDate, endDate: a.endDate, viewTz: 'UTC', days: days(a.startDate as string, a.endDate as string), contextRibbons: [] }),
@@ -65,8 +68,16 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
       tokizora_replaced_backup: () => cfg.replaced ?? null,
       tokizora_restore_backup: () => ({ summary, replaced: null }),
       tokizora_dispatch_json: (a) => {
-        const method = JSON.parse(a.requestJson as string).method;
-        return JSON.stringify(method === 'inspectBackup' ? summary : {});
+        const request = JSON.parse(a.requestJson as string);
+        if (request.method === 'projectMonth') {
+          // Whole weeks, Monday first, like the host would answer for a Monday device.
+          const first = new Date(`${request.month}-01T00:00:00Z`);
+          const start = new Date(first.getTime() - ((first.getUTCDay() + 6) % 7) * 86_400_000);
+          const end = new Date(start.getTime() + 34 * 86_400_000);
+          const iso = (d: Date) => d.toISOString().slice(0, 10);
+          return JSON.stringify({ startDate: iso(start), endDate: iso(end), viewTz: 'UTC', days: days(iso(start), iso(end)), contextRibbons: [] });
+        }
+        return JSON.stringify(request.method === 'inspectBackup' ? summary : {});
       },
       'plugin:event|listen': () => 1,
       'plugin:event|unlisten': () => null,

@@ -70,7 +70,7 @@ struct QuickAddSheet: View {
     private func preview(_ parsed: ParsedQuickAdd) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(parsed.draft.title).font(.ui(17, .semibold)).foregroundStyle(theme.textPrimary)
-            Label(parsed.draft.whenText(in: store.settings.viewZone), systemImage: "clock").monospacedDigit()
+            Label(parsed.draft.whenText(in: store.settings.viewZone, store.locale), systemImage: "clock").monospacedDigit()
             if let repeatText = parsed.repeatText { Label(repeatText, systemImage: "repeat") }
             if !parsed.draft.location.isEmpty { Label(parsed.draft.location, systemImage: "mappin") }
             if let buffers = parsed.draft.buffers.summary { Label(buffers, systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
@@ -102,12 +102,12 @@ extension CalendarItem {
         }
     }
 
-    /// "Thu, Dec 17 · 14:00–15:00" in the zone on screen.
-    func whenText(in zone: TimeZone) -> String {
+    /// "Thu, Dec 17 · 14:00–15:00", or 2:00 PM–3:00 PM on a 12-hour clock, in the zone on screen.
+    func whenText(in zone: TimeZone, _ locale: DeviceLocale) -> String {
         let pattern = "EEE, MMM d"
         func span(_ start: Date, _ end: Date, _ tz: TimeZone) -> String {
             let (a, b) = (CivilTime.day(start, in: tz), CivilTime.day(end, in: tz))
-            return "\(CivilTime.title(a, pattern)) · \(CivilTime.clock(start, in: tz))–\(a == b ? "" : CivilTime.title(b, pattern) + " ")\(CivilTime.clock(end, in: tz))"
+            return "\(CivilTime.title(a, pattern)) · \(locale.clock(start, in: tz))–\(a == b ? "" : CivilTime.title(b, pattern) + " ")\(locale.clock(end, in: tz))"
         }
         switch timeMode {
         case let .fixedUtc(start, end):

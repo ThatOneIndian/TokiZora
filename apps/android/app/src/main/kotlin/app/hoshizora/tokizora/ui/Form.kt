@@ -49,6 +49,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.hoshizora.tokizora.R
 import app.hoshizora.tokizora.core.SeriesScope
+import android.content.res.Configuration
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import app.hoshizora.tokizora.core.WeekStart
+import java.util.Locale
 
 /** Building blocks shared by the editor and Settings. */
 @Composable
@@ -148,6 +153,23 @@ fun DoneButton(isDone: Boolean, name: String, toggle: () -> Unit) {
         )
     }
 }
+
+/**
+ * The phone's language with this app's first day of the week, for pickers that take both from the
+ * locale (the Material date picker). `-u-fw-` is the standard way to say it.
+ */
+@Composable
+fun WeekStartLocale(content: @Composable () -> Unit) {
+    val configuration = LocalConfiguration.current
+    val start = LocalWeekStart.current
+    val adjusted = remember(configuration, start) {
+        Configuration(configuration).apply { setLocale(weekLocale(configuration.locales[0], start)) }
+    }
+    CompositionLocalProvider(LocalConfiguration provides adjusted, content = content)
+}
+
+fun weekLocale(base: Locale, start: WeekStart): Locale =
+    Locale.Builder().setLocale(base).setUnicodeLocaleKeyword("fw", start.name.take(3).lowercase()).build()
 
 /** Asks which occurrences a change is for. */
 @Composable

@@ -1,6 +1,7 @@
 package app.hoshizora.tokizora.core
 
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.UUID
@@ -9,6 +10,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -48,6 +51,17 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         put("endDate", end.toString())
         put("viewTz", zone.id)
     }
+
+    /** The whole weeks that show a month, from the first day of the week (the user's, else the phone's). */
+    fun month(month: YearMonth, zone: ZoneId): ProjectedRange = call("projectMonth") {
+        put("month", month.toString())
+        put("viewTz", zone.id)
+    }
+
+    fun preferences(): EnginePreferences = call("getPreferences")
+
+    /** The holiday calendars there are, each on or off. */
+    fun holidayCalendars(): List<HolidayCalendar> = call("listHolidayCalendars")
 
     /** Alerts for events that have not started, soonest first. */
     fun alerts(zone: ZoneId, leadMin: Int, days: Int): List<EventAlert> = call("upcomingAlerts") {
@@ -110,6 +124,14 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
     fun inspectBackup(text: String, zone: ZoneId): BackupSummary = call("inspectBackup") {
         put("text", text)
         put("viewTz", zone.id)
+    }
+
+    /** How the phone writes times and starts weeks. Not saved, so every engine needs it again. */
+    fun setDeviceLocale(locale: DeviceLocale) {
+        raw("setDeviceLocale") {
+            put("hour12", locale.hour12)
+            put("weekStart", json.encodeToJsonElement(locale.weekStart))
+        }
     }
 
     fun layers(): List<Layer> = call("listLayers")
@@ -181,6 +203,19 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         put("viewTz", zone.id)
         put("afterMinute", now.minuteOfDay)
         put("deltaMin", deltaMin)
+    }
+
+    /**
+     * Changes the preferences as one undo step, or does nothing (null) when `edit` changes nothing.
+     * Read-modify-write: what this app does not know about stays as the core has it.
+     */
+    fun editPreferences(edit: (EnginePreferences) -> EnginePreferences): MutationResult? {
+        val old = json.parseToJsonElement(raw("getPreferences")).jsonObject
+        val before = json.decodeFromJsonElement<EnginePreferences>(old)
+        val after = edit(before)
+        if (after == before) return null
+        val kept = old.filterKeys { it !in EnginePreferences.FIELDS }
+        return apply(command("setPreferences") { put("preferences", JsonObject(kept + json.encodeToJsonElement(after).jsonObject)) })
     }
 
     fun setTravel(settings: TravelSettings): MutationResult = apply(command("setTravelSettings") { put("settings", json.encodeToJsonElement(settings)) })

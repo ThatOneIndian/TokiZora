@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { fixedEvent, openApp, TODAY, topbarAction } from './fixtures';
 
+// These assert times as HH:MM, so they run on a 24-hour, Monday-first device; en-US is covered in week-and-clock.e2e.ts.
+test.use({ locale: 'en-GB' });
+
 const NEXT = '2026-12-09';
 const busy = [
   fixedEvent('a', 'Workshop', `${NEXT}T09:00:00Z`, `${NEXT}T15:00:00Z`),

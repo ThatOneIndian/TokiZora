@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { openApp, TODAY } from './fixtures';
 
+// These assert times as HH:MM, so they run on a 24-hour, Monday-first device; en-US is covered in week-and-clock.e2e.ts.
+test.use({ locale: 'en-GB' });
+
 test('Quick Add reads a repeating event in plain words and points out slips', async ({ page }) => {
   await openApp(page, { preferences: { tbdDrawerOpen: false } });
   await page.keyboard.press('ControlOrMeta+k');

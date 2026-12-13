@@ -87,9 +87,9 @@ struct WeekStrip: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let monday = CivilTime.weekStart(store.selectedDay)
+        let first = CivilTime.weekStart(store.selectedDay, startingOn: store.weekStart)
         HStack(spacing: 0) {
-            ForEach((0..<7).map { CivilTime.addDays(monday, $0) }, id: \.self) { day in
+            ForEach((0..<7).map { CivilTime.addDays(first, $0) }, id: \.self) { day in
                 let (selected, isToday) = (day == store.selectedDay, day == store.today)
                 Button { store.selectedDay = day } label: {
                     VStack(spacing: 4) {

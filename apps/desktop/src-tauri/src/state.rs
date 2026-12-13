@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use rusqlite::Connection;
 use tokizora_core::{
-    CalendarItem, Command, EngineMutationResult, EngineSnapshot, IcsImportSummary,
+    CalendarItem, Command, DeviceLocale, EngineMutationResult, EngineSnapshot, IcsImportSummary,
     ImportIcsOptions, PendingSyncOperation, TokizoraEngine, TravelApplyResult, TravelEstimate,
     TravelRequest,
 };
@@ -23,12 +23,16 @@ pub struct DesktopState {
     pub data_dir: Option<PathBuf>,
     /// Held for the whole of any backup operation (outermost: before the engine or database lock).
     pub backup_lock: Mutex<()>,
+    /// What the device says about weeks and the clock. Never stored; kept when the engine is replaced.
+    /// Lock order: the engine first, then this; never the other way round.
+    pub locale: Mutex<DeviceLocale>,
 }
 
 impl DesktopState {
     /// Hydrates a [`TokizoraEngine`] from `conn` and constructs `DesktopState`.
     pub fn from_connection(conn: Connection, sink: Arc<dyn SyncSink>) -> Result<Self, IpcError> {
-        let engine = TokizoraEngine::from_snapshot(EngineSnapshot {
+        let locale = crate::locale::system().unwrap_or_default();
+        let mut engine = TokizoraEngine::from_snapshot(EngineSnapshot {
             version: 1,
             items: db::load_items(&conn)?,
             layers: db::load_layers(&conn)?,
@@ -38,6 +42,7 @@ impl DesktopState {
             // Desktop persists its queue in the SQLite outbox, not in the snapshot.
             pending_sync: Vec::new(),
         });
+        engine.set_device_locale(locale);
         let data_dir = conn
             .path()
             .filter(|path| !path.is_empty())
@@ -49,6 +54,7 @@ impl DesktopState {
             sink,
             data_dir,
             backup_lock: Mutex::new(()),
+            locale: Mutex::new(locale),
         })
     }
 
@@ -253,9 +259,10 @@ impl DesktopState {
     }
 
     pub fn load_snapshot_inner(&self, snapshot: EngineSnapshot, now_ms: i64) -> Result<(), IpcError> {
-        let next_engine = TokizoraEngine::from_snapshot(snapshot);
+        let mut next_engine = TokizoraEngine::from_snapshot(snapshot);
         let mut engine = self.engine.write().map_err(IpcError::poisoned)?;
         let before = engine.clone();
+        next_engine.set_device_locale(*self.locale.lock().map_err(IpcError::poisoned)?);
         *engine = next_engine;
         let mut db = self.db.lock().map_err(IpcError::poisoned)?;
         if let Err(err) = db::replace_all_items(&mut db, &engine, now_ms) {
@@ -270,9 +277,10 @@ impl DesktopState {
         initial_items: Option<Vec<CalendarItem>>,
         now_ms: i64,
     ) -> Result<Vec<CalendarItem>, IpcError> {
-        let next_engine = TokizoraEngine::with_items(initial_items.unwrap_or_default());
+        let mut next_engine = TokizoraEngine::with_items(initial_items.unwrap_or_default());
         let mut engine = self.engine.write().map_err(IpcError::poisoned)?;
         let before = engine.clone();
+        next_engine.set_device_locale(*self.locale.lock().map_err(IpcError::poisoned)?);
         *engine = next_engine;
         let mut db = self.db.lock().map_err(IpcError::poisoned)?;
         if let Err(err) = db::replace_all_items(&mut db, &engine, now_ms) {
@@ -302,6 +310,35 @@ impl DesktopState {
         }
         let next_deadline = engine.next_sync_deadline_ms();
         Ok((summary, next_deadline))
+    }
+
+    /// The Mac's own answer when there is one (it sees the 24-hour switch; a web view does not), else
+    /// what the page sent. Given to the engine; nothing is saved, so the database is never rewritten
+    /// because of it.
+    pub fn sync_device_locale_inner(&self, page: DeviceLocale) -> Result<DeviceLocale, IpcError> {
+        let next = crate::locale::system().unwrap_or(page);
+        self.set_device_locale_inner(next)?;
+        Ok(next)
+    }
+
+    /// Looks again at what macOS says (the alerts tick); a no-op elsewhere.
+    pub fn refresh_system_locale(&self) -> Result<(), IpcError> {
+        match crate::locale::system() {
+            Some(next) => self.set_device_locale_inner(next),
+            None => Ok(()),
+        }
+    }
+
+    pub fn set_device_locale_inner(&self, next: DeviceLocale) -> Result<(), IpcError> {
+        let mut current = self.locale.lock().map_err(IpcError::poisoned)?;
+        if *current == next {
+            return Ok(());
+        }
+        *current = next;
+        drop(current);
+        let mut engine = self.engine.write().map_err(IpcError::poisoned)?;
+        engine.set_device_locale(next);
+        Ok(())
     }
 
     pub fn desktop_settings_inner(&self) -> Result<DesktopSettings, IpcError> {
