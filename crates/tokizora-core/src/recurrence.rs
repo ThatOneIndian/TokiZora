@@ -58,11 +58,14 @@ impl OverrideKey {
         if let Ok(ts) = trimmed.parse::<Timestamp>() {
             return Self::Utc(ts);
         }
+        // A date alone also parses as its midnight, and then never matches an all-day series.
+        if !trimmed.contains(['T', 't', ' ']) {
+            if let Ok(d) = trimmed.parse::<Date>() {
+                return Self::Date(d);
+            }
+        }
         if let Ok(dt) = trimmed.parse::<DateTime>() {
             return Self::Floating(dt);
-        }
-        if let Ok(d) = trimmed.parse::<Date>() {
-            return Self::Date(d);
         }
         Self::Raw(trimmed.to_string())
     }
