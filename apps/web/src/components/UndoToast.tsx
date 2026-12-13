@@ -127,13 +127,13 @@ export function UndoToast({
               ? (activeToast.detail ?? 'Nothing was changed.')
               : hasCountdown
                 ? `Sync grace window · ${(remainingMs / 1000).toFixed(1)}s`
-                : 'Local state updated'}
+                : (activeToast.detail ?? 'Local state updated')}
           </Text>
         </View>
       </View>
 
       <View style={styles.toastActions}>
-        {canUndo && !isError && (
+        {canUndo && !activeToast.tone && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Undo last action"

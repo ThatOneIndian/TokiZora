@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tokizora_core::{
     core_version, parse_quick_add, CalendarItem, Command, EngineMutationResult, EngineSnapshot,
     EnginePreferences, IcsImportSummary, ImportIcsOptions, Layer, ParsedQuickAdd,
@@ -392,4 +392,63 @@ pub fn tokizora_update_desktop_settings(
     }
     state.save_desktop_settings_inner(&next)?;
     Ok(next)
+}
+
+/// Writes exported text to the Downloads folder and returns the name used. The page picks neither
+/// the folder nor the extension, and nothing is overwritten.
+#[tauri::command]
+pub fn tokizora_save_ics(app: AppHandle, file_name: String, text: String) -> Result<String, IpcError> {
+    let folder = app
+        .path()
+        .download_dir()
+        .map_err(|e| IpcError::storage(format!("no Downloads folder: {e}")))?;
+    save_ics(&folder, &file_name, &text)
+}
+
+fn save_ics(folder: &std::path::Path, file_name: &str, text: &str) -> Result<String, IpcError> {
+    use std::io::Write;
+
+    let stem: String = file_name
+        .trim_end_matches(".ics")
+        .chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, '-' | ' '))
+        .take(80)
+        .collect();
+    let stem = if stem.trim().is_empty() { "Tokizora" } else { stem.trim() };
+    for n in 1..1000 {
+        let name = if n == 1 { format!("{stem}.ics") } else { format!("{stem} {n}.ics") };
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(folder.join(&name));
+        match file {
+            Ok(mut file) => {
+                file.write_all(text.as_bytes())
+                    .map_err(|e| IpcError::storage(format!("{name}: {e}")))?;
+                return Ok(name);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(IpcError::storage(format!("{name}: {e}"))),
+        }
+    }
+    Err(IpcError::storage("too many files with this name"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::save_ics;
+
+    #[test]
+    fn exports_stay_in_the_folder_and_never_overwrite() {
+        let folder = std::env::temp_dir().join(format!("tokizora-ics-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let names: Vec<_> = ["Trip.ics", "Trip.ics", "../../Trip.sh", "/.ics"]
+            .iter()
+            .enumerate()
+            .map(|(i, name)| save_ics(&folder, name, &i.to_string()).unwrap())
+            .collect();
+        assert_eq!(names, ["Trip.ics", "Trip 2.ics", "Tripsh.ics", "Tokizora.ics"]);
+        assert_eq!(std::fs::read_to_string(folder.join("Trip.ics")).unwrap(), "0");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 }

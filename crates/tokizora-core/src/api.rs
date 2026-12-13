@@ -10,6 +10,7 @@ use serde_json::Value;
 use crate::commands::Command;
 use crate::engine::{ProjectionOptions, TokizoraEngine};
 use crate::ics::ImportIcsOptions;
+use crate::ics_export::ExportIcsOptions;
 use crate::model::{CoreError, QuietHoursConfig, TimeMode};
 use crate::nlp::parse_quick_add;
 use crate::series::adjust_time;
@@ -91,6 +92,12 @@ pub enum EngineRequest {
         text: String,
         #[serde(default)]
         options: Option<ImportIcsOptions>,
+    },
+    /// `.ics` text for sharing or as a backup (see [`TokizoraEngine::export_ics`]).
+    ExportIcs {
+        view_tz: String,
+        #[serde(default)]
+        options: ExportIcsOptions,
     },
     Undo,
     Redo,
@@ -189,6 +196,9 @@ impl TokizoraEngine {
             }
             EngineRequest::ImportIcs { text, options } => {
                 to_value(&self.import_ics(&text, &options.unwrap_or_default(), now_ms)?)
+            }
+            EngineRequest::ExportIcs { view_tz, options } => {
+                to_value(&self.export_ics(&options, &view_tz, now_ms)?)
             }
             EngineRequest::Undo => to_value(&self.undo(now_ms)),
             EngineRequest::Redo => to_value(&self.redo(now_ms)),

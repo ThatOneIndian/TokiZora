@@ -300,6 +300,7 @@ function TokizoraBoundView({
       quickAdd: handleToggleQuickAdd,
       search: openSearch,
       importIcs: openImportPicker,
+      exportIcs: () => void engine.exportIcs(),
       calendars: () => setCalendarsOpen(true),
       undo: engine.undo,
       redo: engine.redo,
@@ -699,6 +700,7 @@ function TokizoraBoundView({
           }
         }}
         onDelete={handleDelete}
+        onExport={(item) => void engine.exportIcs({ itemId: item.recurrenceMasterId ?? item.id })}
         onClose={() => setInspector(null)}
         seriesMaster={inspectorSeriesMaster}
         travel={inspectorTravel}
@@ -727,6 +729,7 @@ function TokizoraBoundView({
         onApplyCommand={engine.applyLayerCommand}
         onPatchSubscription={engine.patchLayerSubscription}
         onImportFile={openImportPicker}
+        onExport={(calendarId) => void engine.exportIcs({ calendarId })}
         onClose={() => setCalendarsOpen(false)}
       />
 

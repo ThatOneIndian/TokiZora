@@ -26,6 +26,7 @@ use jiff::{Span, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::commands::EngineMutationResult;
+use crate::ics_export::{Extras, EXTRAS_PROP};
 use crate::model::{
     Buffers, CalendarItem, CoreError, ImportSource, ItemKind, SyncState, TimeMode,
 };
@@ -638,30 +639,38 @@ impl Importer {
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| "Untitled".to_string());
+        // Our own exports carry the fields iCalendar has no place for.
+        let extras: Extras = comp.text(EXTRAS_PROP).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let buffers = extras.buffers.unwrap_or_default();
+        let is_color = |c: &String| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit());
         CalendarItem {
             id,
             calendar_id: self.layer_id.clone(),
             external_id: None,
             ical_uid: Some(uid.to_string()),
-            kind,
+            kind: extras.kind.unwrap_or(kind),
             title,
             notes: comp.text("DESCRIPTION").unwrap_or_default(),
             location: comp.text("LOCATION").unwrap_or_default(),
             time_mode: TimeMode::Unscheduled,
-            buffers: Buffers::default(),
+            buffers: Buffers {
+                prep_min: buffers.prep_min.min(1440),
+                travel_min: buffers.travel_min.min(1440),
+                recovery_min: buffers.recovery_min.min(1440),
+            },
             rrule: None,
             recurrence_master_id: None,
             original_start_utc: None,
             is_cancelled: comp
                 .prop("STATUS")
                 .is_some_and(|p| p.value.trim().eq_ignore_ascii_case("CANCELLED")),
-            is_completed: false,
-            checklist: Vec::new(),
-            color_hex: self.color_hex.clone(),
+            is_completed: extras.is_completed,
+            checklist: extras.checklist,
+            color_hex: extras.color_hex.filter(is_color).or_else(|| self.color_hex.clone()),
             sync_state: SyncState::LocalOnly,
             import_source: Some(self.source(uid, None)),
             origin_tz: None,
-            recurrence_tz_mode: None,
+            recurrence_tz_mode: extras.recurrence_tz_mode,
         }
     }
 

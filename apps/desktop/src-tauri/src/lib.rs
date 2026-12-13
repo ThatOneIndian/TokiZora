@@ -70,6 +70,7 @@ pub fn run() {
             commands::tokizora_update_preferences,
             commands::tokizora_import_ics,
             commands::tokizora_dispatch_json,
+            commands::tokizora_save_ics,
             commands::tokizora_get_desktop_settings,
             commands::tokizora_update_desktop_settings,
             shell::tokizora_panel_mode,

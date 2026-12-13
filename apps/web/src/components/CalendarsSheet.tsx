@@ -35,6 +35,7 @@ export interface CalendarsSheetProps {
   onApplyCommand: (command: Command) => Promise<unknown>;
   onPatchSubscription: (layerId: string, patch: Partial<LayerSubscription>) => Promise<unknown>;
   onImportFile: () => void;
+  onExport: (layerId?: string) => void;
   onClose: () => void;
 }
 
@@ -51,6 +52,7 @@ export function CalendarsSheet({
   onApplyCommand,
   onPatchSubscription,
   onImportFile,
+  onExport,
   onClose,
 }: CalendarsSheetProps): React.ReactElement {
   const { tokens, typography } = useTheme();
@@ -156,6 +158,15 @@ export function CalendarsSheet({
               tone="neutral"
               onPress={onImportFile}
             />
+            {items.length > 0 ? (
+              <ChipButton
+                testID="calendars-export"
+                label="Export all"
+                tone="neutral"
+                accessibilityLabel="Export all calendars as an .ics file"
+                onPress={() => onExport()}
+              />
+            ) : null}
           </View>
 
           {sorted.length === 0 && (
@@ -324,6 +335,15 @@ export function CalendarsSheet({
                   </View>
                 ) : (
                   <View style={styles.actionRow}>
+                    {count > 0 && myRoleOf(layer) !== 'free_busy' ? (
+                      <ChipButton
+                        testID={`export-${layer.id}`}
+                        label="Export"
+                        tone="neutral"
+                        accessibilityLabel={`Export ${name} as an .ics file`}
+                        onPress={() => onExport(layer.id)}
+                      />
+                    ) : null}
                     {canEditPeople(layer) ? (
                       <>
                         <ChipButton

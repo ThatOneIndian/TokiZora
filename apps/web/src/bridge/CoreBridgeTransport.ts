@@ -12,6 +12,8 @@ import type {
   ProjectedDay,
   ProjectedRange,
   QuietHoursConfig,
+  ExportIcsOptions,
+  IcsExport,
   SearchHit,
   TimeAdjustment,
   TimeMode,
@@ -68,6 +70,12 @@ export interface CoreBridgeTransportShape<
     referenceLocal: string,
     viewTz: string,
   ): TransportResult<Mode, ParsedQuickAdd>;
+  /** Calendars, or one item, as `.ics` text. Changes nothing. */
+  exportIcs(
+    options: ExportIcsOptions,
+    viewTz: string,
+    nowMs?: number,
+  ): TransportResult<Mode, IcsExport>;
   /** Finds items by title, place, checklist or notes: upcoming first, then undated, then past. */
   searchItems(
     query: string,
@@ -175,6 +183,7 @@ export const CORE_BRIDGE_TRANSPORT_METHODS = [
   'applyTravelEstimates',
   'getItem',
   'parseQuickAdd',
+  'exportIcs',
   'searchItems',
   'adjustTime',
   'applyCommand',

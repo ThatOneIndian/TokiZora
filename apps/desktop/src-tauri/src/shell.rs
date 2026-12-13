@@ -262,6 +262,7 @@ fn install_app_menu(app: &AppHandle) -> tauri::Result<()> {
         &Submenu::with_items(app, "File", true, &[
             &item("menu:quickAdd", "Quick Add…", Some("Cmd+K"))?,
             &item("menu:importIcs", "Import .ics…", Some("Cmd+O"))?,
+            &item("menu:exportIcs", "Export All as .ics", Some("Cmd+Shift+E"))?,
             &item("menu:calendars", "Calendars…", None)?,
             &sep()?,
             &PredefinedMenuItem::close_window(app, None)?,

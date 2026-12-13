@@ -5,6 +5,8 @@ import type {
   EngineMutationResult,
   EnginePreferences,
   EngineRequest,
+  ExportIcsOptions,
+  IcsExport,
   EngineSnapshot,
   ImportIcsOptions,
   ImportIcsSummary,
@@ -296,6 +298,10 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
 
   private request<T>(request: EngineRequest, nowMs?: number): T {
     return JSON.parse(this.engine.dispatchJson(JSON.stringify(request), nowMs ?? null)) as T;
+  }
+
+  exportIcs(options: ExportIcsOptions, viewTz: string, nowMs?: number): IcsExport {
+    return this.request({ method: 'exportIcs', options, viewTz }, nowMs);
   }
 
   searchItems(query: string, viewTz: string, nowMs?: number): SearchHit[] {

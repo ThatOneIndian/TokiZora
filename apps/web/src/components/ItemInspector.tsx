@@ -70,6 +70,8 @@ export interface ItemInspectorProps {
   /** Saving or deleting a repeating item may ask a question first, so the owner closes the form. */
   onSave: (item: CalendarItem, isNew: boolean) => void;
   onDelete: (item: CalendarItem) => void;
+  /** Saves the stored item as a file to send to someone. */
+  onExport: (item: CalendarItem) => void;
   onClose: () => void;
   /**
    * The stored master when `initialItem` is an occurrence of a repeating series. Lets the
@@ -107,6 +109,7 @@ export function ItemInspector({
   layers = [],
   onSave,
   onDelete,
+  onExport,
   onClose,
   seriesMaster = null,
   onSetSeriesFluid,
@@ -1548,6 +1551,18 @@ export function ItemInspector({
             {travel && !isNew && !busyOnly ? (
               <TravelInspectorSection travel={travel} location={draft.location} />
             ) : null}
+
+            {initialItem && !isNew && !busyOnly ? (
+              <View style={styles.shareRow}>
+                <ChipButton
+                  testID="inspector-export"
+                  label="Save as .ics"
+                  tone="neutral"
+                  accessibilityLabel="Save as an .ics file to send to someone"
+                  onPress={() => onExport(initialItem)}
+                />
+              </View>
+            ) : null}
           </ScrollView>
 
           {/* Footer Actions */}
@@ -1633,6 +1648,7 @@ export function ItemInspector({
 }
 
 const styles = StyleSheet.create({
+  shareRow: { flexDirection: 'row', marginTop: 16 },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(6, 7, 16, 0.56)',

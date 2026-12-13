@@ -268,6 +268,18 @@ export interface TimeAdjustment {
   lengthDeltaMin?: number;
 }
 
+/** Nothing set exports every calendar. One item leaves out buffers and checklists. */
+export interface ExportIcsOptions {
+  calendarId?: string;
+  itemId?: string;
+}
+
+export interface IcsExport {
+  fileName: string;
+  text: string;
+  count: number;
+}
+
 export interface SearchHit {
   /** Ready to open: for a repeating item, its next occurrence (or the last one). */
   item: CalendarItem;
@@ -422,6 +434,7 @@ export type EngineRequest =
   | { method: 'searchItems'; query: string; viewTz: string; limit?: number }
   | { method: 'adjustTime'; timeMode: TimeMode; viewTz: string } & TimeAdjustment
   | { method: 'importIcs'; text: string; options?: ImportIcsOptions | null }
+  | { method: 'exportIcs'; viewTz: string; options?: ExportIcsOptions }
   | { method: 'undo' }
   | { method: 'redo' }
   | { method: 'flushDueSync' }

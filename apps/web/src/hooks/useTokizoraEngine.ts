@@ -16,6 +16,7 @@ import {
   type ParsedQuickAdd,
   type ProjectedRange,
   type QuietHoursConfig,
+  type ExportIcsOptions,
   type SearchHit,
   type SeriesScope,
   type StartupRecovery,
@@ -30,6 +31,8 @@ import {
 } from '../bridge';
 import { computeToastExpiryMs } from '../utils/toast';
 import { describeEngineError } from '../utils/engineErrors';
+import { desktopShell } from '../desktop/shell';
+import { downloadIcs } from '../utils/icsExport';
 import { runIcsImport, type IcsFileLike, type ImportReport } from '../utils/icsImport';
 import { stampOriginTz } from '../utils/recurrenceTz';
 import {
@@ -70,7 +73,10 @@ export interface ActiveToast {
   affectedCount: number;
   deadlineMs: number | null;
   createdAtMs: number;
-  /** `error` toasts (Warm Coral) carry no Undo; they explain why nothing changed. */
+  /**
+   * `error` toasts (Warm Coral) explain why nothing changed; `info` ones report something that is
+   * not a change. Neither carries an Undo.
+   */
   tone?: 'info' | 'error';
   detail?: string;
 }
@@ -210,6 +216,8 @@ export interface UseTokizoraEngineResult {
   deleteFollowing: (occurrence: CalendarItem) => Promise<EngineMutationResult | null>;
   adjustItem: (item: CalendarItem, by: TimeAdjustment) => Promise<CalendarItem | null>;
   searchItems: (query: string) => Promise<SearchHit[]>;
+  /** Saves calendars, or one item, as an `.ics` file. */
+  exportIcs: (options?: ExportIcsOptions) => Promise<void>;
   scheduleItemOnGrid: (
     itemId: string,
     dateStr: string,
@@ -972,6 +980,30 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [guarded, preferences.viewTz],
   );
 
+  const exportIcs = useCallback(
+    async (options: ExportIcsOptions = {}): Promise<void> => {
+      try {
+        const file = await transportRef.current?.exportIcs(options, preferences.viewTz, Date.now());
+        if (!file) {
+          return;
+        }
+        const name = isTauriRuntime() ? await desktopShell.saveIcs(file) : downloadIcs(file);
+        setActiveToast({
+          id: createItemId('toast'),
+          undoLabel: `Saved ${file.count} ${file.count === 1 ? 'item' : 'items'}`,
+          detail: `${name} is in your downloads.`,
+          tone: 'info',
+          affectedCount: 0,
+          deadlineMs: null,
+          createdAtMs: Date.now(),
+        });
+      } catch (err) {
+        showError(err);
+      }
+    },
+    [preferences.viewTz, showError],
+  );
+
   const scheduleItemOnGrid = useCallback(
     async (
       itemId: string,
@@ -1444,6 +1476,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     deleteFollowing,
     adjustItem,
     searchItems,
+    exportIcs,
     scheduleItemOnGrid,
     nudgeItem,
     toggleComplete,

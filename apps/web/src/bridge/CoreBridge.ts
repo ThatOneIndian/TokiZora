@@ -28,6 +28,8 @@ import type {
   QuietHoursConfig,
   QuietHoursSummary,
   RecurrenceTzMode,
+  ExportIcsOptions,
+  IcsExport,
   SearchHit,
   SeriesScope,
   SyncOperationKind,
@@ -96,6 +98,8 @@ export type {
   QuietHoursConfig,
   QuietHoursSummary,
   RecurrenceTzMode,
+  ExportIcsOptions,
+  IcsExport,
   SearchHit,
   SeriesScope,
   SyncOperationKind,
@@ -272,6 +276,10 @@ export class CoreBridge {
     viewTz: string,
   ): ParsedQuickAdd {
     return this.active().parseQuickAdd(input, referenceLocal, viewTz);
+  }
+
+  exportIcs(options: ExportIcsOptions, viewTz: string, nowMs?: number): IcsExport {
+    return this.active().exportIcs(options, viewTz, nowMs);
   }
 
   searchItems(query: string, viewTz: string, nowMs?: number): SearchHit[] {

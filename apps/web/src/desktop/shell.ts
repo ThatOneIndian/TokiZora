@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { isTauriRuntime } from '../bridge';
+import { isTauriRuntime, type IcsExport } from '../bridge';
 
 /** Mirrors `apps/desktop/src-tauri/src/shell.rs` and `settings.rs`. */
 export const MENU_EVENT = 'tokizora://menu';
@@ -15,6 +15,7 @@ export type MenuAction =
   | 'quickAdd'
   | 'search'
   | 'importIcs'
+  | 'exportIcs'
   | 'calendars'
   | 'undo'
   | 'redo'
@@ -60,6 +61,8 @@ export const desktopShell = {
   getSettings: () => call<DesktopSettings>('tokizora_get_desktop_settings'),
   updateSettings: (patch: Partial<DesktopSettings>) =>
     call<DesktopSettings>('tokizora_update_desktop_settings', { patch }),
+  /** Writes the file to the Downloads folder; resolves with the name it got. */
+  saveIcs: ({ fileName, text }: IcsExport) => call<string>('tokizora_save_ics', { fileName, text }),
   notifyEngineChanged: () => emitTo('main', ENGINE_CHANGED_EVENT),
 };
 

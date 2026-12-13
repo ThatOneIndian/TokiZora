@@ -7,6 +7,8 @@ import type {
   EngineMutationResult,
   EnginePreferences,
   EngineRequest,
+  ExportIcsOptions,
+  IcsExport,
   EngineSnapshot,
   ImportIcsOptions,
   ImportIcsSummary,
@@ -295,6 +297,10 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
       nowMs: nowMs ?? null,
     });
     return JSON.parse(json) as T;
+  }
+
+  exportIcs(options: ExportIcsOptions, viewTz: string, nowMs?: number): Promise<IcsExport> {
+    return this.request({ method: 'exportIcs', options, viewTz }, nowMs);
   }
 
   searchItems(query: string, viewTz: string, nowMs?: number): Promise<SearchHit[]> {
