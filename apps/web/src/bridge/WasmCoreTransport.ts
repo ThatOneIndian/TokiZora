@@ -315,6 +315,10 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
     return this.request({ method: 'tripPlan', id, viewTz }, nowMs);
   }
 
+  duplicateItem(item: CalendarItem, newId: string): CalendarItem {
+    return this.request({ method: 'duplicateItem', item, newId });
+  }
+
   searchItems(query: string, viewTz: string, nowMs?: number): SearchHit[] {
     return this.request({ method: 'searchItems', query, viewTz }, nowMs);
   }

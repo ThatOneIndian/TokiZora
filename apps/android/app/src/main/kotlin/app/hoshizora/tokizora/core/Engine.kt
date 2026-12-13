@@ -78,6 +78,12 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         put("viewTz", zone.id)
     }
 
+    /** A fresh copy to change and save as a new item. Changes nothing itself. */
+    fun duplicate(item: CalendarItem): CalendarItem = call("duplicateItem") {
+        put("item", json.encodeToJsonElement(item))
+        put("newId", newId())
+    }
+
     /** The time an item gets when it is dragged. Nothing is stored yet. */
     fun adjusted(time: TimeMode, zone: ZoneId, minutes: Int, lengthDeltaMin: Int): TimeMode = call("adjustTime") {
         put("viewTz", zone.id)

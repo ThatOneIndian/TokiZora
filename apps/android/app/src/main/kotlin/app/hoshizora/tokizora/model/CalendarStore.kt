@@ -119,6 +119,9 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
 
     fun findTime(options: FindTimeOptions): List<OpenTime> = query { engine.findTime(options, settings.viewZone) }.orEmpty()
 
+    /** A form with a copy of an item, not saved yet. */
+    fun duplicate(item: CalendarItem): ItemDraft? = query { ItemDraft.of(engine.duplicate(item), isNew = true, zone = settings.viewZone) }
+
     /** A trip day by day, or null once it is gone. */
     fun tripPlan(id: String): TripPlan? = query { engine.tripPlan(id, settings.viewZone) }
 

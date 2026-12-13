@@ -195,4 +195,19 @@ class StoreTest {
         store.remove(trip)
         assertNull(store.tripPlan("trip"))
     }
+
+    @Test
+    fun aDuplicateIsANewItemWithoutTheRepeat() {
+        val store = store()
+        store.settings.fixedZone = "UTC"
+        val gym = CalendarItem("gym", title = "Gym", timeMode = TimeMode.FixedUtc("2030-04-02T10:00:00Z", "2030-04-02T11:00:00Z"), rrule = "FREQ=DAILY")
+        assertTrue(store.save(gym))
+        val copy = store.duplicate(gym)!!
+        assertTrue(copy.isNew && copy.item.id != "gym")
+        assertTrue(store.save(copy.build()))
+        val saved = store.stored(copy.item.id)!!
+        assertEquals(gym.timeMode, saved.timeMode)
+        assertNull(saved.rrule)
+        assertEquals("FREQ=DAILY", store.stored("gym")?.rrule)
+    }
 }

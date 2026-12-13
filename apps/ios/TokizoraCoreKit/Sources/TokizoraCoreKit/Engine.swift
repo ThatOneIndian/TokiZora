@@ -63,6 +63,11 @@ public final class Engine {
         try call(Request(method: "tripPlan", viewTz: tz, id: id))
     }
 
+    /// A fresh copy to change and save as a new item. Changes nothing itself.
+    public func duplicate(_ item: CalendarItem) throws -> CalendarItem {
+        try call(Request(method: "duplicateItem", item: item, newId: Self.newId()))
+    }
+
     /// The time an item gets when it is dragged. Nothing is stored yet.
     public func adjusted(_ time: TimeMode, tz: String, minutes: Int, lengthDeltaMin: Int) throws -> TimeMode {
         try call(Request(method: "adjustTime", viewTz: tz, timeMode: time, minutes: minutes, lengthDeltaMin: lengthDeltaMin))
@@ -201,6 +206,8 @@ public final class Engine {
         var options: Options?
         var command: Command?
         var id: String?
+        var item: CalendarItem?
+        var newId: String?
     }
 
     private func storedException(for item: CalendarItem) throws -> CalendarItem? {

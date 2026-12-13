@@ -222,6 +222,8 @@ export interface UseTokizoraEngineResult {
   findTime: (options: FindTimeOptions) => Promise<OpenTime[]>;
   /** A trip day by day; null once it is gone. */
   tripPlan: (id: string) => Promise<TripPlan | null>;
+  /** A fresh copy for the form; nothing is saved yet. */
+  duplicateItem: (item: CalendarItem) => Promise<CalendarItem | null>;
   /** Saves calendars, or one item, as an `.ics` file. */
   exportIcs: (options?: ExportIcsOptions) => Promise<void>;
   scheduleItemOnGrid: (
@@ -1006,6 +1008,14 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [preferences.viewTz],
   );
 
+  const duplicateItem = useCallback(
+    async (item: CalendarItem): Promise<CalendarItem | null> =>
+      (await guarded(
+        async () => (await transportRef.current?.duplicateItem(item, createItemId('item'))) ?? null,
+      )) ?? null,
+    [guarded],
+  );
+
   const exportIcs = useCallback(
     async (options: ExportIcsOptions = {}): Promise<void> => {
       try {
@@ -1504,6 +1514,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     searchItems,
     findTime,
     tripPlan,
+    duplicateItem,
     exportIcs,
     scheduleItemOnGrid,
     nudgeItem,

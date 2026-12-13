@@ -100,6 +100,11 @@ pub enum EngineRequest {
         id: String,
         view_tz: String,
     },
+    /// A fresh copy to change and save as a new item (see [`TokizoraEngine::duplicate`]). Changes nothing.
+    DuplicateItem {
+        item: Box<crate::model::CalendarItem>,
+        new_id: String,
+    },
     ImportIcs {
         text: String,
         #[serde(default)]
@@ -210,6 +215,7 @@ impl TokizoraEngine {
                 to_value(&self.find_time(&options, &view_tz, now_ms)?)
             }
             EngineRequest::TripPlan { id, view_tz } => to_value(&self.trip_plan(&id, &view_tz, now_ms)?),
+            EngineRequest::DuplicateItem { item, new_id } => to_value(&self.duplicate(&item, new_id)),
             EngineRequest::ImportIcs { text, options } => {
                 to_value(&self.import_ics(&text, &options.unwrap_or_default(), now_ms)?)
             }

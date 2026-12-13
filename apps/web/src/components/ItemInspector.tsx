@@ -70,6 +70,8 @@ export interface ItemInspectorProps {
   /** Saving or deleting a repeating item may ask a question first, so the owner closes the form. */
   onSave: (item: CalendarItem, isNew: boolean) => void;
   onDelete: (item: CalendarItem) => void;
+  /** Opens a copy, with what is typed so far, as a new item. */
+  onDuplicate: (item: CalendarItem) => void;
   /** Saves the stored item as a file to send to someone. */
   onExport: (item: CalendarItem) => void;
   onClose: () => void;
@@ -109,6 +111,7 @@ export function ItemInspector({
   layers = [],
   onSave,
   onDelete,
+  onDuplicate,
   onExport,
   onClose,
   seriesMaster = null,
@@ -349,11 +352,8 @@ export function ItemInspector({
     }
   };
 
-  const handleSave = (): void => {
-    if (readOnly) {
-      return;
-    }
-    const prepared = prepareInspectorSaveItem(draft, {
+  const prepare = (): CalendarItem =>
+    prepareInspectorSaveItem(draft, {
       scheduleKind,
       dateStr,
       endDateStr: endDateFor(scheduleKind),
@@ -362,6 +362,12 @@ export function ItemInspector({
       viewTz: entryTz,
       fallbackDate: defaultDateStr,
     });
+
+  const handleSave = (): void => {
+    if (readOnly) {
+      return;
+    }
+    const prepared = prepare();
     // Only when the rule is new: older series without an origin keep their times.
     const finalItem = initialItem?.rrule ? prepared : stampOriginTz(prepared, entryTz);
     onSave(finalItem, isNew);
@@ -1554,6 +1560,13 @@ export function ItemInspector({
 
             {initialItem && !isNew && !busyOnly ? (
               <View style={styles.shareRow}>
+                <ChipButton
+                  testID="inspector-duplicate"
+                  label="Duplicate"
+                  tone="neutral"
+                  accessibilityLabel="Duplicate as a new item"
+                  onPress={() => onDuplicate(prepare())}
+                />
                 <ChipButton
                   testID="inspector-export"
                   label="Save as .ics"

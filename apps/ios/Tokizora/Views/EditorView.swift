@@ -28,6 +28,7 @@ struct EditorView: View {
                 }
                 .listRowBackground(theme.elevated)
             }
+            .id(draft.id) // A copy starts at the top of a form of its own.
             .scrollContentBackground(.hidden).background(theme.sky)
             .font(.ui(16)).foregroundStyle(theme.textPrimary)
             .navigationTitle(draft.isNew ? "New item" : "Edit").navigationBarTitleDisplayMode(.inline)
@@ -155,6 +156,13 @@ struct EditorView: View {
 
     private var deleteSection: some View {
         Section {
+            Button("Duplicate") {
+                guard let copy = store.duplicate(draft.build()) else { return }
+                draft = copy
+                titleFocused = true
+            }
+            .foregroundStyle(theme.goldText)
+            .accessibilityIdentifier("editor-duplicate")
             Button("Share as .ics") {
                 sharing = store.exportFile(item: draft.item.recurrenceMasterId ?? draft.item.id).map(SharedFile.init)
             }

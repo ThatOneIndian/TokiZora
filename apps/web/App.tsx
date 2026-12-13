@@ -757,6 +757,13 @@ function TokizoraBoundView({
           }
         }}
         onDelete={handleDelete}
+        onDuplicate={(item) =>
+          void engine.duplicateItem(item).then((copy) => {
+            if (copy) {
+              setInspector({ item: copy, isNew: true });
+            }
+          })
+        }
         onExport={(item) => void engine.exportIcs({ itemId: item.recurrenceMasterId ?? item.id })}
         onClose={() => setInspector(null)}
         seriesMaster={inspectorSeriesMaster}

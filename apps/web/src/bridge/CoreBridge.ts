@@ -298,6 +298,10 @@ export class CoreBridge {
     return this.active().tripPlan(id, viewTz, nowMs);
   }
 
+  duplicateItem(item: CalendarItem, newId: string): CalendarItem {
+    return this.active().duplicateItem(item, newId);
+  }
+
   searchItems(query: string, viewTz: string, nowMs?: number): SearchHit[] {
     return this.active().searchItems(query, viewTz, nowMs);
   }

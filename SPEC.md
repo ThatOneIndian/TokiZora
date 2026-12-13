@@ -162,6 +162,7 @@ All public types derive `Debug, Clone, PartialEq, Serialize, Deserialize` with `
    - **Search:** `/` on web, ⌘F on the Mac, the magnifying glass everywhere. Finds titles, places, notes and checklists; shows upcoming, then undated, then earlier items, with one result per series at its next date.
    - **Trips:** a context item covering several days opens as a plan (request `tripPlan`): one section per day with what is on it, how many days are still empty, and an Add button per day. "Edit" leads to the form.
    - **Find a time:** lists open gaps of a chosen length between two dates and hours, optionally also within hours in a second zone, counting prep and travel around events (`find_time.rs`, request `findTime`). Picking one opens the new-item form.
+   - **Duplicate:** in the form of any item; opens a copy, with what is typed so far, as a new item. The copy does not repeat and is not tied to the series, file or account of the first (request `duplicateItem`).
    - **`.ics` export:** all calendars, one calendar or one event as a file (`ics_export.rs`), which Tokizora and other calendars can read back.
 3. **Continuous Rolling 4-Week View:** Scrollable multi-week calendar grid with **scannable event title pills** (no mystery dots), showing context ribbons and floating/fixed color coding.
 4. **Collapsible TBD & Tasks Drawer:** Right-hand glass drawer showing dashed-border `TbdDraft` items and checkable `Task` items with one-click or drag-to-schedule onto the grid.

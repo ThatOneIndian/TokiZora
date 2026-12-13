@@ -172,4 +172,20 @@ final class StoreTests: XCTestCase {
         store.remove(trip)
         XCTAssertNil(store.tripPlan("trip"))
     }
+
+    func testADuplicateIsANewItemWithoutTheRepeat() throws {
+        let store = store()
+        store.settings.fixedZone = "UTC"
+        var gym = CalendarItem(id: "gym", title: "Gym", timeMode: .fixedUtc(startUtc: "2030-04-02T10:00:00Z", endUtc: "2030-04-02T11:00:00Z"))
+        gym.rrule = "FREQ=DAILY"
+        XCTAssertTrue(store.save(gym))
+        let copy = try XCTUnwrap(store.duplicate(gym))
+        XCTAssertTrue(copy.isNew)
+        XCTAssertNotEqual(copy.item.id, "gym")
+        XCTAssertTrue(store.save(copy.build()))
+        let saved = try XCTUnwrap(store.stored(copy.item.id))
+        XCTAssertEqual(saved.timeMode, gym.timeMode)
+        XCTAssertNil(saved.rrule)
+        XCTAssertEqual(store.stored("gym")?.rrule, "FREQ=DAILY")
+    }
 }

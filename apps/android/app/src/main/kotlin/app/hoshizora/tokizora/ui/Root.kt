@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -119,7 +120,8 @@ fun Root(store: CalendarStore, screens: Screens) {
             screens.query?.let { SearchScreen(it, store, screens) }
             screens.findTime?.let { FindTimeScreen(it, store, screens) }
             screens.trip?.let { TripScreen(it, store, screens) }
-            screens.draft?.let { EditorScreen(it, store, screens) }
+            // A copy made from the form starts as a form of its own.
+            screens.draft?.let { key(it.item.id) { EditorScreen(it, store, screens) } }
             screens.offered?.let { OfferedFile(it, store, screens) }
             if (screens.quickAdd) QuickAddSheet(store) { screens.quickAdd = false }
         }

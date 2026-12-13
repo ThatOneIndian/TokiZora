@@ -492,6 +492,7 @@ export type EngineRequest =
   | { method: 'importIcs'; text: string; options?: ImportIcsOptions | null }
   | { method: 'findTime'; viewTz: string; options?: FindTimeOptions }
   | { method: 'tripPlan'; id: string; viewTz: string }
+  | { method: 'duplicateItem'; item: CalendarItem; newId: string }
   | { method: 'exportIcs'; viewTz: string; options?: ExportIcsOptions }
   | { method: 'undo' }
   | { method: 'redo' }

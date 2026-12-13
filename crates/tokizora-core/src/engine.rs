@@ -1134,6 +1134,34 @@ fn layer_of<'a>(layers: &'a [Layer], calendar_id: &str) -> Option<&'a Layer> {
     layers.iter().find(|l| l.id == calendar_id)
 }
 
+impl TokizoraEngine {
+    /// A fresh copy of an item: same contents and time, nothing done yet, no repeat and no tie to the
+    /// series, file or account it came from. Copies from a read-only calendar go to the local one.
+    pub fn duplicate(&self, item: &CalendarItem, new_id: String) -> CalendarItem {
+        let calendar_id = match require_writable(&self.layers, &item.calendar_id) {
+            Ok(()) => item.calendar_id.clone(),
+            Err(_) => "local".to_string(),
+        };
+        CalendarItem {
+            id: new_id,
+            calendar_id,
+            external_id: None,
+            ical_uid: None,
+            rrule: None,
+            recurrence_master_id: None,
+            original_start_utc: None,
+            is_cancelled: false,
+            is_completed: false,
+            checklist: item.checklist.iter().map(|step| crate::model::ChecklistItem { done: false, ..step.clone() }).collect(),
+            sync_state: SyncState::default(),
+            import_source: None,
+            origin_tz: None,
+            recurrence_tz_mode: None,
+            ..item.clone()
+        }
+    }
+}
+
 /// Rejects writes to a layer where the local member is a `viewer` or `free_busy` member. Layers
 /// the engine does not know (legacy data) are local and writable.
 pub(crate) fn require_writable(layers: &[Layer], calendar_id: &str) -> Result<(), CoreError> {

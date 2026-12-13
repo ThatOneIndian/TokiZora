@@ -314,6 +314,10 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
     return this.request({ method: 'tripPlan', id, viewTz }, nowMs);
   }
 
+  duplicateItem(item: CalendarItem, newId: string): Promise<CalendarItem> {
+    return this.request({ method: 'duplicateItem', item, newId });
+  }
+
   searchItems(query: string, viewTz: string, nowMs?: number): Promise<SearchHit[]> {
     return this.request({ method: 'searchItems', query, viewTz }, nowMs);
   }

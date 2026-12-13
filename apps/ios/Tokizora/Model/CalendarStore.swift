@@ -100,6 +100,11 @@ final class CalendarStore {
     /// The stored item for an id, e.g. the series behind one occurrence.
     func stored(_ id: String) -> CalendarItem? { (try? engine.item(id)) ?? nil }
 
+    /// A form with a copy of an item, not saved yet.
+    func duplicate(_ item: CalendarItem) -> ItemDraft? {
+        (try? engine.duplicate(item)).map { ItemDraft(item: $0, isNew: true, viewZone: settings.viewZone) }
+    }
+
     /// A form for an item. An occurrence shows its series' rule, so that the form can change it.
     func draft(_ item: CalendarItem) -> ItemDraft {
         var item = item

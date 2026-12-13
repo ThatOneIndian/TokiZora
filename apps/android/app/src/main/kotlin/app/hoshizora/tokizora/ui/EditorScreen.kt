@@ -252,6 +252,9 @@ private fun DeleteCard(draft: ItemDraft, store: CalendarStore, screens: Screens,
     val theme = LocalTheme.current
     var isAsking by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    TextButton({ store.duplicate(draft.build())?.let(screens::open) }, Modifier.testTag("editor-duplicate"), contentPadding = PaddingValues()) {
+        Text("Duplicate", style = ui(16, 500, theme.goldText))
+    }
     TextButton(
         { store.export(item = draft.item.recurrenceMasterId ?: draft.item.id)?.let { share(context, it) } }, Modifier.testTag("editor-share"), contentPadding = PaddingValues(),
     ) { Text("Share as .ics", style = ui(16, 500, theme.goldText)) }
