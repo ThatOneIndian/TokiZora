@@ -25,7 +25,11 @@
 
 **Event alerts** (`Model/Alerts.swift`, off by default): which alerts exist and when is decided by `tokizora_core::alerts` (request `upcomingAlerts`), the same rules as the Mac. iOS delivers them while the app is closed, so the next 60 (up to 60 days ahead) are scheduled and rescheduled after every change and whenever the app opens. If there are more than 60, a last notification asks the user to open the app. The text says "Starts in 30m", not a clock time, because it is written ahead and the phone may change time zone; floating events use a wall-clock trigger so they move with it. Opening an alert opens its event. Keep the delegate's completion-handler methods: the `async` versions crash UIKit.
 
-**Not in this version:** widgets, EventKit, `.ics` import, shared calendars, auto travel, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
+**Running late on an alert:** press and hold an alert for "Running 15 min late" and "Running 30 min late". They move that event and everything after it that day, with the phone unlocked but the app closed, and a banner says how many moved.
+
+**Calendars and files** (`Views/CalendarsView.swift`, in Settings): import and export `.ics` files and choose which calendars show. A file opened from another app is offered, never added without a yes. **Find a time** (`FindTimeView.swift`) is in the ⋯ menu; a **trip** opens as a plan by day (`TripView.swift`). The rules for all three are in the core.
+
+**Not in this version:** widgets, EventKit, creating or sharing calendars, auto travel, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test
 

@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Native Android Blueprint (`docs/ANDROID.md`)
 
-> **Status:** first version built 2026-12-12 (`apps/android`, phones, local only). Section 1 describes what exists. Sections 2 to 5 are the original blueprint: the widgets, CalendarContract bridge and sync in them are not built, and where they disagree with section 1, section 1 is right.
+> **Status:** first version built 2026-12-12 (`apps/android`, phones, local only). Section 1 describes what exists. Sections 2 to 5 are the original blueprint: the Glance widgets, CalendarContract bridge and sync in them are not built, and where they disagree with section 1, section 1 is right.
 > Visual rules: [BRAND.md](./BRAND.md).
 
 ## 1. What exists
@@ -26,7 +26,13 @@
 
 **Checked in an emulator** (Pixel 6a, Android 16): all screens, both themes, the largest text size, turning the phone mid-edit, an alert with the app closed, after a restart, opening its event, and a floating alert following a time-zone change. Not run on a physical phone yet.
 
-**Not in this version:** widgets, CalendarContract, `.ics` import, shared calendars, auto travel, a tablet layout, sync, release signing.
+**Running late on an alert:** "15 min late" and "30 min late" move that event and everything after it that day, with the app closed, and a follow-up says how many moved. An alert cannot be used twice: pressing a button removes it.
+
+**Agenda widget** (`model/AgendaWidget.kt`): what is left of today, then tomorrow, with titles and times; each line opens its event and + opens Quick Add. Settings has a row that places it. It is plain `RemoteViews`, not Glance, to avoid another dependency. It is redrawn after every change, when the app is left, when the next event ends, at midnight and hourly. It follows the app's theme, but home screens ignore an app's own fonts.
+
+**Calendars and files** (`ui/CalendarsScreen.kt`, in Settings): import and export `.ics` files and choose which calendars show. A file from another app is offered, never added without a yes. **Find a time** (`ui/FindTimeScreen.kt`) is in the ⋮ menu; a **trip** opens as a plan by day (`ui/TripScreen.kt`). The rules for all three are in the core.
+
+**Not in this version:** a month widget, CalendarContract, creating or sharing calendars, auto travel, a tablet layout, sync, release signing.
 
 ### Build and test
 

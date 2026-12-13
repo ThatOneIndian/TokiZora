@@ -48,6 +48,9 @@
 - **Auto travel time ([`TRAVEL.md`](./TRAVEL.md), demo estimates only):** off-by-default, personal travel sidecar (settings, per-item plan, estimate) that overrides the projected travel buffer without touching the item; pure request planner with fingerprints and staleness tiers; undoable settings/plan changes; desktop SQLite `0003_travel.sql`; pluggable `TravelTimeProvider` with a deterministic `MockTravelProvider`; Settings, Inspector and grid badge UI. `free_busy` details never reach a provider request and travel never queues sync.
 - **Drag to choose a time (web, Mac, iPhone, Android):** drag over empty time to open the new-item form with that start and end (rules in `SPEC.md`). The span math is `dragSpan` in `utils/dates.ts` and `GridScale.span` on both phones; keep the three in step.
 - **Move, resize, repeats, "this and following" and search (web, Mac, iPhone, Android):** rules in `SPEC.md`. The core does the work (`series.rs`, `search.rs`: commands `editSeries` and `deleteFollowing`, requests `searchItems` and `adjustTime`). The drag math and the choice of scopes live in each host and must stay in step: `utils/eventDrag.ts` and `utils/seriesEdit.ts`, `GridScale` and `SeriesScope.choices` on both phones.
+- **`.ics` export, Find a time, trip plans (web, Mac, iPhone, Android):** rules in `SPEC.md`; all of the logic is in the core (`ics_export.rs`, `find_time.rs`, `trip.rs`). The phones also gained a Calendars page with import.
+- **Quick Add in plain words:** repeats, spans of days, `noon`, `2 hours`, years, and warnings for impossible dates; grammar in `SPEC.md`.
+- **"Running late" on phone alerts** (15 or 30 minutes, with the app closed) and an **Android agenda widget**; see `IOS.md` and `ANDROID.md`.
 - **Web form keeps overnight events:** saving an event that ended after midnight used to cut it to one hour; its length is now kept and the End label shows `(+1d)`.
 - **Choice chips:** only the selected chip in a group is highlighted (Settings, sharing roles, calendar picker).
 - **Tests:** 214 Rust workspace, 28 desktop, 292 web (vitest), 41 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
@@ -65,7 +68,7 @@
 
 ### Medium Priority
 5. **Per-entry history diffs:** `CommandHistory` stores full snapshots (now including layers and prefs); switch to per-entry diffs for large calendars. Also: undoing a preference change does not recreate a pending entry dropped at flush while it was off (minor).
-6. **NLP grammar extensions:** `noon`/`midnight`, spaced `2 pm`, `90 min`/`2 hrs`, explicit years, warnings on impossible dates (`2/30`).
+6. **NLP grammar extensions:** the list is done; what is left is other languages and places (`at Studio 4`).
 7. **Offline fonts & zero-flash paint:** self-host Cormorant Garamond / Outfit / Noto Sans JP, inline pre-paint theme script, service worker for offline PWA.
 8. **Narrow-screen TopBar:** still 4 rows at 375px; move view and timezone controls into a compact header. Add modal focus traps and arrow-key card navigation.
 9. **CI:** run `wasm_node_test.mjs`, both Rust workspaces, and web tests on every push.
@@ -76,12 +79,12 @@
 ## 3. Desktop Follow-ups (`docs/DESKTOP.md`)
 - **macOS (Apple silicon): launch-verified** 2026-12-12 with `tauri build --bundles app`: v1 database upgraded to v3, Quick Add, edit, auto travel, Undo/Redo shortcuts, both themes, and data surviving a restart. Still to verify: `.ics` drag-and-drop in the native window, `tauri dev`, the `.dmg` installer, Windows and Linux.
 - **Desktop extras: done** 2026-12-12 and checked in the running macOS app: Mac menu bar (calendar/text Undo), menu-bar agenda, system-wide Quick Add (`⌥⌘K`), event alerts. See DESKTOP.md section 7. Not yet seen: an alert banner on screen (macOS received the alert on time, but notification permission was still unanswered), and all of it on Windows and Linux.
-- Still to build: a "Running late" button on alerts, launch at login, opening `.ics` files from Finder, OS keychain for future provider tokens, auto-update.
+- Still to build: a "Running late" button on alerts (needs a notification library with action buttons), launch at login, opening `.ics` files from Finder, OS keychain for future provider tokens, auto-update.
 - Packaging, signing and notarization per DESKTOP.md section 8.
 
 ---
 
 ## 4. Deferred to Mobile & Cloud Sync (`docs/IOS.md`, `docs/ANDROID.md`, `docs/SYNC.md`)
-- **iOS: first version done** 2026-12-12 (`apps/ios`, see IOS.md): Day, 4 Weeks, To do, Quick Add, editor, undo/redo, running late, both themes, large text, brand fonts; checked in the iPhone 17 Pro simulator only (no iPhone available; a real-device check needs a tester, e.g. through TestFlight, before any release). Event alerts (same shared rules as the Mac) added the same day and seen arriving with the app closed. Next: a "Running late" button on alerts, widgets (App Group storage), EventKit and `.ics` import, shared calendars, auto travel, iPad.
-- **Android: first version done** 2026-12-12 (`apps/android`, see ANDROID.md): the same screens and features as the iPhone app, including event alerts, checked in a Pixel 6a emulator only. Next: a physical phone, a "Running late" button on alerts, Glance widgets, CalendarContract and `.ics` import, shared calendars, auto travel, tablets, release signing.
+- **iOS: first version done** 2026-12-12 (`apps/ios`, see IOS.md): Day, 4 Weeks, To do, Quick Add, editor, undo/redo, running late, both themes, large text, brand fonts; checked in the iPhone 17 Pro simulator only (no iPhone available; a real-device check needs a tester, e.g. through TestFlight, before any release). Event alerts (same shared rules as the Mac) added the same day and seen arriving with the app closed. Next: widgets (App Group storage), EventKit, creating shared calendars, auto travel, iPad.
+- **Android: first version done** 2026-12-12 (`apps/android`, see ANDROID.md): the same screens and features as the iPhone app, including event alerts, checked in a Pixel 6a emulator only. Next: a physical phone, a 4-week widget, CalendarContract, creating shared calendars, auto travel, tablets, release signing.
 - **Cloud Sync, Email & Social (`crates/tokizora-sync`):** Local SQLite outbox + 5-second debounce dispatcher, Google/Microsoft/CalDAV adapters, ICS feed poller (`calendar_subscriptions`), inbound email Edge Function (`inbound_email_drafts`), cross-account deduplication, privacy mirror loop guard (`x-tokizora-mirror-origin`), and Hoshizora friends/shared calendars over Supabase Realtime.
