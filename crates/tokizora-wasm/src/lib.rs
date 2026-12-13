@@ -308,6 +308,34 @@ export interface OpenTime {
   dayNote: string | null;
 }
 
+export interface TripEntry {
+  item: CalendarItem;
+  startLabel: string | null;
+  endLabel: string | null;
+  /** The last day, for something that runs on past this one. */
+  until: string | null;
+}
+
+export interface TripDay {
+  date: string;
+  number: number;
+  isToday: boolean;
+  entries: TripEntry[];
+}
+
+/** A trip day by day. */
+export interface TripPlan {
+  item: CalendarItem;
+  startDate: string;
+  endDate: string;
+  /** `0` on the first day, negative once it has begun. */
+  startsInDays: number;
+  isOver: boolean;
+  days: TripDay[];
+  entryCount: number;
+  openDays: number;
+}
+
 export interface SearchHit {
   /** Ready to open: for a repeating item, its next occurrence (or the last one). */
   item: CalendarItem;
@@ -463,6 +491,7 @@ export type EngineRequest =
   | { method: 'adjustTime'; timeMode: TimeMode; viewTz: string } & TimeAdjustment
   | { method: 'importIcs'; text: string; options?: ImportIcsOptions | null }
   | { method: 'findTime'; viewTz: string; options?: FindTimeOptions }
+  | { method: 'tripPlan'; id: string; viewTz: string }
   | { method: 'exportIcs'; viewTz: string; options?: ExportIcsOptions }
   | { method: 'undo' }
   | { method: 'redo' }

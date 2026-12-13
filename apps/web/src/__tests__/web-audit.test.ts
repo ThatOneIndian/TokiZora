@@ -75,7 +75,7 @@ describe('CoreBridgeTransport', () => {
       'listLayers', 'getEnginePreferences', 'getTravelState', 'planTravelRequests', 'applyTravelEstimates', 'parseQuickAdd', 'applyCommand', 'bulkShiftRemaining', 'importIcs', 'undo', 'redo', 'flushDueSync',
       'pendingSyncOperations', 'canUndo', 'canRedo', 'pendingSyncCount', 'nextSyncDeadlineMs',
       'exportSnapshot', 'exportSnapshotJson', 'resetDemoData', 'getPreferences',
-      'updatePreferences', 'dispose', 'searchItems', 'adjustTime', 'exportIcs', 'findTime',
+      'updatePreferences', 'dispose', 'searchItems', 'adjustTime', 'exportIcs', 'findTime', 'tripPlan',
     ];
     expect([...CORE_BRIDGE_TRANSPORT_METHODS].sort()).toEqual([...documented].sort());
     for (const method of documented) {

@@ -9,6 +9,7 @@ import type {
   EngineRequest,
   ExportIcsOptions,
   FindTimeOptions,
+  TripPlan,
   OpenTime,
   IcsExport,
   EngineSnapshot,
@@ -307,6 +308,10 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
 
   findTime(options: FindTimeOptions, viewTz: string, nowMs?: number): Promise<OpenTime[]> {
     return this.request({ method: 'findTime', options, viewTz }, nowMs);
+  }
+
+  tripPlan(id: string, viewTz: string, nowMs?: number): Promise<TripPlan> {
+    return this.request({ method: 'tripPlan', id, viewTz }, nowMs);
   }
 
   searchItems(query: string, viewTz: string, nowMs?: number): Promise<SearchHit[]> {

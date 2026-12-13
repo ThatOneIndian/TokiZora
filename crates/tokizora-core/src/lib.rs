@@ -17,6 +17,7 @@ pub mod search;
 pub mod series;
 pub mod time;
 pub mod travel;
+pub mod trip;
 
 pub use alerts::Alert;
 pub use api::EngineRequest;
@@ -35,6 +36,7 @@ pub use travel::{
     TravelApplyResult, TravelAuto, TravelEstimate, TravelEstimateValue, TravelMode, TravelOrigin,
     TravelPlan, TravelRequest, TravelRequestReason, TravelSettings, TravelState,
 };
+pub use trip::{TripDay, TripEntry, TripPlan};
 
 pub fn core_version() -> &'static str {
     env!("CARGO_PKG_VERSION")

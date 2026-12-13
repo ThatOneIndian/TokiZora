@@ -18,6 +18,7 @@ import {
   type QuietHoursConfig,
   type ExportIcsOptions,
   type FindTimeOptions,
+  type TripPlan,
   type OpenTime,
   type SearchHit,
   type SeriesScope,
@@ -219,6 +220,8 @@ export interface UseTokizoraEngineResult {
   adjustItem: (item: CalendarItem, by: TimeAdjustment) => Promise<CalendarItem | null>;
   searchItems: (query: string) => Promise<SearchHit[]>;
   findTime: (options: FindTimeOptions) => Promise<OpenTime[]>;
+  /** A trip day by day; null once it is gone. */
+  tripPlan: (id: string) => Promise<TripPlan | null>;
   /** Saves calendars, or one item, as an `.ics` file. */
   exportIcs: (options?: ExportIcsOptions) => Promise<void>;
   scheduleItemOnGrid: (
@@ -992,6 +995,17 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [guarded, preferences.viewTz],
   );
 
+  const tripPlan = useCallback(
+    async (id: string): Promise<TripPlan | null> => {
+      try {
+        return (await transportRef.current?.tripPlan(id, preferences.viewTz, Date.now())) ?? null;
+      } catch {
+        return null;
+      }
+    },
+    [preferences.viewTz],
+  );
+
   const exportIcs = useCallback(
     async (options: ExportIcsOptions = {}): Promise<void> => {
       try {
@@ -1489,6 +1503,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     adjustItem,
     searchItems,
     findTime,
+    tripPlan,
     exportIcs,
     scheduleItemOnGrid,
     nudgeItem,

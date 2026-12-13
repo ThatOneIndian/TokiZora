@@ -27,6 +27,7 @@ import { ScopeDialog, type ScopeQuestion } from './src/components/ScopeDialog';
 import { TbdDrawer } from './src/components/TbdDrawer';
 import { TimeGrid } from './src/components/TimeGrid';
 import { TokizoraIcon } from './src/components/TokizoraIcon';
+import { TripSheet } from './src/components/TripSheet';
 import { TopBar } from './src/components/TopBar';
 import { DesktopPanel } from './src/desktop/DesktopPanel';
 import { isPanelWindow, type OpenItemTarget } from './src/desktop/shell';
@@ -283,6 +284,21 @@ function TokizoraBoundView({
       setInspector({ item: { ...canonical, rrule }, isNew: false });
     },
     [engine.bridge, engine.allItems, masterOf, setInspector],
+  );
+
+  const [tripId, setTripId] = useState<string | null>(null);
+  const closeTrip = useCallback(() => setTripId(null), []);
+  /** On the calendar, a trip opens as its plan; the form is one press further. */
+  const handleSelectOnCalendar = useCallback(
+    (item: CalendarItem) => {
+      const { timeMode } = item;
+      if (item.kind === 'context' && timeMode.kind === 'allDay' && timeMode.startDate < timeMode.endDate) {
+        setTripId(item.id);
+      } else {
+        handleSelectItem(item);
+      }
+    },
+    [handleSelectItem],
   );
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -575,7 +591,7 @@ function TokizoraBoundView({
           <RollingWeeks
             projectedRange={engine.projectedRange}
             todayDateStr={engine.todayDateStr}
-            onSelectItem={handleSelectItem}
+            onSelectItem={handleSelectOnCalendar}
             onZoomToDay={handleZoomToDay}
             onEmptySlotClick={handleEmptySlotClick}
             layerColors={layerColors}
@@ -591,7 +607,7 @@ function TokizoraBoundView({
             onSelectDate={engine.selectDate}
             onPromoteTimeZone={engine.swapPrimaryWithSecondary}
             onToggleQuietHours={engine.toggleQuietHours}
-            onSelectItem={handleSelectItem}
+            onSelectItem={handleSelectOnCalendar}
             onNudgeItem={handleNudgeProjected}
             onToggleComplete={handleToggleProjectedComplete}
             onEmptySlotClick={handleEmptySlotClick}
@@ -707,6 +723,21 @@ function TokizoraBoundView({
           handleSelectItem(hit.item);
         }}
         onClose={() => setSearchOpen(false)}
+      />
+
+      <TripSheet
+        tripId={tripId}
+        layerColors={layerColors}
+        revision={engine.revision}
+        load={engine.tripPlan}
+        onOpenItem={handleSelectItem}
+        onOpenDay={(date) => {
+          closeTrip();
+          engine.selectDate(date);
+        }}
+        onAdd={(date) => handleEmptySlotClick(date, 9 * 60)}
+        onEdit={handleSelectItem}
+        onClose={closeTrip}
       />
 
       <ItemInspector

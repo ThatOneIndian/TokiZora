@@ -14,6 +14,7 @@ import type {
   QuietHoursConfig,
   ExportIcsOptions,
   FindTimeOptions,
+  TripPlan,
   OpenTime,
   IcsExport,
   SearchHit,
@@ -84,6 +85,8 @@ export interface CoreBridgeTransportShape<
     viewTz: string,
     nowMs?: number,
   ): TransportResult<Mode, OpenTime[]>;
+  /** A trip day by day. */
+  tripPlan(id: string, viewTz: string, nowMs?: number): TransportResult<Mode, TripPlan>;
   /** Finds items by title, place, checklist or notes: upcoming first, then undated, then past. */
   searchItems(
     query: string,
@@ -193,6 +196,7 @@ export const CORE_BRIDGE_TRANSPORT_METHODS = [
   'parseQuickAdd',
   'exportIcs',
   'findTime',
+  'tripPlan',
   'searchItems',
   'adjustTime',
   'applyCommand',

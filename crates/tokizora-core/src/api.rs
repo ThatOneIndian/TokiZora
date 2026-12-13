@@ -95,6 +95,11 @@ pub enum EngineRequest {
         #[serde(default)]
         options: FindTimeOptions,
     },
+    /// A trip day by day (see [`TokizoraEngine::trip_plan`]).
+    TripPlan {
+        id: String,
+        view_tz: String,
+    },
     ImportIcs {
         text: String,
         #[serde(default)]
@@ -204,6 +209,7 @@ impl TokizoraEngine {
             EngineRequest::FindTime { view_tz, options } => {
                 to_value(&self.find_time(&options, &view_tz, now_ms)?)
             }
+            EngineRequest::TripPlan { id, view_tz } => to_value(&self.trip_plan(&id, &view_tz, now_ms)?),
             EngineRequest::ImportIcs { text, options } => {
                 to_value(&self.import_ics(&text, &options.unwrap_or_default(), now_ms)?)
             }

@@ -68,6 +68,8 @@ export {
   type RecurrenceTzMode,
   type ExportIcsOptions,
   type FindTimeOptions,
+  type TripEntry,
+  type TripPlan,
   type OpenTime,
   type IcsExport,
   type SearchHit,

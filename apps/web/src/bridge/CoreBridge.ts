@@ -30,6 +30,8 @@ import type {
   RecurrenceTzMode,
   ExportIcsOptions,
   FindTimeOptions,
+  TripEntry,
+  TripPlan,
   OpenTime,
   IcsExport,
   SearchHit,
@@ -102,6 +104,8 @@ export type {
   RecurrenceTzMode,
   ExportIcsOptions,
   FindTimeOptions,
+  TripEntry,
+  TripPlan,
   OpenTime,
   IcsExport,
   SearchHit,
@@ -288,6 +292,10 @@ export class CoreBridge {
 
   findTime(options: FindTimeOptions, viewTz: string, nowMs?: number): OpenTime[] {
     return this.active().findTime(options, viewTz, nowMs);
+  }
+
+  tripPlan(id: string, viewTz: string, nowMs?: number): TripPlan {
+    return this.active().tripPlan(id, viewTz, nowMs);
   }
 
   searchItems(query: string, viewTz: string, nowMs?: number): SearchHit[] {
