@@ -54,7 +54,6 @@ final class Alerts: NSObject {
         let content = UNMutableNotificationContent()
         content.title = Self.lateText(moved: moved, by: minutes)
         content.body = moved == nil || moved == 0 ? "Open Tokizora to change your day." : "Open Tokizora to undo."
-        content.interruptionLevel = .passive
         try? await center.add(UNNotificationRequest(identifier: "moved", content: content, trigger: nil))
     }
 
