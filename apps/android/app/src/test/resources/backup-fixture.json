@@ -1,0 +1,182 @@
+{
+ "version": 1,
+ "items": [
+  {
+   "id": "series",
+   "calendarId": "work",
+   "externalId": "x-1",
+   "icalUid": "uid-1",
+   "kind": "event",
+   "title": "Standup ☕",
+   "notes": "line 1\nline 2",
+   "location": "Studio 4",
+   "timeMode": {
+    "kind": "fixedUtc",
+    "startUtc": "2026-12-14T16:00:00Z",
+    "endUtc": "2026-12-14T16:30:00Z"
+   },
+   "buffers": {
+    "prepMin": 5,
+    "travelMin": 20,
+    "recoveryMin": 10
+   },
+   "rrule": "FREQ=DAILY;COUNT=9",
+   "recurrenceMasterId": null,
+   "originalStartUtc": null,
+   "isCancelled": false,
+   "isCompleted": false,
+   "checklist": [
+    {
+     "id": "c1",
+     "label": "Notes",
+     "done": true
+    }
+   ],
+   "colorHex": "#7C9EF8",
+   "syncState": "clean",
+   "importSource": {
+    "uid": "uid-1",
+    "calendarName": "Work",
+    "importId": "i-1"
+   },
+   "originTz": "America/Los_Angeles",
+   "recurrenceTzMode": "followCurrent",
+   "alertLeadMin": 45
+  },
+  {
+   "id": "moved",
+   "calendarId": "work",
+   "externalId": null,
+   "icalUid": null,
+   "kind": "event",
+   "title": "Standup, later",
+   "notes": "",
+   "location": "",
+   "timeMode": {
+    "kind": "fixedUtc",
+    "startUtc": "2026-12-15T18:00:00Z",
+    "endUtc": "2026-12-15T18:30:00Z"
+   },
+   "buffers": {
+    "prepMin": 0,
+    "travelMin": 0,
+    "recoveryMin": 0
+   },
+   "rrule": null,
+   "recurrenceMasterId": "series",
+   "originalStartUtc": "2026-12-15T16:00:00Z",
+   "isCancelled": false,
+   "isCompleted": false,
+   "checklist": [],
+   "colorHex": null,
+   "syncState": "localOnly"
+  },
+  {
+   "id": "dinner",
+   "calendarId": "local",
+   "externalId": null,
+   "icalUid": null,
+   "kind": "event",
+   "title": "Dinner",
+   "notes": "",
+   "location": "Ginza",
+   "timeMode": {
+    "kind": "floatingLocal",
+    "startLocal": "2027-04-10T19:00:00",
+    "endLocal": "2027-04-10T21:00:00",
+    "originTz": "Asia/Tokyo"
+   },
+   "buffers": {
+    "prepMin": 0,
+    "travelMin": 0,
+    "recoveryMin": 0
+   },
+   "rrule": null,
+   "recurrenceMasterId": null,
+   "originalStartUtc": null,
+   "isCancelled": false,
+   "isCompleted": false,
+   "checklist": [],
+   "colorHex": null,
+   "syncState": "localOnly"
+  },
+  {
+   "id": "pack",
+   "calendarId": "local",
+   "externalId": null,
+   "icalUid": null,
+   "kind": "task",
+   "title": "Pack",
+   "notes": "",
+   "location": "",
+   "timeMode": {
+    "kind": "unscheduled"
+   },
+   "buffers": {
+    "prepMin": 0,
+    "travelMin": 0,
+    "recoveryMin": 0
+   },
+   "rrule": null,
+   "recurrenceMasterId": null,
+   "originalStartUtc": null,
+   "isCancelled": false,
+   "isCompleted": true,
+   "checklist": [],
+   "colorHex": null,
+   "syncState": "localOnly"
+  }
+ ],
+ "layers": [
+  {
+   "id": "work",
+   "name": "Work",
+   "colorHex": "#64D2C5",
+   "sharing": {
+    "ownerId": "o",
+    "ownerDisplayName": "Aoi",
+    "myRole": "editor",
+    "members": [
+     {
+      "memberId": "m",
+      "displayName": "Ren",
+      "role": "viewer",
+      "handle": "@ren"
+     }
+    ],
+    "remoteId": "r-1"
+   },
+   "subscription": {
+    "showOnHome": false,
+    "colorOverride": "#E684A7",
+    "muted": true
+   }
+  }
+ ],
+ "preferences": {
+  "syncLocalOnlyItems": true,
+  "defaultRecurrenceTzMode": "followCurrent"
+ },
+ "travelSettings": {
+  "enabled": true,
+  "defaultMode": "walking",
+  "homeAddress": "1 Main St",
+  "workAddress": "2 High St"
+ },
+ "travelPlans": {
+  "dinner": {
+   "mode": "transit",
+   "origin": {
+    "kind": "custom",
+    "address": "Hotel"
+   },
+   "estimate": {
+    "minutes": 25,
+    "provider": "mock",
+    "computedAtMs": 1,
+    "originLabel": "Hotel",
+    "inputFingerprint": "f"
+   }
+  }
+ }
+}

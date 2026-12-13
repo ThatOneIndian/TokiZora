@@ -4,6 +4,7 @@ export {
   type AsyncCoreBridgeTransport,
   type CoreBridgeTransport,
   type CoreBridgeTransportShape,
+  type ReplacedBackup,
   type SyncCoreBridgeTransport,
   type TransportResult,
 } from './CoreBridgeTransport';
@@ -24,6 +25,7 @@ export {
 export {
   applyPreferencesPatch,
   resolveInitialPreferences,
+  BEFORE_RESTORE_STORAGE_KEY,
   SNAPSHOT_BACKUP_KEY_PREFIX,
   type StartupRecovery,
 } from './preferences';
@@ -35,6 +37,9 @@ export {
   SNAPSHOT_STORAGE_KEY,
   createMemoryStorage,
   initWasm,
+  type Backup,
+  type BackupSummary,
+  type RestoredBackup,
   type Buffers,
   type CalendarItem,
   type ChecklistItem,

@@ -167,6 +167,8 @@ class AlertReceiver : BroadcastReceiver() {
         // Saving the change also sets the next alarm.
         if (intent.hasExtra(Alerts.EXTRA_LATE)) return Alerts.runningLate(context.applicationContext as TokizoraApp, intent)
         val pending = goAsync()
-        Alerts.check(context) { pending.finish() }
+        // Its own alarm only makes the copy; everything else (restart, update, clock) also sets the alerts again.
+        if (intent.action == BackupJob.ACTION) BackupJob.check(context) { pending.finish() }
+        else Alerts.check(context) { BackupJob.check(context) { pending.finish() } }
     }
 }

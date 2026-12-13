@@ -26,6 +26,13 @@ final class CalendarStore {
     private(set) var noOrigin: Set<String> = []
     /// False when the saved calendar could not be opened; nothing is written until it can.
     private(set) var isReady = false
+    /// The newest copy of what the last restore replaced, to bring back.
+    private(set) var replaced: Replaced?
+    /// Goes up with each import; `items` is how many it added or updated.
+    private(set) var lastImport = ImportEvent()
+
+    struct Replaced: Equatable { var url: URL, date: Date }
+    struct ImportEvent: Equatable { var serial = 0, items = 0 }
 
     let settings: AppSettings
     private let file: SnapshotFile
@@ -57,12 +64,21 @@ final class CalendarStore {
                 toast = Toast(text: "Your saved calendar couldn’t be read. It was kept aside and a new one started.", isError: true)
             }
             isReady = true
-            try? engine.setDevice(device)
-            didChange()
-            refreshTravel()
+            replaced = file.replacedCopies().first.flatMap { url in SnapshotFile.replacedDate(url).map { Replaced(url: url, date: $0) } }
+            adopt(engine)
         } catch {
             toast = Toast(text: "Your calendar can’t be opened right now. Unlock your iPhone and try again.", isError: true)
         }
+    }
+
+    /// Starts using `next` as the calendar: everything the app does after an engine is loaded or replaced.
+    private func adopt(_ next: Engine) {
+        engine = next
+        try? engine.setDevice(device)
+        (canUndo, canRedo) = (engine.canUndo, engine.canRedo)
+        didChange()
+        refreshTravel()
+        updateWidget()
     }
 
     /// Called when the app becomes active and every minute: follows midnight and zone changes.
@@ -183,6 +199,67 @@ final class CalendarStore {
         }
     }
 
+    // MARK: Backups
+
+    /// Everything as one file, or nil when it can't be made.
+    func makeBackup() -> Backup? {
+        isReady ? try? engine.exportBackup(tz: settings.viewZone.identifier) : nil
+    }
+
+    /// What is in a backup file, or nil with the reason on the toast. Changes nothing.
+    func inspect(_ text: String) -> BackupSummary? {
+        do { return try engine.inspectBackup(text, tz: settings.viewZone.identifier) } catch {
+            toast = Toast(text: Self.restoreProblem(error), isError: true)
+            return nil
+        }
+    }
+
+    /// Text of the copy a restore made of the calendar it replaced.
+    func replacedText() -> String? { replaced.flatMap { try? String(contentsOf: $0.url, encoding: .utf8) } }
+
+    /// Replaces the whole calendar with a backup. Works on a copy of the engine: only when the old
+    /// calendar is kept and the new one is saved does the screen change, so a failure changes nothing.
+    @discardableResult
+    func restore(_ text: String) -> Bool {
+        guard isReady else {
+            load()
+            toast = Toast(text: "Your calendar can’t be opened right now. Unlock your iPhone and try again.", isError: true)
+            return false
+        }
+        let next: Engine, restored: Restored
+        do {
+            next = try Engine(snapshot: engine.snapshot())
+            restored = try next.restoreBackup(text, tz: settings.viewZone.identifier)
+        } catch {
+            toast = Toast(text: Self.restoreProblem(error), isError: true)
+            return false
+        }
+        var kept: URL?
+        do {
+            if let old = restored.replaced { kept = try file.keepReplaced(old.text) }
+            try file.write(next.snapshot())
+        } catch {
+            if let kept { try? FileManager.default.removeItem(at: kept) }
+            toast = Toast(text: "Your calendar wasn’t replaced, because it couldn’t be saved. Check that your iPhone has free space.", isError: true)
+            return false
+        }
+        if let kept {
+            file.pruneReplaced(keeping: kept)
+            replaced = SnapshotFile.replacedDate(kept).map { Replaced(url: kept, date: $0) }
+        }
+        adopt(next)
+        toast = Toast(text: "Your calendar was replaced with the backup.")
+        return true
+    }
+
+    /// The engine's own words for a file it won't take, shown as they are.
+    static func restoreProblem(_ error: Error) -> String {
+        guard let error = error as? EngineError, error.kind == "invalidBackup", let first = error.detail.first else {
+            return "That backup couldn’t be read. Your calendar wasn’t changed."
+        }
+        return first.uppercased() + error.detail.dropFirst() + (error.detail.hasSuffix(".") ? "" : ".") + " Your calendar wasn’t changed."
+    }
+
     /// The repeating item an occurrence belongs to.
     func series(of item: CalendarItem) -> CalendarItem? { item.recurrenceMasterId.flatMap(stored) }
 
@@ -296,6 +373,7 @@ final class CalendarStore {
             return result?.mutation
         }), let result else { return false }
         let isNew = result.imported + result.updated > 0
+        lastImport = ImportEvent(serial: lastImport.serial + 1, items: result.imported + result.updated)
         var message = result.imported > 0 ? "Added “\(result.layerName)”." : isNew ? "Updated “\(result.layerName)”." : "Nothing new in “\(result.layerName)”."
         if result.failed > 0 { message += " \(result.failed) \(result.failed == 1 ? "item" : "items") couldn’t be read." }
         toast = Toast(text: message, action: isNew ? .undo : nil)

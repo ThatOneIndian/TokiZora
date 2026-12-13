@@ -105,7 +105,7 @@ const MONTH_NAMES = [
   'December',
 ] as const;
 
-const MONTH_SHORT_NAMES = [
+export const MONTH_SHORT_NAMES = [
   'Jan',
   'Feb',
   'Mar',
@@ -156,6 +156,12 @@ export function formatDayHeaderParts(dateStr: string): DayHeaderParts {
 export function formatDayHeader(dateStr: string): string {
   const parts = formatDayHeaderParts(dateStr);
   return `${parts.weekdayShort} ${parts.dayNumber}`;
+}
+
+/** `13 Dec 2026`: the one way the app writes a full date in text. */
+export function formatFullDate(dateStr: string): string {
+  const [y, m, d] = parseDateParts(dateStr);
+  return `${d} ${MONTH_SHORT_NAMES[m - 1] ?? ''} ${y}`;
 }
 
 export function formatMinutes(min: number): string {

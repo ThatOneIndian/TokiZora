@@ -3,7 +3,7 @@ use tauri::{AppHandle, Manager, State};
 use tokizora_core::{
     core_version, parse_quick_add, CalendarItem, Command, EngineMutationResult, EngineSnapshot,
     EnginePreferences, IcsImportSummary, ImportIcsOptions, Layer, ParsedQuickAdd,
-    PendingSyncOperation, ProjectedDay, ProjectedRange, ProjectionOptions, QuietHoursConfig,
+    PendingSyncOperation, ProjectedDay, ProjectedRange, ProjectionOptions, QuietHoursConfig, Restored,
     TravelApplyResult, TravelEstimate, TravelRequest, TravelState,
 };
 
@@ -13,6 +13,7 @@ use crate::db::{UserPreferences, UserPreferencesPatch};
 use crate::error::IpcError;
 use crate::settings::{DesktopSettings, DesktopSettingsPatch};
 use crate::state::DesktopState;
+use crate::backup::{self, BackupStatus, Copy, Replaced};
 use crate::{alerts, shell};
 
 /// Accepts either a JSON string or a structured `EngineSnapshot` object, matching `WasmEngine.fromSnapshot`.
@@ -393,6 +394,74 @@ pub fn tokizora_update_desktop_settings(
     }
     state.save_desktop_settings_inner(&next)?;
     Ok(next)
+}
+
+/// Backups (see `backup.rs`). File work runs on the async pool, never on the window's thread.
+#[tauri::command]
+pub fn tokizora_backup_status(state: State<'_, DesktopState>) -> Result<BackupStatus, IpcError> {
+    state.backup_status_inner()
+}
+
+#[tauri::command(async)]
+pub fn tokizora_backup_now(state: State<'_, DesktopState>, now_ms: Option<i64>) -> Result<BackupStatus, IpcError> {
+    state.backup_now_inner(resolve_now(now_ms))
+}
+
+/// Opens the system's folder window, then makes a copy there at once. `None` when cancelled.
+#[tauri::command]
+pub async fn tokizora_backup_choose_folder(app: AppHandle) -> Result<Option<BackupStatus>, IpcError> {
+    let Some(folder) = backup::pick_folder(&app).await? else { return Ok(None) };
+    let state = app.clone();
+    let status = tauri::async_runtime::spawn_blocking(move || {
+        state.state::<DesktopState>().set_backup_folder_inner(&folder, clock::now_ms())
+    })
+    .await
+    .map_err(|e| IpcError::storage(e.to_string()))??;
+    Ok(Some(status))
+}
+
+#[tauri::command(async)]
+pub fn tokizora_backup_stop_folder(state: State<'_, DesktopState>) -> Result<BackupStatus, IpcError> {
+    state.stop_backup_folder_inner()
+}
+
+#[tauri::command(async)]
+pub fn tokizora_backup_list(state: State<'_, DesktopState>) -> Result<Vec<Copy>, IpcError> {
+    state.list_backups_inner()
+}
+
+/// One of the daily copies by name; the page never passes a path.
+#[tauri::command(async)]
+pub fn tokizora_backup_read(state: State<'_, DesktopState>, name: String) -> Result<String, IpcError> {
+    state.read_backup_inner(&name)
+}
+
+/// Replaces the whole calendar with a backup, keeping what it replaces first. Nothing waits to sync
+/// afterwards, so the debounce is rearmed with no deadline.
+#[tauri::command(async)]
+pub fn tokizora_restore_backup(
+    state: State<'_, DesktopState>,
+    app: AppHandle,
+    text: String,
+    view_tz: String,
+    now_ms: Option<i64>,
+) -> Result<Restored, IpcError> {
+    let restored = state.restore_backup_inner(&text, &view_tz, resolve_now(now_ms))?;
+    state.debounce.rearm(&app, None);
+    // The quick panel may be open on the old calendar.
+    let _ = tauri::Emitter::emit_to(&app, shell::PANEL, shell::ENGINE_CHANGED_EVENT, ());
+    Ok(restored)
+}
+
+#[tauri::command]
+pub fn tokizora_replaced_backup(state: State<'_, DesktopState>) -> Result<Option<Replaced>, IpcError> {
+    state.replaced_backup_inner()
+}
+
+/// True for a database nothing was ever saved to; the page seeds the demo only then.
+#[tauri::command]
+pub fn tokizora_is_new_database(state: State<'_, DesktopState>) -> Result<bool, IpcError> {
+    state.is_new_database_inner()
 }
 
 /// Whether macOS opens Tokizora at login; null where that is not offered.

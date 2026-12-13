@@ -1,0 +1,92 @@
+import type { Page } from '@playwright/test';
+
+/** What the stubbed Mac host answers. Everything else a calendar needs is canned and empty. */
+export interface DesktopHostConfig {
+  backup?: { folder: string | null; lastCopyMs: number | null; lastError: string | null };
+  copies?: Array<{ name: string; date: string; minute: number }>;
+  /** What `tokizora_replaced_backup` returns. */
+  replaced?: { text: string; createdMs: number | null } | null;
+  /** Items the calendar claims to hold (the reminder must still stay away). */
+  itemCount?: number;
+  /** What the host's saved preferences say; default `yozora`. */
+  theme?: 'yozora' | 'asazora';
+}
+
+/**
+ * Makes the page believe it runs inside the Mac app: `window.isTauri`, `__TAURI_INTERNALS__.invoke`
+ * with canned answers. Calls are recorded in `window.__hostCalls`. Install before `page.goto`.
+ */
+export async function installDesktopHost(page: Page, config: DesktopHostConfig = {}): Promise<void> {
+  await page.addInitScript((cfg) => {
+    const w = window as unknown as Record<string, unknown>;
+    const calls: Array<{ cmd: string; args: unknown }> = [];
+    w.__hostCalls = calls;
+    const prefs = { theme: cfg.theme ?? 'yozora', viewTz: 'UTC', secondaryTimeZones: [], viewMode: 'week', quietHoursCollapsed: true, tbdDrawerOpen: false };
+    const status = { ...{ folder: null, lastCopyMs: null, lastError: null }, ...(cfg.backup ?? {}) };
+    const summary = { createdMs: 1_796_750_400_000, eventCount: 3, taskCount: 0, calendarCount: 1, firstDate: '2026-12-01', lastDate: '2026-12-20' };
+    const days = (start: string, end: string) => {
+      const out = [];
+      for (let d = new Date(`${start}T00:00:00Z`); d <= new Date(`${end}T00:00:00Z`); d = new Date(d.getTime() + 86_400_000)) {
+        out.push({
+          date: d.toISOString().slice(0, 10), viewTz: 'UTC', contextRibbons: [], allDayItems: [], timedItems: [],
+          quietHours: { startMin: 0, endMin: 360, collapsed: true, seamPx: 28, gridStartMin: 360, totalGridPx: 1152, hiddenItemCount: 0, label: '✦ 6 quiet hours' },
+        });
+      }
+      return out;
+    };
+    const item = (i: number) => ({
+      id: `i${i}`, calendarId: 'local', externalId: null, icalUid: null, kind: 'event', title: `Item ${i}`, notes: '', location: '',
+      timeMode: { kind: 'unscheduled' }, buffers: { prepMin: 0, travelMin: 0, recoveryMin: 0 }, rrule: null, recurrenceMasterId: null,
+      originalStartUtc: null, isCancelled: false, isCompleted: false, checklist: [], colorHex: null, syncState: 'localOnly',
+    });
+    const answers: Record<string, (a: Record<string, unknown>) => unknown> = {
+      tokizora_is_new_database: () => false,
+      tokizora_get_preferences: () => prefs,
+      tokizora_update_preferences: (a) => ({ ...prefs, ...(a.patch as object) }),
+      tokizora_project_range: (a) => ({ startDate: a.startDate, endDate: a.endDate, viewTz: 'UTC', days: days(a.startDate as string, a.endDate as string), contextRibbons: [] }),
+      tokizora_list_unscheduled: () => [],
+      tokizora_list_items: () => Array.from({ length: cfg.itemCount ?? 3 }, (_, i) => item(i)),
+      tokizora_can_undo: () => false,
+      tokizora_can_redo: () => false,
+      tokizora_pending_sync_count: () => 0,
+      tokizora_next_sync_deadline_ms: () => null,
+      tokizora_list_layers: () => [],
+      tokizora_get_engine_preferences: () => ({ syncLocalOnlyItems: false, defaultRecurrenceTzMode: 'origin' }),
+      tokizora_get_travel_state: () => ({ settings: { enabled: false, defaultMode: 'driving', homeAddress: null, workAddress: null }, plans: {} }),
+      tokizora_take_opened_files: () => [],
+      tokizora_get_desktop_settings: () => ({ alertsEnabled: false, alertLeadMin: 5, quickAddShortcut: true }),
+      tokizora_get_open_at_login: () => null,
+      tokizora_backup_status: () => status,
+      tokizora_backup_now: () => status,
+      tokizora_backup_choose_folder: () => null,
+      tokizora_backup_stop_folder: () => ({ ...status, folder: null, lastError: null }),
+      tokizora_backup_list: () => cfg.copies ?? [],
+      tokizora_backup_read: (a) => `copy:${a.name}`,
+      tokizora_replaced_backup: () => cfg.replaced ?? null,
+      tokizora_restore_backup: () => ({ summary, replaced: null }),
+      tokizora_dispatch_json: (a) => {
+        const method = JSON.parse(a.requestJson as string).method;
+        return JSON.stringify(method === 'inspectBackup' ? summary : {});
+      },
+      'plugin:event|listen': () => 1,
+      'plugin:event|unlisten': () => null,
+    };
+    w.isTauri = true;
+    w.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
+      transformCallback: () => 1,
+      unregisterCallback: () => undefined,
+      convertFileSrc: (p: string) => p,
+      invoke: async (cmd: string, args: Record<string, unknown> = {}) => {
+        calls.push({ cmd, args });
+        const answer = answers[cmd];
+        if (!answer) throw { kind: 'invalidArgument', message: `stub host: no answer for ${cmd}` };
+        return answer(args);
+      },
+    };
+  }, config);
+}
+
+export function hostCalls(page: Page): Promise<Array<{ cmd: string; args: Record<string, unknown> }>> {
+  return page.evaluate(() => (window as unknown as { __hostCalls: never[] }).__hostCalls);
+}

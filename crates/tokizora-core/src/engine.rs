@@ -1087,6 +1087,13 @@ impl TokizoraEngine {
         engine
     }
 
+    /// Puts a snapshot in place of everything stored. What the host told this session stays.
+    pub(crate) fn replace_stored(&mut self, snapshot: EngineSnapshot) {
+        let device_layers = std::mem::take(&mut self.device_layers);
+        let device_items = std::mem::take(&mut self.device_items);
+        *self = Self { device_layers, device_items, ..Self::from_snapshot(snapshot) };
+    }
+
     pub fn export_snapshot_json(&self) -> Result<String, CoreError> {
         serde_json::to_string(&self.export_snapshot())
             .map_err(|e| CoreError::SerializationError(e.to_string()))

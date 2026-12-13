@@ -22,10 +22,14 @@ rusqlite = { version = "0.41", features = ["bundled"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 jiff = { version = "0.2", features = ["serde", "tzdb-bundle-always"] }
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["time", "sync"] }
 
 # Both are already part of tauri and its notification plugin; named here for direct use.
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-notification-sys = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSError", "NSString"] }
+objc2-foundation = { version = "0.3", features = ["NSError", "NSString", "NSURL"] }
+
+# The system folder window for the backup folder (same precedent: both come with tauri).
+block2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["block2", "NSApplication", "NSOpenPanel", "NSPanel", "NSResponder", "NSSavePanel", "NSWindow"] }

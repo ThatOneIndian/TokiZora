@@ -24,6 +24,8 @@ import { SettingsSheet } from './src/components/SettingsSheet';
 import { SheetToastContext } from './src/components/SheetToast';
 import type { UndoToastProps } from './src/components/UndoToast';
 import { ScopeDialog, type ScopeQuestion } from './src/components/ScopeDialog';
+import { BackupReminder } from './src/components/BackupReminder';
+import { useBackupReminder } from './src/hooks/useBackupReminder';
 import { TbdDrawer } from './src/components/TbdDrawer';
 import { TimeGrid } from './src/components/TimeGrid';
 import { TokizoraIcon } from './src/components/TokizoraIcon';
@@ -476,6 +478,45 @@ function TokizoraBoundView({
     calendarsOpen ||
     inspector !== null ||
     engine.importReport !== null;
+  const reminder = useBackupReminder({
+    ready: !engine.loading && !engine.error,
+    itemCount: engine.allItems.length,
+    busy:
+      anySheetOpen ||
+      quickAddOpen ||
+      searchOpen ||
+      findTimeOpen ||
+      tripId !== null ||
+      scopeQuestion !== null ||
+      openedFiles.length > 0,
+    desktop: engine.runtime === 'tauri',
+    nowMs: Date.now(),
+  });
+  const { noteBackup } = reminder;
+  const backup = useMemo(
+    () => ({
+      ...engine.backup,
+      // Any successful backup counts for the reminder, from Settings or from the note itself.
+      backUpNow: async (): Promise<boolean> => {
+        const made = await engine.backup.backUpNow();
+        if (made) {
+          noteBackup();
+        }
+        return made;
+      },
+      // What was open described the calendar that is gone.
+      restore: async (text: string): Promise<boolean> => {
+        const restored = await engine.backup.restore(text);
+        if (restored) {
+          setInspector(null);
+          closeTrip();
+          setScopeQuestion(null);
+        }
+        return restored;
+      },
+    }),
+    [engine.backup, noteBackup, setInspector, closeTrip],
+  );
   const sheetToast: UndoToastProps | null = engine.activeToast
     ? {
         activeToast: engine.activeToast,
@@ -578,6 +619,10 @@ function TokizoraBoundView({
         onOpenSettings={() => setSettingsOpen(true)}
         importing={engine.importing}
       />
+
+      {reminder.visible ? (
+        <BackupReminder onBackUp={() => void backup.backUpNow()} onNotNow={reminder.dismiss} />
+      ) : null}
 
       {React.createElement('input', {
         ref: fileInputRef,
@@ -828,6 +873,7 @@ function TokizoraBoundView({
         viewTz={engine.preferences.viewTz}
         isDark={isDark}
         travel={engine.travel}
+        backup={backup}
         onSetEnginePreferences={(patch) => void engine.setEnginePreferences(patch)}
         onToggleTheme={engine.toggleTheme}
         onClose={() => setSettingsOpen(false)}

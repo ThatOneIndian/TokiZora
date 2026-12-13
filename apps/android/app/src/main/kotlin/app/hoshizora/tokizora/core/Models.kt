@@ -265,6 +265,27 @@ val CalendarItem.isFromDevice: Boolean get() = id.startsWith(DeviceContent.PREFI
 @Serializable
 data class IcsExport(val fileName: String, val text: String, val count: Int)
 
+/** What a backup holds. Dates are `yyyy-MM-dd` in the zone it was asked for. */
+@Serializable
+data class BackupSummary(
+    val createdMs: Long? = null,
+    val eventCount: Int = 0,
+    val taskCount: Int = 0,
+    val calendarCount: Int = 0,
+    val firstDate: String? = null,
+    val lastDate: String? = null,
+) {
+    val isEmpty: Boolean get() = eventCount == 0 && taskCount == 0 && calendarCount == 0
+}
+
+/** Everything as one file: `Tokizora 2026-12-13 1830.json`, JSON text. */
+@Serializable
+data class Backup(val fileName: String, val text: String, val summary: BackupSummary)
+
+/** After a restore: what came in, and what it replaced (null when nothing was there). */
+@Serializable
+data class Restored(val summary: BackupSummary, val replaced: Backup? = null)
+
 @Serializable
 data class IcsImport(val imported: Int, val updated: Int, val failed: Int, val layerName: String, val mutation: MutationResult)
 

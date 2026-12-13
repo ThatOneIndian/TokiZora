@@ -31,6 +31,9 @@ pub enum CoreError {
     SerializationError(String),
     #[error("invalid iCalendar data: {0}")]
     InvalidIcs(String),
+    /// Not a backup, a damaged one, or one from a newer version. The message is meant for the user.
+    #[error("{0}")]
+    InvalidBackup(String),
     /// A mutation touched an item in a shared layer where the local member may not write
     /// (`viewer` or `free_busy`). Nothing is changed.
     #[error("layer {layer_id} is read-only for role {role}")]

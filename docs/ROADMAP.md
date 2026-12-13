@@ -63,6 +63,10 @@
 - **CI** (`.github/workflows/ci.yml`): core tests, clippy, the WASM engine both as committed and as built, and the web typecheck, tests and build on every push.
 - **Tests:** 242 Rust workspace, 32 desktop, 292 web (vitest), 51 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
 
+### Feature Plan, Sections 1 and 2 (`FEATURE_PLAN.md`)
+Rules in `SPEC.md`, "Later Features".
+- **1.1 Backup and restore** (all apps), 2026-12-13.
+
 ---
 
 ## 2. Recommended Next (Prioritized Backlog)

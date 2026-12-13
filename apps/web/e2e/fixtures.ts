@@ -35,7 +35,7 @@ export function sharedLayer(id: string, name: string, myRole: string): Json {
  */
 export async function openApp(
   page: Page,
-  opts: { snapshot?: string | Json | null; preferences?: Json } = {},
+  opts: { snapshot?: string | Json | null; preferences?: Json; storage?: Record<string, string> } = {},
 ): Promise<void> {
   await page.clock.setFixedTime(NOW);
   const seed = {
@@ -47,6 +47,7 @@ export async function openApp(
           : JSON.stringify(opts.snapshot),
     preferences: JSON.stringify({ viewTz: 'UTC', secondaryTimeZones: [], viewMode: 'week', ...opts.preferences }),
     keys: { snap: SNAPSHOT_KEY, prefs: PREFERENCES_KEY },
+    extra: opts.storage ?? {},
   };
   await page.addInitScript((s) => {
     if (sessionStorage.getItem('__tokizora_e2e_seeded')) return;
@@ -54,6 +55,7 @@ export async function openApp(
     localStorage.clear();
     if (s.snapshot !== null) localStorage.setItem(s.keys.snap, s.snapshot);
     localStorage.setItem(s.keys.prefs, s.preferences);
+    for (const [k, v] of Object.entries(s.extra)) localStorage.setItem(k, v);
   }, seed);
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Quick Add' })).toBeVisible();

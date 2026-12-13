@@ -12,6 +12,13 @@ class SnapshotFile(private val file: File) {
      */
     fun read(): String? = if (file.exists()) file.readText() else null
 
+    /** Another file in the same folder, written the same way. */
+    fun beside(name: String) = SnapshotFile(File(file.parentFile, name))
+
+    fun delete() {
+        file.delete()
+    }
+
     fun write(json: String) {
         val next = File(file.path + ".new")
         FileOutputStream(next).use {

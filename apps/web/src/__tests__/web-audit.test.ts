@@ -76,6 +76,7 @@ describe('CoreBridgeTransport', () => {
       'pendingSyncOperations', 'canUndo', 'canRedo', 'pendingSyncCount', 'nextSyncDeadlineMs',
       'exportSnapshot', 'exportSnapshotJson', 'resetDemoData', 'getPreferences',
       'updatePreferences', 'dispose', 'searchItems', 'adjustTime', 'exportIcs', 'findTime', 'tripPlan', 'duplicateItem',
+      'exportBackup', 'inspectBackup', 'restoreBackup', 'replacedBackup',
     ];
     expect([...CORE_BRIDGE_TRANSPORT_METHODS].sort()).toEqual([...documented].sort());
     for (const method of documented) {

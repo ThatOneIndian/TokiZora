@@ -6,6 +6,8 @@ import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.model.AgendaWidget
 import app.hoshizora.tokizora.model.Alerts
 import app.hoshizora.tokizora.model.AppSettings
+import app.hoshizora.tokizora.model.BackupJob
+import app.hoshizora.tokizora.model.BackupState
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.PreferencesStorage
 import app.hoshizora.tokizora.model.SettingsStorage
@@ -15,7 +17,12 @@ import java.io.File
 
 class TokizoraApp : Application() {
     /** Opened with the first screen, or by a button on an alert; an alarm does not need it. */
-    val store by lazy { CalendarStore(AppSettings(storage(this)), snapshotFile(this)) { onSaved() } }
+    val store by lazy {
+        CalendarStore(AppSettings(storage(this)), snapshotFile(this), backup = backupState, onBigImport = { BackupJob.check(this, force = true) }) { onSaved() }
+    }
+
+    /** One for the whole app: a copy made while no screen is open shows up in Settings. */
+    val backupState by lazy { BackupState(storage(this)) }
     val screens = Screens()
 
     override fun onCreate() {

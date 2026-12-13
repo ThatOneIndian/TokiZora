@@ -112,7 +112,7 @@ fun CalendarsScreen(store: CalendarStore, back: () -> Unit) {
                 if (rows.isNotEmpty()) {
                     TextButton({ export(null) }, Modifier.testTag("export-all"), contentPadding = PaddingValues()) { Text("Export everything", style = ui(16, 500, theme.goldText)) }
                 }
-                Note("Google, Apple and Outlook calendars can all be saved as .ics files. An export also works as a backup.")
+                Note("Google, Apple and Outlook calendars can all be saved as .ics files.")
             }
         }
     }
@@ -215,7 +215,11 @@ private fun nameOf(context: Context, uri: Uri): String = try {
     null // Whatever the other app's provider throws, the file can still be asked for.
 } ?: "this file"
 
-private fun readIn(context: Context, uri: Uri, store: CalendarStore): Boolean {
+private fun readIn(context: Context, uri: Uri, store: CalendarStore): Boolean =
+    readText(context, uri, store, MAX_IMPORT_BYTES)?.let(store::importIcs) ?: false
+
+/** A file’s text, or null with the reason in a toast. [limit] bytes at most. */
+internal fun readText(context: Context, uri: Uri, store: CalendarStore, limit: Int): String? {
     val bytes = try {
         context.contentResolver.openInputStream(uri)?.use { input ->
             val buffer = java.io.ByteArrayOutputStream()
@@ -224,23 +228,20 @@ private fun readIn(context: Context, uri: Uri, store: CalendarStore): Boolean {
                 val read = input.read(chunk)
                 if (read < 0) break
                 buffer.write(chunk, 0, read)
-                if (buffer.size() > MAX_IMPORT_BYTES) {
+                if (buffer.size() > limit) {
                     store.fail("That file is too big for a calendar.")
-                    return false
+                    return null
                 }
             }
             buffer.toByteArray()
         }
     } catch (_: IOException) {
         null
-    } catch (_: SecurityException) {
-        null
+    } catch (_: RuntimeException) {
+        null // SecurityException and whatever else another app’s provider throws.
     }
-    if (bytes == null) {
-        store.fail("That file couldn’t be opened.")
-        return false
-    }
-    return store.importIcs(bytes.decodeToString())
+    if (bytes == null) store.fail("That file couldn’t be opened.")
+    return bytes?.decodeToString()
 }
 
 private fun save(context: Context, uri: Uri, file: IcsExport, store: CalendarStore) {

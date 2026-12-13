@@ -7,6 +7,7 @@ import {
   isTauriRuntime,
   toAsyncTransport,
   type AsyncCoreBridgeTransport,
+  type BackupSummary,
   type CalendarItem,
   type Command,
   type EngineMutationResult,
@@ -16,6 +17,7 @@ import {
   type ParsedQuickAdd,
   type ProjectedRange,
   type QuietHoursConfig,
+  type ReplacedBackup,
   type ExportIcsOptions,
   type FindTimeOptions,
   type TripPlan,
@@ -35,7 +37,8 @@ import {
 import { computeToastExpiryMs } from '../utils/toast';
 import { describeEngineError } from '../utils/engineErrors';
 import { desktopShell } from '../desktop/shell';
-import { downloadIcs } from '../utils/icsExport';
+import { downloadFile, downloadIcs } from '../utils/icsExport';
+import { describeBackup } from '../utils/backupText';
 import { runIcsImport, type IcsFileLike, type ImportReport } from '../utils/icsImport';
 import { stampOriginTz } from '../utils/recurrenceTz';
 import {
@@ -148,10 +151,27 @@ export interface TravelController {
   refresh: (planKey: string) => Promise<void>;
 }
 
+/** Backing up and restoring the whole calendar (docs/DESKTOP.md, Backup). */
+export interface BackupController {
+  /** A download on the web; a copy in `backups/` and the chosen folder on the Mac. */
+  backUpNow: () => Promise<boolean>;
+  /** Reads a file and says what is in it, or null after telling the user why it cannot be used. */
+  inspect: (
+    read: () => Promise<string>,
+  ) => Promise<{ text: string; summary: BackupSummary } | null>;
+  /** Replaces the calendar. Everything shown is refreshed; false (with the reason shown) if nothing changed. */
+  restore: (text: string) => Promise<boolean>;
+  /** What the last restore replaced, to bring back. */
+  replaced: () => Promise<ReplacedBackup | null>;
+  /** Shows why something around backups failed. */
+  report: (err: unknown, title: string) => void;
+}
+
 export type { TravelMode };
 
 export interface UseTokizoraEngineResult {
   travel: TravelController;
+  backup: BackupController;
   bridge: CoreBridge | null;
   runtime: 'wasm' | 'tauri';
   loading: boolean;
@@ -393,9 +413,9 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
         transport = tauriTransport;
         createdTransport = tauriTransport;
 
-        // First-launch desktop seed (DESKTOP.md §5.3): if SQLite is empty, seed demo data.
-        const existingItems = await tauriTransport.listItems();
-        if (existingItems.length === 0) {
+        // First-launch desktop seed (DESKTOP.md §5.3): only for a database nothing was ever saved
+        // to, so an emptied or restored calendar is never filled with the demo again.
+        if (await desktopShell.isNewDatabase()) {
           await tauriTransport.resetDemoData(createDemoSeed());
         }
 
@@ -1313,6 +1333,99 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [pushToastFromMutation, showError],
   );
 
+  const showBackupError = useCallback((err: unknown, title: string) => {
+    const failure = describeEngineError(err);
+    setActiveToast({
+      id: createItemId('toast'),
+      undoLabel: failure.kind === 'invalidBackup' ? failure.title : title,
+      detail: failure.detail,
+      tone: 'error',
+      affectedCount: 0,
+      deadlineMs: null,
+      createdAtMs: Date.now(),
+    });
+  }, []);
+
+  const showInfo = useCallback((undoLabel: string, detail: string) => {
+    setActiveToast({
+      id: createItemId('toast'),
+      undoLabel,
+      detail,
+      tone: 'info',
+      affectedCount: 0,
+      deadlineMs: null,
+      createdAtMs: Date.now(),
+    });
+  }, []);
+
+  const backup = useMemo<BackupController>(
+    () => ({
+      backUpNow: async () => {
+        const transport = transportRef.current;
+        if (!transport) {
+          return false;
+        }
+        try {
+          if (isTauriRuntime()) {
+            const status = await desktopShell.backupNow();
+            showInfo(
+              'Backup saved',
+              status.folder && !status.lastError
+                ? 'A copy is kept on this Mac and in your backup folder.'
+                : 'A copy is kept on this Mac.',
+            );
+          } else {
+            const file = await transport.exportBackup(preferences.viewTz, Date.now());
+            showInfo('Backup saved', `${downloadFile(file, 'application/json')} is in your downloads.`);
+          }
+          return true;
+        } catch (err) {
+          showBackupError(err, "Couldn't back up");
+          return false;
+        }
+      },
+      inspect: async (read) => {
+        const transport = transportRef.current;
+        if (!transport) {
+          return null;
+        }
+        try {
+          const text = await read();
+          return { text, summary: await transport.inspectBackup(text, preferences.viewTz) };
+        } catch (err) {
+          showBackupError(err, "Couldn't open that backup");
+          return null;
+        }
+      },
+      restore: async (text) => {
+        const transport = transportRef.current;
+        if (!transport) {
+          return false;
+        }
+        try {
+          const { summary } = await transport.restoreBackup(text, preferences.viewTz, Date.now());
+          travelHistoryReplanRef.current = true;
+          setImportReport(null);
+          setRevision((r) => r + 1);
+          showInfo('Calendar restored', describeBackup(summary, preferences.viewTz));
+          return true;
+        } catch (err) {
+          showBackupError(err, 'Nothing was restored');
+          return false;
+        }
+      },
+      replaced: async () => {
+        try {
+          return (await transportRef.current?.replacedBackup()) ?? null;
+        } catch {
+          return null;
+        }
+      },
+      report: showBackupError,
+    }),
+    [preferences.viewTz, showBackupError, showInfo],
+  );
+
   const setEnginePreferences = useCallback(
     async (
       patch: Partial<EnginePreferences>,
@@ -1470,6 +1583,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
 
   return {
     travel,
+    backup,
     bridge: bridgeRef.current,
     runtime,
     loading,

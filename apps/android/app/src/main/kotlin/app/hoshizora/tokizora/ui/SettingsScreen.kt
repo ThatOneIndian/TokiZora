@@ -132,6 +132,7 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
             ValueRow("Calendars and files", "") { open(Page.Calendars) }
             Note("Make calendars, show the ones on your phone, and import or export .ics files.")
         }
+        BackupCard(store)
         if (AgendaWidget.canPin(context)) {
             Card {
                 ValueRow("Agenda widget", "Add") { AgendaWidget.pin(context, AgendaWidget::class.java) }

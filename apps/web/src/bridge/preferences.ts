@@ -16,11 +16,18 @@ export interface StorageAdapter {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+  /**
+   * False when the last write of `key` only reached memory because the browser refused it (quota,
+   * private mode). Absent means every write is as lasting as the adapter itself.
+   */
+  persisted?(key: string): boolean;
 }
 
 
 export const SNAPSHOT_STORAGE_KEY = 'tokizora.v1.snapshot';
 export const PREFERENCES_STORAGE_KEY = 'tokizora.v1.preferences';
+/** What the last restore replaced, as backup text (see `restoreBackup`). */
+export const BEFORE_RESTORE_STORAGE_KEY = 'tokizora.v1.beforeRestore';
 /** Prefix for verbatim backups of a saved snapshot that could not be loaded. */
 export const SNAPSHOT_BACKUP_KEY_PREFIX = 'tokizora.v1.snapshot.backup.';
 
@@ -45,6 +52,11 @@ export function tryWriteStorage(storage: StorageAdapter, key: string, value: str
   } catch {
     return false;
   }
+}
+
+/** A write that is known to be lasting: unlike `tryWriteStorage`, a fallback to memory says no. */
+export function writeDurably(storage: StorageAdapter, key: string, value: string): boolean {
+  return tryWriteStorage(storage, key, value) && (storage.persisted?.(key) ?? true);
 }
 
 export const MAX_SECONDARY_TIMEZONES = 3;
@@ -126,6 +138,9 @@ export function createSafeBrowserStorage(): StorageAdapter {
       }
       dirtyFallbackKeys.add(key);
       fallback.setItem(key, value);
+    },
+    persisted(key: string): boolean {
+      return !dirtyFallbackKeys.has(key) && !deletedKeys.has(key);
     },
     removeItem(key: string): void {
       dirtyFallbackKeys.delete(key);

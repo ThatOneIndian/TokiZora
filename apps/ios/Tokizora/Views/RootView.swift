@@ -8,6 +8,7 @@ struct RootView: View {
     @Environment(CalendarStore.self) private var store
     @Environment(Alerts.self) private var alerts
     @Environment(DeviceCalendars.self) private var device
+    @Environment(Backups.self) private var backups
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab = Tab.day
@@ -90,7 +91,12 @@ struct RootView: View {
             Button("Cancel", role: .cancel) {}
         } message: { Text("Everything in “\($0.lastPathComponent)” is copied into Tokizora. You can undo it.") }
         .preferredColorScheme(store.settings.appearance == .system ? nil : theme.isDark ? .dark : .light)
-        .onChange(of: scenePhase) { if scenePhase == .active { refresh() } }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { refresh() }
+            if scenePhase != .inactive { Task { await backups.check(store) } }
+        }
+        .task { await backups.check(store) }
+        .onChange(of: store.lastImport) { Task { await backups.afterImport(items: store.lastImport.items, store) } }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refresh() }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in store.refreshToday() }
         .task(id: alertTrigger) { await alerts.sync(store) }

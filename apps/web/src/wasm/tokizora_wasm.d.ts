@@ -13,6 +13,7 @@ export type CoreErrorKind =
 | 'parseError'
 | 'serializationError'
 | 'invalidIcs'
+| 'invalidBackup'
 | 'layerReadOnly'
 | 'seriesDaysFixed'
 | 'layerNotFound'
@@ -448,6 +449,29 @@ export interface EngineMutationResult {
     pendingSyncCount: number;
 }
 
+export interface BackupSummary {
+    /** When it was made; null for a bare snapshot. */
+    createdMs: number | null;
+    eventCount: number;
+    taskCount: number;
+    calendarCount: number;
+    /** First and last day with something on it, in the view zone. */
+    firstDate: string | null;
+    lastDate: string | null;
+}
+
+export interface Backup {
+    fileName: string;
+    text: string;
+    summary: BackupSummary;
+}
+
+export interface RestoredBackup {
+    summary: BackupSummary;
+    /** What was there before, to keep as a file; null when there was nothing. */
+    replaced: Backup | null;
+}
+
 export interface EngineSnapshot {
     version?: number;
     items: CalendarItem[];
@@ -491,6 +515,9 @@ export type EngineRequest =
 | { method: 'flushDueSync' }
 | { method: 'pendingSyncOperations' }
 | { method: 'exportSnapshot' }
+| { method: 'exportBackup'; viewTz: string }
+| { method: 'inspectBackup'; text: string; viewTz: string }
+| { method: 'restoreBackup'; text: string; viewTz: string }
 | { method: 'getTravelState' }
 | { method: 'planTravelRequests'; startDate: string; endDate: string; viewTz: string; forceItemId?: string }
 | { method: 'applyTravelEstimates'; estimates: TravelEstimate[]; recordHistory?: boolean };

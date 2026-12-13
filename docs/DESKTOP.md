@@ -316,6 +316,19 @@ Code: `src-tauri/src/shell.rs` (menu, tray, panel, shortcut, window behaviour), 
 
 Capabilities (`capabilities/default.json`): `core:default` for `main` and `panel`. Notifications and the shortcut are driven from Rust, so neither plugin is exposed to the page. No `fs`, `shell`, or `http` plugin.
 
+## 7a. Backup and restore (item 1.1)
+
+**What exists.** Settings has a **Backup** section (`BackupSection.tsx`); the Rust side is `src/backup.rs`.
+- **Daily copy.** A background loop checks 5 s after start and then every minute. A copy is needed when no file in `backups/` (next to `tokizora.db`) carries today's date in the view zone. It is skipped for an empty calendar, so empty copies never push good ones out. File work runs off the window thread; the engine lock is held only while the text is made. Names are exactly `Tokizora YYYY-MM-DD HHMM.json` (digits checked); only regular files with that name are ever listed, read or pruned. The newest 14 are kept. Files are written to a temp name, synced, then renamed.
+- **Chosen folder** (iCloud Drive works). Stored as a path in `meta` key `backup` with the last copy time and last error. It gets the same copy and the same pruning. Choosing a folder makes a copy there at once. If the folder vanished or cannot be written, the copy in `backups/` is still made and the failure is shown in coral in Settings. The same applies to a failure of `backups/` itself. After any failure, copies are retried about hourly, and at once by **Back up now**. One mutex serialises tick, Back up now, choose and stop.
+- **Back up now** writes to `backups/` and the chosen folder (refused with a plain message for an empty calendar).
+- **Restore.** The page passes backup text (a file, a daily copy read by name, or what the last restore replaced). Under the engine write lock the host restores on a clone, writes what is replaced to `before-restore.json` in the data folder (never matches the copy pattern), then replaces the SQLite contents and empties `sync_outbox` in one transaction, then swaps the engine. Any error leaves engine, database and the earlier `before-restore.json` as they were. Undo history is cleared; the debounce is rearmed with no deadline. **Bring back** restores `before-restore.json` through the same question.
+- **Seeding.** The page seeds the demo only when `tokizora_is_new_database` is true (no `meta.seeded`, no items, no layers), so an emptied or restored calendar is never refilled. `replace_all_items` and restore both write `seeded`.
+- Commands: `tokizora_backup_status | _now | _choose_folder | _stop_folder | _list | _read`, `tokizora_restore_backup`, `tokizora_replaced_backup`, `tokizora_is_new_database`. The page never sends a path. Error kind `invalidBackup` carries a message for the user.
+- The backup reminder note of the web app never shows here.
+
+**Not verified.** The folder picker (`NSOpenPanel` through `objc2-app-kit`, completion handler on the main thread) compiles but was never opened or clicked through, and the iCloud Drive folder was never tried. The page is tested against a stubbed host (`e2e/desktopHost.ts`), the host against real files and SQLite (`tests/backup_desktop.rs`).
+
 ## 8. Packaging, Signing, Notarization
 
 Verify flag names against the Tauri v2 docs of the pinned version when implementing. All credentials are CI secrets or the developer's keychain; never commit them.

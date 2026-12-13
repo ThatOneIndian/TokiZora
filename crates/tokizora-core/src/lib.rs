@@ -4,6 +4,7 @@
 
 pub mod alerts;
 pub mod api;
+pub mod backup;
 pub mod commands;
 pub mod engine;
 pub mod find_time;
@@ -21,6 +22,7 @@ pub mod trip;
 
 pub use alerts::Alert;
 pub use api::EngineRequest;
+pub use backup::{Backup, BackupSummary, Restored};
 pub use commands::*;
 pub use engine::*;
 pub use ics::{parse_ics, windows_zone_to_iana, IcsImportSummary, ImportIcsOptions, ImportWarning, ParsedIcs};

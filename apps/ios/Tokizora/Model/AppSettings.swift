@@ -30,7 +30,8 @@ final class AppSettings {
     var hiddenDeviceCalendars: Set<String> { didSet { defaults.set(hiddenDeviceCalendars.sorted(), forKey: "hiddenDeviceCalendars") } }
     private(set) var deviceZone = TimeZone.current
 
-    private let defaults: UserDefaults
+    /// Also holds what else is kept per install (backups), so UI tests start clean.
+    let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults

@@ -1,5 +1,8 @@
 import init, { initSync, WasmEngine } from '../wasm/tokizora_wasm';
 import type {
+  Backup,
+  BackupSummary,
+  RestoredBackup,
   CalendarItem,
   Command,
   EngineMutationResult,
@@ -28,9 +31,10 @@ import type {
   TravelState,
 } from '../wasm/tokizora_wasm';
 import { createDemoSeed } from '../data/seed';
-import type { SyncCoreBridgeTransport } from './CoreBridgeTransport';
+import type { ReplacedBackup, SyncCoreBridgeTransport } from './CoreBridgeTransport';
 import {
   applyPreferencesPatch,
+  BEFORE_RESTORE_STORAGE_KEY,
   createSafeBrowserStorage,
   isValidTimeZone,
   PREFERENCES_STORAGE_KEY,
@@ -43,6 +47,7 @@ import {
   tryWriteStorage,
   type StorageAdapter,
   type UserPreferences,
+  writeDurably,
 } from './preferences';
 
 export interface InitWasmOptions {
@@ -85,6 +90,11 @@ export async function initWasm(options?: InitWasmOptions): Promise<void> {
   }
 
   await wasmInitPromise;
+}
+
+/** A failure with words for the user, shaped like the engine's own rejections. */
+function restoreFailure(message: string): Error & { kind: string } {
+  return Object.assign(new Error(message), { kind: 'invalidArgument' });
 }
 
 function isEngineSupportedTimeZone(engine: WasmEngine, tz: string): boolean {
@@ -325,6 +335,77 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
 
   adjustTime(timeMode: TimeMode, viewTz: string, by: TimeAdjustment): TimeMode {
     return this.request({ method: 'adjustTime', timeMode, viewTz, ...by });
+  }
+
+  exportBackup(viewTz: string, nowMs?: number): Backup {
+    return this.request({ method: 'exportBackup', viewTz }, nowMs);
+  }
+
+  inspectBackup(text: string, viewTz: string): BackupSummary {
+    return this.request({ method: 'inspectBackup', text, viewTz });
+  }
+
+  /**
+   * Restores on a second engine first. What is replaced is written to its own key and the new
+   * calendar is saved only after that; the live engine, its undo history and both keys stay as they
+   * were unless every step worked. A write the browser refused (`persisted`) counts as failed.
+   */
+  restoreBackup(text: string, viewTz: string, nowMs?: number): RestoredBackup {
+    if (this.recovery && !this.recovery.persistenceEnabled) {
+      throw restoreFailure('Changes can’t be saved in this browser right now, so nothing was restored.');
+    }
+    const next = WasmEngine.fromSnapshot(this.engine.exportSnapshotJson());
+    let restored: RestoredBackup;
+    try {
+      restored = JSON.parse(
+        next.dispatchJson(JSON.stringify({ method: 'restoreBackup', text, viewTz }), nowMs ?? null),
+      ) as RestoredBackup;
+    } catch (error) {
+      next.free();
+      throw error;
+    }
+    const keys = [SNAPSHOT_STORAGE_KEY, BEFORE_RESTORE_STORAGE_KEY];
+    const earlier = keys.map((key) => safeReadStorage(this.storage, key));
+    const saved =
+      (restored.replaced === null ||
+        writeDurably(this.storage, BEFORE_RESTORE_STORAGE_KEY, restored.replaced.text)) &&
+      writeDurably(this.storage, SNAPSHOT_STORAGE_KEY, next.exportSnapshotJson());
+    if (!saved) {
+      keys.forEach((key, i) => {
+        try {
+          const value = earlier[i];
+          if (value === null) {
+            this.storage.removeItem(key);
+          } else {
+            this.storage.setItem(key, value);
+          }
+        } catch {
+          // Nothing more to do: the engine was never swapped.
+        }
+      });
+      next.free();
+      throw restoreFailure('Couldn’t save the restored calendar, so nothing was changed. Free some space in this browser and try again.');
+    }
+    const old = this.engine;
+    this.engine = next;
+    try {
+      old.free();
+    } catch {
+      // Ignore double-free if underlying instance was already released.
+    }
+    return restored;
+  }
+
+  replacedBackup(): ReplacedBackup | null {
+    const text = safeReadStorage(this.storage, BEFORE_RESTORE_STORAGE_KEY);
+    if (text === null) {
+      return null;
+    }
+    try {
+      return { text, createdMs: this.inspectBackup(text, 'UTC').createdMs };
+    } catch {
+      return null;
+    }
   }
 
   applyCommand(command: Command, nowMs?: number): EngineMutationResult {

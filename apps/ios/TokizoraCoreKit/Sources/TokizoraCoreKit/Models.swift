@@ -355,6 +355,35 @@ public struct IcsExport: Codable, Equatable, Sendable {
     public var count: Int
 }
 
+/// What is in a backup, to show before it replaces anything. Counts have a repeating item once.
+public struct BackupSummary: Codable, Equatable, Sendable {
+    public var createdMs: Int64?
+    public var eventCount: Int
+    public var taskCount: Int
+    public var calendarCount: Int
+    /// First and last day with something on it, `YYYY-MM-DD` in the view zone.
+    public var firstDate: String?
+    public var lastDate: String?
+
+    public init(createdMs: Int64? = nil, eventCount: Int = 0, taskCount: Int = 0, calendarCount: Int = 0, firstDate: String? = nil, lastDate: String? = nil) {
+        (self.createdMs, self.eventCount, self.taskCount, self.calendarCount) = (createdMs, eventCount, taskCount, calendarCount)
+        (self.firstDate, self.lastDate) = (firstDate, lastDate)
+    }
+}
+
+/// Everything in one file, ready to be written: `Tokizora 2026-12-13 1830.json`.
+public struct Backup: Codable, Equatable, Sendable {
+    public var fileName: String
+    public var text: String
+    public var summary: BackupSummary
+}
+
+/// After a restore: what came in and, as a backup of its own, what it replaced (nil when nothing was there).
+public struct Restored: Codable, Equatable, Sendable {
+    public var summary: BackupSummary
+    public var replaced: Backup?
+}
+
 public struct IcsImport: Codable, Equatable, Sendable {
     public var imported: Int
     public var updated: Int

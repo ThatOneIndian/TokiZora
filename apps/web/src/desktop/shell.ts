@@ -49,6 +49,22 @@ export interface DesktopSettings {
   quickAddShortcut: boolean;
 }
 
+/** The Mac's backup copies (see `backup.rs`). */
+export interface BackupStatus {
+  /** The folder the user chose for a second copy, as a full path. */
+  folder: string | null;
+  lastCopyMs: number | null;
+  /** Why the chosen folder could not be written, in words for the user. */
+  lastError: string | null;
+}
+
+/** A daily copy in `backups/`; date and minute are as in its name (the view zone when it was made). */
+export interface BackupCopy {
+  name: string;
+  date: string;
+  minute: number;
+}
+
 /** Which surface this page renders: the floating panel is its own desktop window. */
 export function isPanelWindow(): boolean {
   if (!isTauriRuntime()) {
@@ -76,6 +92,17 @@ export const desktopShell = {
   setOpenAtLogin: (on: boolean) => call<boolean | null>('tokizora_set_open_at_login', { on }),
   /** Writes the file to the Downloads folder; resolves with the name it got. */
   saveIcs: ({ fileName, text }: IcsExport) => call<string>('tokizora_save_ics', { fileName, text }),
+  backupStatus: () => call<BackupStatus>('tokizora_backup_status'),
+  /** A copy in `backups/` and in the chosen folder. */
+  backupNow: () => call<BackupStatus>('tokizora_backup_now'),
+  /** Opens the system's folder window; null when cancelled. Makes a copy there at once. */
+  chooseBackupFolder: () => call<BackupStatus | null>('tokizora_backup_choose_folder'),
+  stopBackupFolder: () => call<BackupStatus>('tokizora_backup_stop_folder'),
+  listBackups: () => call<BackupCopy[]>('tokizora_backup_list'),
+  /** One daily copy by name; the host never takes a path from the page. */
+  readBackup: (name: string) => call<string>('tokizora_backup_read', { name }),
+  /** True for a database nothing was ever saved to: the only time the demo calendar is seeded. */
+  isNewDatabase: () => call<boolean>('tokizora_is_new_database'),
   takeOpenedFiles: () => call<OpenedFile[]>('tokizora_take_opened_files'),
   notifyEngineChanged: () => emitTo('main', ENGINE_CHANGED_EVENT),
 };

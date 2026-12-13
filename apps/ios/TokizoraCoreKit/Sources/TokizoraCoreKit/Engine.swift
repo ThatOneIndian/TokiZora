@@ -78,6 +78,20 @@ public final class Engine {
         try call(Request(method: "exportIcs", viewTz: tz, options: .export(calendarId: calendarId, itemId: itemId)))
     }
 
+    /// Everything stored as one file. The caller writes it somewhere.
+    public func exportBackup(tz: String) throws -> Backup { try call(Request(method: "exportBackup", viewTz: tz)) }
+
+    /// Says what is in a backup without changing anything.
+    public func inspectBackup(_ text: String, tz: String) throws -> BackupSummary {
+        try call(Request(method: "inspectBackup", viewTz: tz, text: text))
+    }
+
+    /// Replaces everything with a backup and clears undo; on an error nothing changes. The caller
+    /// keeps `replaced` as a file before saving.
+    public func restoreBackup(_ text: String, tz: String) throws -> Restored {
+        try call(Request(method: "restoreBackup", viewTz: tz, text: text))
+    }
+
     public func travel() throws -> TravelState { try call(Request(method: "getTravelState")) }
 
     /// Fills in travel times from built-in demo estimates. Not an undo step.

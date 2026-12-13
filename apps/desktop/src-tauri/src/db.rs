@@ -483,6 +483,22 @@ pub fn replace_all_items(
     now_ms: i64,
 ) -> Result<(), IpcError> {
     let tx = conn.transaction()?;
+    replace_all_tx(&tx, engine, now_ms)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Replaces everything stored with a restored backup in one transaction. The outbox is emptied, not
+/// just cancelled: nothing of the old calendar may reach a provider after the restore.
+pub fn restore_all(conn: &mut Connection, engine: &TokizoraEngine, now_ms: i64) -> Result<(), IpcError> {
+    let tx = conn.transaction()?;
+    replace_all_tx(&tx, engine, now_ms)?;
+    tx.execute("DELETE FROM sync_outbox", [])?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn replace_all_tx(tx: &Transaction<'_>, engine: &TokizoraEngine, now_ms: i64) -> Result<(), IpcError> {
     tx.execute("DELETE FROM calendar_items", [])?;
     tx.execute(
         "UPDATE sync_outbox SET cancelled_at_ms = ?1
@@ -491,7 +507,7 @@ pub fn replace_all_items(
     )?;
 
     for (pos, item) in engine.list_items().iter().enumerate() {
-        upsert_item_row(&tx, item, pos as i64, now_ms)?;
+        upsert_item_row(tx, item, pos as i64, now_ms)?;
     }
 
     tx.execute(
@@ -500,10 +516,23 @@ pub fn replace_all_items(
         [],
     )?;
 
-    persist_layers_and_prefs(&tx, engine)?;
-    reconcile_outbox(&tx, &engine.pending_sync_operations(), now_ms)?;
-    tx.commit()?;
+    persist_layers_and_prefs(tx, engine)?;
+    reconcile_outbox(tx, &engine.pending_sync_operations(), now_ms)?;
     Ok(())
+}
+
+/// True for a database nothing was ever saved to: the page seeds the demo only then, so an emptied
+/// or restored calendar is never filled again. Databases from before `seeded` existed count as used
+/// as soon as they hold anything.
+pub fn is_new_database(conn: &Connection) -> Result<bool, IpcError> {
+    let used: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM meta WHERE key = 'seeded')
+             OR EXISTS (SELECT 1 FROM calendar_items)
+             OR EXISTS (SELECT 1 FROM layers)",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(!used)
 }
 
 /// Persists `Clean` sync states after `flush_due_sync` and marks flushed outbox rows processed.

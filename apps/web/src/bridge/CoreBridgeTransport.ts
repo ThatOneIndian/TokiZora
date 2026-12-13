@@ -1,4 +1,7 @@
 import type {
+  Backup,
+  BackupSummary,
+  RestoredBackup,
   CalendarItem,
   Command,
   EngineMutationResult,
@@ -26,6 +29,12 @@ import type {
   TravelState,
 } from '../wasm/tokizora_wasm';
 import type { UserPreferences } from './preferences';
+
+/** What the last restore replaced: a backup file's text and when it was made (null when unknown). */
+export interface ReplacedBackup {
+  text: string;
+  createdMs: number | null;
+}
 
 /** How a transport hands back results: sync (WASM), async (Tauri IPC), or either. */
 export type TransportResult<Mode extends 'sync' | 'async' | 'maybe', T> =
@@ -95,6 +104,21 @@ export interface CoreBridgeTransportShape<
     viewTz: string,
     nowMs?: number,
   ): TransportResult<Mode, SearchHit[]>;
+  /** Everything as one file (named like `Tokizora 2026-12-13 1830.json`). Changes nothing. */
+  exportBackup(viewTz: string, nowMs?: number): TransportResult<Mode, Backup>;
+  /** What a backup holds, to ask before restoring it. Rejects with `invalidBackup` for a bad file. */
+  inspectBackup(text: string, viewTz: string): TransportResult<Mode, BackupSummary>;
+  /**
+   * Replaces the whole calendar and clears undo. What it replaces is kept durably FIRST (see
+   * `replacedBackup`); when that or the save fails, it rejects and nothing has changed.
+   */
+  restoreBackup(
+    text: string,
+    viewTz: string,
+    nowMs?: number,
+  ): TransportResult<Mode, RestoredBackup>;
+  /** What the last restore replaced, for Bring back; null when nothing was kept. */
+  replacedBackup(): TransportResult<Mode, ReplacedBackup | null>;
   /** The time an item gets when dragged; pass it on in a command to store it. */
   adjustTime(
     timeMode: TimeMode,
@@ -202,6 +226,10 @@ export const CORE_BRIDGE_TRANSPORT_METHODS = [
   'duplicateItem',
   'searchItems',
   'adjustTime',
+  'exportBackup',
+  'inspectBackup',
+  'restoreBackup',
+  'replacedBackup',
   'applyCommand',
   'bulkShiftRemaining',
   'importIcs',

@@ -27,7 +27,7 @@ Everything below is what competitors have and Tokizora lacks, filtered for a cal
 
 ## 1. Before a public release
 
-### 1.1 Automatic backup and restore — M
+### 1.1 Automatic backup and restore — M — **done 2026-12-13**
 
 **Why.** Nothing syncs yet, and Android deliberately leaves the calendar out of cloud backup (`res/xml/backup.xml`). A lost or reset phone loses everything unless the user remembered to export. Silent sync failures and data loss are the most common one-star complaints in the apps reviewed.
 

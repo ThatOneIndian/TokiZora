@@ -1,10 +1,11 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { EnginePreferences, RecurrenceTzMode } from '../bridge';
-import type { TravelController } from '../hooks/useTokizoraEngine';
+import type { BackupController, TravelController } from '../hooks/useTokizoraEngine';
 import { DEMO_PROVIDER_LINE, TRAVEL_MODES } from '../travel';
 import { TravelAddressField } from './TravelAddressField';
 import { DesktopSettingsSection } from '../desktop/DesktopSettingsSection';
+import { BackupSection } from './BackupSection';
 import { useTheme } from '../theme/ThemeContext';
 import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
 
@@ -16,6 +17,8 @@ export interface SettingsSheetProps {
   isDark: boolean;
   /** Personal auto-travel settings; omitted in tests that do not exercise travel. */
   travel?: Pick<TravelController, 'settings' | 'setSettings'>;
+  /** Backup and restore; omitted in tests that do not exercise them. */
+  backup?: BackupController;
   onSetEnginePreferences: (patch: Partial<EnginePreferences>) => void;
   onToggleTheme: () => void;
   onClose: () => void;
@@ -41,6 +44,7 @@ export function SettingsSheet({
   viewTz,
   isDark,
   travel,
+  backup,
   onSetEnginePreferences,
   onToggleTheme,
   onClose,
@@ -235,6 +239,8 @@ export function SettingsSheet({
       ) : null}
 
       <DesktopSettingsSection visible={visible} />
+
+      {backup ? <BackupSection backup={backup} viewTz={viewTz} visible={visible} /> : null}
 
       <View style={styles.section}>
         <SectionLabel>Appearance</SectionLabel>

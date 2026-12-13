@@ -1,4 +1,7 @@
 import type {
+  Backup,
+  BackupSummary,
+  RestoredBackup,
   Buffers,
   CalendarItem,
   ChecklistItem,
@@ -54,7 +57,7 @@ import type {
   TravelState,
 } from '../wasm/tokizora_wasm';
 import type { ThemeMode } from '../theme/tokens';
-import type { SyncCoreBridgeTransport } from './CoreBridgeTransport';
+import type { ReplacedBackup, SyncCoreBridgeTransport } from './CoreBridgeTransport';
 import {
   DEFAULT_PREFERENCES,
   MAX_SECONDARY_TIMEZONES,
@@ -73,6 +76,10 @@ import {
 } from './WasmCoreTransport';
 
 export type {
+  Backup,
+  BackupSummary,
+  RestoredBackup,
+  ReplacedBackup,
   Buffers,
   CalendarItem,
   ChecklistItem,
@@ -308,6 +315,23 @@ export class CoreBridge {
 
   adjustTime(timeMode: TimeMode, viewTz: string, by: TimeAdjustment): TimeMode {
     return this.active().adjustTime(timeMode, viewTz, by);
+  }
+
+  exportBackup(viewTz: string, nowMs?: number): Backup {
+    return this.active().exportBackup(viewTz, nowMs);
+  }
+
+  inspectBackup(text: string, viewTz: string): BackupSummary {
+    return this.active().inspectBackup(text, viewTz);
+  }
+
+  /** Replaces the whole calendar; see the transport docs for what is kept and what fails. */
+  restoreBackup(text: string, viewTz: string, nowMs?: number): RestoredBackup {
+    return this.active().restoreBackup(text, viewTz, nowMs);
+  }
+
+  replacedBackup(): ReplacedBackup | null {
+    return this.active().replacedBackup();
   }
 
   applyCommand(command: Command, nowMs?: number): EngineMutationResult {

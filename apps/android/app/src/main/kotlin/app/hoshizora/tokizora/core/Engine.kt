@@ -103,6 +103,15 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         }
     }
 
+    /** The whole calendar as one file. `nowMs` names it and is its `createdMs`. */
+    fun exportBackup(zone: ZoneId, nowMs: Long = System.currentTimeMillis()): Backup = call("exportBackup", nowMs) { put("viewTz", zone.id) }
+
+    /** Says what is in a backup file. Changes nothing. */
+    fun inspectBackup(text: String, zone: ZoneId): BackupSummary = call("inspectBackup") {
+        put("text", text)
+        put("viewTz", zone.id)
+    }
+
     fun layers(): List<Layer> = call("listLayers")
 
     /** The colour of each calendar that has one. */
@@ -118,6 +127,15 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
     fun update(item: CalendarItem): MutationResult = apply(updating(item))
 
     fun importIcs(text: String): IcsImport = call("importIcs") { put("text", text) }
+
+    /**
+     * Replaces everything with a backup; undo is cleared. What was there comes back as
+     * `replaced`, to be kept by the caller. On an error nothing changes.
+     */
+    fun restoreBackup(text: String, zone: ZoneId, nowMs: Long = System.currentTimeMillis()): Restored = call("restoreBackup", nowMs) {
+        put("text", text)
+        put("viewTz", zone.id)
+    }
 
     fun subscribe(layerId: String, subscription: LayerSubscription): MutationResult = apply(command("setLayerSubscription") {
         put("layerId", layerId)
@@ -232,12 +250,15 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         return call("applyCommand") { put("command", all.singleOrNull() ?: command("batch") { put("commands", JsonArray(all)) }) }
     }
 
-    private fun raw(method: String, fields: JsonObjectBuilder.() -> Unit = {}): String = mapped {
-        ffi.dispatchJson(buildJsonObject { put("method", method); fields() }.toString(), null)
+    private fun raw(method: String, nowMs: Long? = null, fields: JsonObjectBuilder.() -> Unit = {}): String = mapped {
+        ffi.dispatchJson(buildJsonObject { put("method", method); fields() }.toString(), nowMs)
     }
 
     private inline fun <reified T> call(method: String, noinline fields: JsonObjectBuilder.() -> Unit = {}): T =
-        json.decodeFromString(raw(method, fields))
+        json.decodeFromString(raw(method, null, fields))
+
+    private inline fun <reified T> call(method: String, nowMs: Long, noinline fields: JsonObjectBuilder.() -> Unit): T =
+        json.decodeFromString(raw(method, nowMs, fields))
 
     companion object {
         private val json = Json {

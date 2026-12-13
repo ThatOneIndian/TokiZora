@@ -1,6 +1,7 @@
 //! Tokizora Desktop (`時空`) — Tauri v2 host linking `tokizora-core` in-process.
 
 pub mod alerts;
+pub mod backup;
 pub mod clock;
 pub mod commands;
 pub mod db;
@@ -46,6 +47,7 @@ pub fn run() {
                 }
             }
             alerts::spawn(handle.clone());
+            backup::spawn(handle.clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -82,6 +84,15 @@ pub fn run() {
             commands::tokizora_save_ics,
             commands::tokizora_get_desktop_settings,
             commands::tokizora_update_desktop_settings,
+            commands::tokizora_backup_status,
+            commands::tokizora_backup_now,
+            commands::tokizora_backup_choose_folder,
+            commands::tokizora_backup_stop_folder,
+            commands::tokizora_backup_list,
+            commands::tokizora_backup_read,
+            commands::tokizora_restore_backup,
+            commands::tokizora_replaced_backup,
+            commands::tokizora_is_new_database,
             commands::tokizora_get_open_at_login,
             commands::tokizora_set_open_at_login,
             shell::tokizora_panel_mode,

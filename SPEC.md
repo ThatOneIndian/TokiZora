@@ -186,6 +186,10 @@ All public types derive `Debug, Clone, PartialEq, Serialize, Deserialize` with `
 6. **"Running Late" Bulk Shift + Undo Toast:** Quick toolbar action (`+15m` / `+30m` / `+60m` remaining today) that triggers Rust `bulk_shift_remaining`, popping a glass Undo toast (`Cmd/Ctrl+Z`) with an animated **5-second sync grace countdown bar**.
 7. **Local Persistence:** Persist serialized engine state (`items` + preferences) to `localStorage` so edits survive page reload, plus a "Reset Demo Data" button.
 
+### Later Features
+Rules shared by the apps; names in `code` are the core's.
+- **Backup and restore (all apps).** One JSON file (`Tokizora 2026-12-13 1830.json`) with everything stored except app settings and sync state (`backup.rs`, requests `exportBackup`, `inspectBackup`, `restoreBackup`). A restore asks first, replaces the whole calendar, clears undo, and keeps what it replaced so it can be brought back. Damaged or newer files change nothing and say so. Phones copy weekly into a folder the user picks and keep 8; the Mac copies daily next to its database and keeps 14; the web reminds about once a month.
+
 ---
 
 ## 5. Platform Documents (`docs/`)

@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.hoshizora.tokizora.core.Backup
+import app.hoshizora.tokizora.core.BackupSummary
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.DeviceContent
 import app.hoshizora.tokizora.core.Engine
@@ -30,7 +32,17 @@ import java.time.Instant
 import java.time.LocalDate
 
 /** App state: the engine, what is on screen, and saving. All engine calls from screens go through here. */
-class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, private val onSaved: () -> Unit = {}) {
+class CalendarStore(
+    val settings: AppSettings,
+    private val file: SnapshotFile,
+    /** What the Backup card shows. The default is its own, so a test never touches the app’s. */
+    val backup: BackupState = BackupState(MemoryStorage()),
+    /** What a restore replaced, kept until the next restore. */
+    private val kept: SnapshotFile = file.beside("tokizora.before-restore.json"),
+    /** An import this big is worth a copy at once. */
+    private val onBigImport: () -> Unit = {},
+    private val onSaved: () -> Unit = {},
+) {
     enum class ToastAction { Undo, Redo }
 
     /** A plain class: showing the same text twice is two toasts. */
@@ -76,8 +88,18 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
 
     private var engine = Engine()
 
+    /** A backup file that was read, waiting for a yes before it replaces anything. Never saved: it may be large. */
+    class Offer(val text: String, val summary: BackupSummary)
+    var offer by mutableStateOf<Offer?>(null)
+        private set
+
+    /** What the last restore replaced, null when nothing is kept. */
+    var keptSummary by mutableStateOf<BackupSummary?>(null)
+        private set
+
     init {
         load()
+        keptSummary = readKept()
     }
 
     fun load() {
@@ -275,11 +297,121 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
         var result: IcsImport? = null
         val isDone = change { engine -> engine.importIcs(text).also { result = it }.mutation }
         val import = result?.takeIf { isDone } ?: return false
+        if (import.imported + import.updated >= BIG_IMPORT) onBigImport()
         val isNew = import.imported + import.updated > 0
         val verb = if (import.imported > 0) "Added" else if (isNew) "Updated" else "Nothing new in"
         val failed = if (import.failed > 0) " ${import.failed} ${if (import.failed == 1) "item" else "items"} couldn’t be read." else ""
         toast = Toast("$verb “${import.layerName}”.$failed", if (isNew) ToastAction.Undo else null)
         return true
+    }
+
+    // Backups
+
+    /** The whole calendar as a file, or null (and a toast) when there is nothing in it. */
+    fun prepareBackup(): Backup? {
+        if (!isReady) {
+            load()
+            return null
+        }
+        val made = query { engine.exportBackup(settings.viewZone) }
+        if (made == null) fail("That couldn’t be backed up.")
+        else if (made.summary.isEmpty) toast = Toast("Nothing to back up yet.")
+        else return made
+        return null
+    }
+
+    /** Makes the backup again and hands its text to [write] (the file the picker chose); nothing is written if there is none. */
+    fun backupTo(write: (String) -> Boolean) {
+        val made = prepareBackup() ?: return
+        if (!write(made.text)) return fail("That file couldn’t be saved.")
+        backup.succeeded(System.currentTimeMillis(), inFolder = false)
+        toast = Toast("Backup saved.")
+    }
+
+    /** Reads what a file holds and asks. Nothing changes until [restore]. */
+    fun ask(text: String): Boolean {
+        val summary = try {
+            Engine().inspectBackup(text, settings.viewZone)
+        } catch (e: EngineException) {
+            toast = Toast(message(e), isError = true)
+            return false
+        }
+        offer = Offer(text, summary)
+        return true
+    }
+
+    fun cancelRestore() {
+        offer = null
+    }
+
+    /** Asks about the file that was kept at the last restore. */
+    fun askBringBack(): Boolean {
+        val text = try { kept.read() } catch (_: IOException) { null }
+        if (text == null) {
+            fail("That copy couldn’t be found.")
+            return false
+        }
+        return ask(text)
+    }
+
+    /**
+     * Replaces the calendar with the file that was asked about. The new calendar is made on a second
+     * engine; what it replaces is kept on disk first, then the new one is saved, and only then does it
+     * take over. Any failure leaves memory and files as they were.
+     */
+    fun restore(): Boolean {
+        val chosen = offer ?: return false
+        offer = null
+        if (!isReady) {
+            load()
+            return false
+        }
+        val next: Engine
+        val replaced: Backup?
+        try {
+            next = Engine.fromSnapshot(engine.snapshot())
+            replaced = next.restoreBackup(chosen.text, settings.viewZone).replaced
+        } catch (e: EngineException) {
+            toast = Toast(message(e), isError = true)
+            return false
+        }
+        // The older kept copy is put back if saving fails: it is only replaced when something was there.
+        val before = try { kept.read() } catch (_: IOException) { null }
+        try {
+            if (replaced != null) kept.write(replaced.text)
+        } catch (_: IOException) {
+            fail("Your calendar wasn’t changed: the one you have now couldn’t be kept first. Check that your phone has free space.")
+            return false
+        }
+        try {
+            file.write(next.snapshot())
+        } catch (_: IOException) {
+            try {
+                if (replaced != null) if (before != null) kept.write(before) else kept.delete()
+            } catch (_: IOException) {
+                // The kept copy stays the newer one, which is still the calendar that is on screen.
+            }
+            fail("Your calendar wasn’t changed: the backup couldn’t be saved. Check that your phone has free space.")
+            return false
+        }
+        engine = next
+        engine.setDevice(device)
+        canUndo = false
+        canRedo = false
+        didChange()
+        if (replaced != null) keptSummary = replaced.summary
+        onSaved()
+        refreshTravel()
+        toast = Toast("Calendar restored.")
+        return true
+    }
+
+    private fun readKept(): BackupSummary? = try {
+        kept.read()?.let { Engine().inspectBackup(it, settings.viewZone) }
+    } catch (_: IOException) {
+        null
+    } catch (_: EngineException) {
+        null
     }
 
     fun setShown(layer: Layer, isShown: Boolean) = change { it.subscribe(layer.id, layer.subscription.copy(showOnHome = isShown)) }
@@ -317,12 +449,17 @@ class CalendarStore(val settings: AppSettings, private val file: SnapshotFile, p
         }
     }
 
+    private companion object {
+        const val BIG_IMPORT = 20
+    }
+
     private fun message(error: EngineException) = when (error.kind) {
         "itemNotFound" -> "That item no longer exists."
         "layerReadOnly" -> "This calendar is read-only for you."
         "invalidTimeRange" -> "The end is before the start."
         "seriesDaysFixed" -> "These repeat on set days, so they can’t all move to another day. Move only this one."
         "invalidIcs" -> "That isn’t a calendar (.ics) file."
+        "invalidBackup" -> Backups.sentence(error.detail)
         "invalidRecurrenceRule" -> "That repeat setting isn’t supported."
         else -> "That change couldn’t be made."
     }

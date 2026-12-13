@@ -121,6 +121,21 @@ pub enum EngineRequest {
     FlushDueSync,
     PendingSyncOperations,
     ExportSnapshot,
+    /// Everything as one file (see [`TokizoraEngine::export_backup`]).
+    ExportBackup {
+        view_tz: String,
+    },
+    /// What a backup holds, to ask before restoring it. Changes nothing.
+    InspectBackup {
+        text: String,
+        view_tz: String,
+    },
+    /// Replaces everything with a backup (see [`TokizoraEngine::restore_backup`]). The host saves the
+    /// result and keeps `replaced` as a file.
+    RestoreBackup {
+        text: String,
+        view_tz: String,
+    },
     /// Personal auto-travel settings and per-item plans.
     GetTravelState,
     /// Requests the host should look up (`docs/TRAVEL.md` section 5). Also remembers the viewport
@@ -238,6 +253,11 @@ impl TokizoraEngine {
             EngineRequest::FlushDueSync => to_value(&self.flush_due_sync(now_ms)),
             EngineRequest::PendingSyncOperations => to_value(&self.pending_sync_operations()),
             EngineRequest::ExportSnapshot => to_value(&self.export_snapshot()),
+            EngineRequest::ExportBackup { view_tz } => to_value(&self.export_backup(&view_tz, now_ms)?),
+            EngineRequest::InspectBackup { text, view_tz } => to_value(&Self::inspect_backup(&text, &view_tz)?),
+            EngineRequest::RestoreBackup { text, view_tz } => {
+                to_value(&self.restore_backup(&text, &view_tz, now_ms)?)
+            }
             EngineRequest::GetTravelState => to_value(&self.travel_state()),
             EngineRequest::PlanTravelRequests {
                 start_date,

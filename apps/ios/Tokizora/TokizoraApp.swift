@@ -5,6 +5,7 @@ struct TokizoraApp: App {
     @State private var store: CalendarStore
     @State private var alerts: Alerts
     @State private var device = DeviceCalendars()
+    @State private var backups: Backups
 
     init() {
         Self.useBrandFontInSystemControls()
@@ -20,12 +21,16 @@ struct TokizoraApp: App {
             let store = CalendarStore(settings: AppSettings(defaults: defaults), file: file)
             alerts.store = store
             _store = State(initialValue: store)
+            // A folder that stands in for the Files picker, which another process draws.
+            let folder = CommandLine.arguments.contains("-uiTestingBackups") ? URL.temporaryDirectory.appending(path: "uitest-backups-\(UUID().uuidString)") : nil
+            _backups = State(initialValue: Backups(defaults: defaults, uiTestFolder: folder))
             return
         }
         #endif
         let store = CalendarStore(settings: AppSettings())
         alerts.store = store
         _store = State(initialValue: store)
+        _backups = State(initialValue: Backups(defaults: store.settings.defaults))
     }
 
     /// Navigation titles and segmented pickers take their font from UIKit, not SwiftUI.
@@ -38,6 +43,6 @@ struct TokizoraApp: App {
     }
 
     var body: some Scene {
-        WindowGroup { RootView().environment(store).environment(alerts).environment(device) }
+        WindowGroup { RootView().environment(store).environment(alerts).environment(device).environment(backups) }
     }
 }

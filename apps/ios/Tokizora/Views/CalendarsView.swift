@@ -49,7 +49,7 @@ struct CalendarsView: View {
                     Button("Import .ics file") { importing = true }.accessibilityIdentifier("import-ics")
                     Button("Export everything") { share() }.disabled(store.calendars.isEmpty).accessibilityIdentifier("export-all")
                 } footer: {
-                    FormNote("Google, Apple and Outlook calendars can all be saved as .ics files. An export also works as a backup.")
+                    FormNote("Google, Apple and Outlook calendars can all be saved as .ics files. For a copy of everything in Tokizora, use Backup in Settings.")
                 }
                 .foregroundStyle(theme.goldText)
             }

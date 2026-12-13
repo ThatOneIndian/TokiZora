@@ -1,6 +1,9 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
+  Backup,
+  BackupSummary,
+  RestoredBackup,
   CalendarItem,
   Command,
   CoreErrorKind,
@@ -31,7 +34,7 @@ import type {
   TokizoraWasmError,
 } from '../wasm/tokizora_wasm';
 import { createDemoSeed } from '../data/seed';
-import type { AsyncCoreBridgeTransport } from './CoreBridgeTransport';
+import type { AsyncCoreBridgeTransport, ReplacedBackup } from './CoreBridgeTransport';
 import type { UserPreferences } from './preferences';
 
 export const SYNC_FLUSHED_EVENT = 'tokizora://sync-flushed';
@@ -75,6 +78,7 @@ const VALID_ERROR_KINDS: ReadonlySet<string> = new Set<CoreErrorKind>([
   'layerNotFound',
   'invalidLayer',
   'seriesDaysFixed',
+  'invalidBackup',
   'invalidArgument',
 ]);
 
@@ -324,6 +328,23 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
 
   adjustTime(timeMode: TimeMode, viewTz: string, by: TimeAdjustment): Promise<TimeMode> {
     return this.request({ method: 'adjustTime', timeMode, viewTz, ...by });
+  }
+
+  exportBackup(viewTz: string, nowMs?: number): Promise<Backup> {
+    return this.request({ method: 'exportBackup', viewTz }, nowMs);
+  }
+
+  inspectBackup(text: string, viewTz: string): Promise<BackupSummary> {
+    return this.request({ method: 'inspectBackup', text, viewTz });
+  }
+
+  /** The host keeps what is replaced in a file and swaps the database in one transaction. */
+  restoreBackup(text: string, viewTz: string, nowMs?: number): Promise<RestoredBackup> {
+    return this.call<RestoredBackup>('tokizora_restore_backup', { text, viewTz, nowMs: nowMs ?? null });
+  }
+
+  replacedBackup(): Promise<ReplacedBackup | null> {
+    return this.call<ReplacedBackup | null>('tokizora_replaced_backup');
   }
 
   // Mutations

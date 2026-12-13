@@ -58,6 +58,7 @@ impl From<CoreError> for IpcError {
             CoreError::LayerNotFound(_) => "layerNotFound",
             CoreError::InvalidLayer(_) => "invalidLayer",
             CoreError::SeriesDaysFixed(_) => "seriesDaysFixed",
+            CoreError::InvalidBackup(_) => "invalidBackup",
         };
         Self {
             kind: kind.to_string(),
@@ -112,6 +113,7 @@ mod tests {
             (CoreError::LayerNotFound("trip".into()), "layerNotFound"),
             (CoreError::InvalidLayer("bad".into()), "invalidLayer"),
             (CoreError::SeriesDaysFixed("FREQ=WEEKLY".into()), "seriesDaysFixed"),
+            (CoreError::InvalidBackup("the backup is damaged".into()), "invalidBackup"),
         ];
 
         for (err, expected_kind) in cases {

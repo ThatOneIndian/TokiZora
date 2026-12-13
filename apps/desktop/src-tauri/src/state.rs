@@ -1,3 +1,4 @@
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use rusqlite::Connection;
@@ -18,6 +19,10 @@ pub struct DesktopState {
     pub db: Mutex<Connection>,
     pub debounce: DebounceHandle,
     pub sink: Arc<dyn SyncSink>,
+    /// Where the database file lives (backups sit beside it); `None` for an in-memory one.
+    pub data_dir: Option<PathBuf>,
+    /// Held for the whole of any backup operation (outermost: before the engine or database lock).
+    pub backup_lock: Mutex<()>,
 }
 
 impl DesktopState {
@@ -33,11 +38,17 @@ impl DesktopState {
             // Desktop persists its queue in the SQLite outbox, not in the snapshot.
             pending_sync: Vec::new(),
         });
+        let data_dir = conn
+            .path()
+            .filter(|path| !path.is_empty())
+            .and_then(|path| Path::new(path).parent().map(Path::to_path_buf));
         Ok(Self {
             engine: RwLock::new(engine),
             db: Mutex::new(conn),
             debounce: DebounceHandle::new(),
             sink,
+            data_dir,
+            backup_lock: Mutex::new(()),
         })
     }
 

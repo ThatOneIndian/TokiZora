@@ -45,6 +45,9 @@ export function describeEngineError(err: unknown): EngineFailure {
         detail:
           'It does not look like an iCalendar (.ics) export. Try the file you downloaded from Google, Apple, Outlook, Proton or Fastmail.',
       };
+    case 'invalidBackup':
+      // Written for the user by the engine: shown as it is.
+      return { kind, title: "Couldn't read that file", detail: message.charAt(0).toUpperCase() + message.slice(1) };
     case 'seriesDaysFixed':
       return {
         kind,

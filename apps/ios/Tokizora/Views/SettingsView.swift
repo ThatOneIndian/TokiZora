@@ -59,6 +59,7 @@ struct SettingsView: View {
                     Section {
                         NavigationLink("Calendars and files") { CalendarsView() }.accessibilityIdentifier("calendars")
                     } footer: { FormNote("Make calendars, show the ones on your iPhone, and import or export .ics files.") }
+                    BackupSection()
                     Section {
                         LabeledContent("Calendar", value: "On this iPhone only")
                         LabeledContent("Engine", value: coreVersion())
@@ -68,6 +69,8 @@ struct SettingsView: View {
             }
             .font(.ui(16)).foregroundStyle(theme.textPrimary)
             .scrollContentBackground(.hidden).background(theme.sky)
+            .backupDialogs()
+            .safeAreaInset(edge: .bottom) { ToastView().padding(.horizontal, 16).padding(.bottom, 10) }
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
         }
         .onChange(of: settings.viewZone) { store.refreshToday() }

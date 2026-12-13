@@ -1,8 +1,8 @@
 import type { IcsExport } from '../bridge';
 
-/** Hands the file to the browser as a download; returns its name. */
-export function downloadIcs({ fileName, text }: IcsExport): string {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }));
+/** Hands a file to the browser as a download; returns its name. */
+export function downloadFile({ fileName, text }: { fileName: string; text: string }, type: string): string {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement('a');
   link.href = url;
   link.download = fileName;
@@ -13,3 +13,5 @@ export function downloadIcs({ fileName, text }: IcsExport): string {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
   return fileName;
 }
+
+export const downloadIcs = (file: IcsExport): string => downloadFile(file, 'text/calendar;charset=utf-8');

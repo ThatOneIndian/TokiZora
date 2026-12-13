@@ -15,6 +15,7 @@ import app.hoshizora.tokizora.core.DeviceContent
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.model.AgendaWidget
 import app.hoshizora.tokizora.model.Alerts
+import app.hoshizora.tokizora.model.BackupJob
 import app.hoshizora.tokizora.ui.Root
 import app.hoshizora.tokizora.ui.Tab
 import app.hoshizora.tokizora.ui.theme
@@ -43,12 +44,15 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Android forgets alarms when an app is force-stopped.
         Alerts.check(this)
+        // A week-old copy is made when the app opens, too.
+        BackupJob.check(this)
     }
 
     override fun onStop() {
         super.onStop()
         // The theme or time zone may have changed in here.
         AgendaWidget.refresh(this)
+        BackupJob.check(this)
     }
 
     override fun onNewIntent(intent: Intent) {

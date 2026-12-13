@@ -106,6 +106,8 @@ describe('TauriCoreTransport', () => {
     await transport.getPreferences();
     await transport.updatePreferences({ theme: 'asazora', viewTz: 'Asia/Tokyo' });
     await transport.resetDemoData([sampleItem()]);
+    await transport.restoreBackup('{}', 'Asia/Tokyo', 5000);
+    await transport.replacedBackup();
     await transport.dispose();
 
     expect(calls.map((c) => c.cmd)).toEqual([
@@ -134,7 +136,11 @@ describe('TauriCoreTransport', () => {
       'tokizora_get_preferences',
       'tokizora_update_preferences',
       'tokizora_reset_engine',
+      'tokizora_restore_backup',
+      'tokizora_replaced_backup',
     ]);
+
+    expect(calls[calls.length - 2].args).toEqual({ text: '{}', viewTz: 'Asia/Tokyo', nowMs: 5000 });
 
     // Verify camelCase argument keys match Tauri v2 command parameter names
     expect(calls[1].args).toEqual({
