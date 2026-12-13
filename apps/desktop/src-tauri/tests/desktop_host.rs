@@ -464,3 +464,36 @@ impl CalendarSnapshotJson for tokizora_core::TokizoraEngine {
         serde_json::to_string(&snapshot)
     }
 }
+
+#[test]
+fn running_late_moves_the_event_and_the_rest_of_its_day_only() {
+    let state = DesktopState::from_connection_default(db::open_in_memory().unwrap()).unwrap();
+    let mut ids = Vec::new();
+    for (id, start, end) in [
+        ("earlier", "2026-12-14T16:00:00Z", "2026-12-14T17:00:00Z"),
+        ("late", "2026-12-14T18:00:00Z", "2026-12-14T19:00:00Z"),
+        ("after", "2026-12-14T21:00:00Z", "2026-12-14T22:00:00Z"),
+        ("tomorrow", "2026-12-15T18:00:00Z", "2026-12-15T19:00:00Z"),
+    ] {
+        let mut item = sample_synced_meeting();
+        item.id = id.into();
+        item.time_mode = TimeMode::FixedUtc { start_utc: start.into(), end_utc: end.into() };
+        state.apply_command_inner(Command::CreateItem { item }, 1_000).unwrap();
+        ids.push(id);
+    }
+    let ms = |t: &str| t.parse::<jiff::Timestamp>().unwrap().as_millisecond();
+    let start_of = |id: &str| match state.engine.read().unwrap().get_item(id).unwrap().time_mode.clone() {
+        TimeMode::FixedUtc { start_utc, .. } => start_utc[..16].to_string(),
+        other => panic!("{other:?}"),
+    };
+    let (moved, _) = state
+        .running_late_inner(ms("2026-12-14T18:00:00Z"), 15, "America/Los_Angeles", ms("2026-12-14T17:40:00Z"))
+        .unwrap();
+    assert_eq!(moved, 2);
+    assert_eq!(
+        ids.iter().map(|id| start_of(id)).collect::<Vec<_>>(),
+        ["2026-12-14T16:00", "2026-12-14T18:15", "2026-12-14T21:15", "2026-12-15T18:00"]
+    );
+    state.undo_inner(ms("2026-12-14T17:41:00Z")).unwrap();
+    assert_eq!(start_of("late"), "2026-12-14T18:00");
+}

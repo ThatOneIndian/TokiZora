@@ -38,5 +38,8 @@ export function desktopSettingsError(kind: string | undefined): string {
   if (kind === 'notificationFailed') {
     return 'Notifications are blocked. Allow Tokizora in your system’s notification settings.';
   }
+  if (kind === 'loginItemFailed') {
+    return 'macOS didn’t allow it. Check Login Items in System Settings.';
+  }
   return 'That setting could not be saved. Please try again.';
 }

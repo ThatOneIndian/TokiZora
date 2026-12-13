@@ -10,6 +10,7 @@ import { desktopShell, type DesktopSettings } from './shell';
 export function DesktopSettingsSection({ visible }: { visible: boolean }): React.ReactElement | null {
   const { tokens, typography } = useTheme();
   const [settings, setSettings] = useState<DesktopSettings | null>(null);
+  const [openAtLogin, setOpenAtLogin] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -17,6 +18,7 @@ export function DesktopSettingsSection({ visible }: { visible: boolean }): React
       return;
     }
     setError(null);
+    desktopShell.getOpenAtLogin().then(setOpenAtLogin, () => setOpenAtLogin(null));
     desktopShell.getSettings().then(setSettings, () => setSettings(null));
   }, [visible]);
 
@@ -80,6 +82,26 @@ export function DesktopSettingsSection({ visible }: { visible: boolean }): React
             onChange={(quickAddShortcut) => update({ quickAddShortcut })}
           />
         </View>
+        {openAtLogin !== null ? (
+          <View style={styles.row}>
+            <View style={styles.text}>
+              <Text style={title}>Open at login</Text>
+              <Text style={body}>Starts in the menu bar, so alerts work without opening the app.</Text>
+            </View>
+            <Toggle
+              testID="toggle-desktop-login"
+              label="Open at login"
+              value={openAtLogin}
+              onChange={(on) => {
+                setError(null);
+                desktopShell
+                  .setOpenAtLogin(on)
+                  .then(setOpenAtLogin)
+                  .catch((err: { kind?: string }) => setError(desktopSettingsError(err.kind)));
+              }}
+            />
+          </View>
+        ) : null}
         {error ? (
           <Text accessibilityLiveRegion="polite" style={[styles.body, { fontFamily: typography.uiFont, color: tokens.coralText }]}>
             {error}

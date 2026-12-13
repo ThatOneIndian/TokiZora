@@ -4,6 +4,8 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
+#[cfg(target_os = "macos")]
+use tauri::Emitter;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 use tokizora_core::Alert;
@@ -12,6 +14,8 @@ use crate::clock;
 use crate::db;
 use crate::error::IpcError;
 use crate::settings;
+#[cfg(target_os = "macos")]
+use crate::shell;
 use crate::state::DesktopState;
 
 const TICK: Duration = Duration::from_secs(15);
@@ -64,6 +68,82 @@ pub fn notify(app: &AppHandle, title: &str, body: &str) -> Result<(), IpcError> 
         .map_err(|e| IpcError::new("notificationFailed", e.to_string()))
 }
 
+pub const LATE_MINUTES: [i32; 2] = [15, 30];
+
+pub fn late_text(moved: usize, minutes: i32) -> (String, &'static str) {
+    if moved == 0 {
+        return ("Nothing was moved".into(), "Open Tokizora to change your day.");
+    }
+    let events = if moved == 1 { "event" } else { "events" };
+    (format!("Moved {moved} {events} {minutes} min later"), "Undo in Tokizora to put it back.")
+}
+
+/// An alert with a "Running late" button; clicking the alert itself opens its event. The call waits
+/// for an answer, so each alert gets a thread, which ends when the alert is cleared.
+#[cfg(target_os = "macos")]
+fn show(app: &AppHandle, alert: Alert, view_tz: String) {
+    use mac_notification_sys::{set_application, MainButton, Notification, NotificationResponse};
+
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // Fails when the notification plugin already did it, with the same name.
+        let _ = set_application(if tauri::is_dev() { "com.apple.Terminal" } else { &app.config().identifier });
+        let labels = LATE_MINUTES.map(|m| format!("{m} min late"));
+        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+        let body = alert.body();
+        let answer = Notification::new()
+            .title(&alert.title)
+            .message(&body)
+            .main_button(MainButton::DropdownActions("Running late", &labels))
+            .wait_for_click(true)
+            .send();
+        match answer {
+            Ok(NotificationResponse::ActionButton(label)) => {
+                let picked = LATE_MINUTES.into_iter().zip(&labels).find(|(_, l)| **l == label);
+                // The button itself, without a choice from its menu, means the shorter delay.
+                running_late(&app, &alert, picked.map_or(LATE_MINUTES[0], |(m, _)| m), &view_tz);
+            }
+            Ok(NotificationResponse::Click) => open(&app, &alert, &view_tz),
+            Ok(_) => {}
+            Err(err) => eprintln!("tokizora: notification failed: {err}"),
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn show(app: &AppHandle, alert: Alert, _view_tz: String) {
+    if let Err(err) = notify(app, &alert.title, &alert.body()) {
+        eprintln!("tokizora: notification failed: {err}");
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn running_late(app: &AppHandle, alert: &Alert, minutes: i32, view_tz: &str) {
+    let Some(state) = app.try_state::<DesktopState>() else { return };
+    let (title, body) = match state.running_late_inner(alert.start_ms, minutes, view_tz, clock::now_ms()) {
+        Ok((moved, deadline)) => {
+            state.debounce.rearm(app, deadline);
+            let _ = app.emit_to(shell::MAIN, shell::ENGINE_CHANGED_EVENT, ());
+            late_text(moved, minutes)
+        }
+        Err(err) => {
+            eprintln!("tokizora: running late failed: {err}");
+            late_text(0, minutes)
+        }
+    };
+    let _ = notify(app, &title, body);
+}
+
+#[cfg(target_os = "macos")]
+fn open(app: &AppHandle, alert: &Alert, view_tz: &str) {
+    shell::show_main(app);
+    let start = jiff::Timestamp::from_millisecond(alert.start_ms).and_then(|t| t.in_tz(view_tz));
+    if let Ok(start) = start {
+        let target = shell::OpenItemTarget { item_id: Some(alert.occurrence_id.clone()), date: start.date().to_string() };
+        let _ = app.emit_to(shell::MAIN, shell::OPEN_ITEM_EVENT, target);
+    }
+}
+
 fn tick(app: &AppHandle, tracker: &mut AlertTracker, saved_ms: &mut i64) -> Result<(), IpcError> {
     let now_ms = clock::now_ms();
     let Some(state) = app.try_state::<DesktopState>() else { return Ok(()) };
@@ -83,9 +163,7 @@ fn tick(app: &AppHandle, tracker: &mut AlertTracker, saved_ms: &mut i64) -> Resu
     // Stored before showing, so a quit right after cannot repeat them.
     remember(&state, saved_ms, now_ms, !due.is_empty())?;
     for alert in due {
-        if let Err(err) = notify(app, &alert.title, &alert.body()) {
-            eprintln!("tokizora: notification failed: {err}");
-        }
+        show(app, alert, view_tz.clone());
     }
     Ok(())
 }

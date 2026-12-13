@@ -7,6 +7,7 @@ pub mod db;
 pub mod debounce;
 pub mod error;
 pub mod files;
+pub mod login_item;
 pub mod settings;
 pub mod shell;
 pub mod state;
@@ -36,6 +37,12 @@ pub fn run() {
                 // Another app may own the combination; the calendar must still open.
                 if let Err(err) = shell::set_quick_add_shortcut(handle, true) {
                     eprintln!("tokizora: Quick Add shortcut unavailable: {err}");
+                }
+            }
+            if login_item::launched_at_login() {
+                // Started for its alerts and menu bar icon; the window waits until it is asked for.
+                if let Some(window) = app.get_webview_window(shell::MAIN) {
+                    let _ = window.hide();
                 }
             }
             alerts::spawn(handle.clone());
@@ -75,6 +82,8 @@ pub fn run() {
             commands::tokizora_save_ics,
             commands::tokizora_get_desktop_settings,
             commands::tokizora_update_desktop_settings,
+            commands::tokizora_get_open_at_login,
+            commands::tokizora_set_open_at_login,
             shell::tokizora_panel_mode,
             shell::tokizora_dismiss_panel,
             shell::tokizora_open_main,

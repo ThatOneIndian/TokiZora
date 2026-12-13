@@ -7,6 +7,7 @@ use tokizora_core::{
     TravelApplyResult, TravelEstimate, TravelRequest, TravelState,
 };
 
+use crate::login_item;
 use crate::clock;
 use crate::db::{UserPreferences, UserPreferencesPatch};
 use crate::error::IpcError;
@@ -392,6 +393,18 @@ pub fn tokizora_update_desktop_settings(
     }
     state.save_desktop_settings_inner(&next)?;
     Ok(next)
+}
+
+/// Whether macOS opens Tokizora at login; null where that is not offered.
+#[tauri::command]
+pub fn tokizora_get_open_at_login() -> Option<bool> {
+    login_item::is_on()
+}
+
+#[tauri::command]
+pub fn tokizora_set_open_at_login(on: bool) -> Result<Option<bool>, IpcError> {
+    login_item::set(on)?;
+    Ok(login_item::is_on())
 }
 
 /// Writes exported text to the Downloads folder and returns the name used. The page picks neither

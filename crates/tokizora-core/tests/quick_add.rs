@@ -125,3 +125,23 @@ fn spaced_buffers() {
     let buffers = parse("Dentist tomorrow 2 pm +25 min drive +10 min prep").draft.buffers;
     assert_eq!((buffers.travel_min, buffers.prep_min), (25, 10));
 }
+
+#[test]
+fn a_named_place_after_at_is_the_location() {
+    for (text, title, place) in [
+        ("Lunch at Studio 4 tomorrow 1pm", "Lunch", "Studio 4"),
+        ("Dinner at 7pm at Nobu with Sam", "Dinner with Sam", "Nobu"),
+        ("Tour at the Museum of Modern Art, Friday 10am", "Tour", "the Museum of Modern Art"),
+        ("Review at Studio 4 3pm", "Review", "Studio 4"),
+        ("Coffee at Blue Bottle for 30 min", "Coffee", "Blue Bottle"),
+        ("Coffee at 渋谷 tomorrow 10am", "Coffee", "渋谷"),
+        ("Call at Friday 3pm", "Call at", ""),
+        ("Meet at the station", "Meet at the station", ""),
+        ("Look at Photos", "Look at Photos", ""),
+        ("Arrive at", "Arrive at", ""),
+        ("Lunch at Studio 4 @Shibuya", "Lunch", "Studio 4 Shibuya"),
+    ] {
+        let parsed = parse_quick_add(text, "2026-04-06T09:00:00", "America/Los_Angeles").unwrap();
+        assert_eq!((parsed.draft.title.as_str(), parsed.draft.location.as_str()), (title, place), "{text}");
+    }
+}

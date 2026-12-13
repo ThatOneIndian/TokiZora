@@ -163,6 +163,28 @@ impl DesktopState {
         Ok((res, next_deadline))
     }
 
+    /// "Running late" on an alert: moves that event and the rest of its day, in one undo step.
+    /// Returns how many moved.
+    pub fn running_late_inner(
+        &self,
+        start_ms: i64,
+        minutes: i32,
+        view_tz: &str,
+        now_ms: i64,
+    ) -> Result<(usize, Option<i64>), IpcError> {
+        let local = |ms: i64| {
+            let at = jiff::Timestamp::from_millisecond(ms).and_then(|t| t.in_tz(view_tz));
+            at.map(|z| z.datetime()).map_err(|e| IpcError::new("invalidTimestamp", e.to_string()))
+        };
+        let (start, now) = (local(start_ms)?, local(now_ms)?);
+        // The alert may be answered after the event began, or the evening before a midnight event.
+        let from = if now.date() == start.date() { now.min(start) } else { start };
+        let minute = from.hour() as u16 * 60 + from.minute() as u16;
+        let (res, deadline) =
+            self.bulk_shift_remaining_inner(&from.date().to_string(), minute, minutes, view_tz, now_ms)?;
+        Ok((res.affected_ids.len(), deadline))
+    }
+
     pub fn undo_inner(
         &self,
         now_ms: i64,

@@ -18,6 +18,8 @@ pub const PANEL: &str = "panel";
 pub const MENU_EVENT: &str = "tokizora://menu";
 pub const PANEL_SHOWN_EVENT: &str = "tokizora://panel-shown";
 pub const OPEN_ITEM_EVENT: &str = "tokizora://open-item";
+/// The engine changed outside the main window; it refreshes.
+pub const ENGINE_CHANGED_EVENT: &str = "tokizora://engine-changed";
 #[cfg(target_os = "macos")]
 const FILES_OPENED_EVENT: &str = "tokizora://files-opened";
 /// Cmd+Option+K on macOS, Ctrl+Alt+K elsewhere. (Cmd+Shift+K is taken by many editors and chat apps.)

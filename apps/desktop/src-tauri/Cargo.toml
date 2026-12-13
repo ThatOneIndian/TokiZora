@@ -23,3 +23,9 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 jiff = { version = "0.2", features = ["serde", "tzdb-bundle-always"] }
 tokio = { version = "1", features = ["time"] }
+
+# Both are already part of tauri and its notification plugin; named here for direct use.
+[target.'cfg(target_os = "macos")'.dependencies]
+mac-notification-sys = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSError", "NSString"] }

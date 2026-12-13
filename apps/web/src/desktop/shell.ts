@@ -71,6 +71,9 @@ export const desktopShell = {
   getSettings: () => call<DesktopSettings>('tokizora_get_desktop_settings'),
   updateSettings: (patch: Partial<DesktopSettings>) =>
     call<DesktopSettings>('tokizora_update_desktop_settings', { patch }),
+  /** Null where macOS cannot do it. */
+  getOpenAtLogin: () => call<boolean | null>('tokizora_get_open_at_login'),
+  setOpenAtLogin: (on: boolean) => call<boolean | null>('tokizora_set_open_at_login', { on }),
   /** Writes the file to the Downloads folder; resolves with the name it got. */
   saveIcs: ({ fileName, text }: IcsExport) => call<string>('tokizora_save_ics', { fileName, text }),
   takeOpenedFiles: () => call<OpenedFile[]>('tokizora_take_opened_files'),

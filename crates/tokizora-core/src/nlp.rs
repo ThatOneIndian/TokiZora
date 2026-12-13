@@ -220,6 +220,20 @@ pub fn parse_quick_add(
             }
         }
 
+        if let Some(end_idx) = place_at(&words, idx, ref_dt).filter(|_| location.is_empty() && is_title_word[..idx].contains(&true)) {
+            let place = input[words[idx + 1].start..words[end_idx - 1].end].trim_end_matches([',', '.']);
+            location = place.to_string();
+            tokens.push(ParsedToken {
+                kind: ParsedTokenKind::Location,
+                raw: input[words[idx].start..words[end_idx - 1].end].to_string(),
+                label: format!("@ {place}"),
+                start_index: words[idx].start,
+                end_index: words[end_idx - 1].end,
+            });
+            idx = end_idx;
+            continue;
+        }
+
         if let Some(MetadataMatch { consumed, label, meaning }) = match_metadata_at(&words, idx, ref_dt) {
             let (start_index, end_index) = (words[idx].start, words[idx + consumed - 1].end);
             let token_kind = match meaning {
@@ -668,6 +682,34 @@ fn match_metadata_at(words: &[Word<'_>], idx: usize, now: DateTime) -> Option<Me
         return fits.then_some(MetadataMatch { consumed: next.consumed + 1, ..next });
     }
     match_core(words, idx, now)
+}
+
+/// Where the place after "at" ends: "at Studio 4", "at the Museum of Modern Art". Only names count, so
+/// "Meet at the station" stays a title; `@` takes any words.
+fn place_at(words: &[Word<'_>], idx: usize, now: DateTime) -> Option<usize> {
+    let is_look = idx > 0 && matches!(word(words, idx - 1).as_str(), "look" | "looking");
+    if word(words, idx) != "at" || is_look || match_metadata_at(words, idx, now).is_some() {
+        return None;
+    }
+    let mut i = idx + 1;
+    // One past the last word that names the place; "of" and "the" only count between names.
+    let mut end = None;
+    while let Some(w) = words.get(i) {
+        let is_name = w.text.starts_with(|c: char| c.is_alphabetic() && !c.is_lowercase());
+        let is_number = end.is_some() && w.text.starts_with(|c: char| c.is_ascii_digit());
+        let is_link = matches!(w.text, "the" | "of" | "de" | "la" | "&");
+        if !(is_name || is_number || is_link) || match_metadata_at(words, i, now).is_some() {
+            break;
+        }
+        i += 1;
+        if !is_link {
+            end = Some(i);
+            if w.text.ends_with(',') {
+                break;
+            }
+        }
+    }
+    end
 }
 
 fn match_core(words: &[Word<'_>], idx: usize, now: DateTime) -> Option<MetadataMatch> {

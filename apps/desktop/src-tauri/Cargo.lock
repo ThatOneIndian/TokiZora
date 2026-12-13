@@ -3836,6 +3836,9 @@ name = "tokizora-desktop"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "mac-notification-sys",
+ "objc2",
+ "objc2-foundation",
  "rusqlite",
  "serde",
  "serde_json",
