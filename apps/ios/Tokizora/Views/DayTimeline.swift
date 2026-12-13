@@ -432,7 +432,3 @@ private struct NowLine: View {
         .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
-
-extension CalendarItem {
-    var shownTitle: String { title.isEmpty ? "Untitled" : title }
-}

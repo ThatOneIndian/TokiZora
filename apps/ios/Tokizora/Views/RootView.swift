@@ -71,7 +71,8 @@ struct RootView: View {
         }
         .sheet(item: $draft) { EditorView(draft: $0).themed(theme) }
         .environment(\.theme, theme)
-        .onOpenURL { if $0.isFileURL { offered = $0 } }
+        .onOpenURL { open($0) }
+        .onChange(of: [store.settings.appearance.rawValue, store.settings.fixedZone], initial: true) { store.updateWidget() }
         .alert("Add this calendar?", isPresented: Binding(get: { offered != nil }, set: { if !$0 { offered = nil } }), presenting: offered) { url in
             Button("Add") { if store.importFile(url) { tab = .day } }
             Button("Cancel", role: .cancel) {}
@@ -93,15 +94,30 @@ struct RootView: View {
     private func showOpenedAlert() {
         guard let opened = alerts.opened else { return }
         alerts.opened = nil
-        refresh()
-        let event = store.occurrence(opened.occurrenceId, near: opened.start)
-        store.selectedDay = event?.date ?? CivilTime.day(opened.start, in: store.settings.viewZone)
-        tab = .day
-        // Never replace something being written.
-        if let event, draft == nil, trip == nil, !quickAddOpen, !searchOpen, !findTimeOpen {
-            draft = store.draft(event.item)
+        show(opened.occurrenceId, near: opened.start)
+    }
+
+    /// A calendar file, or a tap on the widget.
+    private func open(_ url: URL) {
+        if url.isFileURL {
+            offered = url
+        } else if url == WidgetLink.add {
+            if !isBusy { quickAddOpen = true }
+        } else if let event = WidgetLink.event(from: url) {
+            show(event.id, near: event.start)
         }
     }
+
+    private func show(_ occurrenceId: String, near start: Date) {
+        refresh()
+        let event = store.occurrence(occurrenceId, near: start)
+        store.selectedDay = event?.date ?? CivilTime.day(start, in: store.settings.viewZone)
+        tab = .day
+        if let event, !isBusy { draft = store.draft(event.item) }
+    }
+
+    /// Never replace something being written.
+    private var isBusy: Bool { draft != nil || trip != nil || quickAddOpen || searchOpen || findTimeOpen }
 
     private func refresh() {
         store.settings.refreshDeviceZone()

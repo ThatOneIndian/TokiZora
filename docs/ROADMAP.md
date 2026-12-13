@@ -50,7 +50,7 @@
 - **Move, resize, repeats, "this and following" and search (web, Mac, iPhone, Android):** rules in `SPEC.md`. The core does the work (`series.rs`, `search.rs`: commands `editSeries` and `deleteFollowing`, requests `searchItems` and `adjustTime`). The drag math and the choice of scopes live in each host and must stay in step: `utils/eventDrag.ts` and `utils/seriesEdit.ts`, `GridScale` and `SeriesScope.choices` on both phones.
 - **`.ics` export, Find a time, trip plans (web, Mac, iPhone, Android):** rules in `SPEC.md`; all of the logic is in the core (`ics_export.rs`, `find_time.rs`, `trip.rs`). The phones also gained a Calendars page with import.
 - **Quick Add in plain words:** repeats, spans of days, `noon`, `2 hours`, years, and warnings for impossible dates; grammar in `SPEC.md`.
-- **"Running late" on phone alerts** (15 or 30 minutes, with the app closed) and an **Android agenda widget**; see `IOS.md` and `ANDROID.md`.
+- **"Running late" on phone alerts** (15 or 30 minutes, with the app closed) and an **agenda widget** on both phones; see `IOS.md` and `ANDROID.md`.
 - **Web form keeps overnight events:** saving an event that ended after midnight used to cut it to one hour; its length is now kept and the End label shows `(+1d)`.
 - **Choice chips:** only the selected chip in a group is highlighted (Settings, sharing roles, calendar picker).
 - **Tests:** 214 Rust workspace, 28 desktop, 292 web (vitest), 41 e2e specs x 2 viewports; clippy clean in both Rust workspaces.
@@ -85,6 +85,6 @@
 ---
 
 ## 4. Deferred to Mobile & Cloud Sync (`docs/IOS.md`, `docs/ANDROID.md`, `docs/SYNC.md`)
-- **iOS: first version done** 2026-12-12 (`apps/ios`, see IOS.md): Day, 4 Weeks, To do, Quick Add, editor, undo/redo, running late, both themes, large text, brand fonts; checked in the iPhone 17 Pro simulator only (no iPhone available; a real-device check needs a tester, e.g. through TestFlight, before any release). Event alerts (same shared rules as the Mac) added the same day and seen arriving with the app closed. Next: widgets (App Group storage), EventKit, creating shared calendars, auto travel, iPad.
+- **iOS: first version done** 2026-12-12 (`apps/ios`, see IOS.md): Day, 4 Weeks, To do, Quick Add, editor, undo/redo, running late, both themes, large text, brand fonts; checked in the iPhone 17 Pro simulator only (no iPhone available; a real-device check needs a tester, e.g. through TestFlight, before any release). Event alerts (same shared rules as the Mac) added the same day and seen arriving with the app closed. Next: a 4-week widget, EventKit, creating shared calendars, auto travel, iPad.
 - **Android: first version done** 2026-12-12 (`apps/android`, see ANDROID.md): the same screens and features as the iPhone app, including event alerts, checked in a Pixel 6a emulator only. Next: a physical phone, a 4-week widget, CalendarContract, creating shared calendars, auto travel, tablets, release signing.
 - **Cloud Sync, Email & Social (`crates/tokizora-sync`):** Local SQLite outbox + 5-second debounce dispatcher, Google/Microsoft/CalDAV adapters, ICS feed poller (`calendar_subscriptions`), inbound email Edge Function (`inbound_email_drafts`), cross-account deduplication, privacy mirror loop guard (`x-tokizora-mirror-origin`), and Hoshizora friends/shared calendars over Supabase Realtime.

@@ -284,7 +284,14 @@ final class CalendarStore {
         } catch {
             toast = Toast(text: "This change isn’t saved yet. Check that your iPhone has free space.", isError: true)
         }
+        updateWidget()
         return true
+    }
+
+    /// Gives the home-screen widget the calendar as it is now. Test calendars stay out of it.
+    func updateWidget() {
+        guard isReady, file.url == SnapshotFile.standard.url, let snapshot = try? engine.snapshot() else { return }
+        WidgetData(snapshot: snapshot, appearance: settings.appearance.rawValue, fixedZone: settings.fixedZone).publish()
     }
 
     static func message(for error: Error) -> String {

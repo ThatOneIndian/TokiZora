@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Native iOS & iPadOS (`docs/IOS.md`)
 
-> **Status:** first version built 2026-12-12 (`apps/ios`, iPhone, local only). Sections 1 and 2 describe what exists. Sections 3 and 4 (widgets, EventKit) are still blueprint.
+> **Status:** first version built 2026-12-12 (`apps/ios`, iPhone, local only). Sections 1 and 2 describe what exists. Sections 3 and 4 are still blueprint: the agenda widget that exists is described in section 1, the month widget and EventKit are not built.
 > Visual rules: [BRAND.md](./BRAND.md).
 
 ## 1. What exists
@@ -10,6 +10,7 @@
 | Bridge crate | `crates/tokizora-uniffi` | UniFFI 0.33. `TokizoraFfiEngine`: `new`, `fromSnapshotJson`, `dispatchJson(request, nowMs)`, `canUndo`, `canRedo`. `nowMs` defaults to the system clock. |
 | Swift package | `apps/ios/TokizoraCoreKit` | `Models.swift` mirrors the JSON types; `Engine.swift` is the typed wrapper. The xcframework and `Generated/` are build output and not committed. |
 | App | `apps/ios/Tokizora` | SwiftUI, iOS 18+, iPhone, portrait. Day, 4 Weeks, To do, Settings, Quick Add, editor. |
+| Widget | `apps/ios/TokizoraWidget`, `apps/ios/Shared` | Agenda for the home and lock screen. `Shared` is compiled into both the app and the widget. |
 | Tests | `apps/ios/TokizoraTests`, `TokizoraUITests` | Model and storage tests, and runs through the UI: Quick Add → edit → undo, choosing a time by dragging, and moving, resizing and searching. |
 
 **Choosing a time by dragging** (`Views/HoldAndDrag.swift`): hold, then drag. It is a UIKit recogniser because a SwiftUI drag inside a scroll view stops the day from scrolling and the days from paging.
@@ -21,7 +22,7 @@
 - **One snapshot file instead of SQLite.** The engine snapshot is written atomically, with file protection, to Application Support (`tokizora.json`). A damaged file is set aside, never overwritten. Section 3 is the plan for when widgets need shared storage.
 - **Repeating items:** edits go through the core's `editSeries` and `deleteFollowing`; deleting a single occurrence follows the web's `occurrenceOps.ts`.
 
-**Fonts:** `Tokizora/Fonts` holds the variable Outfit and Cormorant Garamond files from `google/fonts` (SIL Open Font License, stated inside each file), listed in `Info.plist` under `UIAppFonts`. `時空` uses the system serif because Cormorant has no kanji. Tab labels, date buttons and toolbar buttons keep Apple's font.
+**Fonts:** `Shared/Fonts` holds the variable Outfit and Cormorant Garamond files from `google/fonts` (SIL Open Font License, stated inside each file), listed in `Info.plist` and `Widget-Info.plist` under `UIAppFonts`. `時空` uses the system serif because Cormorant has no kanji. Tab labels, date buttons and toolbar buttons keep Apple's font.
 
 **Event alerts** (`Model/Alerts.swift`, off by default): which alerts exist and when is decided by `tokizora_core::alerts` (request `upcomingAlerts`), the same rules as the Mac. iOS delivers them while the app is closed, so the next 60 (up to 60 days ahead) are scheduled and rescheduled after every change and whenever the app opens. If there are more than 60, a last notification asks the user to open the app. The text says "Starts in 30m", not a clock time, because it is written ahead and the phone may change time zone; floating events use a wall-clock trigger so they move with it. Opening an alert opens its event. Keep the delegate's completion-handler methods: the `async` versions crash UIKit.
 
@@ -29,7 +30,9 @@
 
 **Calendars and files** (`Views/CalendarsView.swift`, in Settings): import and export `.ics` files and choose which calendars show. A file opened from another app is offered, never added without a yes. **Find a time** (`FindTimeView.swift`) is in the ⋯ menu; a **trip** opens as a plan by day (`TripView.swift`). The rules for all three are in the core.
 
-**Not in this version:** widgets, EventKit, creating or sharing calendars, auto travel, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
+**Agenda widget** (small, medium, large, lock screen): what is left of today, then tomorrow; same rules as Android's. The calendar file stays in the app's own storage. After every change the app writes a copy with the theme and time zone to the App Group `group.app.hoshizora.tokizora` (`Shared/WidgetData.swift`), which the widget only reads. It redraws after a change, when something ends and at midnight, without the app being opened. The App Group must be registered to the developer account before a release.
+
+**Not in this version:** a month widget, EventKit, creating or sharing calendars, auto travel, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test
 
