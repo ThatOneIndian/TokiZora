@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::commands::Command;
 use crate::engine::{ProjectionOptions, TokizoraEngine};
+use crate::find_time::FindTimeOptions;
 use crate::ics::ImportIcsOptions;
 use crate::ics_export::ExportIcsOptions;
 use crate::model::{CoreError, QuietHoursConfig, TimeMode};
@@ -87,6 +88,12 @@ pub enum EngineRequest {
         minutes: i32,
         #[serde(default)]
         length_delta_min: i32,
+    },
+    /// Open times for a new event (see [`TokizoraEngine::find_time`]).
+    FindTime {
+        view_tz: String,
+        #[serde(default)]
+        options: FindTimeOptions,
     },
     ImportIcs {
         text: String,
@@ -193,6 +200,9 @@ impl TokizoraEngine {
             }
             EngineRequest::AdjustTime { time_mode, view_tz, days, minutes, length_delta_min } => {
                 to_value(&adjust_time(&time_mode, &view_tz, days, minutes, length_delta_min)?)
+            }
+            EngineRequest::FindTime { view_tz, options } => {
+                to_value(&self.find_time(&options, &view_tz, now_ms)?)
             }
             EngineRequest::ImportIcs { text, options } => {
                 to_value(&self.import_ics(&text, &options.unwrap_or_default(), now_ms)?)
