@@ -111,10 +111,16 @@ private struct TravelSettingsSection: View {
                 }
                 address("Home", $home, .home).accessibilityIdentifier("travel-home")
                 address("Work", $work, .work)
+                Toggle("Use Apple Maps", isOn: Bindable(store.settings).useAppleMaps).tint(theme.gold).accessibilityIdentifier("travel-maps")
             }
         } footer: {
-            FormNote("Choose it on each event to get the time it takes to get there. Times are demo estimates until live maps arrive; addresses stay on this iPhone.")
+            if store.settings.useAppleMaps && settings.enabled {
+                FormNote("Addresses of your events are sent to Apple to work out the trip.")
+            } else {
+                FormNote("Choose it on each event to get the time it takes to get there. Times are demo estimates until you use Apple Maps; addresses stay on this iPhone.")
+            }
         }
+        .onChange(of: store.settings.useAppleMaps) { store.refreshToday() }
         .textContentType(.fullStreetAddress).submitLabel(.done)
         .onAppear { (home, work) = (settings.homeAddress ?? "", settings.workAddress ?? "") }
         .onChange(of: focus) { old, _ in if old != nil { saveAddresses() } }

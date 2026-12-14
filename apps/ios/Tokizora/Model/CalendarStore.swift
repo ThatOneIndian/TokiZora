@@ -52,6 +52,9 @@ final class CalendarStore {
     @ObservationIgnored private var countdownCache: (revision: Int, today: String, list: [Countdown])?
     /// What the Share extension and the widget left; nil where there is no app group.
     var outbox = Outbox.standard
+    /// Looks trips up when Apple Maps is on.
+    var lookup = TravelLookup.standard
+    private var isLookingUp = false
 
     init(settings: AppSettings, file: SnapshotFile = .standard, locale: @escaping () -> DeviceLocale = { .current }) {
         self.settings = settings
@@ -497,6 +500,10 @@ final class CalendarStore {
             noOrigin = []
             return false
         }
+        if settings.useAppleMaps {
+            Task { await lookUpTravel() }
+            return false
+        }
         var (missing, updated) = (Set<String>(), false)
         // The engine looks two weeks around each day.
         for day in Set([today, selectedDay]) {
@@ -507,6 +514,29 @@ final class CalendarStore {
         if missing != noOrigin { noOrigin = missing }
         if updated { didChange() }
         return updated
+    }
+
+    /// With Apple Maps on, the engine's requests are answered by Apple instead of by demo estimates. An older demo
+    /// estimate is asked for again; what Apple can't answer stays as it is.
+    func lookUpTravel() async {
+        guard isReady, settings.useAppleMaps, travel.settings.enabled, !travel.plans.isEmpty, !isLookingUp else { return }
+        isLookingUp = true
+        defer { isLookingUp = false }
+        let zone = settings.viewZone.identifier
+        let demo = travel.plans.filter { $0.value.estimate?.provider == "mock" }.keys
+        var requests: [TravelRequest] = []
+        for day in Set([today, selectedDay]) {
+            requests += (try? engine.travelRequests(day, day, tz: zone)) ?? []
+            for key in demo { requests += (try? engine.travelRequests(day, day, tz: zone, force: key)) ?? [] }
+        }
+        var seen = Set<String>()
+        requests = requests.filter { seen.insert($0.itemId + $0.inputFingerprint).inserted }
+        let missing = Set(requests.filter { $0.originAddress == nil }.map(\.itemId))
+        if missing != noOrigin { noOrigin = missing }
+        let answers = await lookup.answers(for: requests)
+        guard !answers.isEmpty, let applied = try? engine.applyTravel(answers), !applied.accepted.isEmpty else { return }
+        didChange()
+        persist()
     }
 
     private func didChange() {

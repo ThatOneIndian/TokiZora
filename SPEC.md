@@ -201,6 +201,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **Week and Agenda on phones (iPhone, Android).** Week shows three days upright and seven in landscape with the same dragging as Day; Agenda is a list by day from today on.
 - **Scan a flyer (iPhone).** A photo's text is read on the device and turned into drafts to review (`nlp/find_events.rs`, request `findEventsInText`; English and Japanese). Not on Android yet: it would need ML Kit, a new dependency.
 - **Moon and sun (all apps).** For a chosen city, worked out on the device (`sky.rs`, requests `listCities` and `sky`, preference `skyCity`). Day shows the moon, sunrise and sunset; Month the four principal phases. Off until a city is chosen; no location permission.
+- **Travel times by Apple Maps (iPhone).** Optional provider `apple_mapkit` behind the same contract as the demo one (TRAVEL.md). Off until turned on, with a line saying that addresses go to Apple.
 
 ---
 

@@ -33,6 +33,8 @@ final class AppSettings {
     var deviceCalendarsOn: Bool { didSet { defaults.set(deviceCalendarsOn, forKey: "deviceCalendarsOn") } }
     var hiddenDeviceCalendars: Set<String> { didSet { defaults.set(hiddenDeviceCalendars.sorted(), forKey: "hiddenDeviceCalendars") } }
     /// The first-run sheet has been offered (or this install is older than it). Never reset.
+    /// Work out travel times with Apple Maps, which is sent the addresses. Off until asked for.
+    var useAppleMaps: Bool { didSet { defaults.set(useAppleMaps, forKey: "useAppleMaps") } }
     var setupSeen: Bool { didSet { defaults.set(setupSeen, forKey: "setupSeen") } }
     private(set) var deviceZone = TimeZone.current
 
@@ -51,6 +53,7 @@ final class AppSettings {
         alertLead = defaults.object(forKey: "alertLead") as? Int ?? 5
         deviceCalendarsOn = defaults.bool(forKey: "deviceCalendarsOn")
         setupSeen = defaults.bool(forKey: "setupSeen")
+        useAppleMaps = defaults.bool(forKey: "useAppleMaps")
         hiddenDeviceCalendars = Set(defaults.stringArray(forKey: "hiddenDeviceCalendars") ?? [])
     }
 

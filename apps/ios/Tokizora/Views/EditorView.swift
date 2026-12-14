@@ -163,10 +163,13 @@ struct EditorView: View {
                 }
             }
             if let estimate = plan.estimate {
-                return "About \(CivilTime.duration(estimate.minutes)) \(plan.mode.phrase) · \(estimate.originLabel) · demo estimate"
+                return "About \(CivilTime.duration(estimate.minutes)) \(plan.mode.phrase) · \(estimate.originLabel)" + (estimate.provider == "mock" ? " · demo estimate" : "")
             }
         }
-        return "Worked out when you save. Times are demo estimates until live maps arrive."
+        if store.settings.useAppleMaps {
+            return plan.mode == .cycling ? "Apple Maps can’t work out cycling trips." : "Apple Maps works it out after you save."
+        }
+        return "Worked out when you save. Times are demo estimates until you use Apple Maps."
     }
 
     private var alertSection: some View {

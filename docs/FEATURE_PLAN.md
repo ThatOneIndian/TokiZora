@@ -130,7 +130,7 @@ Both phone apps have only run in simulators. Before release, use TestFlight and 
 **What.** Core computes the moon phase for each day and sunrise and sunset for a chosen city (a picker; no GPS, no network). Shown small in Day and Month headers, optionally in widgets. Off by default.
 **Done when.** Within a minute of published times for a few cities in tests.
 
-### 2.10 Real travel times on the iPhone — M
+### 2.10 Real travel times on the iPhone — M — **done 2026-12-14**
 
 **Why.** Travel estimates are demo values everywhere. Apple MapKit's ETA runs on the device, needs no API key and no billing decision.
 **What.** An `apple_mapkit` provider on iOS behind the existing `TravelTimeProvider` contract (TRAVEL.md section 6); the "(demo)" label goes away where it is used. Android, web and Mac still wait for the Google Routes decision (ROADMAP item 4).
