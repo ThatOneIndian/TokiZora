@@ -1,9 +1,10 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { SeriesScope } from '../bridge';
 import { useModalLayer } from '../hooks/useModalLayer';
 import { useTheme } from '../theme/ThemeContext';
 import { webViewStyle } from '../utils/webStyle';
+import { Backdrop, LayerModal } from './LayerModal';
 
 export interface ScopeQuestion {
   title: string;
@@ -55,14 +56,8 @@ export function ScopeDialog({
     ? { background: tokens.coralSoft, edge: tokens.coral, text: tokens.coralText }
     : { background: tokens.goldSoft, edge: tokens.gold, text: tokens.goldText };
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={layer.guardClose(onClose)}>
-      <View style={styles.backdrop}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss question"
-          onPress={onClose}
-          style={StyleSheet.absoluteFill}
-        />
+    <LayerModal layer={layer} onClose={onClose}>
+      <Backdrop label="Dismiss question" onClose={onClose} style={styles.backdrop}>
         <View
           testID="scope-dialog"
           style={[
@@ -96,8 +91,8 @@ export function ScopeDialog({
             text: tokens.textSecondary,
           })}
         </View>
-      </View>
-    </Modal>
+      </Backdrop>
+    </LayerModal>
   );
 }
 

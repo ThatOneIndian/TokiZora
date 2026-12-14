@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -21,6 +20,7 @@ import {
   getTimezoneOption,
 } from '../utils/dates';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
+import { Backdrop, LayerModal } from './LayerModal';
 import { TemplateChips, chipsOnArrowDown, focusAtEnd } from './TemplateChips';
 
 export interface QuickAddModalProps {
@@ -165,20 +165,8 @@ export function QuickAddModal({
     : 0;
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={layer.guardClose(onClose)}
-    >
-      <View style={styles.backdrop}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss quick add"
-          onPress={onClose}
-          style={StyleSheet.absoluteFill}
-        />
-
+    <LayerModal visible={visible} layer={layer} onClose={onClose}>
+      <Backdrop label="Dismiss quick add" onClose={onClose} style={styles.backdrop}>
         <View
           style={[
             styles.card,
@@ -645,8 +633,8 @@ export function QuickAddModal({
             </Pressable>
           </View>
         </View>
-      </View>
-    </Modal>
+      </Backdrop>
+    </LayerModal>
   );
 }
 

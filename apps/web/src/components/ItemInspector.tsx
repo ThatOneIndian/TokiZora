@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -52,6 +51,7 @@ import {
 } from '../utils/recurrenceTz';
 import { REPEAT_OPTIONS } from '../utils/seriesEdit';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
+import { Backdrop, LayerModal } from './LayerModal';
 import { ChipButton, Toggle } from './SheetKit';
 import { ClockField } from './ClockField';
 import { CountdownToggle } from './CountdownToggle';
@@ -391,20 +391,8 @@ export function ItemInspector({
     scheduleKind === 'fixedUtc' || scheduleKind === 'floatingLocal';
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={layer.guardClose(onClose)}
-    >
-      <View style={styles.backdrop}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close inspector"
-          onPress={onClose}
-          style={StyleSheet.absoluteFill}
-        />
-
+    <LayerModal visible={visible} layer={layer} onClose={onClose}>
+      <Backdrop label="Close inspector" onClose={onClose} style={styles.backdrop}>
         <View
           style={[
             styles.panel,
@@ -1680,8 +1668,8 @@ export function ItemInspector({
           </View>
         </View>
         {layer.isTop ? <SheetToastDock sheetWidthPx={430} /> : null}
-      </View>
-    </Modal>
+      </Backdrop>
+    </LayerModal>
   );
 }
 

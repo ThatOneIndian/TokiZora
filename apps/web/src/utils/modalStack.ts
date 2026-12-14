@@ -20,7 +20,7 @@ function emit(): void {
   for (const l of Array.from(listeners)) l();
 }
 
-let escapeListenerInstalled = false;
+let listenersInstalled = false;
 
 function handleEscape(event: KeyboardEvent): void {
   if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -30,14 +30,26 @@ function handleEscape(event: KeyboardEvent): void {
   }
 }
 
-function ensureEscapeListener(): void {
-  if (escapeListenerInstalled || typeof window === 'undefined' || !window.addEventListener) return;
+/**
+ * The focus trap of the dialog underneath stays on until the new one has faded in, and takes the focus back from its
+ * first field. What is typed in that third of a second would be lost, so the trap is not told about that focus.
+ * (React listens for `focusin`, which is left alone.)
+ */
+function keepFocusInOpeningLayer(event: FocusEvent): void {
+  if (event.target instanceof Element && event.target.closest('[data-opening]')) {
+    event.stopPropagation();
+  }
+}
+
+function ensureListeners(): void {
+  if (listenersInstalled || typeof window === 'undefined' || !window.addEventListener) return;
   window.addEventListener('keyup', handleEscape, true);
-  escapeListenerInstalled = true;
+  window.addEventListener('focus', keepFocusInOpeningLayer, true);
+  listenersInstalled = true;
 }
 
 export function registerLayer(): string {
-  ensureEscapeListener();
+  ensureListeners();
   counter += 1;
   const id = `layer-${counter}`;
   layers = [...layers, id];

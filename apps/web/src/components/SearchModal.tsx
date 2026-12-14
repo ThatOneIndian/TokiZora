@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { SearchHit } from '../bridge';
 import { useModalLayer } from '../hooks/useModalLayer';
 import { useTheme } from '../theme/ThemeContext';
 import { formatDayHeaderParts } from '../utils/dates';
 import { extractEditableDates } from '../utils/inspector';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
+import { Backdrop, LayerModal } from './LayerModal';
 import { SectionLabel } from './SheetKit';
 
 export interface SearchModalProps {
@@ -91,14 +92,8 @@ export function SearchModal({
   };
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={layer.guardClose(onClose)}>
-      <View style={styles.backdrop}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss search"
-          onPress={onClose}
-          style={StyleSheet.absoluteFill}
-        />
+    <LayerModal layer={layer} onClose={onClose}>
+      <Backdrop label="Dismiss search" onClose={onClose} style={styles.backdrop}>
         <View
           testID="search-panel"
           style={[
@@ -206,8 +201,8 @@ export function SearchModal({
             )}
           </ScrollView>
         </View>
-      </View>
-    </Modal>
+      </Backdrop>
+    </LayerModal>
   );
 }
 

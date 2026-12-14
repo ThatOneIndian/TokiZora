@@ -11,6 +11,8 @@ import {
 export interface ModalLayer {
   /** True while this layer is the topmost open modal. */
   isTop: boolean;
+  /** The same, asked at the moment of the call. */
+  isTopNow: () => boolean;
   /** Wrap `onClose` for Modal.onRequestClose so Escape only closes the topmost layer. */
   guardClose: (onClose: () => void) => () => void;
 }
@@ -50,5 +52,6 @@ export function useModalLayer(open: boolean): ModalLayer {
       if (id !== null && isTopLayer(id)) onClose();
     };
   }, []);
-  return { isTop, guardClose };
+  const isTopNow = useCallback(() => idRef.current !== null && isTopLayer(idRef.current), []);
+  return { isTop, isTopNow, guardClose };
 }

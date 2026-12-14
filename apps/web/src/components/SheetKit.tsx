@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +9,7 @@ import {
 } from 'react-native';
 import { useModalLayer } from '../hooks/useModalLayer';
 import { useTheme } from '../theme/ThemeContext';
+import { Backdrop, LayerModal } from './LayerModal';
 import { SheetToastDock } from './SheetToast';
 import { planSheetLayout } from '../utils/sheetLayout';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
@@ -46,36 +46,27 @@ export function Sheet({
   const closeRef = useRef<View | null>(null);
   const layer = useModalLayer(visible);
 
+  const { isTopNow } = layer;
+
   useEffect(() => {
     if (!visible) {
       return;
     }
     const timer = setTimeout(() => {
-      (closeRef.current as unknown as { focus?: () => void } | null)?.focus?.();
+      if (isTopNow()) {
+        (closeRef.current as unknown as { focus?: () => void } | null)?.focus?.();
+      }
     }, 40);
     return () => clearTimeout(timer);
-  }, [visible, title]);
+  }, [visible, title, isTopNow]);
 
   if (!visible) {
     return <></>;
   }
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={layer.guardClose(onClose)}
-    >
-      <View style={[styles.backdrop, layout.fullScreen && styles.backdropFull]}>
-        {!layout.fullScreen && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Dismiss ${title}`}
-            onPress={onClose}
-            style={StyleSheet.absoluteFill}
-          />
-        )}
+    <LayerModal visible={visible} layer={layer} onClose={onClose}>
+      <Backdrop label={layout.fullScreen ? undefined : `Dismiss ${title}`} onClose={onClose} style={[styles.backdrop, layout.fullScreen && styles.backdropFull]}>
         <View
           testID={testID}
           accessibilityRole="none"
@@ -173,8 +164,8 @@ export function Sheet({
           ) : null}
         </View>
         {layer.isTop ? <SheetToastDock sheetWidthPx={layout.width as number} /> : null}
-      </View>
-    </Modal>
+      </Backdrop>
+    </LayerModal>
   );
 }
 

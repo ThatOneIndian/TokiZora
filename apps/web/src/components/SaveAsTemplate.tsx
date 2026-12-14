@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { CalendarItem, ItemTemplate } from '../bridge';
 import { useAnswer, useEngine } from '../hooks/engineContext';
 import { useModalLayer } from '../hooks/useModalLayer';
@@ -7,6 +7,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { createItemId } from '../utils/dates';
 import { templateNamed, tidyTemplateName } from '../utils/templates';
 import { webViewStyle } from '../utils/webStyle';
+import { Backdrop, LayerModal } from './LayerModal';
 import { ChipButton } from './SheetKit';
 
 /** "Save as template…" in an item's form: asks for a name, then keeps the item's plan under it. */
@@ -48,9 +49,8 @@ function NameDialog({ suggested, onClose }: { suggested: ItemTemplate; onClose: 
   };
   const ui = { fontFamily: typography.uiFont };
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={layer.guardClose(onClose)}>
-      <View style={styles.backdrop}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss question" onPress={onClose} style={StyleSheet.absoluteFill} />
+    <LayerModal layer={layer} onClose={onClose}>
+      <Backdrop label="Dismiss question" onClose={onClose} style={styles.backdrop}>
         <View
           testID="template-dialog"
           style={[
@@ -111,8 +111,8 @@ function NameDialog({ suggested, onClose }: { suggested: ItemTemplate; onClose: 
             <Text style={[styles.buttonText, ui, { color: tokens.textSecondary }]}>Cancel</Text>
           </Pressable>
         </View>
-      </View>
-    </Modal>
+      </Backdrop>
+    </LayerModal>
   );
 }
 

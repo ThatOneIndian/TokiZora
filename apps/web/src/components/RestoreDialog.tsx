@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useModalLayer } from '../hooks/useModalLayer';
 import { useTheme } from '../theme/ThemeContext';
 import { webViewStyle } from '../utils/webStyle';
+import { Backdrop, LayerModal } from './LayerModal';
 
 export interface RestoreQuestion {
   /** What is in the backup and that the current calendar is kept first. */
@@ -56,14 +57,8 @@ export function RestoreDialog({
       });
   };
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={layer.guardClose(onClose)}>
-      <View style={styles.backdrop}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss question"
-          onPress={onClose}
-          style={StyleSheet.absoluteFill}
-        />
+    <LayerModal layer={layer} onClose={onClose}>
+      <Backdrop label="Dismiss question" onClose={onClose} style={styles.backdrop}>
         <View
           testID="restore-dialog"
           style={[
@@ -90,8 +85,8 @@ export function RestoreDialog({
           {button('Restore', restore, { background: tokens.goldSoft, edge: tokens.gold, text: tokens.goldText })}
           {button('Cancel', onClose, { background: 'transparent', edge: tokens.border, text: tokens.textSecondary })}
         </View>
-      </View>
-    </Modal>
+      </Backdrop>
+    </LayerModal>
   );
 }
 
