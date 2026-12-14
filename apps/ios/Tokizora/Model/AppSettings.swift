@@ -28,6 +28,8 @@ final class AppSettings {
     /// Events of the iPhone's own calendar. Off until asked for.
     var deviceCalendarsOn: Bool { didSet { defaults.set(deviceCalendarsOn, forKey: "deviceCalendarsOn") } }
     var hiddenDeviceCalendars: Set<String> { didSet { defaults.set(hiddenDeviceCalendars.sorted(), forKey: "hiddenDeviceCalendars") } }
+    /// The first-run sheet has been offered (or this install is older than it). Never reset.
+    var setupSeen: Bool { didSet { defaults.set(setupSeen, forKey: "setupSeen") } }
     private(set) var deviceZone = TimeZone.current
 
     /// Also holds what else is kept per install (backups), so UI tests start clean.
@@ -42,6 +44,7 @@ final class AppSettings {
         alertsOn = defaults.bool(forKey: "alertsOn")
         alertLead = defaults.object(forKey: "alertLead") as? Int ?? 5
         deviceCalendarsOn = defaults.bool(forKey: "deviceCalendarsOn")
+        setupSeen = defaults.bool(forKey: "setupSeen")
         hiddenDeviceCalendars = Set(defaults.stringArray(forKey: "hiddenDeviceCalendars") ?? [])
     }
 

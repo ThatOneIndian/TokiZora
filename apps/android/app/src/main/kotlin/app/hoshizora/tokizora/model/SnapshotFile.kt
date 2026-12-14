@@ -19,6 +19,9 @@ class SnapshotFile(private val file: File) {
         file.delete()
     }
 
+    /** A calendar was saved here, readable or not. */
+    fun exists() = file.exists()
+
     fun write(json: String) {
         val next = File(file.path + ".new")
         FileOutputStream(next).use {

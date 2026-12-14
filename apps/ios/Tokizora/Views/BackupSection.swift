@@ -23,7 +23,7 @@ struct BackupSection: View {
             }
             .foregroundStyle(theme.goldText)
             LabeledContent("Keep copies in", value: backups.folderName ?? "Not set").accessibilityIdentifier("backup-folder")
-            Button("Choose folder…") { backups.picking = .folder }.foregroundStyle(theme.goldText).accessibilityIdentifier("backup-choose-folder")
+            Button("Choose folder…") { backups.ask(for: .folder) }.foregroundStyle(theme.goldText).accessibilityIdentifier("backup-choose-folder")
             if backups.hasFolder {
                 Button("Stop keeping copies") { backups.stopKeepingCopies() }.foregroundStyle(theme.goldText).accessibilityIdentifier("backup-stop")
             }
@@ -50,11 +50,8 @@ private struct BackupDialogs: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var backups = backups
         content
-            .fileImporter(isPresented: Binding(get: { backups.picking != nil }, set: { if !$0 { backups.picking = nil } }),
-                          allowedContentTypes: backups.picking == .folder ? [.folder] : [.json]) { result in
-                let pick = backups.picking
-                guard case let .success(url) = result else { return }
-                Task { if pick == .folder { await backups.choose(url, store) } else { await backups.open(url, store) } }
+            .fileImporter(isPresented: $backups.isPicking, allowedContentTypes: backups.pick == .folder ? [.folder] : [.json]) { result in
+                if case let .success(url) = result { Task { await backups.picked(url, store) } }
             }
             .fileExporter(isPresented: Binding(get: { backups.exporting != nil }, set: { if !$0 { backups.exporting = nil } }),
                           document: BackupDocument(text: backups.exporting?.text ?? ""), contentType: .json,

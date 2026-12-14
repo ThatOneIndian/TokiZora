@@ -30,6 +30,9 @@ final class CalendarStore {
     private(set) var noOrigin: Set<String> = []
     /// False when the saved calendar could not be opened; nothing is written until it can.
     private(set) var isReady = false
+    /// The app opened with no calendar file at all, and the first-run sheet has not been shown. A damaged
+    /// or locked file counts as data, so an existing install never sees it.
+    private(set) var setupPending = false
     /// The newest copy of what the last restore replaced, to bring back.
     private(set) var replaced: Replaced?
     /// Goes up with each import; `items` is how many it added or updated.
@@ -54,6 +57,11 @@ final class CalendarStore {
         today = day
         selectedDay = day
         sendLocale()
+        // The file's presence is what tells a new install from an old one. An install from before the
+        // sheet existed is marked as having seen it, without a word.
+        let isNew = !FileManager.default.fileExists(atPath: file.url.path)
+        if !isNew { settings.setupSeen = true }
+        setupPending = isNew && !settings.setupSeen
         load()
     }
 
@@ -88,6 +96,30 @@ final class CalendarStore {
         didChange()
         refreshTravel()
         updateWidget()
+    }
+
+    /// Marked as seen before it is shown, so that even a crash never brings it back.
+    func beginSetup() {
+        settings.setupSeen = true
+        setupPending = false
+    }
+
+    /// Changes the engine's preferences in one step without leaving an undo step or a toast: the change
+    /// is made on a copy, saved, and the calendar continues from a fresh engine made from the saved text.
+    @discardableResult
+    func setPreferencesQuietly(_ next: EnginePreferences) -> Bool {
+        guard isReady, next != preferences else { return true }
+        do {
+            let copy = try Engine(snapshot: engine.snapshot())
+            _ = try copy.setPreferences(next)
+            let saved = try copy.snapshot()
+            try file.write(saved)
+            adopt(try Engine(snapshot: saved))
+            return true
+        } catch {
+            toast = Toast(text: "Those choices couldn’t be saved. Check that your iPhone has free space.", isError: true)
+            return false
+        }
     }
 
     private func sendLocale() { try? engine.setDeviceLocale(hour12: locale.hour12, weekStart: locale.weekStart) }

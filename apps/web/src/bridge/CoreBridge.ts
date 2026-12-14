@@ -424,6 +424,10 @@ export class CoreBridge {
     return this.active().flushDueSync(nowMs);
   }
 
+  reloadFromSnapshot(): void {
+    this.active().reloadFromSnapshot();
+  }
+
   exportSnapshotJson(): string {
     return this.active().exportSnapshotJson();
   }

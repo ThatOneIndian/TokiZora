@@ -9,6 +9,7 @@ import type {
   TravelAuto,
 } from './src/bridge';
 import { BulkShiftBar } from './src/components/BulkShiftBar';
+import { SetupSheet, setupPatch } from './src/components/SetupSheet';
 import { HolidaySheet } from './src/components/HolidaySheet';
 import { isBuiltInItem } from './src/utils/builtInItems';
 import { CalendarsSheet } from './src/components/CalendarsSheet';
@@ -35,7 +36,7 @@ import { OpenedFileSheet } from './src/components/OpenedFileSheet';
 import { TripSheet } from './src/components/TripSheet';
 import { TopBar } from './src/components/TopBar';
 import { DesktopPanel } from './src/desktop/DesktopPanel';
-import { isPanelWindow, type OpenedFile, type OpenItemTarget } from './src/desktop/shell';
+import { desktopShell, isPanelWindow, type OpenedFile, type OpenItemTarget } from './src/desktop/shell';
 import { useDesktopShell } from './src/desktop/useDesktopShell';
 import { useIcsDropTarget } from './src/hooks/useIcsDropTarget';
 import { useKeyboardShortcuts } from './src/hooks/useKeyboardShortcuts';
@@ -505,6 +506,7 @@ function TokizoraBoundView({
     itemCount: engine.allItems.length,
     busy:
       anySheetOpen ||
+      engine.setupPending ||
       quickAddOpen ||
       searchOpen ||
       findTimeOpen ||
@@ -875,6 +877,26 @@ function TokizoraBoundView({
         onUndo={() => void engine.undo()}
         onClose={engine.dismissImportReport}
       />
+
+      {engine.setupPending ? (
+        <SetupSheet
+          visible
+          theme={engine.preferences.theme}
+          enginePreferences={engine.enginePreferences}
+          deviceWeekStart={engine.deviceLocale.weekStart}
+          holidayCalendars={engine.holidayCalendars}
+          offerAlerts={engine.runtime === 'tauri'}
+          onPreviewTheme={engine.setThemeMode}
+          onDone={(choices) => {
+            void engine.finishSetup(setupPatch(choices));
+            if (choices.alerts) {
+              // The system asks for permission here; a refusal leaves alerts off, quietly.
+              void desktopShell.updateSettings({ alertsEnabled: true }).catch(() => undefined);
+            }
+          }}
+          onSkip={() => void engine.finishSetup({})}
+        />
+      ) : null}
 
       <HolidaySheet
         item={builtIn}

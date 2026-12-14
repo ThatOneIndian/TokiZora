@@ -12,6 +12,10 @@ export interface DesktopHostConfig {
   theme?: 'yozora' | 'asazora';
   /** What the Mac says about its clock and weeks; without it the host takes what the page sends. */
   locale?: { hour12: boolean; weekStart: string };
+  /** A database nothing was saved to: first-run setup is offered. */
+  newDatabase?: boolean;
+  /** The system refuses notifications when alerts are turned on. */
+  alertsRefused?: boolean;
 }
 
 /**
@@ -41,8 +45,10 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
       timeMode: { kind: 'unscheduled' }, buffers: { prepMin: 0, travelMin: 0, recoveryMin: 0 }, rrule: null, recurrenceMasterId: null,
       originalStartUtc: null, isCancelled: false, isCompleted: false, checklist: [], colorHex: null, syncState: 'localOnly',
     });
+    let enginePrefs: Record<string, unknown> = { syncLocalOnlyItems: false, defaultRecurrenceTzMode: 'origin' };
+    let desktopSettings = { alertsEnabled: false, alertLeadMin: 5, quickAddShortcut: true };
     const answers: Record<string, (a: Record<string, unknown>) => unknown> = {
-      tokizora_is_new_database: () => false,
+      tokizora_is_new_database: () => cfg.newDatabase ?? false,
       tokizora_sync_device_locale: (a) => cfg.locale ?? a.pageLocale,
       tokizora_get_preferences: () => prefs,
       tokizora_update_preferences: (a) => ({ ...prefs, ...(a.patch as object) }),
@@ -54,10 +60,24 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
       tokizora_pending_sync_count: () => 0,
       tokizora_next_sync_deadline_ms: () => null,
       tokizora_list_layers: () => [],
-      tokizora_get_engine_preferences: () => ({ syncLocalOnlyItems: false, defaultRecurrenceTzMode: 'origin' }),
+      tokizora_get_engine_preferences: () => enginePrefs,
+      tokizora_apply_command: (a) => {
+        const command = a.command as { kind: string; preferences: Record<string, unknown> };
+        if (command.kind === 'setPreferences') enginePrefs = command.preferences;
+        return { changed: true, undoLabel: 'Change preferences', affectedIds: [] };
+      },
+      tokizora_reset_engine: () => [],
+      tokizora_export_snapshot_json: () => JSON.stringify({ version: 1, items: [], preferences: enginePrefs }),
+      tokizora_load_snapshot: () => null,
       tokizora_get_travel_state: () => ({ settings: { enabled: false, defaultMode: 'driving', homeAddress: null, workAddress: null }, plans: {} }),
       tokizora_take_opened_files: () => [],
-      tokizora_get_desktop_settings: () => ({ alertsEnabled: false, alertLeadMin: 5, quickAddShortcut: true }),
+      tokizora_get_desktop_settings: () => desktopSettings,
+      tokizora_update_desktop_settings: (a) => {
+        const patch = a.patch as Partial<typeof desktopSettings>;
+        if (patch.alertsEnabled && cfg.alertsRefused) throw { kind: 'notificationFailed', message: 'blocked' };
+        desktopSettings = { ...desktopSettings, ...patch };
+        return desktopSettings;
+      },
       tokizora_get_open_at_login: () => null,
       tokizora_backup_status: () => status,
       tokizora_backup_now: () => status,
@@ -77,7 +97,14 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
           const iso = (d: Date) => d.toISOString().slice(0, 10);
           return JSON.stringify({ startDate: iso(start), endDate: iso(end), viewTz: 'UTC', days: days(iso(start), iso(end)), contextRibbons: [] });
         }
-        if (request.method === 'listHolidayCalendars') return JSON.stringify([]);
+        if (request.method === 'listHolidayCalendars') {
+          const on = (enginePrefs.holidays as string[] | undefined) ?? [];
+          return JSON.stringify(
+            [['jp', 'Japan'], ['us', 'United States']].map(([country, name]) => ({
+              country, calendarId: `holidays:${country}`, name: `Holidays · ${name}`, colorHex: '#E684A7', isOn: on.includes(country),
+            })),
+          );
+        }
         return JSON.stringify(request.method === 'inspectBackup' ? summary : {});
       },
       'plugin:event|listen': () => 1,

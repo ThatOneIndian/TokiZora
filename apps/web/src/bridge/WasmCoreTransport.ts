@@ -527,6 +527,18 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
     return flushed;
   }
 
+  reloadFromSnapshot(): void {
+    const next = this.withLocale(WasmEngine.fromSnapshot(this.engine.exportSnapshotJson()));
+    const old = this.engine;
+    this.engine = next;
+    try {
+      old.free();
+    } catch {
+      // Ignore double-free if underlying instance was already released.
+    }
+    this.persistSnapshot();
+  }
+
   exportSnapshotJson(): string {
     return this.engine.exportSnapshotJson();
   }

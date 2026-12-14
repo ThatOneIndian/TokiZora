@@ -15,7 +15,7 @@ struct HolidayView: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.shownTitle).font(.editorial(.title)).foregroundStyle(theme.textPrimary).accessibilityIdentifier("holiday-name")
+                    Text(item.shownTitle).font(.ui(24, .semibold)).foregroundStyle(theme.textPrimary).accessibilityIdentifier("holiday-name")
                     if !item.notes.isEmpty {
                         Text(item.notes).font(.ui(18)).foregroundStyle(theme.textSecondary).accessibilityIdentifier("holiday-local")
                     }

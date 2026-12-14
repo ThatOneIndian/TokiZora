@@ -86,6 +86,8 @@ class Screens {
     var trip by mutableStateOf<String?>(null)
     /** A file another app handed over, waiting for a yes. */
     var offered by mutableStateOf<Uri?>(null)
+    /** The first-run setup sheet is open. */
+    var setup by mutableStateOf(false)
     /** A holiday, open in its small read-only view. */
     var holiday by mutableStateOf<CalendarItem?>(null)
     /** An event of the phone's own calendar, about to open in that app. */
@@ -171,6 +173,8 @@ fun Root(store: CalendarStore, screens: Screens) {
             screens.draft?.let { key(it.item.id) { EditorScreen(it, store, screens) } }
             screens.offered?.let { OfferedFile(it, store, screens) }
             screens.holiday?.let { HolidayDialog(it, store, screens) }
+            // A file another app handed over is asked about first.
+            if (screens.setup && screens.offered == null) SetupSheet(store, screens)
             if (screens.quickAdd) QuickAddSheet(store) { screens.quickAdd = false }
         }
       }

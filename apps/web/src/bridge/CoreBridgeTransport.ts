@@ -207,6 +207,12 @@ export interface CoreBridgeTransportShape<
   // Snapshots
   exportSnapshot(): TransportResult<Mode, EngineSnapshot>;
   exportSnapshotJson(): TransportResult<Mode, string>;
+  /**
+   * Replaces the engine with one made from its own snapshot: everything stays (items, calendars,
+   * preferences, travel) and the undo history is empty. First-run setup uses it so its choices are
+   * the starting point, not something Undo can take back. The device locale is kept.
+   */
+  reloadFromSnapshot(): TransportResult<Mode, void>;
 
   // Lifecycle + preferences (web: localStorage, desktop: SQLite `preferences` table)
   getPreferences(): TransportResult<Mode, UserPreferences>;
@@ -263,6 +269,7 @@ export const CORE_BRIDGE_TRANSPORT_METHODS = [
   'nextSyncDeadlineMs',
   'exportSnapshot',
   'exportSnapshotJson',
+  'reloadFromSnapshot',
   'resetDemoData',
   'getPreferences',
   'updatePreferences',

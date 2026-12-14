@@ -15,11 +15,15 @@ enum class Appearance(val label: String) { Yozora("Yozora"), Asazora("Asazora"),
 interface SettingsStorage {
     operator fun get(key: String): String?
     operator fun set(key: String, value: String?)
+
+    /** Nothing was ever stored: a fresh install. */
+    fun isEmpty(): Boolean = false
 }
 
 class PreferencesStorage(private val prefs: SharedPreferences) : SettingsStorage {
     override fun get(key: String) = prefs.getString(key, null)
     override fun set(key: String, value: String?) = prefs.edit { putString(key, value) }
+    override fun isEmpty() = prefs.all.isEmpty()
 }
 
 class AppSettings(private val storage: SettingsStorage) {

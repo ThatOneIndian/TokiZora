@@ -16,6 +16,7 @@ import app.hoshizora.tokizora.core.HOLIDAY_PREFIX
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.model.AgendaWidget
 import app.hoshizora.tokizora.model.Alerts
+import app.hoshizora.tokizora.model.FirstRun
 import app.hoshizora.tokizora.model.BackupJob
 import app.hoshizora.tokizora.ui.Root
 import app.hoshizora.tokizora.ui.Tab
@@ -30,6 +31,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Not again after turning the phone, or when reopened from the recent apps list.
         val isRepeat = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        // Decided before anything can be saved; marked as seen before it is shown.
+        if (!isRepeat && FirstRun.take(this, TokizoraApp.storage(this), TokizoraApp.snapshotFile(this))) app.screens.setup = true
         if (!isRepeat) open(intent)
         setContent {
             val isDark = app.store.theme().isDark

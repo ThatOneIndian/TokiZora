@@ -457,6 +457,13 @@ final class BackupTests: XCTestCase {
         XCTAssertNotNil(Backups(defaults: defaults).lastCopy)
     }
 
+    func testTheFolderIsCalledWhatTheFilesAppCallsIt() {
+        let root = URL(filePath: "/private/var/mobile")
+        XCTAssertEqual(Backups.shownName(root.appending(path: "Library/Mobile Documents/com~apple~CloudDocs")), "iCloud Drive")
+        XCTAssertEqual(Backups.shownName(root.appending(path: "File Provider Storage")), "On My iPhone")
+        XCTAssertEqual(Backups.shownName(root.appending(path: "File Provider Storage/Copies")), "Copies")
+    }
+
     func testCopiesKeepTheNewestEight() async throws {
         let store = store()
         XCTAssertTrue(store.save(task("a")))

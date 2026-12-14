@@ -152,14 +152,14 @@ private fun DeviceCard(store: CalendarStore) = Card("On this phone") {
     val settings = store.settings
     var isAllowed by remember { mutableStateOf(DeviceCalendars.isAllowed(context)) }
     var wasRefused by rememberSaveable { mutableStateOf(false) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    val ask = rememberAsk(Manifest.permission.READ_CALENDAR) {
         isAllowed = it
         wasRefused = !it
         settings.deviceCalendarsOn = it
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { isAllowed = DeviceCalendars.isAllowed(context) }
     Switching("Show my phone’s calendars", settings.deviceCalendarsOn && isAllowed, Modifier.testTag("device-calendars")) {
-        if (it && !isAllowed) ask.launch(Manifest.permission.READ_CALENDAR) else settings.deviceCalendarsOn = it
+        if (it && !isAllowed) ask() else settings.deviceCalendarsOn = it
     }
     if (wasRefused && !isAllowed) {
         Note("Tokizora isn’t allowed to read your calendars.", isError = true)

@@ -466,6 +466,11 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
     return this.call<EngineSnapshot>('tokizora_export_snapshot');
   }
 
+  async reloadFromSnapshot(): Promise<void> {
+    const snapshot = await this.call<string>('tokizora_export_snapshot_json');
+    await this.call('tokizora_load_snapshot', { snapshot, nowMs: null });
+  }
+
   exportSnapshotJson(): Promise<string> {
     return this.call<string>('tokizora_export_snapshot_json');
   }

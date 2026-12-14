@@ -75,7 +75,7 @@ describe('CoreBridgeTransport', () => {
       'getVersion', 'projectDay', 'projectRange', 'projectMonth', 'syncDeviceLocale', 'listHolidayCalendars', 'listItems', 'listUnscheduled', 'getItem',
       'listLayers', 'getEnginePreferences', 'getTravelState', 'planTravelRequests', 'applyTravelEstimates', 'parseQuickAdd', 'applyCommand', 'bulkShiftRemaining', 'importIcs', 'undo', 'redo', 'flushDueSync',
       'pendingSyncOperations', 'canUndo', 'canRedo', 'pendingSyncCount', 'nextSyncDeadlineMs',
-      'exportSnapshot', 'exportSnapshotJson', 'resetDemoData', 'getPreferences',
+      'exportSnapshot', 'exportSnapshotJson', 'reloadFromSnapshot', 'resetDemoData', 'getPreferences',
       'updatePreferences', 'dispose', 'searchItems', 'adjustTime', 'exportIcs', 'findTime', 'tripPlan', 'duplicateItem',
       'exportBackup', 'inspectBackup', 'restoreBackup', 'replacedBackup',
     ];

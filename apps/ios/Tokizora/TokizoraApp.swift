@@ -15,9 +15,15 @@ struct TokizoraApp: App {
         #if DEBUG
         // UI tests start from an empty calendar that never touches the real one.
         if CommandLine.arguments.contains("-uiTesting") {
-            let defaults = UserDefaults(suiteName: "uitest")!
-            defaults.removePersistentDomain(forName: "uitest")
-            let file = SnapshotFile(url: .temporaryDirectory.appending(path: "uitest-\(UUID().uuidString).json"))
+            // `-uiTestingSetup` shows the first-run sheet and keeps its storage between launches, so that a
+            // second launch can show it never comes back; `-uiTestingWipe` starts that storage over.
+            let isSetup = CommandLine.arguments.contains("-uiTestingSetup")
+            let defaults = UserDefaults(suiteName: isSetup ? "uitest-setup" : "uitest")!
+            if !isSetup || CommandLine.arguments.contains("-uiTestingWipe") { defaults.removePersistentDomain(forName: isSetup ? "uitest-setup" : "uitest") }
+            if !isSetup { defaults.set(true, forKey: "setupSeen") }
+            if CommandLine.arguments.contains("-uiTestingLight") { defaults.set("asazora", forKey: "appearance") }
+            let file = SnapshotFile(url: .temporaryDirectory.appending(path: isSetup ? "uitest-setup.json" : "uitest-\(UUID().uuidString).json"))
+            if CommandLine.arguments.contains("-uiTestingWipe") { try? FileManager.default.removeItem(at: file.url) }
             let store = CalendarStore(settings: AppSettings(defaults: defaults), file: file)
             alerts.store = store
             _store = State(initialValue: store)

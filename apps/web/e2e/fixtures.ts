@@ -35,7 +35,13 @@ export function sharedLayer(id: string, name: string, myRole: string): Json {
  */
 export async function openApp(
   page: Page,
-  opts: { snapshot?: string | Json | null; preferences?: Json; storage?: Record<string, string> } = {},
+  opts: {
+    snapshot?: string | Json | null;
+    preferences?: Json;
+    storage?: Record<string, string>;
+    /** Leave first-run setup to appear (it is marked as seen otherwise, so it never covers other tests). */
+    setup?: boolean;
+  } = {},
 ): Promise<void> {
   await page.clock.setFixedTime(NOW);
   const seed = {
@@ -47,7 +53,7 @@ export async function openApp(
           : JSON.stringify(opts.snapshot),
     preferences: JSON.stringify({ viewTz: 'UTC', secondaryTimeZones: [], viewMode: 'week', ...opts.preferences }),
     keys: { snap: SNAPSHOT_KEY, prefs: PREFERENCES_KEY },
-    extra: opts.storage ?? {},
+    extra: { ...(opts.setup ? {} : { 'tokizora.v1.setupSeen': '1' }), ...(opts.storage ?? {}) },
   };
   await page.addInitScript((s) => {
     if (sessionStorage.getItem('__tokizora_e2e_seeded')) return;

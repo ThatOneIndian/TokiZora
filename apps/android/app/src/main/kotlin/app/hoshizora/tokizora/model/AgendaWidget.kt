@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.util.Log
+import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -141,6 +142,9 @@ class AgendaWidget : HomeWidget() {
             return ((height(options, 150) - 62) / line).toInt().coerceIn(1, 14)
         }
 
+        /** A text size in dp, as the phone's text setting makes it. */
+        private fun sp(app: Context, size: Float) = app.resources.displayMetrics.let { TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, it) / it.density }
+
         private fun views(app: Context, agenda: Agenda, today: LocalDate, zone: ZoneId, theme: Theme, rows: Int, hour12: Boolean): RemoteViews {
             val root = RemoteViews(app.packageName, R.layout.widget)
             root.setInt(android.R.id.background, "setBackgroundResource", if (theme.isDark) R.drawable.widget_night else R.drawable.widget_day)
@@ -175,6 +179,8 @@ class AgendaWidget : HomeWidget() {
                 val view = RemoteViews(app.packageName, if (hour12) R.layout.widget_line_12 else R.layout.widget_line)
                 view.setInt(R.id.widget_bar, "setColorFilter", line.color(theme).toArgb())
                 view.setTextViewText(R.id.widget_time, line.time)
+                // `10:30 PM` at the largest text would leave no room for titles, so it grows only this far.
+                if (hour12) view.setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_DIP, minOf(sp(app, 13f), 17f))
                 view.setTextColor(R.id.widget_time, theme.textSecondary.toArgb())
                 view.setTextViewText(R.id.widget_name, line.title)
                 view.setTextColor(R.id.widget_name, theme.textPrimary.toArgb())

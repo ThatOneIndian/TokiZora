@@ -38,8 +38,10 @@ final class Backups {
     var failure: String? { problem?.words }
     /// What the Backup section is asking for right now; the dialogs hang on the form.
     enum Pick { case folder, backup }
-    /// One file picker for both uses: two on one view would fight over which one opens.
-    var picking: Pick?
+    /// One file picker for both uses: two on one view would fight over which one opens. What it is for
+    /// outlives `isPicking`, which SwiftUI clears before it hands over the choice.
+    private(set) var pick = Pick.folder
+    var isPicking = false
     var exporting: Backup?
     var pending: Pending?
     /// UI tests cannot use the Files picker: Restore… takes the newest copy of this folder instead.
@@ -132,8 +134,8 @@ final class Backups {
             return
         }
         defaults.set(data, forKey: Key.bookmark)
-        defaults.set(url.lastPathComponent, forKey: Key.name)
-        folderName = url.lastPathComponent
+        folderName = Self.shownName(url)
+        defaults.set(folderName, forKey: Key.name)
         problem = nil
         await copy(store, skippingEmpty: true)
     }
@@ -175,7 +177,19 @@ final class Backups {
             return
         }
         #endif
-        picking = .backup
+        ask(for: .backup)
+    }
+
+    func ask(for pick: Pick) {
+        self.pick = pick
+        isPicking = true
+    }
+
+    func picked(_ url: URL, _ store: CalendarStore) async {
+        switch pick {
+        case .folder: await choose(url, store)
+        case .backup: await open(url, store)
+        }
     }
 
     /// Reads a file the user picked and asks whether to replace the calendar with it.
@@ -276,6 +290,15 @@ extension Backups {
 // MARK: Words
 
 extension Backups {
+    /// The folder as the Files app calls it: the top of iCloud Drive and of the iPhone have internal names.
+    nonisolated static func shownName(_ folder: URL) -> String {
+        switch folder.lastPathComponent {
+        case "com~apple~CloudDocs": "iCloud Drive"
+        case "File Provider Storage": "On My iPhone"
+        case let name: name
+        }
+    }
+
     /// The question before a restore, from what the file holds. What is missing is left out.
     nonisolated static func question(_ summary: BackupSummary, zone: TimeZone) -> String {
         func count(_ n: Int, _ noun: String) -> String? { n > 0 ? "\(n) \(noun)\(n == 1 ? "" : "s")" : nil }

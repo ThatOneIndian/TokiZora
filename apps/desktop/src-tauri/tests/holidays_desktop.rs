@@ -81,3 +81,47 @@ fn a_holiday_cannot_be_changed_through_the_host() {
     assert_eq!(state.db.lock().unwrap().total_changes(), changes, "a refused edit writes nothing");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// First-run setup stores its choices with one command and then loads the engine's own snapshot,
+/// so the choices are where the calendar starts: nothing to undo, nothing lost, and no sync queued.
+#[test]
+fn loading_the_own_snapshot_after_setup_leaves_nothing_to_undo_and_keeps_everything() {
+    use tokizora_core::{Layer, LayerSubscription, WeekStart};
+    let dir = folder("setup");
+    let state = open(&dir);
+    let layer = Layer {
+        id: "trip".into(),
+        name: "Trip".into(),
+        color_hex: Some("#7C9EF8".into()),
+        sharing: None,
+        subscription: LayerSubscription::default(),
+    };
+    state.apply_command_inner(Command::UpsertLayer { layer }, NOW).unwrap();
+    let prefs = EnginePreferences {
+        week_start: Some(WeekStart::Saturday),
+        holidays: vec![HolidayCountry::Japan, HolidayCountry::UnitedStates],
+        ..Default::default()
+    };
+    state.apply_command_inner(Command::SetPreferences { preferences: prefs.clone() }, NOW).unwrap();
+    assert!(state.engine.read().unwrap().can_undo());
+
+    let snapshot = state.engine.read().unwrap().export_snapshot();
+    state.load_snapshot_inner(snapshot, NOW).unwrap();
+    {
+        let engine = state.engine.read().unwrap();
+        assert!(!engine.can_undo(), "nothing for Undo to take back");
+        assert_eq!(engine.preferences().week_start, prefs.week_start);
+        assert_eq!(engine.preferences().holidays, prefs.holidays);
+        assert!(engine.list_layers().iter().any(|l| l.id == "trip"));
+        assert!(engine.pending_sync_operations().is_empty(), "nothing is queued for sync");
+    }
+    drop(state);
+
+    let again = open(&dir);
+    let engine = again.engine.read().unwrap();
+    assert_eq!(engine.preferences().week_start, prefs.week_start);
+    assert_eq!(engine.preferences().holidays, prefs.holidays);
+    assert!(engine.list_layers().iter().any(|l| l.id == "trip"), "everything is still there after a restart");
+    assert!(!engine.can_undo());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

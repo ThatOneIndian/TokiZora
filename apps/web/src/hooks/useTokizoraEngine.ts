@@ -45,6 +45,7 @@ import { downloadFile, downloadIcs } from '../utils/icsExport';
 import { describeBackup } from '../utils/backupText';
 import { runIcsImport, type IcsFileLike, type ImportReport } from '../utils/icsImport';
 import { setClock } from '../utils/clock';
+import { claimFirstRun, hasNoSavedCalendar } from '../utils/firstRun';
 import { sameLocale } from '../utils/deviceLocale';
 import { stampOriginTz } from '../utils/recurrenceTz';
 import {
@@ -235,6 +236,10 @@ export interface UseTokizoraEngineResult {
   swapPrimaryWithSecondary: (tz: string) => void;
   toggleTheme: () => void;
   setThemeMode: (mode: ThemeMode) => void;
+  /** True once, on a calendar that has just been made: the setup sheet is open. */
+  setupPending: boolean;
+  /** Leaves setup (Done or Skip). A patch is stored as the starting point, with nothing to undo. */
+  finishSetup: (patch: Partial<EnginePreferences>) => Promise<void>;
   toggleQuietHours: () => void;
   toggleTbdDrawer: () => void;
   createItem: (item: CalendarItem) => Promise<EngineMutationResult | null>;
@@ -428,6 +433,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   );
   const [activeToast, setActiveToast] = useState<ActiveToast | null>(null);
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
+  const [setupPending, setSetupPending] = useState(false);
   const [importing, setImporting] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const initialAnchorRef = useRef(anchorDate);
@@ -439,6 +445,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     let createdBridge: CoreBridge | null = null;
     let createdTransport: AsyncCoreBridgeTransport | null = null;
     let startupRecovery: StartupRecovery | null = null;
+    let firstRun = false;
 
     async function bootstrap(): Promise<void> {
       let transport: AsyncCoreBridgeTransport;
@@ -452,6 +459,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
         // to, so an emptied or restored calendar is never filled with the demo again.
         if (await desktopShell.isNewDatabase()) {
           await tauriTransport.resetDemoData(createDemoSeed());
+          firstRun = true;
         }
 
         await tauriTransport.onSyncFlushed(async () => {
@@ -465,6 +473,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
           }
         });
       } else {
+        firstRun = hasNoSavedCalendar();
         const instance = await CoreBridge.create();
         createdBridge = instance;
         startupRecovery = instance.getStartupRecovery();
@@ -507,6 +516,10 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       setPreferences(prefs);
       setViewSnapshot(initialSnap);
       setLoading(false);
+      // Only for a calendar that did not exist a moment ago: never after saved data or a recovery.
+      if (firstRun && !startupRecovery && claimFirstRun()) {
+        setSetupPending(true);
+      }
       if (startupRecovery) {
         setActiveToast(buildRecoveryToast(startupRecovery, Date.now()));
       }
@@ -926,6 +939,29 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       theme: preferences.theme === 'yozora' ? 'asazora' : 'yozora',
     });
   }, [preferences.theme, updatePrefs]);
+
+  const finishSetup = useCallback(
+    async (patch: Partial<EnginePreferences>): Promise<void> => {
+      setSetupPending(false);
+      const transport = transportRef.current;
+      if (!transport) {
+        return;
+      }
+      await guarded(async () => {
+        const current = await transport.getEnginePreferences();
+        if (isNoopPreferencePatch(current, patch)) {
+          return;
+        }
+        // One command for every choice, then the engine is rebuilt from its own snapshot: the
+        // choices are where the calendar starts, so Undo has nothing to offer, and no toast says
+        // "changed" about things the person has just picked.
+        await transport.applyCommand(setPreferencesCommand(current, patch), Date.now());
+        await transport.reloadFromSnapshot();
+        setRevision((r) => r + 1);
+      });
+    },
+    [guarded],
+  );
 
   const toggleQuietHours = useCallback(() => {
     updatePrefs({ quietHoursCollapsed: !preferences.quietHoursCollapsed });
@@ -1693,6 +1729,8 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     swapPrimaryWithSecondary,
     toggleTheme,
     setThemeMode,
+    setupPending,
+    finishSetup,
     toggleQuietHours,
     toggleTbdDrawer,
     createItem,

@@ -25,7 +25,8 @@ class AlertTest {
 
     @Test
     fun theEngineSaysWhenToLeave() {
-        val start = Instant.now().truncatedTo(ChronoUnit.MINUTES).plus(3, ChronoUnit.HOURS)
+        // Noon: near midnight the alert would come the evening before and name the day too.
+        val start = Instant.now().truncatedTo(ChronoUnit.DAYS).plus(36, ChronoUnit.HOURS)
         val engine = Engine()
         engine.create(
             CalendarItem(

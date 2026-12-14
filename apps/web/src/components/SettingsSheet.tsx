@@ -26,14 +26,14 @@ export interface SettingsSheetProps {
   onClose: () => void;
 }
 
-const WEEK_STARTS: { value: WeekStart | null; label: string }[] = [
+export const WEEK_STARTS: { value: WeekStart | null; label: string }[] = [
   { value: null, label: 'As on this device' },
   { value: 'sunday', label: 'Sunday' },
   { value: 'monday', label: 'Monday' },
   { value: 'saturday', label: 'Saturday' },
 ];
 
-const WEEK_START_NAMES: Record<WeekStart, string> = { sunday: 'Sunday', monday: 'Monday', saturday: 'Saturday' };
+export const WEEK_START_NAMES: Record<WeekStart, string> = { sunday: 'Sunday', monday: 'Monday', saturday: 'Saturday' };
 
 const MODES: { mode: RecurrenceTzMode; label: string; hint: string }[] = [
   {

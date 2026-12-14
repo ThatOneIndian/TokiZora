@@ -356,6 +356,18 @@ Tests: `holidays.test.ts` (names, both calendars, read-only refusals, backup rou
 
 Not verified: the real Mac app (the host tests run against SQLite without the window). Turning holidays on or off reads "Change sync & timezone preferences" in the Undo toast: that label is the core's (`engine.rs`) and a more fitting one needs a core change.
 
+## 7d. First-run setup (item 1.4)
+
+What exists:
+- A calendar that has just been made opens "Make it yours" ("You can change all of this later in Settings."): Theme (Yozora or Asazora, shown at once), Week starts on, Holidays (None, Japan, United States, several allowed) and, in the Mac app only, "Alert me before events". Every row starts on its calm default. Done keeps the choices; Skip, Escape, the backdrop and the close button all count as Skip and put the theme back.
+- Shown once. Web: the browser has no saved calendar when the engine starts, and `tokizora.v1.setupSeen` is written before the sheet appears (a browser that will not keep the mark never shows it). Mac: `tokizora_is_new_database` was true before the demo was seeded. Never after saved data, a recovery from damaged data, or a restored backup; the backup reminder and everything else wait while it is open.
+- All engine choices go in one `setPreferences` command, then the engine is rebuilt from its own snapshot (`reloadFromSnapshot`: web engine swap, Mac `tokizora_export_snapshot_json` then `tokizora_load_snapshot`). The choices are where the calendar starts: Undo is disabled, no toast says "changed", nothing is queued for sync, and the device locale is kept. A Done with every default stores nothing.
+- The Mac alert switch asks nothing until Done; then it uses the Settings path (`tokizora_update_desktop_settings`), so the system asks for notification permission once. A refusal leaves alerts off and shows nothing.
+
+Tests: `setup.test.ts`, `setup.e2e.ts` (once, Skip, Escape, Done and reload, nothing to undo, saved data, recovery, 375 px, Mac stub), and `loading_the_own_snapshot_after_setup_leaves_nothing_to_undo_and_keeps_everything` in `tests/holidays_desktop.rs`. `openApp` in the e2e fixtures marks setup as seen unless `setup: true` is passed.
+
+Not verified: the real macOS notification permission prompt, and a real first launch of the built Mac app (never opened by this work).
+
 ## 8. Packaging, Signing, Notarization
 
 Verify flag names against the Tauri v2 docs of the pinned version when implementing. All credentials are CI secrets or the developer's keychain; never commit them.

@@ -96,6 +96,40 @@ final class BackupUITests: XCTestCase {
         XCTAssertTrue(dentist.waitForNonExistence(timeout: 5), "bringing back the old calendar removes it again")
     }
 
+    /// Apple's own picker, for once: what it hands back must end up as the folder. The copy lands in the
+    /// simulator's On My iPhone, where pruning keeps it at eight.
+    func testAFolderChosenInTheFilesPickerGetsACopy() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTesting"]
+        app.launch()
+        app.buttons["quick-add"].tap()
+        let field = app.textFields["quick-add-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("Dentist tomorrow 2pm 1h")
+        app.buttons["quick-add-save"].tap()
+        settings(app)
+        reveal(app.buttons["backup-choose-folder"], in: app)
+        app.buttons["backup-choose-folder"].tap()
+
+        let browse = app.tabBars.buttons["Browse"].firstMatch
+        XCTAssertTrue(browse.waitForExistence(timeout: 15))
+        browse.tap()
+        // The picker opens where it was left: in the list of places, or already in the folder.
+        let place = app.cells.matching(NSPredicate(format: "label CONTAINS 'On My iPhone'")).firstMatch
+        if place.waitForExistence(timeout: 5) { place.tap() }
+        let open = app.buttons["Open"].firstMatch
+        expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: open)
+        waitForExpectations(timeout: 10)
+        open.tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["backup-last"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["backup-stop"].exists)
+        let name = app.staticTexts["On My iPhone"]
+        XCTAssertTrue(name.exists || app.descendants(matching: .any)["backup-folder"].firstMatch.debugDescription.contains("On My iPhone"))
+        shot("backup-real-folder")
+    }
+
     func testTheSectionInBothThemesAndLargeText() {
         var app = launch()
         settings(app)

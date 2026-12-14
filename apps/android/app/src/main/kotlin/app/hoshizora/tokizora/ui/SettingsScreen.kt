@@ -7,8 +7,6 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -155,7 +153,7 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
 @Composable
 private fun WeekCard(store: CalendarStore) = Card {
     val phone = store.locale.weekStart
-    val options = listOf<Pair<WeekStart?, String>>(null to "As on this phone (${phone.label})") + WeekStart.entries.map { it to it.label }
+    val options = listOf<Pair<WeekStart?, String>>(null to "As on this device (${phone.label})") + WeekStart.entries.map { it to it.label }
     Box(Modifier.testTag("week-start")) { Choice("Week starts on", options, store.preferences.weekStart) { store.setWeekStart(it) } }
     Note("Used by Month, the week at the top of Day, the widgets and “next week” in Quick add.")
 }
@@ -192,13 +190,13 @@ private fun AlertsCard(store: CalendarStore) = Card {
     val settings = store.settings
     val context = LocalContext.current
     var isAllowed by remember { mutableStateOf(Alerts.isAllowed(context)) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { isAllowed = Alerts.isAllowed(context) }
+    val ask = rememberAsk(Manifest.permission.POST_NOTIFICATIONS) { isAllowed = Alerts.isAllowed(context) }
     // Back from the phone's own settings.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { isAllowed = Alerts.isAllowed(context) }
     Switching("Event alerts", settings.alertsOn, Modifier.testTag("alerts-toggle")) {
         settings.alertsOn = it
         Alerts.check(context)
-        if (it && !isAllowed && Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (it && !isAllowed && Build.VERSION.SDK_INT >= 33) ask()
     }
     if (settings.alertsOn) {
         Choice("Alert me", listOf(0 to "On time") + listOf(5, 10, 15).map { it to "$it min early" }, settings.alertLead) {

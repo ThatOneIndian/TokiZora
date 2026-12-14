@@ -60,7 +60,7 @@ They appear as read-only virtual calendars, "Holidays · Japan" and "Holidays ·
 
 **Done when.** Tests match the official lists for 2024–2027 (Cabinet Office for Japan, OPM for the US). The equinox days are announced a year ahead, so note the formula's range in the code. More countries are a later data question.
 
-### 1.4 First-run setup — S
+### 1.4 First-run setup — S — **done 2026-12-13**
 
 **Why.** Alerts, the phone's calendars and automatic travel are all off by default, so new users never meet Tokizora's best features. The brand rules out loud onboarding, so keep it to one calm sheet.
 

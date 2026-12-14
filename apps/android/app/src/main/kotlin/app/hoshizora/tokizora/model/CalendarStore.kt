@@ -454,14 +454,49 @@ class CalendarStore(
             fail("Your calendar wasn’t changed: the backup couldn’t be saved. Check that your phone has free space.")
             return false
         }
+        takeOver(next)
+        if (replaced != null) keptSummary = replaced.summary
+        toast = Toast("Calendar restored.")
+        return true
+    }
+
+    /** What follows saving a replacement engine: it takes over, the undo history is gone, every screen and widget redraws. */
+    private fun takeOver(next: Engine) {
         start(next)
         canUndo = false
         canRedo = false
         didChange()
-        if (replaced != null) keptSummary = replaced.summary
         onSaved()
         refreshTravel()
-        toast = Toast("Calendar restored.")
+    }
+
+    /**
+     * The first-run sheet's choices, applied at most as one change of the preferences and not as an
+     * edit: a fresh engine made from the saved calendar takes over, so there is nothing to undo and no
+     * toast. Returns false when something went wrong (a message is shown); true also when nothing changed.
+     */
+    fun applySetup(weekStart: WeekStart?, holidays: Set<String>): Boolean {
+        if (!isReady) return false
+        val ordered = holidayCalendars.map { it.country }.filter { it in holidays }
+        val saved: String
+        val next: Engine
+        try {
+            val staged = Engine.fromSnapshot(engine.snapshot())
+            if (staged.editPreferences { it.copy(weekStart = weekStart, holidays = ordered) } == null) return true
+            // The engine that takes over starts from the saved text, so the edit is no undo step in it either.
+            saved = staged.snapshot()
+            next = Engine.fromSnapshot(saved)
+        } catch (e: EngineException) {
+            toast = Toast(message(e), isError = true)
+            return false
+        }
+        try {
+            file.write(saved)
+        } catch (_: IOException) {
+            fail("Your choices weren’t saved. Check that your phone has free space.")
+            return false
+        }
+        takeOver(next)
         return true
     }
 

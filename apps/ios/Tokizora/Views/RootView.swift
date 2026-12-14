@@ -21,6 +21,7 @@ struct RootView: View {
     @State private var trip: OpenTrip?
     @State private var deviceEvent: OpenDeviceEvent?
     @State private var holiday: CalendarItem?
+    @State private var setupOpen = false
 
     private struct OpenTrip: Identifiable { let id: String }
     private struct OpenDeviceEvent: Identifiable {
@@ -79,6 +80,7 @@ struct RootView: View {
             }
             .themed(theme)
         }
+        .sheet(isPresented: $setupOpen) { SetupView().themed(theme) }
         .sheet(item: $holiday) { HolidayView(item: $0).themed(theme) }
         .sheet(item: $deviceEvent) { open in
             DeviceEventView(event: open.event) { deviceEvent = nil }.ignoresSafeArea().tint(theme.goldText)
@@ -88,7 +90,7 @@ struct RootView: View {
         .environment(\.theme, theme)
         .onOpenURL { open($0) }
         .onChange(of: [store.settings.appearance.rawValue, store.settings.fixedZone], initial: true) { store.updateWidget() }
-        .alert("Add this calendar?", isPresented: Binding(get: { offered != nil }, set: { if !$0 { offered = nil } }), presenting: offered) { url in
+        .alert("Add this calendar?", isPresented: Binding(get: { offered != nil && !setupOpen }, set: { if !$0 { offered = nil } }), presenting: offered) { url in
             Button("Add") { if store.importFile(url) { tab = .day } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Everything in “\($0.lastPathComponent)” is copied into Tokizora. You can undo it.") }
@@ -98,6 +100,9 @@ struct RootView: View {
             if scenePhase != .inactive { Task { await backups.check(store) } }
         }
         .task { await backups.check(store) }
+        .task { showSetupIfDue() }
+        .onChange(of: isBusy) { showSetupIfDue() }
+        .onChange(of: offered) { showSetupIfDue() }
         .onChange(of: store.lastImport) { Task { await backups.afterImport(items: store.lastImport.items, store) } }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in store.refreshLocale() }
@@ -173,8 +178,17 @@ struct RootView: View {
         else if event == nil, !isBusy, let day = store.holiday(occurrenceId, near: start) { holiday = day }
     }
 
+    /// The first-run sheet comes once, and only when nothing else has the screen: a file offered from
+    /// another app, an alert or widget tap that opened something, or a Backup question. It waits for them.
+    private func showSetupIfDue() {
+        let backupsOpen = backups.isPicking || backups.exporting != nil || backups.pending != nil || backups.isBusy
+        guard SetupGate.canShow(pending: store.setupPending, isBusy: isBusy, hasOfferedFile: offered != nil, backupsOpen: backupsOpen) else { return }
+        store.beginSetup()
+        setupOpen = true
+    }
+
     /// Never replace something being written.
-    private var isBusy: Bool { draft != nil || trip != nil || deviceEvent != nil || holiday != nil || quickAddOpen || searchOpen || findTimeOpen }
+    private var isBusy: Bool { setupOpen || draft != nil || trip != nil || deviceEvent != nil || holiday != nil || quickAddOpen || searchOpen || findTimeOpen }
 
     private func refresh() {
         store.settings.refreshDeviceZone()
