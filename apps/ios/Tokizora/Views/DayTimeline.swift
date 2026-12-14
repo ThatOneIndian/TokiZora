@@ -96,6 +96,7 @@ extension TimedItem {
     }
 }
 
+/// One day with its hour gutter, all-day items on top, and its own scrolling.
 struct DayTimeline: View {
     let day: String
     let openDraft: (ItemDraft) -> Void
@@ -105,11 +106,7 @@ struct DayTimeline: View {
     @Environment(\.theme) private var theme
     @ScaledMetric(relativeTo: .body) private var hour = 64.0
     @State private var position = ScrollPosition()
-    @State private var picked: Range<Int>?
-    @State private var landing: Landing?
-    @State private var isResizing = false
-    @State private var dropped: (base: CalendarItem, item: CalendarItem)?
-    @State private var askScope: [SeriesScope] = []
+    @State private var isPicking = false
 
     @ScaledMetric(relativeTo: .caption) private var gutter = 56.0
     @ScaledMetric(relativeTo: .caption) private var seam = 36.0
@@ -121,26 +118,17 @@ struct DayTimeline: View {
                 banners(projected)
                 ScrollView {
                     ZStack(alignment: .topLeading) {
-                        grid(scale)
-                        ForEach(projected.timedItems.filter { !folded($0, projected.quietHours) }) { eventCard($0, scale) }
-                        if let landing {
-                            PickedTime(minutes: landing.start..<min(landing.end, 1440), scale: scale, label: landing.label(store.locale), title: landing.timed.item.shownTitle)
-                                .padding(.leading, gutter).padding(.trailing, 12).accessibilityIdentifier("landing-time")
+                        DayColumn(day: day, projected: projected, scale: scale, gutter: gutter, openDraft: openDraft) { isPicking = $0 }
+                        if projected.quietHours.collapsed {
+                            SeamButton(quiet: projected.quietHours, hidden: projected.quietHours.hiddenItemCount, scale: scale, seam: seam).padding(.leading, gutter).padding(.trailing, 12)
                         }
-                        if let picked { PickedTime(minutes: picked, scale: scale).padding(.leading, gutter).padding(.trailing, 12) }
-                        if day == store.today { NowLine(scale: scale, zone: store.settings.viewZone) }
-                        if projected.quietHours.collapsed { seamButton(projected, scale) }
                     }
                     .frame(height: projected.quietHours.totalGridPx, alignment: .top)
                     .padding(.top, 10).padding(.bottom, 24)
                 }
                 .scrollPosition($position)
-                .sensoryFeedback(trigger: landing) { old, new in new == nil ? nil : old == nil ? .impact : .selection }
-                .scopeDialog("Move repeating item?", scopes: $askScope) { scope in
-                    if let dropped { store.save(dropped.item, from: dropped.base, scope: scope) }
-                }
                 .onAppear { position.scrollTo(y: firstOffset(projected, scale)) }
-                .overlay(alignment: .center) { if projected.timedItems.isEmpty, picked == nil { emptyNote } }
+                .overlay(alignment: .center) { if projected.timedItems.isEmpty, !isPicking { emptyNote } }
             }
         } else {
             ContentUnavailableView("This day can’t be shown", systemImage: "calendar.badge.exclamationmark")
@@ -167,7 +155,7 @@ struct DayTimeline: View {
         if !items.isEmpty {
             VStack(spacing: 4) {
                 ForEach(items) { item in
-                    Button { open(item) } label: {
+                    Button { item.isTrip ? openTrip(item.id) : openDraft(store.draft(item)) } label: {
                         VStack(alignment: .leading, spacing: 0) {
                             Text((item.kind == .context ? "✦ " : "") + item.shownTitle + (store.countdownPhrase(item).map { " · \($0)" } ?? "")).font(.ui(14, .medium)).lineLimit(1)
                                 .foregroundStyle(item.kind == .context ? theme.goldText : theme.textPrimary)
@@ -190,19 +178,104 @@ struct DayTimeline: View {
             .overlay(alignment: .bottom) { theme.border.frame(height: 1) }
         }
     }
+}
+
+/// The folded quiet hours as one line to open them, across the grid.
+struct SeamButton: View {
+    let quiet: QuietHours
+    /// Items inside the folded hours, on every day shown.
+    let hidden: Int
+    let scale: GridScale
+    let seam: Double
+    @Environment(CalendarStore.self) private var store
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button { withAnimation { store.settings.quietHoursCollapsed = false } } label: {
+            Text("\(quiet.label)\(hidden > 0 ? " · \(hidden) early" : "")")
+                .font(.ui(12, .medium, relativeTo: .caption)).foregroundStyle(theme.goldText)
+                .padding(.horizontal, 10).frame(height: seam - 8).background(theme.sky, in: .capsule)
+                .frame(maxWidth: .infinity).frame(height: seam - 4).contentShape(.capsule)
+                .overlay(Capsule().strokeBorder(theme.gold.opacity(0.35)))
+        }
+        .buttonStyle(.plain)
+        .offset(y: scale.y(quiet.startMin))
+        .accessibilityHint("Shows the early hours")
+    }
+}
+
+/// The hour labels of a week, one column for all of its days.
+struct HourGutter: View {
+    let scale: GridScale
+    let width: Double
+    @Environment(CalendarStore.self) private var store
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let locale = store.locale
+        Canvas { context, size in
+            for h in 0..<24 where !(scale.quiet.collapsed && h * 60 >= scale.quiet.startMin && h * 60 < scale.quiet.endMin) {
+                let label = Text(locale.gutter(hour: h)).font(.ui(12, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textTertiary)
+                context.draw(label, at: CGPoint(x: width - 6, y: scale.y(h * 60) + DayColumn.overhang), anchor: .trailing)
+            }
+        }
+        .frame(width: width).padding(.top, -DayColumn.overhang).accessibilityHidden(true)
+    }
+}
+
+/// One day's grid, cards and the touches on them: tap or hold to add, hold a card to move or resize
+/// it. A day has its own hour gutter on the left (`gutter`); the days of a week share one outside, and
+/// pass 0. Each column keeps its own drag, so a card moves within its day.
+struct DayColumn: View {
+    let day: String
+    let projected: ProjectedDay
+    let scale: GridScale
+    var gutter = 0.0
+    var trailing = 12.0
+    let openDraft: (ItemDraft) -> Void
+    /// Told when a time is being chosen with a held finger.
+    var onPicking: (Bool) -> Void = { _ in }
+
+    @Environment(CalendarStore.self) private var store
+    @Environment(\.theme) private var theme
+    @State private var picked: Range<Int>?
+    @State private var landing: Landing?
+    @State private var isResizing = false
+    @State private var dropped: (base: CalendarItem, item: CalendarItem)?
+    @State private var askScope: [SeriesScope] = []
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            grid
+            ForEach(projected.timedItems.filter { !folded($0) }) { eventCard($0) }
+            if let landing {
+                PickedTime(minutes: landing.start..<min(landing.end, 1440), scale: scale, label: landing.label(store.locale), title: landing.timed.item.shownTitle)
+                    .padding(.leading, gutter).padding(.trailing, trailing).accessibilityIdentifier("landing-time")
+            }
+            if let picked { PickedTime(minutes: picked, scale: scale, isCompact: gutter == 0).padding(.leading, gutter).padding(.trailing, trailing) }
+            if day == store.today { NowLine(scale: scale, zone: store.settings.viewZone, isCompact: gutter == 0) }
+        }
+        .frame(height: projected.quietHours.totalGridPx, alignment: .top)
+        .sensoryFeedback(trigger: landing) { old, new in new == nil ? nil : old == nil ? .impact : .selection }
+        .scopeDialog("Move repeating item?", scopes: $askScope) { scope in
+            if let dropped { store.save(dropped.item, from: dropped.base, scope: scope) }
+        }
+        .onChange(of: picked != nil) { onPicking(picked != nil) }
+    }
 
     // MARK: Grid
 
     /// Extra canvas above midnight, so the first hour label is not cut in half.
-    private static let overhang = 10.0
+    static let overhang = 10.0
 
-    private func grid(_ scale: GridScale) -> some View {
+    private var grid: some View {
         let locale = store.locale
+        let gutter = gutter
         return Canvas { context, size in
-            for h in 0...24 where !hidden(h, scale) {
+            for h in 0...24 where !hidden(h) {
                 let y = scale.y(h * 60) + Self.overhang
                 context.fill(Path(CGRect(x: gutter, y: y, width: size.width - gutter, height: 1)), with: .color(theme.gridLine))
-                if h < 24 {
+                if h < 24, gutter > 0 {
                     let label = Text(locale.gutter(hour: h)).font(.ui(12, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textTertiary)
                     context.draw(label, at: CGPoint(x: gutter - 10, y: y), anchor: .trailing)
                 }
@@ -233,28 +306,14 @@ struct DayTimeline: View {
         .accessibilityHidden(true)
     }
 
-    private func hidden(_ hour: Int, _ scale: GridScale) -> Bool {
+    private func hidden(_ hour: Int) -> Bool {
         scale.quiet.collapsed && hour * 60 >= scale.quiet.startMin && hour * 60 < scale.quiet.endMin
     }
 
     /// Entirely inside the folded hours: counted on the seam ("1 early") instead of drawn at a wrong time.
-    private func folded(_ timed: TimedItem, _ quiet: QuietHours) -> Bool {
-        quiet.collapsed && timed.startMin >= quiet.startMin && timed.endMin <= quiet.endMin
-    }
-
-    private func seamButton(_ projected: ProjectedDay, _ scale: GridScale) -> some View {
+    private func folded(_ timed: TimedItem) -> Bool {
         let quiet = projected.quietHours
-        return Button { withAnimation { store.settings.quietHoursCollapsed = false } } label: {
-            Text("\(quiet.label)\(quiet.hiddenItemCount > 0 ? " · \(quiet.hiddenItemCount) early" : "")")
-                .font(.ui(12, .medium, relativeTo: .caption)).foregroundStyle(theme.goldText)
-                .padding(.horizontal, 10).frame(height: seam - 8).background(theme.sky, in: .capsule)
-                .frame(maxWidth: .infinity).frame(height: seam - 4).contentShape(.capsule)
-                .overlay(Capsule().strokeBorder(theme.gold.opacity(0.35)))
-        }
-        .buttonStyle(.plain)
-        .padding(.leading, gutter).padding(.trailing, 12)
-        .offset(y: scale.y(quiet.startMin))
-        .accessibilityHint("Shows the early hours")
+        return quiet.collapsed && timed.startMin >= quiet.startMin && timed.endMin <= quiet.endMin
     }
 
     private func addItem(_ minutes: Range<Int>) {
@@ -270,14 +329,10 @@ struct DayTimeline: View {
         openDraft(ItemDraft(item: CalendarItem(id: Engine.newId(), timeMode: time), isNew: true, viewZone: zone))
     }
 
-    private func open(_ item: CalendarItem) {
-        item.isTrip ? openTrip(item.id) : openDraft(store.draft(item))
-    }
-
     // MARK: Events
 
     /// Hold a card and drag to move it; hold its lower part to change when it ends.
-    private func drag(_ timed: TimedItem, _ phase: HoldAndDrag.Phase, height: Double, scale: GridScale) {
+    private func drag(_ timed: TimedItem, _ phase: HoldAndDrag.Phase, height: Double) {
         guard !timed.readOnly, !timed.busyOnly else { return }
         switch phase {
         case let .changed(anchor, current, _):
@@ -303,18 +358,20 @@ struct DayTimeline: View {
         }
     }
 
-    private func eventCard(_ timed: TimedItem, _ scale: GridScale) -> some View {
+    private func open(_ item: CalendarItem) { openDraft(store.draft(item)) }
+
+    private func eventCard(_ timed: TimedItem) -> some View {
         GeometryReader { geo in
-            let width = (geo.size.width - gutter - 12) / Double(max(timed.columnCount, 1))
+            let width = (geo.size.width - gutter - trailing) / Double(max(timed.columnCount, 1))
             let x = gutter + Double(timed.columnIndex) * width
             ZStack(alignment: .topLeading) {
                 ForEach(Array([timed.prepWing, timed.travelWing, timed.recoveryWing].enumerated()), id: \.offset) { index, wing in
                     if let wing { bufferWing(wing, label: ["prep", timed.travelAuto == nil ? "travel" : "travel ✦ auto", "recovery"][index], tint: [theme.gold, theme.teal, theme.blue][index], text: [theme.goldText, theme.tealText, theme.blueText][index]).frame(width: width - 3).offset(x: x, y: wing.topPx) }
                 }
-                EventCard(timed: timed, companion: store.settings.companion) { if !timed.busyOnly { open(timed.item) } }
+                EventCard(timed: timed, companion: gutter == 0 ? nil : store.settings.companion) { if !timed.busyOnly { open(timed.item) } }
                     .frame(width: width - 3, height: max(timed.coreSpan.heightPx - 2, 18))
                     .opacity(landing?.timed.id == timed.id ? 0.35 : 1)
-                    .gesture(HoldAndDrag { drag(timed, $0, height: max(timed.coreSpan.heightPx - 2, 18), scale: scale) })
+                    .gesture(HoldAndDrag { drag(timed, $0, height: max(timed.coreSpan.heightPx - 2, 18)) })
                     .offset(x: x, y: timed.coreSpan.topPx)
             }
         }
@@ -323,7 +380,7 @@ struct DayTimeline: View {
     private func bufferWing(_ span: LayoutSpan, label: String, tint: Color, text: Color) -> some View {
         Text("\(span.durationMin)m \(label)").font(.ui(11, .medium, relativeTo: .caption2)).monospacedDigit().lineLimit(1)
             .foregroundStyle(text).opacity(span.heightPx >= 14 ? 1 : 0)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, gutter == 0 ? 4 : 8)
             .frame(maxWidth: .infinity, alignment: .leading).frame(height: max(span.heightPx - 1, 2))
             .background(tint.opacity(0.10), in: .rect(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
@@ -337,6 +394,8 @@ private struct PickedTime: View {
     let scale: GridScale
     var label: String?
     var title: String?
+    /// In a week's narrow column only the start is written.
+    var isCompact = false
     @Environment(\.theme) private var theme
     @Environment(CalendarStore.self) private var store
 
@@ -347,7 +406,7 @@ private struct PickedTime: View {
             Text(label ?? ownLabel).font(.ui(13, .semibold, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.goldText)
             if let title { Text(title).font(.ui(13, .medium, relativeTo: .caption)).foregroundStyle(theme.textPrimary) }
         }
-            .lineLimit(1).padding(.horizontal, 10)
+            .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, isCompact ? 5 : 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: scale.y(minutes.upperBound) - top, alignment: .top)
             .background(theme.gold.opacity(0.18)).background(theme.sky.opacity(0.9))
@@ -359,7 +418,7 @@ private struct PickedTime: View {
     private var locale: DeviceLocale { store.locale }
 
     private var ownLabel: String {
-        "\(locale.clock(minute: minutes.lowerBound))–\(locale.clock(minute: minutes.upperBound)) · \(CivilTime.duration(minutes.count))"
+        isCompact ? locale.clock(minute: minutes.lowerBound) : "\(locale.clock(minute: minutes.lowerBound))–\(locale.clock(minute: minutes.upperBound)) · \(CivilTime.duration(minutes.count))"
     }
 }
 
@@ -430,18 +489,22 @@ struct EventCard: View {
 private struct NowLine: View {
     let scale: GridScale
     let zone: TimeZone
+    /// Only the line, for a narrow column.
+    var isCompact = false
     @Environment(\.theme) private var theme
     @Environment(CalendarStore.self) private var store
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             HStack(spacing: 4) {
-                Text(store.locale.clock(context.date, in: zone)).font(.ui(12, .semibold, relativeTo: .caption)).monospacedDigit()
-                    .foregroundStyle(theme.goldText).padding(.horizontal, 3).background(theme.sky)
-                Text("✦").font(.system(size: 10)).foregroundStyle(theme.goldText)
+                if !isCompact {
+                    Text(store.locale.clock(context.date, in: zone)).font(.ui(12, .semibold, relativeTo: .caption)).monospacedDigit()
+                        .foregroundStyle(theme.goldText).padding(.horizontal, 3).background(theme.sky)
+                }
+                Text("✦").font(.system(size: isCompact ? 9 : 10)).foregroundStyle(theme.goldText)
                 theme.gold.frame(height: 1.5)
             }
-            .frame(height: 20).padding(.leading, 8)
+            .frame(height: 20).padding(.leading, isCompact ? 0 : 8)
             .offset(y: scale.y(CivilTime.minuteOfDay(context.date, in: zone)) - 10)
         }
         .allowsHitTesting(false).accessibilityHidden(true)

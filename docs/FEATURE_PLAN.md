@@ -112,7 +112,7 @@ Both phone apps have only run in simulators. Before release, use TestFlight and 
 **What.** `ItemTemplate` in the snapshot (title, duration, kind, calendar, buffers, alert, checklist, time mode). "Save as template" in the form; templates as chips in Quick Add, and `/name` applies one while the rest of the text is parsed as usual.
 **Done when.** A template plus Quick Add text is one undo step, and templates survive export and backup.
 
-### 2.7 Week view on phones and an agenda list — M
+### 2.7 Week view on phones and an agenda list — M — **done 2026-12-14**
 
 **Why.** The phones have Day and Month only, while the web has Week. Apple's landscape week and Fantastical's scrolling list are what people reach for to see "this week".
 **What.** A 3-day and week view (landscape, or a switch) reusing the day timeline, and an agenda list of upcoming items like the widget. iPad and tablet layouts are a separate later item.

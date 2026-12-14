@@ -49,7 +49,7 @@ class HolidayUiTest {
         rule.onNodeWithContentDescription("Back").performClick()
 
         store.selectedDay = LocalDate.parse("2026-11-03")
-        rule.onNodeWithText("Day").performClick()
+        rule.openView("Day")
         rule.onNodeWithText("Culture Day").assertIsDisplayed()
         rule.onNodeWithText("文化の日").assertIsDisplayed()
 

@@ -56,7 +56,7 @@ class WeekAndClockUiTest {
         val store = store("week.json", DeviceLocale(hour12 = false, weekStart = WeekStart.Monday))
         rule.setContent { Root(store, Screens()) }
 
-        rule.onNodeWithText("Month").performClick()
+        rule.openView("Month")
         rule.onAllNodesWithTag("weekday", useUnmergedTree = true).onFirst().assertTextEquals("Mon")
 
         rule.onNodeWithText("Settings").performClick()
@@ -64,7 +64,7 @@ class WeekAndClockUiTest {
         rule.onNodeWithText("Sunday").performClick()
         assertEquals(WeekStart.Sunday, store.preferences.weekStart)
 
-        rule.onNodeWithText("Month").performClick()
+        rule.openView("Month")
         rule.onAllNodesWithTag("weekday", useUnmergedTree = true).onFirst().assertTextEquals("Sun")
         val first = store.today.withDayOfMonth(1).weekStart(WeekStart.Sunday)
         rule.onAllNodesWithTag("month-day").onFirst().assertContentDescriptionContains(first.text("EEEE, MMMM d"), substring = true)

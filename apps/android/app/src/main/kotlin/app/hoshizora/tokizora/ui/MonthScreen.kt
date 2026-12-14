@@ -63,25 +63,13 @@ import app.hoshizora.tokizora.model.CalendarStore
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** One month at a glance, in whole weeks. Cells show real titles, never dots. */
+/** One month at a glance, in whole weeks. Cells show real titles, never dots. The title and arrows are the calendar's own. */
 @Composable
-fun MonthScreen(store: CalendarStore, openDay: (LocalDate) -> Unit) = CappedText(1.15f) {
+fun MonthScreen(store: CalendarStore, month: LocalDate, openDay: (LocalDate) -> Unit) = CappedText(1.15f) {
     val theme = LocalTheme.current
-    /** Months away from this one. */
-    var offset by rememberSaveable { mutableLongStateOf(0) }
-    val month = store.today.withDayOfMonth(1).plusMonths(offset)
     val weeks = store.month(YearMonth.from(month))?.days.orEmpty().chunked(7)
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                month.text("MMMM yyyy"), Modifier.weight(1f).semantics { heading() }.testTag("month-title"),
-                style = editorial(30, theme.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            if (offset != 0L) TextButton({ offset = 0 }) { Text("Today", style = ui(15, 600, theme.goldText)) }
-            IconButton({ offset-- }) { Icon(Icons.AutoMirrored.Default.KeyboardArrowLeft, "Previous month", tint = theme.goldText) }
-            IconButton({ offset++ }) { Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, "Next month", tint = theme.goldText) }
-        }
-        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).clearAndSetSemantics { }) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp).clearAndSetSemantics { }) {
             for (day in weeks.firstOrNull().orEmpty()) Box(Modifier.weight(1f), Alignment.Center) { Text(LocalDate.parse(day.date).text("EEE"), Modifier.testTag("weekday"), style = ui(12, 500, theme.textTertiary), maxLines = 1) }
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {

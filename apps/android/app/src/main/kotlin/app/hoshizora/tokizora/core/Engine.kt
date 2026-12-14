@@ -46,10 +46,16 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         }
     }
 
-    fun range(start: LocalDate, end: LocalDate, zone: ZoneId): ProjectedRange = call("projectRange") {
+    /** With `quiet`, every day carries the same folded hours and card positions as [day] gives. */
+    fun range(start: LocalDate, end: LocalDate, zone: ZoneId, quiet: QuietConfig? = null): ProjectedRange = call("projectRange") {
         put("startDate", start.toString())
         put("endDate", end.toString())
         put("viewTz", zone.id)
+        if (quiet != null) putJsonObject("quietHours") {
+            put("collapsed", quiet.collapsed)
+            put("pxPerHour", quiet.pxPerHour)
+            put("seamPx", quiet.seamPx)
+        }
     }
 
     /** The whole weeks that show a month, from the first day of the week (the user's, else the phone's). */

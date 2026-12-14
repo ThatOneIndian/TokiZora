@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -25,6 +27,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,7 +45,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -66,7 +70,12 @@ import app.hoshizora.tokizora.model.DeviceCalendars
 import app.hoshizora.tokizora.model.ItemDraft
 import kotlinx.coroutines.delay
 
-enum class Tab { Day, Month, Todo, Settings }
+/** Where the app is: one of the four ways to see the calendar (the bar's Calendar), the to-do list, or Settings. */
+enum class Tab(val label: String) {
+    Day("Day"), Week("Week"), Month("Month"), Agenda("Agenda"), Todo("To do"), Settings("Settings");
+
+    val isCalendar get() = ordinal <= Agenda.ordinal
+}
 
 /** The phone's clock: 12 hours with AM and PM, or 24. */
 val LocalHour12 = compositionLocalOf { false }
@@ -75,8 +84,16 @@ val LocalHour12 = compositionLocalOf { false }
 val LocalWeekStart = compositionLocalOf { WeekStart.Monday }
 
 /** What is open. Lives as long as the app, so turning the phone does not lose a half-written event. */
-class Screens {
-    var tab by mutableStateOf(Tab.Day)
+class Screens(private val start: () -> Tab = { Tab.Day }) {
+    private var chosen by mutableStateOf<Tab?>(null)
+
+    /** Until something chooses, the calendar opens in the view it was last left in. */
+    var tab: Tab
+        get() = chosen ?: start()
+        set(value) {
+            chosen = value
+        }
+
     /** Quick Add while it is open, with the text it starts from; null when closed. */
     var quickAdd by mutableStateOf<String?>(null)
     /** Something to tell that no screen's own toast can show, such as "Finish what you are writing first." */
@@ -164,6 +181,8 @@ fun Root(store: CalendarStore, screens: Screens) {
         screens.deviceEvent = null
         if (!DeviceCalendars.open(context, id)) store.fail("No calendar app on this phone can show that event.")
     }
+    // Opens there again next time.
+    LaunchedEffect(screens.tab) { if (screens.tab.isCalendar) settings.calendarView = screens.tab }
     TokizoraTheme(store.theme()) {
       CompositionLocalProvider(LocalHour12 provides store.hour12, LocalWeekStart provides store.weekStart) {
         Box(Modifier.fillMaxSize().background(LocalTheme.current.sky)) {
@@ -189,56 +208,87 @@ fun Root(store: CalendarStore, screens: Screens) {
 private fun Tabs(store: CalendarStore, screens: Screens) {
     val theme = LocalTheme.current
     val saved = rememberSaveableStateHolder()
+    val isLow = isLowWindow()
     Scaffold(
         containerColor = theme.sky,
         bottomBar = {
-            NavigationBar(containerColor = theme.surface) {
-                TabItem(screens, Tab.Day, "Day", icon = Icons.Default.DateRange)
-                TabItem(screens, Tab.Month, "Month", drawable = R.drawable.ic_month)
-                TabItem(screens, Tab.Todo, "To do", drawable = R.drawable.ic_todo)
-                TabItem(screens, Tab.Settings, "Settings", icon = Icons.Default.Settings)
+            if (!isLow) NavigationBar(containerColor = theme.surface) {
+                for (target in Target.entries) {
+                    NavigationBarItem(
+                        selected = target.isOpen(screens.tab), onClick = { target.open(screens, store) }, modifier = Modifier.testTag("tab-${target.name.lowercase()}"),
+                        icon = { target.Icon() }, label = { CappedText(1.5f) { Text(target.label, style = ui(12, 500), maxLines = 1) } },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = theme.goldText, selectedTextColor = theme.goldText, indicatorColor = theme.gold.copy(alpha = 0.16f),
+                            unselectedIconColor = theme.textSecondary, unselectedTextColor = theme.textSecondary,
+                        ),
+                    )
+                }
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            saved.SaveableStateProvider(screens.tab) {
-                when (screens.tab) {
-                    Tab.Day -> DayScreen(store, screens)
-                    Tab.Month -> MonthScreen(store) { day ->
-                        store.selectedDay = day
-                        screens.tab = Tab.Day
-                    }
-                    Tab.Todo -> TodoScreen(store, screens)
-                    Tab.Settings -> SettingsScreen(store)
+        Row(Modifier.padding(padding).fillMaxSize()) {
+            if (isLow) NavigationRail(containerColor = theme.surface) {
+                Spacer(Modifier.weight(1f))
+                for (target in Target.entries) {
+                    NavigationRailItem(
+                        selected = target.isOpen(screens.tab), onClick = { target.open(screens, store) }, icon = { target.Icon() },
+                        modifier = Modifier.testTag("tab-${target.name.lowercase()}"),
+                        label = { CappedText(1.5f) { Text(target.label, style = ui(12, 500), maxLines = 1) } },
+                        colors = NavigationRailItemDefaults.colors(
+                            selectedIconColor = theme.goldText, selectedTextColor = theme.goldText, indicatorColor = theme.gold.copy(alpha = 0.16f),
+                            unselectedIconColor = theme.textSecondary, unselectedTextColor = theme.textSecondary,
+                        ),
+                    )
                 }
+                Spacer(Modifier.weight(1f))
             }
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Bottom) {
-                Box(Modifier.weight(1f).padding(end = 12.dp)) { ToastBar(store) }
-                if (screens.tab != Tab.Settings) {
-                    FloatingActionButton(
-                        onClick = { screens.quickAdd = "" }, Modifier.testTag("quick-add"),
-                        containerColor = theme.gold, contentColor = theme.onGold,
-                    ) { Icon(Icons.Default.Add, "Quick add") }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                // One state per bar item: the calendar keeps its views' scroll positions when it is left and come back to.
+                saved.SaveableStateProvider(if (screens.tab.isCalendar) Tab.Day else screens.tab) {
+                    when (screens.tab) {
+                        Tab.Todo -> TodoScreen(store, screens)
+                        Tab.Settings -> SettingsScreen(store)
+                        else -> CalendarScreen(store, screens)
+                    }
+                }
+                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Bottom) {
+                    Box(Modifier.weight(1f).padding(end = 12.dp)) { ToastBar(store) }
+                    if (screens.tab != Tab.Settings) {
+                        FloatingActionButton(
+                            onClick = { screens.quickAdd = "" }, Modifier.testTag("quick-add"),
+                            containerColor = theme.gold, contentColor = theme.onGold,
+                        ) { Icon(Icons.Default.Add, "Quick add") }
+                    }
                 }
             }
         }
     }
 }
 
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.TabItem(
-    screens: Screens, tab: Tab, label: String, icon: ImageVector? = null, drawable: Int = 0,
-) {
-    val theme = LocalTheme.current
-    NavigationBarItem(
-        selected = screens.tab == tab, onClick = { screens.tab = tab },
-        icon = { if (icon != null) Icon(icon, null) else Icon(painterResource(drawable), null, Modifier.size(24.dp)) },
-        label = { CappedText(1.5f) { Text(label, style = ui(12, 500), maxLines = 1) } },
-        colors = NavigationBarItemDefaults.colors(
-            selectedIconColor = theme.goldText, selectedTextColor = theme.goldText, indicatorColor = theme.gold.copy(alpha = 0.16f),
-            unselectedIconColor = theme.textSecondary, unselectedTextColor = theme.textSecondary,
-        ),
-    )
+/** What the bar offers. */
+private enum class Target(val label: String) {
+    Calendar("Calendar"), Todo("To do"), Settings("Settings");
+
+    fun isOpen(tab: Tab) = when (this) {
+        Calendar -> tab.isCalendar
+        Todo -> tab == Tab.Todo
+        Settings -> tab == Tab.Settings
+    }
+
+    fun open(screens: Screens, store: CalendarStore) {
+        screens.tab = when (this) {
+            Calendar -> if (screens.tab.isCalendar) screens.tab else store.settings.calendarView
+            Todo -> Tab.Todo
+            Settings -> Tab.Settings
+        }
+    }
+
+    @Composable
+    fun Icon() = when (this) {
+        Calendar -> Icon(Icons.Default.DateRange, null)
+        Todo -> Icon(painterResource(R.drawable.ic_todo), null, Modifier.size(24.dp))
+        Settings -> Icon(Icons.Default.Settings, null)
+    }
 }
 
 /** A line over whatever is open, gone after a few seconds. */

@@ -7,25 +7,20 @@ struct MonthView: View {
 
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
-    /// First day of the month on screen; `nil` follows today.
-    @State private var chosen: String?
     @ScaledMetric(relativeTo: .caption2) private var line = 20
 
     var body: some View {
-        let month = chosen ?? CivilTime.month(store.today)
+        let month = CivilTime.month(store.selectedDay)
         // One question for the whole grid; the engine starts the weeks where the user wants them.
         let days = store.month(month)?.days ?? []
         let weeks = stride(from: 0, to: days.count, by: 7).map { Array(days[$0..<min($0 + 7, days.count)]) }
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Text(CivilTime.title(month, "MMMM yyyy")).font(.editorial(.title)).foregroundStyle(theme.textPrimary)
-                    .lineLimit(1).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader).accessibilityIdentifier("month-title")
-                Spacer(minLength: 4)
-                if chosen != nil { Button("Today") { chosen = nil }.font(.ui(15, .semibold)).frame(minWidth: 52, minHeight: 44) }
                 stepButton("chevron.left", "Previous month", month, -1)
+                Spacer(minLength: 4)
                 stepButton("chevron.right", "Next month", month, 1)
             }
-            .foregroundStyle(theme.goldText).padding(.horizontal, 16)
+            .foregroundStyle(theme.goldText).padding(.horizontal, 12)
             HStack(spacing: 0) {
                 ForEach(weeks.first ?? [], id: \.date) { day in
                     Text(CivilTime.title(day.date, "EEE")).font(.ui(12, .medium, relativeTo: .caption))
@@ -49,8 +44,18 @@ struct MonthView: View {
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
+    /// The month before or after, named, so that a step is never a guess.
     private func stepButton(_ image: String, _ label: String, _ month: String, _ delta: Int) -> some View {
-        Button { chosen = CivilTime.month(month, adding: delta) } label: { Image(systemName: image).frame(width: 44, height: 44) }.accessibilityLabel(label)
+        let name = CivilTime.title(CivilTime.month(month, adding: delta), "MMMM")
+        return Button { store.selectedDay = CivilTime.month(month, adding: delta) } label: {
+            HStack(spacing: 6) {
+                if delta < 0 { Image(systemName: image) }
+                Text(name).font(.ui(14, .medium)).lineLimit(1)
+                if delta > 0 { Image(systemName: image) }
+            }
+            .padding(.horizontal, 8).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+        }
+        .accessibilityLabel(label)
     }
 
     private func weekRow(_ days: [ProjectedDay], month: String, height: Double) -> some View {

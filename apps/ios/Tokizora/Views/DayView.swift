@@ -1,12 +1,10 @@
 import SwiftUI
 import TokizoraCoreKit
 
-/// One day at a time: month hero, week strip, and swipeable timelines.
+/// One day at a time: week strip and swipeable timelines, under the calendar's header.
 struct DayView: View {
     let openDraft: (ItemDraft) -> Void
     let openTrip: (String) -> Void
-    let openSearch: () -> Void
-    let openFindTime: () -> Void
 
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
@@ -17,7 +15,6 @@ struct DayView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
             WeekStrip()
             pager
         }
@@ -25,44 +22,6 @@ struct DayView: View {
         .onChange(of: store.selectedDay) { _, day in
             if abs(CivilTime.days(from: center, to: day)) > Self.reach - 7 { center = day }
         }
-    }
-
-    private var header: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Text("時空").font(.system(.title2, design: .serif, weight: .medium)).foregroundStyle(theme.goldText).accessibilityHidden(true)
-            Text(CivilTime.title(store.selectedDay, "MMMM yyyy"))
-                .font(.editorial(.title)).foregroundStyle(theme.textPrimary)
-                .lineLimit(1).minimumScaleFactor(0.6)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 4)
-            if store.selectedDay != store.today {
-                Button("Today") { store.selectedDay = store.today }
-                    .font(.ui(15, .semibold)).foregroundStyle(theme.goldText)
-                    .padding(.horizontal, 12).frame(minHeight: 44)
-            }
-            Button(action: openSearch) {
-                Image(systemName: "magnifyingglass").font(.title3).foregroundStyle(theme.textSecondary).frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Search").accessibilityIdentifier("search")
-            Menu {
-                Button("Find a time", systemImage: "calendar.badge.clock", action: openFindTime)
-                Button("Undo", systemImage: "arrow.uturn.backward") { store.undo() }.disabled(!store.canUndo)
-                Button("Redo", systemImage: "arrow.uturn.forward") { store.redo() }.disabled(!store.canRedo)
-                if !store.settings.quietHoursCollapsed {
-                    Button("Fold quiet hours", systemImage: "moon.stars") { store.settings.quietHoursCollapsed = true }
-                }
-                Section("Running late? Move the rest of today") {
-                    ForEach([15, 30, 60], id: \.self) { minutes in
-                        Button("Move by \(minutes) min") { store.runningLate(by: minutes) }
-                    }
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(theme.textSecondary).frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("More").accessibilityIdentifier("more")
-        }
-        .padding(.horizontal, 16)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private var pager: some View {

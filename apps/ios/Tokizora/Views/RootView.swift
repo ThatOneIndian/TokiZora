@@ -3,7 +3,11 @@ import SwiftUI
 import TokizoraCoreKit
 
 struct RootView: View {
-    enum Tab: Hashable { case day, month, todo, settings }
+    enum Tab: Hashable {
+        case calendar, todo, settings
+        /// Day is the first of the Calendar's views; `showDay` also switches to it.
+        static let day = calendar
+    }
 
     @Environment(CalendarStore.self) private var store
     @Environment(Alerts.self) private var alerts
@@ -11,7 +15,7 @@ struct RootView: View {
     @Environment(Backups.self) private var backups
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.scenePhase) private var scenePhase
-    @State private var tab = Tab.day
+    @State private var tab = Tab.calendar
     @State private var draft: ItemDraft?
     @State private var quickAddOpen = false
     @State private var quickAddText = ""
@@ -42,15 +46,8 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            page { DayView(openDraft: edit, openTrip: { trip = OpenTrip(id: $0) }, openSearch: { searchOpen = true }, openFindTime: { findTimeOpen = true }) }
-                .tabItem { Label("Day", systemImage: "calendar.day.timeline.left") }.tag(Tab.day)
-            page {
-                MonthView { day in
-                    store.selectedDay = day
-                    tab = .day
-                }
-            }
-            .tabItem { Label("Month", systemImage: "calendar") }.tag(Tab.month)
+            page { CalendarView(openDraft: edit, openTrip: { trip = OpenTrip(id: $0) }, openSearch: { searchOpen = true }, openFindTime: { findTimeOpen = true }) }
+                .tabItem { Label("Calendar", systemImage: "calendar") }.tag(Tab.calendar)
             page { TodoView(openDraft: { draft = $0 }) }
                 .tabItem { Label("To do", systemImage: "checklist") }.tag(Tab.todo)
             SettingsView()
@@ -60,14 +57,14 @@ struct RootView: View {
         .sheet(isPresented: $quickAddOpen) { QuickAddSheet(text: quickAddText).themed(theme) }
         .sheet(isPresented: $searchOpen, onDismiss: openFound) {
             SearchView { hit in
-                if let day = hit.date { store.selectedDay = day }
+                if let day = hit.date { showDay(day) }
                 found = store.draft(hit.item)
             }
             .themed(theme)
         }
         .sheet(isPresented: $findTimeOpen, onDismiss: openFound) {
             FindTimeView { time, options in
-                store.selectedDay = time.date
+                showDay(time.date)
                 var item = CalendarItem(id: Engine.newId())
                 item.timeMode = .fixedUtc(startUtc: time.startUtc, endUtc: time.endUtc)
                 item.buffers = options.buffers
@@ -76,10 +73,7 @@ struct RootView: View {
             .themed(theme)
         }
         .sheet(item: $trip) { trip in
-            TripView(id: trip.id) { day in
-                store.selectedDay = day
-                tab = .day
-            }
+            TripView(id: trip.id, openDay: showDay)
             .themed(theme)
         }
         .sheet(isPresented: $setupOpen) { SetupView().themed(theme) }
@@ -93,7 +87,7 @@ struct RootView: View {
         .onOpenURL { open($0) }
         .onChange(of: [store.settings.appearance.rawValue, store.settings.fixedZone, String(store.settings.shadeBusyDays)], initial: true) { store.updateWidget() }
         .alert("Add this calendar?", isPresented: Binding(get: { offered != nil && !setupOpen }, set: { if !$0 { offered = nil } }), presenting: offered) { url in
-            Button("Add") { if store.importFile(url) { tab = .day } }
+            Button("Add") { if store.importFile(url) { tab = .calendar } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Everything in “\($0.lastPathComponent)” is copied into Tokizora. You can undo it.") }
         .preferredColorScheme(store.settings.appearance == .system ? nil : theme.isDark ? .dark : .light)
@@ -185,18 +179,23 @@ struct RootView: View {
         } else if url == WidgetLink.add {
             if !isBusy { quickAddOpen = true }
         } else if let day = WidgetLink.day(from: url) {
-            store.selectedDay = day
-            tab = .day
+            showDay(day)
         } else if let event = WidgetLink.event(from: url) {
             show(event.id, near: event.start)
         }
     }
 
+    /// A tap on the widget, a search result or a trip day: that day, in the Calendar's Day view.
+    private func showDay(_ day: String) {
+        store.selectedDay = day
+        store.settings.calendarMode = .day
+        tab = .calendar
+    }
+
     private func show(_ occurrenceId: String, near start: Date) {
         refresh()
         let event = store.occurrence(occurrenceId, near: start)
-        store.selectedDay = event?.date ?? CivilTime.day(start, in: store.settings.viewZone)
-        tab = .day
+        showDay(event?.date ?? CivilTime.day(start, in: store.settings.viewZone))
         if let event, !isBusy { edit(store.draft(event.item)) }
         // An all-day line of the widget: a holiday opens its page.
         else if event == nil, !isBusy, let day = store.holiday(occurrenceId, near: start) { holiday = day }

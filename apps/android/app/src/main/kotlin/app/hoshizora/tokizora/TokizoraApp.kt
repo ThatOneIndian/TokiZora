@@ -24,7 +24,7 @@ class TokizoraApp : Application() {
 
     /** One for the whole app: a copy made while no screen is open shows up in Settings. */
     val backupState by lazy { BackupState(storage(this)) }
-    val screens = Screens()
+    val screens = Screens { store.settings.calendarView }
 
     override fun onCreate() {
         super.onCreate()

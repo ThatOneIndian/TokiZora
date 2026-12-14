@@ -9,6 +9,7 @@ struct TokizoraApp: App {
     @State private var backups: Backups
     /// Debug only: shows the Share extension's sheet with this text, then the app.
     @State private var testShare: String?
+    @UIApplicationDelegateAdaptor(OrientationDelegate.self) private var orientation
 
     init() {
         Self.useBrandFontInSystemControls()

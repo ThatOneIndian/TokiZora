@@ -16,7 +16,8 @@ final class BusyShadingUITests: XCTestCase {
         field.typeText("Workshop tomorrow 9am 7h")
         app.buttons["quick-add-save"].tap()
         XCTAssertTrue(app.buttons["event-card"].firstMatch.waitForExistence(timeout: 5) || app.buttons["toast-action"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["Month"].tap()
+        app.tabBars.buttons["Calendar"].tap()
+        app.buttons["view-month"].tap()
     }
 
     private func check(_ app: XCUIApplication, _ suffix: String) {
@@ -31,7 +32,8 @@ final class BusyShadingUITests: XCTestCase {
         while !toggle.exists || !toggle.isHittable, swipes < 6 { app.swipeUp(); swipes += 1 }
         XCTAssertEqual(toggle.value as? String, "1", "on by default")
         toggle.switches.firstMatch.tap()
-        app.tabBars.buttons["Month"].tap()
+        app.tabBars.buttons["Calendar"].tap()
+        app.buttons["view-month"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Workshop' AND NOT label CONTAINS 'busy'")).firstMatch.waitForExistence(timeout: 5))
         shot("month-plain-\(suffix)")
     }

@@ -13,7 +13,8 @@ final class SetupUITests: XCTestCase {
     private func sheet(_ app: XCUIApplication) -> XCUIElement { app.staticTexts["setup-title"].firstMatch }
 
     private func weekdays(_ app: XCUIApplication) -> String {
-        app.tabBars.buttons["Month"].tap()
+        app.tabBars.buttons["Calendar"].tap()
+        app.buttons["view-month"].tap()
         let header = app.descendants(matching: .any)["month-weekdays"].firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 5))
         return header.value as? String ?? ""
@@ -45,7 +46,7 @@ final class SetupUITests: XCTestCase {
         // The same storage again: the sheet is gone for good, and the choices are still there.
         app.terminate()
         let second = launch()
-        XCTAssertTrue(second.tabBars.buttons["Month"].waitForExistence(timeout: 10))
+        XCTAssertTrue(second.tabBars.buttons["Calendar"].waitForExistence(timeout: 10))
         XCTAssertFalse(sheet(second).waitForExistence(timeout: 3))
         XCTAssertTrue(weekdays(second).hasPrefix("Sunday, Monday"))
     }
@@ -63,7 +64,7 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Yozora"].isSelected)
         app.terminate()
         let second = launch()
-        XCTAssertTrue(second.tabBars.buttons["Month"].waitForExistence(timeout: 10))
+        XCTAssertTrue(second.tabBars.buttons["Calendar"].waitForExistence(timeout: 10))
         XCTAssertFalse(sheet(second).waitForExistence(timeout: 3))
     }
 

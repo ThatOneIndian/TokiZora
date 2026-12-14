@@ -119,7 +119,7 @@ final class SmokeTests: XCTestCase {
         home.typeText("12 Oak Street\n")
         shot("travel-settings")
 
-        app.tabBars.buttons["Day"].tap()
+        app.tabBars.buttons["Calendar"].tap()
         app.swipeLeft() // Tomorrow: whatever the hour, its events are still ahead.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
         let title = app.descendants(matching: .any)["editor-title"].firstMatch
@@ -139,7 +139,9 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 5))
         shot("travel-day")
 
-        app.tabBars.buttons["Month"].tap()
+        app.tabBars.buttons["Calendar"].tap()
+
+        app.buttons["view-month"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Lunch'")).firstMatch.waitForExistence(timeout: 5))
         let month = app.staticTexts["month-title"]
         let current = month.label

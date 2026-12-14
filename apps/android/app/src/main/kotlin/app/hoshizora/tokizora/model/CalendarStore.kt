@@ -191,6 +191,11 @@ class CalendarStore(
 
     fun range(start: LocalDate, end: LocalDate): ProjectedRange? = query { engine.range(start, end, settings.viewZone) }
 
+    /** Days laid out for a timeline of this scale, as [day] does for one. */
+    fun range(start: LocalDate, end: LocalDate, hourHeight: Double, seamHeight: Double): ProjectedRange? = query {
+        engine.range(start, end, settings.viewZone, Engine.QuietConfig(settings.quietHoursCollapsed, hourHeight, seamHeight))
+    }
+
     /** The whole weeks that show `month`: four to six of them, from the first day of the week. */
     fun month(month: YearMonth): ProjectedRange? = query { engine.month(month, settings.viewZone) }
 

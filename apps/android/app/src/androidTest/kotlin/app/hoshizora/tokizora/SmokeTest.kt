@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasContentDescription
@@ -110,13 +111,13 @@ class SmokeTest {
         rule.onNodeWithTag("travel-toggle").performScrollTo().performClick()
         rule.onNodeWithTag("travel-home").performScrollTo().performTextInput("Home")
         // Leaving the page saves what was typed.
-        rule.onNodeWithText("Month").performClick()
+        rule.openView("Month")
         rule.waitUntil(5_000) { store.travel.settings.homeAddress == "Home" }
 
         val day = store.today.withDayOfMonth(15)
-        rule.onNodeWithTag("month-title").assertTextEquals(day.text("MMMM yyyy"))
+        rule.onNodeWithTag("calendar-title").assertContentDescriptionEquals(day.text("MMMM yyyy"))
         rule.onNodeWithContentDescription("Next month").performClick()
-        rule.onNodeWithTag("month-title").assertTextEquals(day.plusMonths(1).text("MMMM yyyy"))
+        rule.onNodeWithTag("calendar-title").assertContentDescriptionEquals(day.plusMonths(1).text("MMMM yyyy"))
         rule.onNodeWithText("Today").performClick()
         rule.onNodeWithContentDescription(day.text("EEEE, MMMM d"), substring = true).performScrollTo().performClick()
         assertEquals(day, store.selectedDay)

@@ -19,7 +19,8 @@ final class WeekAndClockUITests: XCTestCase {
 
     func testWeekStartChosenInSettingsReordersTheMonthHeader() {
         let app = launch(["-AppleLocale", "en_GB"])
-        app.tabBars.buttons["Month"].tap()
+        app.tabBars.buttons["Calendar"].tap()
+        app.buttons["view-month"].tap()
         XCTAssertTrue(weekdays(app).hasPrefix("Monday, Tuesday"), "the phone starts on Monday")
         shot("month-monday")
 
@@ -32,24 +33,28 @@ final class WeekAndClockUITests: XCTestCase {
         }
         choose("Sunday")
         XCTAssertNil(app.buttons["toast-action"].firstMatch.exists ? app.buttons["toast-action"] : nil, "no toast for a picker")
-        app.tabBars.buttons["Month"].tap()
+        app.tabBars.buttons["Calendar"].tap()
+        app.buttons["view-month"].tap()
         XCTAssertTrue(weekdays(app).hasPrefix("Sunday, Monday"))
         shot("month-sunday")
 
         app.tabBars.buttons["Settings"].tap()
         choose("Saturday")
-        app.tabBars.buttons["Month"].tap()
+        app.tabBars.buttons["Calendar"].tap()
+        app.buttons["view-month"].tap()
         XCTAssertTrue(weekdays(app).hasPrefix("Saturday, Sunday"))
 
         app.tabBars.buttons["Settings"].tap()
         choose("As on this device")
-        app.tabBars.buttons["Month"].tap()
+        app.tabBars.buttons["Calendar"].tap()
+        app.buttons["view-month"].tap()
         XCTAssertTrue(weekdays(app).hasPrefix("Monday, Tuesday"))
     }
 
     func testThePhonesFirstWeekdayIsFollowedWithoutAChoice() {
         let app = launch(["-AppleLocale", "en_US"])
-        app.tabBars.buttons["Month"].tap()
+        app.tabBars.buttons["Calendar"].tap()
+        app.buttons["view-month"].tap()
         XCTAssertTrue(weekdays(app).hasPrefix("Sunday, Monday"))
     }
 

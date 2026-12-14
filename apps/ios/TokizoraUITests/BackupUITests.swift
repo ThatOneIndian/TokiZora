@@ -52,7 +52,7 @@ final class BackupUITests: XCTestCase {
         shot("backup-section-yozora")
 
         // Delete the event.
-        app.tabBars.buttons["Day"].tap()
+        app.tabBars.buttons["Calendar"].tap()
         XCTAssertTrue(dentist.waitForExistence(timeout: 5))
         dentist.tap()
         let delete = app.buttons["editor-delete"]
@@ -84,7 +84,7 @@ final class BackupUITests: XCTestCase {
         reveal(before, in: app)
         XCTAssertTrue(before.label.hasPrefix("Before the last restore · "), before.label)
         shot("backup-before-restore")
-        app.tabBars.buttons["Day"].tap()
+        app.tabBars.buttons["Calendar"].tap()
         XCTAssertTrue(dentist.waitForExistence(timeout: 5), "the event is back")
 
         settings(app)
@@ -92,7 +92,7 @@ final class BackupUITests: XCTestCase {
         app.buttons["backup-bring-back"].tap()
         XCTAssertTrue(question.waitForExistence(timeout: 5))
         question.buttons["Restore"].tap()
-        app.tabBars.buttons["Day"].tap()
+        app.tabBars.buttons["Calendar"].tap()
         XCTAssertTrue(dentist.waitForNonExistence(timeout: 5), "bringing back the old calendar removes it again")
     }
 

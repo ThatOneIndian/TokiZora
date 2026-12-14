@@ -75,6 +75,7 @@ Rules in `SPEC.md`, "Later Features".
 - **2.4 Busy shading** (all apps), 2026-12-14.
 - **2.5 Phone shortcuts** (iPhone, Android), 2026-12-14.
 - **2.6 Templates** (all apps), 2026-12-14.
+- **2.7 Week and Agenda on phones** (iPhone, Android), 2026-12-14.
 
 ---
 

@@ -57,7 +57,7 @@ private val FIRST_DAY: LocalDate = LocalDate.of(1900, 1, 1)
 private val PAGES = (LocalDate.of(2100, 1, 1).toEpochDay() - FIRST_DAY.toEpochDay()).toInt()
 private fun page(day: LocalDate) = (day.toEpochDay() - FIRST_DAY.toEpochDay()).toInt().coerceIn(0, PAGES - 1)
 
-/** One day at a time: month hero, week strip, and swipeable timelines. */
+/** One day at a time: week strip and swipeable timelines, under the calendar's shared title. */
 @Composable
 fun DayScreen(store: CalendarStore, screens: Screens) {
     val pager = rememberPagerState(page(store.selectedDay)) { PAGES }
@@ -69,54 +69,10 @@ fun DayScreen(store: CalendarStore, screens: Screens) {
         snapshotFlow { pager.settledPage }.drop(1).collect { store.selectedDay = FIRST_DAY.plusDays(it.toLong()) }
     }
     Column(Modifier.fillMaxSize()) {
-        CappedText(1.35f) {
-            Header(store, screens)
-            WeekStrip(store)
-        }
+        CappedText(1.35f) { WeekStrip(store) }
         HorizontalDivider(color = LocalTheme.current.border)
         HorizontalPager(pager, Modifier.weight(1f)) { index ->
             CappedText(1.6f) { DayTimeline(FIRST_DAY.plusDays(index.toLong()), store, screens) }
-        }
-    }
-}
-
-@Composable
-private fun Header(store: CalendarStore, screens: Screens) {
-    val theme = LocalTheme.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        // Cormorant has no kanji; the phone's serif does.
-        Text("時空", Modifier.clearAndSetSemantics { }, style = TextStyle(theme.goldText, 21.sp, fontFamily = FontFamily.Serif))
-        Text(
-            store.selectedDay.text("MMMM yyyy"), Modifier.weight(1f).padding(start = 10.dp).semantics { heading() },
-            style = editorial(30, theme.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        if (store.selectedDay != store.today) {
-            TextButton({ store.selectedDay = store.today }) { Text("Today", style = ui(15, 600, theme.goldText)) }
-        }
-        IconButton({ screens.query = "" }, Modifier.testTag("search")) { Icon(Icons.Default.Search, "Search", tint = theme.textSecondary) }
-        MoreMenu(store, screens)
-    }
-}
-
-@Composable
-private fun MoreMenu(store: CalendarStore, screens: Screens) {
-    val theme = LocalTheme.current
-    var isOpen by remember { mutableStateOf(false) }
-    fun close(action: () -> Unit): () -> Unit = { isOpen = false; action() }
-    Box {
-        IconButton({ isOpen = true }) { Icon(Icons.Default.MoreVert, "More", tint = theme.textSecondary) }
-        DropdownMenu(isOpen, { isOpen = false }, containerColor = theme.elevated) {
-            DropdownMenuItem({ Text("Find a time") }, close { screens.findTime = FindTimeOptions() })
-            DropdownMenuItem({ Text("Undo") }, close { store.undo() }, enabled = store.canUndo)
-            DropdownMenuItem({ Text("Redo") }, close { store.redo() }, enabled = store.canRedo)
-            if (!store.settings.quietHoursCollapsed) {
-                DropdownMenuItem({ Text("Fold quiet hours") }, close { store.settings.quietHoursCollapsed = true })
-            }
-            HorizontalDivider(color = theme.border)
-            Text("Running late? Move the rest of today", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = ui(13, color = theme.textSecondary))
-            for (minutes in listOf(15, 30, 60)) {
-                DropdownMenuItem({ Text("Move by $minutes min") }, close { store.runningLate(minutes) })
-            }
         }
     }
 }

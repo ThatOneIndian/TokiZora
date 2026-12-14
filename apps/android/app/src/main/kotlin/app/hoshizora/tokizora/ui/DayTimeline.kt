@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -201,33 +203,103 @@ private val EDGE = 56.dp
 /** Space below midnight, so the + button never covers the last event. */
 private val BOTTOM = 88.dp
 
+/** Sizes of an hour grid at the phone's text size: `gutter` holds the hour labels, `gap` follows them, `edge` is left free at the right. */
+@Immutable
+class GridMetrics(val hour: Double, val seam: Double, val gutter: Dp, val gap: Dp, val edge: Dp) {
+    companion object {
+        /** One day: room for the full `12:45 PM` of the current time. */
+        @Composable
+        fun day(): GridMetrics {
+            val scaled = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            return GridMetrics(64.0 * scaled, 36.0 * scaled, (if (LocalHour12.current) 76.dp else 56.dp) * scaled, 10.dp, 12.dp)
+        }
+
+        /** Several days side by side: the labels are all that gets room beyond the columns. */
+        @Composable
+        fun week(): GridMetrics {
+            val scaled = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            return GridMetrics(64.0 * scaled, 36.0 * scaled, 42.dp * scaled, 6.dp, 4.dp)
+        }
+    }
+}
+
+/** Where a day or a week opens: an hour before now, else before the first event, else 09:00. */
+internal fun openingMinute(scale: GridScale, now: Int?, days: List<ProjectedDay>): Int {
+    val first = now ?: days.flatMap { it.timedItems }.minOfOrNull { it.startMin } ?: (9 * 60)
+    return if (scale.hides((first - 60) / 60)) scale.quiet.startMin else maxOf(first - 60, 0)
+}
+
 @Composable
 fun DayTimeline(day: LocalDate, store: CalendarStore, screens: Screens) {
     val theme = LocalTheme.current
-    val scaled = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val hour12 = LocalHour12.current
-    // The current time, `12:45 PM`, is longer than `12:45`.
-    val (hour, seam, gutter) = Triple(64.0 * scaled, 36.0 * scaled, (if (hour12) 76.dp else 56.dp) * scaled)
-    val projected = store.day(day, hour, seam)
+    val metrics = GridMetrics.day()
+    val projected = store.day(day, metrics.hour, metrics.seam)
     if (projected == null) {
         Text("This day can’t be shown.", Modifier.padding(32.dp).fillMaxWidth(), style = ui(15, color = theme.textSecondary), textAlign = TextAlign.Center)
         return
     }
-    val scale = GridScale(projected.quietHours, hour)
-    val now = if (day == store.today) minuteNow(store.settings.viewZone) else null
     val scroll = rememberSaveable(day, saver = ScrollState.Saver) { ScrollState(0) }
-    var picked by remember { mutableStateOf<IntRange?>(null) }
-    var landing by remember { mutableStateOf<Landing?>(null) }
-    var dropped by remember { mutableStateOf<Pair<CalendarItem, CalendarItem>?>(null) }
     var isPlaced by rememberSaveable(day) { mutableStateOf(false) }
     val density = LocalDensity.current
+    val zone = store.settings.viewZone
     LaunchedEffect(day) {
         if (isPlaced) return@LaunchedEffect
-        val first = now ?: projected.timedItems.minOfOrNull { it.startMin } ?: (9 * 60)
-        val minute = if (scale.hides((first - 60) / 60)) scale.quiet.startMin else first - 60
+        val scale = GridScale(projected.quietHours, metrics.hour)
+        val minute = openingMinute(scale, if (day == store.today) nowMinute(zone) else null, listOf(projected))
         scroll.scrollTo(with(density) { scale.y(minute).dp.roundToPx() })
         isPlaced = true
     }
+    Column(Modifier.fillMaxSize()) {
+        Banners(projected, store.today, store.settings.viewZone) { screens.show(it, store) }
+        Timeline(listOf(projected), metrics, store, screens, scroll, Modifier.weight(1f))
+    }
+}
+
+/**
+ * The part of a day or a week that scrolls: the hour labels at the left, one column per day, and the
+ * folded quiet hours as one seam across all of them.
+ */
+@Composable
+fun Timeline(days: List<ProjectedDay>, metrics: GridMetrics, store: CalendarStore, screens: Screens, scroll: ScrollState, modifier: Modifier = Modifier) {
+    val quiet = days.first().quietHours
+    val scale = GridScale(quiet, metrics.hour)
+    val zone = store.settings.viewZone
+    val minute = minuteNow(zone)
+    var picked by remember { mutableStateOf<Pair<String, IntRange>?>(null) }
+    val todayText = store.today.toString()
+    val now = if (days.any { it.date == todayText }) minute else null
+    Box(modifier) {
+        Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            Row(Modifier.fillMaxWidth().height(quiet.totalGridPx.dp + TOP + BOTTOM)) {
+                HourGutter(scale, metrics, now, Modifier.width(metrics.gutter).fillMaxHeight())
+                for ((i, day) in days.withIndex()) {
+                    DayColumn(
+                        day, scale, scroll, if (day.date == todayText) minute else null, store, screens, if (i == days.lastIndex) metrics.edge else 0.dp,
+                        picked?.takeIf { it.first == day.date }?.second, { picked = it?.let { range -> day.date to range } }, Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            }
+            if (quiet.collapsed) {
+                val early = days.sumOf { it.quietHours.hiddenItemCount }
+                Seam(quiet, early, Modifier.offset(y = TOP + scale.y(quiet.startMin).dp).padding(start = metrics.gutter, end = metrics.edge)) {
+                    store.settings.quietHoursCollapsed = false
+                }
+            }
+        }
+        if (days.size == 1 && days.first().timedItems.isEmpty() && picked == null) EmptyDay(Modifier.align(Alignment.Center))
+    }
+}
+
+/** One day's hour lines, events, the time being chosen or dragged, and the current time. */
+@Composable
+private fun DayColumn(
+    projected: ProjectedDay, scale: GridScale, scroll: ScrollState, now: Int?, store: CalendarStore, screens: Screens, edge: Dp,
+    picked: IntRange?, pick: (IntRange?) -> Unit, modifier: Modifier,
+) {
+    val day = LocalDate.parse(projected.date)
+    val hour12 = LocalHour12.current
+    var landing by remember { mutableStateOf<Landing?>(null) }
+    var dropped by remember { mutableStateOf<Pair<CalendarItem, CalendarItem>?>(null) }
 
     fun drop(drop: Landing) {
         if (drop.isUnchanged) return screens.edit(drop.timed.item, store)
@@ -239,33 +311,20 @@ fun DayTimeline(day: LocalDate, store: CalendarStore, screens: Screens) {
         ScopeDialog("Move repeating item?", SeriesScope.choices(base, item), { dropped = null }) { store.save(item, base, it) }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Banners(projected, store.today, store.settings.viewZone) { screens.show(it, store) }
-        Box(Modifier.weight(1f)) {
-            BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(scroll)) {
-                val width = maxWidth - gutter - 12.dp
-                Box(Modifier.fillMaxWidth().height(projected.quietHours.totalGridPx.dp + TOP + BOTTOM)) {
-                    HourGrid(scale, gutter, now, scroll, { picked = it }) { minutes -> screens.open(newEvent(day, minutes, store.settings.viewZone)) }
-                    for (timed in projected.timedItems) {
-                        if (!scale.folds(timed)) {
-                            val drag = Modifier.dragEvent(timed, scale, scroll, { landing = it }, ::drop)
-                            EventBlock(timed, gutter, width, store.settings.companion, hour12, drag, isMoving = landing?.timed?.occurrenceId == timed.occurrenceId) { screens.edit(timed.item, store) }
-                        }
-                    }
-                    landing?.let {
-                        Picked(scale, it.start..minOf(it.end, 1440), Modifier.padding(start = gutter, end = 12.dp), it.label(hour12), it.timed.item.shownTitle, "landing-time")
-                    }
-                    picked?.let { Picked(scale, it, Modifier.padding(start = gutter, end = 12.dp)) }
-                    if (now != null) NowLine(scale, now)
-                    if (projected.quietHours.collapsed) {
-                        Seam(projected.quietHours, Modifier.offset(y = TOP + scale.y(projected.quietHours.startMin).dp).padding(start = gutter, end = 12.dp)) {
-                            store.settings.quietHoursCollapsed = false
-                        }
-                    }
-                }
+    BoxWithConstraints(modifier) {
+        val width = maxWidth - edge
+        HourLines(scale, scroll, pick) { minutes -> screens.open(newEvent(day, minutes, store.settings.viewZone)) }
+        for (timed in projected.timedItems) {
+            if (!scale.folds(timed)) {
+                val drag = Modifier.dragEvent(timed, scale, scroll, { landing = it }, ::drop)
+                EventBlock(timed, width, store.settings.companion, hour12, drag, isMoving = landing?.timed?.occurrenceId == timed.occurrenceId) { screens.edit(timed.item, store) }
             }
-            if (projected.timedItems.isEmpty() && picked == null) EmptyDay(Modifier.align(Alignment.Center))
         }
+        landing?.let {
+            Picked(scale, it.start..minOf(it.end, 1440), Modifier.padding(end = edge), it.label(hour12), it.timed.item.shownTitle, "landing-time")
+        }
+        picked?.let { Picked(scale, it, Modifier.padding(end = edge)) }
+        if (now != null) NowLine(scale, now)
     }
 }
 
@@ -372,16 +431,40 @@ private suspend fun PointerInputScope.detectHoldAndDrag(
     )
 }
 
+/** The hour labels, and the current time where it falls between two of them. */
 @Composable
-private fun HourGrid(scale: GridScale, gutter: Dp, now: Int?, scroll: ScrollState, pick: (IntRange?) -> Unit, add: (IntRange) -> Unit) {
+private fun HourGutter(scale: GridScale, metrics: GridMetrics, now: Int?, modifier: Modifier) {
     val theme = LocalTheme.current
     val measurer = rememberTextMeasurer(cacheSize = 24)
     val label = ui(12, color = theme.textTertiary)
+    val hour12 = LocalHour12.current
+    Canvas(modifier.clearAndSetSemantics { }) {
+        val right = metrics.gutter.toPx() - metrics.gap.toPx()
+        for (h in 0 until 24) {
+            // The current time is written there instead.
+            if (scale.hides(h) || now != null && abs(scale.y(h * 60) - scale.y(now)) < 14 * fontScale) continue
+            val text = measurer.measure(hourLabel(h, hour12), label)
+            drawText(text, topLeft = Offset(right - text.size.width, (TOP + scale.y(h * 60).dp).toPx() - text.size.height / 2f))
+        }
+        if (now != null) {
+            // Without AM and PM when the whole of it would not fit between two days.
+            var clock = measurer.measure(clockOfMinute(now, hour12), ui(12, 600, theme.goldText), maxLines = 1, softWrap = false)
+            if (clock.size.width > right) clock = measurer.measure(clockOfMinute(now, hour12).substringBefore(' '), ui(12, 600, theme.goldText), maxLines = 1, softWrap = false)
+            val top = (TOP + scale.y(now).dp).toPx() - clock.size.height / 2f
+            val left = maxOf(right - clock.size.width, 0f)
+            drawRect(theme.sky, Offset(left - 3.dp.toPx(), top), Size(clock.size.width + 6.dp.toPx(), clock.size.height.toFloat()))
+            drawText(clock, topLeft = Offset(left, top))
+        }
+    }
+}
+
+@Composable
+private fun HourLines(scale: GridScale, scroll: ScrollState, pick: (IntRange?) -> Unit, add: (IntRange) -> Unit) {
+    val theme = LocalTheme.current
     val current by rememberUpdatedState(scale)
     val choose by rememberUpdatedState(add)
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val hour12 = LocalHour12.current
     Canvas(
         // The drag comes last, so it is asked first and a hold does not also count as a tap.
         Modifier.fillMaxSize().clearAndSetSemantics { testTag = "hour-grid" }.pointerInput(Unit) {
@@ -410,12 +493,7 @@ private fun HourGrid(scale: GridScale, gutter: Dp, now: Int?, scroll: ScrollStat
     ) {
         for (h in 0..24) {
             if (scale.hides(h)) continue
-            val y = (TOP + scale.y(h * 60).dp).toPx()
-            drawRect(theme.gridLine, Offset(gutter.toPx(), y), Size(size.width - gutter.toPx(), 1.dp.toPx()))
-            // The current time is written there instead.
-            if (h == 24 || now != null && abs(scale.y(h * 60) - scale.y(now)) < 14 * fontScale) continue
-            val text = measurer.measure(hourLabel(h, hour12), label)
-            drawText(text, topLeft = Offset(gutter.toPx() - 10.dp.toPx() - text.size.width, y - text.size.height / 2f))
+            drawRect(theme.gridLine, Offset(0f, (TOP + scale.y(h * 60).dp).toPx()), Size(size.width, 1.dp.toPx()))
         }
     }
 }
@@ -478,23 +556,23 @@ private fun Picked(scale: GridScale, minutes: IntRange, modifier: Modifier, labe
 }
 
 @Composable
-private fun Seam(quiet: QuietHours, modifier: Modifier, unfold: () -> Unit) {
+private fun Seam(quiet: QuietHours, hiddenItems: Int, modifier: Modifier, unfold: () -> Unit) {
     val theme = LocalTheme.current
     Box(
         modifier.fillMaxWidth().height((quiet.seamPx - 4).dp).clip(CircleShape).background(theme.sky)
             .border(1.dp, theme.gold.copy(alpha = 0.35f), CircleShape).clickable(onClickLabel = "Show the early hours", onClick = unfold),
         Alignment.Center,
     ) {
-        val early = if (quiet.hiddenItemCount > 0) " · ${quiet.hiddenItemCount} early" else ""
+        val early = if (hiddenItems > 0) " · $hiddenItems early" else ""
         Text(quiet.label + early, style = ui(12, 500, theme.goldText))
     }
 }
 
 @Composable
-private fun EventBlock(timed: TimedItem, gutter: Dp, width: Dp, companion: ZoneId?, hour12: Boolean, drag: Modifier, isMoving: Boolean, open: () -> Unit) {
+private fun EventBlock(timed: TimedItem, width: Dp, companion: ZoneId?, hour12: Boolean, drag: Modifier, isMoving: Boolean, open: () -> Unit) {
     val theme = LocalTheme.current
     val column = width / timed.columnCount.coerceAtLeast(1)
-    fun at(span: LayoutSpan) = Modifier.offset(gutter + column * timed.columnIndex, TOP + span.topPx.dp).width(column - 3.dp)
+    fun at(span: LayoutSpan) = Modifier.offset(column * timed.columnIndex, TOP + span.topPx.dp).width(column - 3.dp)
     timed.prepWing?.let { Wing(it, "prep", theme.gold, theme.goldText, at(it)) }
     timed.travelWing?.let { Wing(it, if (timed.travelAuto == null) "travel" else "travel ✦ auto", theme.teal, theme.tealText, at(it)) }
     timed.recoveryWing?.let { Wing(it, "recovery", theme.blue, theme.blueText, at(it)) }
@@ -562,7 +640,12 @@ private fun EventCard(timed: TimedItem, companion: ZoneId?, hour12: Boolean, mod
                 textDecoration = TextDecoration.LineThrough.takeIf { item.isCompleted },
             )
             if (height >= 40 * scale) {
-                Text(times(timed, companion, hour12), style = ui(12, color = theme.textSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Only whole: in a narrow column a cut-off time says nothing, and the title keeps the room.
+                var fits by remember { mutableStateOf(true) }
+                Text(
+                    times(timed, companion, hour12), Modifier.alpha(if (fits) 1f else 0f), style = ui(12, color = theme.textSecondary),
+                    maxLines = 1, softWrap = false, onTextLayout = { fits = !it.didOverflowWidth },
+                )
             }
             if (height >= 76 * scale && place != null) {
                 Text(place, style = ui(12, color = theme.textTertiary), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -579,6 +662,7 @@ private fun times(timed: TimedItem, companion: ZoneId?, hour12: Boolean): String
     return "$own · ${fixed.startUtc.toInstant().local(companion).clock(hour12)} ${companion.city}"
 }
 
+/** The minute of the day it is now in `zone`; changes by itself on the minute. */
 @Composable
 private fun minuteNow(zone: ZoneId): Int {
     var now by remember { mutableStateOf(Instant.now()) }
@@ -591,16 +675,16 @@ private fun minuteNow(zone: ZoneId): Int {
     return now.local(zone).minuteOfDay
 }
 
-/** Celestial gold horizon at the current time. */
+internal fun nowMinute(zone: ZoneId) = Instant.now().local(zone).minuteOfDay
+
+/** Celestial gold horizon at the current time; its clock is in the hour gutter. */
 @Composable
 private fun NowLine(scale: GridScale, now: Int) {
     val theme = LocalTheme.current
     Row(
-        Modifier.offset(y = TOP + scale.y(now).dp - 10.dp).height(20.dp).padding(start = 8.dp).clearAndSetSemantics { },
+        Modifier.offset(y = TOP + scale.y(now).dp - 10.dp).height(20.dp).fillMaxWidth().clearAndSetSemantics { },
         Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
     ) {
-        val clock = clockOfMinute(now, LocalHour12.current)
-        Text(clock, Modifier.background(theme.sky).padding(horizontal = 3.dp), style = ui(12, 600, theme.goldText), maxLines = 1, softWrap = false)
         Text("✦", style = ui(10, color = theme.goldText))
         Spacer(Modifier.weight(1f).height(1.5.dp).background(theme.gold))
     }

@@ -198,6 +198,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **Busy shading (all apps).** Days carry `busyMin` and `busyLevel` 0 to 3 (from 1, 3 and 6 busy hours, buffers included, quiet hours not). Month shades them in soft gold; a setting turns it off.
 - **Phone shortcuts (iPhone, Android).** iPhone: Siri and Shortcuts actions, a Control Center control, sharing text into Quick Add, ticking tasks in the widget. Android: a Quick Settings tile, shortcuts on the icon, sharing text. Quick Add opens filled in and nothing is added without a tap.
 - **Templates (all apps).** Saved from an event's menu and kept with the calendar (`templates.rs`, commands `upsertTemplate`, `deleteTemplate`). `/name` in Quick Add fills in its title, length, calendar, buffers, alert, checklist and place; everything else typed wins.
+- **Week and Agenda on phones (iPhone, Android).** Week shows three days upright and seven in landscape with the same dragging as Day; Agenda is a list by day from today on.
 
 ---
 

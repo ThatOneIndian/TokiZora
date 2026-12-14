@@ -60,6 +60,8 @@
 
 **Templates:** Templates (TemplatesView.swift): the form's Save as template… asks for a name (the title is suggested) and saves `templateFromItem`; Quick Add shows chips while the field is empty or starts with `/` and its preview says "From the template"; Calendars has a Templates page to rename, change the basics (type, time, length, calendar, prep/travel/recovery, alert, location, notes) and delete, with Undo. `CalendarStore.templates/saveTemplate/removeTemplate` wrap the engine; the toast offers Undo although templates have no item ids.
 
+**Day, Week, Month, Agenda:** The Calendar tab (CalendarView.swift) holds the shared header and a ViewSwitch over DayView, WeekView, MonthView and AgendaListView; AppSettings.calendarMode keeps the choice and RootView.showDay (widget tap, search hit, trip day) selects Day. DayTimeline.swift is split into DayTimeline, DayColumn (one day's grid, cards and drag), HourGutter and SeamButton; WeekView pages by WeekLayout.days (3, 7 turned, 2 or 1 and 3 or 2 in large text) and OrientationDelegate (TokizoraApp adaptor; Info orientations include landscape) allows landscape only while Week is showing. Shared/Agenda.swift has AgendaList.blocks, quietLine and heading for the list.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

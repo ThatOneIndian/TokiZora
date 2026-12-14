@@ -19,7 +19,7 @@ final class HolidayUITests: XCTestCase {
         japan.switches.firstMatch.tap()
         shot("holidays-calendars")
         app.navigationBars.buttons.firstMatch.tap()
-        app.tabBars.buttons["Day"].tap()
+        app.tabBars.buttons["Calendar"].tap()
 
         // The next Coming of Age Day is always ahead, whatever day this runs on.
         app.buttons["search"].tap()
