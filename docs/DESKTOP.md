@@ -233,7 +233,7 @@ v1 databases upgrade in place at startup (`PRAGMA user_version` 1 → 2):
 
 **IPC additions (r3, at parity with `WasmEngine` / `WasmCoreTransport`):**
 - `tokizora_list_layers` → `Layer[]`; `tokizora_get_engine_preferences` → `EnginePreferences`.
-- `tokizora_import_ics { text, options? }` → `IcsImportSummary` (transport method `importIcs`), plus `tokizora_dispatch_json` for `EngineRequest` (used by the web code for `searchItems` and `adjustTime`). Edit > Find… (⌘F) opens search through the `menu:search` event.
+- `tokizora_import_ics { text, options? }` → `IcsImportSummary` (transport method `importIcs`), plus `tokizora_dispatch_json` for `EngineRequest` (used by the web code for `searchItems`, `adjustTime` and everything that goes through the transport's `ask`). Edit > Find… (⌘F) opens search through the `menu:search` event.
 - `tokizora_project_day` / `tokizora_project_range` accept `includeHiddenLayers`.
 - Layer and preference mutations go through `tokizora_apply_command` (`UpsertLayer`, `DeleteLayer`, `SetLayerSubscription`, `SetPreferences`).
 
@@ -367,6 +367,12 @@ What exists:
 Tests: `setup.test.ts`, `setup.e2e.ts` (once, Skip, Escape, Done and reload, nothing to undo, saved data, recovery, 375 px, Mac stub), and `loading_the_own_snapshot_after_setup_leaves_nothing_to_undo_and_keeps_everything` in `tests/holidays_desktop.rs`. `openApp` in the e2e fixtures marks setup as seen unless `setup: true` is passed.
 
 Not verified: the real macOS notification permission prompt, and a real first launch of the built Mac app (never opened by this work).
+
+## 7e. Features on the shared engine (section 2)
+
+Requests that need no host code of their own go through one transport method, `ask(request)` (`src/bridge/ask.ts` lists them with their answers), which is `tokizora_dispatch_json` on the Mac and `dispatchJson` plus a save in the browser. Components reach the engine through `useEngine()` and `useAnswer(request)` (`src/hooks/engineContext.ts`). `setDeviceLocale` now carries the device's time zone: the host reads macOS, the web `Intl`.
+
+- **Copy free times (2.1):** Find a time has **Copy as text**: one line per time shown, with the comparison zone in brackets. The text is asked for before the press, because WebKit only allows copying within it. The clipboard inside the real Mac app is not verified.
 
 ## 8. Packaging, Signing, Notarization
 

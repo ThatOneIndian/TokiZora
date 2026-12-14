@@ -48,9 +48,10 @@ public final class Engine {
 
     public func preferences() throws -> EnginePreferences { try call(Request(method: "getPreferences")) }
 
-    /// How the phone writes times and starts weeks. Not stored: send it whenever an engine is made.
-    public func setDeviceLocale(hour12: Bool, weekStart: WeekStart) throws {
-        _ = try raw(Request(method: "setDeviceLocale", hour12: hour12, weekStart: weekStart))
+    /// How the phone writes times and starts weeks, and the zone it is in. Not stored: send it whenever
+    /// an engine is made.
+    public func setDeviceLocale(hour12: Bool, weekStart: WeekStart, timeZone: String? = nil) throws {
+        _ = try raw(Request(method: "setDeviceLocale", hour12: hour12, weekStart: weekStart, timeZone: timeZone))
     }
 
     /// Alerts for events that have not started, soonest first.
@@ -70,6 +71,86 @@ public final class Engine {
     /// Open times for a new event, soonest first.
     public func findTime(_ options: FindTimeOptions, tz: String) throws -> [OpenTime] {
         try call(Request(method: "findTime", viewTz: tz, options: .find(options)))
+    }
+
+    /// Open times as text to send to somebody, a line each; with `otherTz` also in their time.
+    public func formatSlots(_ times: [OpenTime], tz: String, otherTz: String? = nil) throws -> String {
+        let slots = times.map { Slot(startUtc: $0.startUtc, endUtc: $0.endUtc) }
+        return try call(Request(method: "formatSlots", viewTz: tz, slots: slots, otherTz: otherTz))
+    }
+
+    /// Days until trips and marked items, soonest first.
+    public func countdowns(tz: String, limit: Int? = nil) throws -> [Countdown] {
+        try call(Request(method: "countdowns", viewTz: tz, limit: limit))
+    }
+
+    /// Drafts to review for the events in a block of text.
+    public func findEvents(in text: String, nowLocal: String, tz: String) throws -> [CalendarItem] {
+        try call(Request(method: "findEventsInText", viewTz: tz, referenceLocal: nowLocal, text: text))
+    }
+
+    public func cities() throws -> [SkyCity] { try call(Request(method: "listCities")) }
+
+    /// Sun and moon of each day in the chosen city; empty when none is chosen.
+    public func sky(_ start: String, _ end: String) throws -> [SkyDay] {
+        try call(Request(method: "sky", startDate: start, endDate: end))
+    }
+
+    /// Daylight every quarter of an hour from 00:00 to 24:00.
+    public func skyLight(_ date: String, tz: String) throws -> [LightStop] {
+        try call(Request(method: "skyLight", date: date, viewTz: tz))
+    }
+
+    /// Unscheduled items by week and month.
+    public func taskBuckets(tz: String) throws -> TaskBuckets { try call(Request(method: "taskBuckets", viewTz: tz)) }
+
+    /// The last times and the next ones.
+    public func lifeLog(_ query: String, tz: String, limit: Int? = nil) throws -> LifeLog {
+        try call(Request(method: "searchLog", viewTz: tz, query: query, limit: limit))
+    }
+
+    /// Latest deletion first.
+    public func trash() throws -> [TrashLine] { try call(Request(method: "listTrash")) }
+
+    /// Deletes for good: what is older than thirty days, or `all`, or one entry. There is no undo.
+    @discardableResult
+    public func purgeTrash(all: Bool = false, id: String? = nil) throws -> Int {
+        try call(Request(method: "purgeTrash", all: all, trashId: id))
+    }
+
+    public func templates() throws -> [ItemTemplate] { try call(Request(method: "listTemplates")) }
+
+    /// An item as a template to save, named after its title and still without an id.
+    public func template(from item: CalendarItem) throws -> ItemTemplate {
+        try call(Request(method: "templateFromItem", item: item))
+    }
+
+    /// A copy for another day, at `startMin` past midnight or at its own time of day. Changes nothing itself.
+    public func duplicate(_ item: CalendarItem, to date: String, startMin: Int? = nil, tz: String) throws -> CalendarItem {
+        try call(Request(method: "duplicateTo", date: date, viewTz: tz, item: item, newId: Self.newId(), startMin: startMin))
+    }
+
+    public func tripText(_ id: String, tz: String, format: TripText.Format) throws -> TripText {
+        try call(Request(method: "tripText", viewTz: tz, id: id, format: format))
+    }
+
+    /// Twelve months at once; `calendarIds` narrows it to those calendars.
+    public func year(_ year: Int, tz: String, calendarIds: [String]? = nil) throws -> YearPlan {
+        try call(Request(method: "projectYear", viewTz: tz, year: year, calendarIds: calendarIds))
+    }
+
+    public func insights(_ start: String, _ end: String, tz: String) throws -> Insights {
+        try call(Request(method: "insights", startDate: start, endDate: end, viewTz: tz))
+    }
+
+    /// Travel times to look up. The answers go to `applyTravel`.
+    public func travelRequests(_ start: String, _ end: String, tz: String, force itemId: String? = nil) throws -> [TravelRequest] {
+        try call(Request(method: "planTravelRequests", startDate: start, endDate: end, viewTz: tz, forceItemId: itemId))
+    }
+
+    /// Stores looked-up times. Not an undo step.
+    public func applyTravel(_ answers: [TravelAnswer]) throws -> TravelApplied {
+        try call(Request(method: "applyTravelEstimates", estimates: answers, recordHistory: false))
     }
 
     /// A trip day by day.
@@ -179,6 +260,28 @@ public final class Engine {
         try call(Request(method: "bulkShiftRemaining", date: date, viewTz: tz, afterMinute: afterMinute, deltaMin: deltaMin))
     }
 
+    /// Moves what can move up to the next fixed plan. A `preview` changes nothing.
+    public func runLate(date: String, afterMinute: Int, deltaMin: Int, tz: String, preview: Bool = false) throws -> RunLate {
+        try call(Request(method: "runLate", date: date, viewTz: tz, afterMinute: afterMinute, deltaMin: deltaMin, preview: preview))
+    }
+
+    /// Adds several new items as one undo step.
+    public func create(_ items: [CalendarItem]) throws -> MutationResult { try apply(items.map { Command(kind: "createItem", item: $0) }) }
+
+    public func saveTemplate(_ template: ItemTemplate) throws -> MutationResult {
+        try apply(Command(kind: "upsertTemplate", template: template))
+    }
+    public func removeTemplate(_ id: String) throws -> MutationResult { try apply(Command(kind: "deleteTemplate", templateId: id)) }
+
+    /// Takes an item off its time and into this week or month; without `span` it is just unscheduled.
+    public func setBucket(_ itemId: String, _ span: Bucket.Span?, tz: String) throws -> MutationResult {
+        try apply(Command(kind: "setBucket", itemId: itemId, viewTz: tz, span: span))
+    }
+
+    public func saveNote(_ note: DayNote) throws -> MutationResult { try apply(Command(kind: "upsertDayNote", note: note)) }
+    public func removeNote(_ id: String) throws -> MutationResult { try apply(Command(kind: "deleteDayNote", noteId: id)) }
+    public func restoreFromTrash(_ id: String) throws -> MutationResult { try apply(Command(kind: "restoreFromTrash", trashId: id)) }
+
     public func undo() throws -> MutationResult? { try call(Request(method: "undo")) }
     public func redo() throws -> MutationResult? { try call(Request(method: "redo")) }
 
@@ -245,8 +348,16 @@ public final class Engine {
         var plan: TravelPlan?
         var settings: TravelSettings?
         var preferences: EnginePreferences?
+        var template: ItemTemplate?
+        var templateId: String?
+        var span: Bucket.Span?
+        var note: DayNote?
+        var noteId: String?
+        var trashId: String?
         var commands: [Command]?
     }
+
+    private struct Slot: Encodable { var startUtc: String, endUtc: String }
 
     private enum Options: Encodable {
         case export(calendarId: String?, itemId: String?)
@@ -289,6 +400,20 @@ public final class Engine {
         var month: String?
         var hour12: Bool?
         var weekStart: WeekStart?
+        var timeZone: String?
+        var slots: [Slot]?
+        var otherTz: String?
+        var limit: Int?
+        var all: Bool?
+        var trashId: String?
+        var startMin: Int?
+        var format: TripText.Format?
+        var year: Int?
+        var calendarIds: [String]?
+        var forceItemId: String?
+        var estimates: [TravelAnswer]?
+        var recordHistory: Bool?
+        var preview: Bool?
     }
 
     private func storedException(for item: CalendarItem) throws -> CalendarItem? {

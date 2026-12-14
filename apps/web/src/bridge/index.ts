@@ -8,6 +8,23 @@ export {
   type SyncCoreBridgeTransport,
   type TransportResult,
 } from './CoreBridgeTransport';
+export type { AskMethod, AskRequest, EngineAnswers } from './ask';
+export type {
+  BucketSpan,
+  Countdown,
+  DayNote,
+  Insights,
+  ItemTemplate,
+  LifeLog,
+  LightBand,
+  LogHit,
+  RunLate,
+  SkyCity,
+  SkyDay,
+  TaskBuckets,
+  TrashLine,
+  YearPlan,
+} from '../wasm/tokizora_wasm';
 export {
   WasmCoreTransport,
   type WasmCoreTransportOptions,

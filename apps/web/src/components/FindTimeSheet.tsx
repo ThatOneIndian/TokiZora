@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { FindTimeOptions, OpenTime } from '../bridge';
+import { useAnswer, useEngine } from '../hooks/engineContext';
 import { useTheme } from '../theme/ThemeContext';
+import { copyText } from '../utils/clipboard';
 import { formatDayHeaderParts, getTimezoneOption, TIMEZONE_OPTIONS } from '../utils/dates';
 import { webViewStyle } from '../utils/webStyle';
 import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
@@ -109,6 +111,21 @@ export function FindTimeSheet({
     return groups;
   }, [times]);
 
+  const { showInfo } = useEngine();
+  // Asked for ahead of the press, because copying has to happen within it.
+  const asText = useAnswer<'formatSlots'>(
+    times?.length
+      ? { method: 'formatSlots', slots: times.map(({ startUtc, endUtc }) => ({ startUtc, endUtc })), viewTz, otherTz: other }
+      : null,
+  );
+  const copy = async (): Promise<void> => {
+    if (asText && (await copyText(asText))) {
+      showInfo('Copied', times?.length === 1 ? '1 time, ready to paste.' : `${times?.length} times, ready to paste.`);
+    } else {
+      showInfo('Could not copy', 'The browser did not allow it.');
+    }
+  };
+
   const further = REACH.find((reach) => reach > days);
   const text = { fontFamily: typography.uiFont, color: tokens.textPrimary };
 
@@ -203,6 +220,11 @@ export function FindTimeSheet({
 
       <View style={[styles.rule, { backgroundColor: tokens.border }]} />
 
+      {asText ? (
+        <View style={styles.copy}>
+          <ChipButton testID="find-copy" label="Copy as text" tone="neutral" onPress={() => void copy()} />
+        </View>
+      ) : null}
       {byDay.map((group) => (
         <View key={group.date} style={styles.group} testID={`find-day-${group.date}`}>
           <Text style={[styles.day, typography.tabularNumsStyle, text]}>
@@ -288,4 +310,5 @@ const styles = StyleSheet.create({
   there: { fontSize: 12 },
   empty: { fontSize: 20, textAlign: 'center', paddingVertical: 20 },
   more: { alignItems: 'center' },
+  copy: { alignItems: 'flex-end' },
 });

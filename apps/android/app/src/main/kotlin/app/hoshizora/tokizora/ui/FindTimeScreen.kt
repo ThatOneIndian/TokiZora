@@ -2,6 +2,10 @@
 
 package app.hoshizora.tokizora.ui
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,7 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +67,7 @@ import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.ItemDraft
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.delay
 
 private val LENGTHS = listOf(15, 30, 45, 60, 90, 120).map { it to durationText(it) }
 private val TRAVEL = listOf(0, 15, 30, 60).map { it to if (it == 0) "None" else durationText(it) }
@@ -117,6 +126,7 @@ fun FindTimeScreen(options: FindTimeOptions, store: CalendarStore, screens: Scre
                 ValueRow("With someone in", other?.city ?: "My time zone") { pickingZone = true }
                 if (other != null) Note("The hours apply in both places.")
             }
+            if (times.isNotEmpty()) ShareTimes(times, options.otherTz, store)
             for ((day, group) in times.groupBy { it.date }) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.semantics(true) { heading() }, Arrangement.spacedBy(8.dp)) {
@@ -138,6 +148,36 @@ fun FindTimeScreen(options: FindTimeOptions, store: CalendarStore, screens: Scre
                 TextButton({ change(options.copy(days = further)) }, Modifier.align(Alignment.CenterHorizontally)) { Text("Look $further days ahead", style = ui(16, 500, theme.goldText)) }
             }
         }
+    }
+}
+
+/** The results as text, to paste or send; nothing is saved. The button says "Copied" itself, as the toast is not on this screen. */
+@Composable
+private fun ShareTimes(times: List<OpenTime>, otherTz: String?, store: CalendarStore) {
+    val theme = LocalTheme.current
+    val context = LocalContext.current
+    var isCopied by remember { mutableStateOf(false) }
+    LaunchedEffect(isCopied) {
+        if (!isCopied) return@LaunchedEffect
+        delay(2_000)
+        isCopied = false
+    }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        TextButton({
+            val text = store.freeTimesText(times, otherTz) ?: return@TextButton store.fail("That couldn’t be copied.")
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Free times", text))
+            isCopied = true
+        }, Modifier.testTag("find-time-copy").semantics { liveRegion = LiveRegionMode.Polite }) {
+            Text(if (isCopied) "Copied" else "Copy as text", style = ui(15, 500, theme.goldText))
+        }
+        TextButton({
+            val text = store.freeTimesText(times, otherTz) ?: return@TextButton store.fail("That couldn’t be shared.")
+            try {
+                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+            } catch (_: ActivityNotFoundException) {
+                // Nothing on this phone takes text.
+            }
+        }, Modifier.testTag("find-time-share")) { Text("Share", style = ui(15, 500, theme.goldText)) }
     }
 }
 

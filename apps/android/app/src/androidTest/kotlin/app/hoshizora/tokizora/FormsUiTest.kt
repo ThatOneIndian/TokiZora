@@ -1,0 +1,56 @@
+package app.hoshizora.tokizora
+
+import android.content.ClipboardManager
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.hoshizora.tokizora.core.FindTimeOptions
+import app.hoshizora.tokizora.model.AppSettings
+import app.hoshizora.tokizora.model.CalendarStore
+import app.hoshizora.tokizora.model.SettingsStorage
+import app.hoshizora.tokizora.model.SnapshotFile
+import app.hoshizora.tokizora.ui.Root
+import app.hoshizora.tokizora.ui.Screens
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Screens of section 2 that are made of forms. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+class FormsUiTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun store(name: String): CalendarStore {
+        val file = File(rule.activity.cacheDir, "$name.json").also { it.delete() }
+        val storage = object : SettingsStorage {
+            private val values = mutableMapOf<String, String?>()
+            override fun get(key: String) = values[key]
+            override fun set(key: String, value: String?) { values[key] = value }
+        }
+        return CalendarStore(AppSettings(storage), SnapshotFile(file))
+    }
+
+    @Test
+    fun freeTimesCopyAsTextAndSayCopied() {
+        val store = store("find-time-copy")
+        val screens = Screens().apply { findTime = FindTimeOptions(days = 14, weekdaysOnly = false) }
+        rule.setContent { Root(store, screens) }
+
+        rule.onNodeWithTag("find-time-share").assertIsDisplayed()
+        rule.onNodeWithTag("find-time-copy").performClick()
+        rule.onNodeWithText("Copied").assertIsDisplayed()
+        val clip = rule.activity.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
+        assertTrue(clip, clip.isNotBlank())
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Copied").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithText("Copy as text").assertIsDisplayed()
+    }
+}

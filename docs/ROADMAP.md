@@ -69,6 +69,7 @@ Rules in `SPEC.md`, "Later Features".
 - **1.2 Week start and clock** (all apps), 2026-12-13.
 - **1.3 Public holidays** (all apps), 2026-12-13.
 - **1.4 First-run setup** (all apps), 2026-12-13.
+- **2.1 Free times as text** (all apps), 2026-12-14.
 
 ---
 

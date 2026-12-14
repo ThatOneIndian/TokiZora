@@ -1,0 +1,43 @@
+import type {
+  CalendarItem,
+  Countdown,
+  EngineRequest,
+  Insights,
+  ItemTemplate,
+  LifeLog,
+  RunLate,
+  SkyCity,
+  SkyDay,
+  TaskBuckets,
+  TrashLine,
+  YearPlan,
+} from '../wasm/tokizora_wasm';
+
+/** What each request of `ask` answers with. A new request of the core needs only a line here. */
+export interface EngineAnswers {
+  formatSlots: string;
+  countdowns: Countdown[];
+  listCities: SkyCity[];
+  sky: SkyDay[];
+  skyLight: Array<{ min: number; light: number }>;
+  listTemplates: ItemTemplate[];
+  templateFromItem: ItemTemplate;
+  duplicateTo: CalendarItem;
+  tripText: { fileName: string; text: string };
+  runLate: RunLate;
+  taskBuckets: TaskBuckets;
+  searchLog: LifeLog;
+  listTrash: TrashLine[];
+  purgeTrash: number;
+  projectYear: YearPlan;
+  insights: Insights;
+}
+
+export type AskMethod = keyof EngineAnswers;
+
+export type AskRequest<M extends AskMethod = AskMethod> = Extract<EngineRequest, { method: M }>;
+
+/** Requests that change what is stored, so the browser has to save afterwards (the Mac host sees it itself). */
+export function askChangesData(request: AskRequest): boolean {
+  return (request.method === 'runLate' && !request.preview) || request.method === 'purgeTrash';
+}

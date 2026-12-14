@@ -59,7 +59,7 @@ struct DayView: View {
             } label: {
                 Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(theme.textSecondary).frame(width: 44, height: 44)
             }
-            .accessibilityLabel("More")
+            .accessibilityLabel("More").accessibilityIdentifier("more")
         }
         .padding(.horizontal, 16)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

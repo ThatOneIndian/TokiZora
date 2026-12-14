@@ -147,9 +147,9 @@ class WeekAndClockTest {
     fun otherPreferencesSurviveAnEditOfOne() {
         val engine = Engine()
         assertNull(engine.editPreferences { it })
-        engine.editPreferences { it.copy(syncLocalOnlyItems = true, defaultRecurrenceTzMode = "followCurrent", weekStart = WeekStart.Saturday, holidays = listOf("jp")) }
+        engine.editPreferences { it.copy(syncLocalOnlyItems = true, defaultRecurrenceTzMode = "followCurrent", weekStart = WeekStart.Saturday, holidays = listOf("jp"), skyCity = "tokyo", goldenAboveHorizon = true, showEveryCopy = true) }
         engine.editPreferences { it.copy(holidays = listOf("jp", "us")) }
-        val all = EnginePreferences(true, "followCurrent", WeekStart.Saturday, listOf("jp", "us"))
+        val all = EnginePreferences(true, "followCurrent", WeekStart.Saturday, listOf("jp", "us"), "tokyo", goldenAboveHorizon = true, showEveryCopy = true)
         assertEquals(all, engine.preferences())
         engine.editPreferences { it.copy(weekStart = null) }
         assertEquals(all.copy(weekStart = null), engine.preferences())

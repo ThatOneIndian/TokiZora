@@ -44,5 +44,9 @@ struct Agenda {
 }
 
 extension CalendarItem {
-    var shownTitle: String { title.isEmpty ? "Untitled" : title }
+    /// The title to show anywhere but in the form's title field.
+    var shownTitle: String {
+        let shown = displayTitle ?? title
+        return shown.isEmpty ? "Untitled" : shown
+    }
 }

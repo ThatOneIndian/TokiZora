@@ -3,6 +3,29 @@ import Foundation
 // Swift mirror of the wire types in crates/tokizora-core/src/model.rs. `CalendarItem` carries every
 // field: an update replaces the whole item, so a field missing here would be erased by an edit.
 
+/// What the engine leaves out when there is nothing to say: `false`, or an empty list.
+public protocol Blank { static var blank: Self { get } }
+extension Bool: Blank { public static let blank = false }
+extension Array: Blank { public static var blank: Self { [] } }
+
+@propertyWrapper
+public struct OrBlank<Value: Codable & Equatable & Hashable & Sendable & Blank>: Codable, Equatable, Hashable, Sendable {
+    public var wrappedValue: Value
+    public init() { wrappedValue = .blank }
+    public init(wrappedValue: Value) { self.wrappedValue = wrappedValue }
+    public init(from decoder: Decoder) throws { wrappedValue = try decoder.singleValueContainer().decode(Value.self) }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(wrappedValue)
+    }
+}
+
+extension KeyedDecodingContainer {
+    public func decode<Value>(_ type: OrBlank<Value>.Type, forKey key: Key) throws -> OrBlank<Value> {
+        try decodeIfPresent(type, forKey: key) ?? OrBlank()
+    }
+}
+
 public enum ItemKind: String, Codable, CaseIterable, Sendable {
     case event, task, tbdDraft, context
 }
@@ -105,6 +128,31 @@ public struct CalendarItem: Codable, Equatable, Hashable, Identifiable, Sendable
     public var recurrenceTzMode: String?
     /// Minutes of notice before prep and travel begin. `nil`: the app's setting; negative: no alert.
     public var alertLeadMin: Int?
+    /// Show the days until it. `nil`: trips do, the rest does not.
+    public var countdown: Bool?
+    /// Pencilled in: holds its time, but may still change.
+    @OrBlank public var isTentative: Bool
+    /// May be moved when the day runs late. `nil`: tasks may, events not.
+    public var isFlexible: Bool?
+    /// Rings like an alarm instead of a quiet notice.
+    @OrBlank public var isUrgent: Bool
+    /// Something undated meant for a week or month.
+    public var bucket: Bucket?
+    /// When it was ticked off; kept by the engine.
+    public var completedAt: String?
+    /// Comes back this many days after it is done. Not together with `rrule`.
+    public var repeatAfterDays: Int?
+    /// The year a yearly item counts from ("25th Birthday").
+    public var startYear: Int?
+    /// The trip (a `context` item) it was put on.
+    public var tripId: String?
+    public var tripRole: TripRole?
+    /// For a journey: where it leaves and where it arrives.
+    @OrBlank public var zones: [String]
+    /// Only handed out, never stored: the title to show instead of `title`.
+    public var displayTitle: String?
+    /// Only handed out: the same event in other calendars, shown as this one.
+    @OrBlank public var copies: [ItemCopy]
 
     public init(id: String, kind: ItemKind = .event, title: String = "", timeMode: TimeMode = .unscheduled) {
         self.id = id
@@ -120,6 +168,23 @@ public struct CalendarItem: Codable, Equatable, Hashable, Identifiable, Sendable
         checklist = []
         syncState = "localOnly"
     }
+}
+
+public struct Bucket: Codable, Equatable, Hashable, Sendable {
+    public enum Span: String, Codable, CaseIterable, Sendable { case week, month }
+    public var span: Span
+    /// Any day in it, `YYYY-MM-DD`.
+    public var from: String
+    public init(span: Span, from: String) { (self.span, self.from) = (span, from) }
+}
+
+public enum TripRole: String, Codable, CaseIterable, Sendable { case lodging, transit }
+
+public struct ItemCopy: Codable, Equatable, Hashable, Sendable {
+    public var itemId: String
+    public var calendarId: String
+    public var calendarName: String
+    public var colorHex: String?
 }
 
 public struct QuietHours: Codable, Equatable, Sendable {
@@ -163,6 +228,15 @@ public struct TimedItem: Codable, Equatable, Identifiable, Sendable {
     public var busyOnly: Bool
     /// Set when the travel time is worked out automatically.
     public var travelAuto: TravelAuto?
+    /// `10:30 PST → 15:20 JST (+1)` for a journey between zones; shown in place of the times.
+    public var zoneLabel: String?
+}
+
+public struct DayNote: Codable, Equatable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var date: String
+    public var text: String
+    public init(id: String, date: String, text: String) { (self.id, self.date, self.text) = (id, date, text) }
 }
 
 public struct ProjectedDay: Codable, Equatable, Identifiable, Sendable {
@@ -172,6 +246,9 @@ public struct ProjectedDay: Codable, Equatable, Identifiable, Sendable {
     public var allDayItems: [CalendarItem]
     public var timedItems: [TimedItem]
     public var quietHours: QuietHours
+    /// How strongly to shade the day in a month: 0 (open) to 3 (full).
+    public var busyLevel: Int
+    @OrBlank public var dayNotes: [DayNote]
 }
 
 public struct ProjectedRange: Codable, Equatable, Sendable {
@@ -207,6 +284,8 @@ public struct EventAlert: Codable, Equatable, Sendable {
     public var isFloating: Bool
     public var fireAtMs: Int64
     public var startMs: Int64
+    /// Rings like an alarm until it is answered.
+    @OrBlank public var isUrgent: Bool
 }
 
 /// Which occurrences of a repeating item a change is for.
@@ -298,6 +377,39 @@ public struct TravelState: Codable, Equatable, Sendable {
 
 public struct TravelAuto: Codable, Equatable, Sendable {
     public var minutes: Int
+    public var provider: String
+}
+
+/// A travel time somebody should look up.
+public struct TravelRequest: Codable, Equatable, Sendable {
+    public var itemId: String
+    public var destination: String
+    /// `nil`: not known yet where it starts.
+    public var originAddress: String?
+    public var originLabel: String
+    public var mode: TravelMode
+    public var arriveByUtc: String
+    public var inputFingerprint: String
+}
+
+/// The answer to a `TravelRequest`. The engine only takes it while the fingerprint still fits.
+public struct TravelAnswer: Codable, Equatable, Sendable {
+    public var itemId: String
+    public var minutes: Int
+    public var provider: String
+    public var originLabel: String
+    public var inputFingerprint: String
+    public var computedAtMs: Int64
+
+    public init(_ request: TravelRequest, minutes: Int, provider: String, at date: Date = .now) {
+        (itemId, originLabel, inputFingerprint) = (request.itemId, request.originLabel, request.inputFingerprint)
+        (self.minutes, self.provider, computedAtMs) = (minutes, provider, Int64(date.timeIntervalSince1970 * 1000))
+    }
+}
+
+public struct TravelApplied: Codable, Equatable, Sendable {
+    public var accepted: [String]
+    public var rejected: [String]
 }
 
 public struct DemoTravel: Codable, Equatable, Sendable {
@@ -329,6 +441,12 @@ public struct EnginePreferences: Codable, Equatable, Sendable {
     public var weekStart: WeekStart?
     /// Country codes of the holiday calendars that are on (`jp`, `us`).
     public var holidays: [String] = []
+    /// City id from `cities()` whose sun and moon are shown; `nil` shows none.
+    public var skyCity: String?
+    /// Golden hour from the horizon up instead of from a little below it.
+    public var goldenAboveHorizon = false
+    /// Show an event once for every calendar that has it; normally copies are shown as one.
+    public var showEveryCopy = false
 
     public init() {}
 
@@ -338,6 +456,9 @@ public struct EnginePreferences: Codable, Equatable, Sendable {
         defaultRecurrenceTzMode = try c.decodeIfPresent(String.self, forKey: .defaultRecurrenceTzMode) ?? "origin"
         weekStart = try c.decodeIfPresent(WeekStart.self, forKey: .weekStart)
         holidays = try c.decodeIfPresent([String].self, forKey: .holidays) ?? []
+        skyCity = try c.decodeIfPresent(String.self, forKey: .skyCity)
+        goldenAboveHorizon = try c.decodeIfPresent(Bool.self, forKey: .goldenAboveHorizon) ?? false
+        showEveryCopy = try c.decodeIfPresent(Bool.self, forKey: .showEveryCopy) ?? false
     }
 }
 
@@ -385,6 +506,8 @@ public struct LayerSubscription: Codable, Equatable, Sendable {
     public var showOnHome: Bool
     public var colorOverride: String?
     public var muted: Bool
+    /// Notice for items without their own. `nil`: the app's setting; negative: no alert.
+    public var alertLeadMin: Int?
 }
 
 public struct IcsExport: Codable, Equatable, Sendable {
@@ -453,15 +576,19 @@ public struct TripPlan: Codable, Equatable, Sendable {
         public var number: Int
         public var isToday: Bool
         public var entries: [Entry]
+        /// Where the night is spent.
+        @OrBlank public var stays: [CalendarItem]
     }
 
-    public struct Entry: Codable, Equatable, Identifiable, Sendable {
+    public struct Entry: Codable, Equatable, Hashable, Identifiable, Sendable {
         public var id: String { item.id }
         public var item: CalendarItem
         public var startLabel: String?
         public var endLabel: String?
         /// The last day, for something that runs on past this one.
         public var until: String?
+        /// For a journey between zones; shown in place of the times.
+        public var zoneLabel: String?
     }
 
     public var item: CalendarItem
@@ -473,6 +600,8 @@ public struct TripPlan: Codable, Equatable, Sendable {
     public var days: [Day]
     public var entryCount: Int
     public var openDays: Int
+    /// Put on this trip but before or after its days; their date is in `until`.
+    @OrBlank public var outside: [Entry]
 
     /// "5 days · starts tomorrow · 1 day still open"
     public var summary: String {
@@ -507,4 +636,227 @@ public struct OpenTime: Codable, Equatable, Identifiable, Sendable {
     public var other: Other?
     /// Something that lasts all day, such as a trip.
     public var dayNote: String?
+}
+
+// MARK: Everyday
+
+/// What comes back each time with the same kind of plan; `/name` in Quick Add applies it.
+public struct ItemTemplate: Codable, Equatable, Identifiable, Sendable {
+    public enum Time: String, Codable, CaseIterable, Sendable { case fixed, floating, allDay, unscheduled }
+
+    public var id: String
+    /// Typed after the slash. Saving another template under the same name replaces it.
+    public var name: String
+    public var title: String
+    public var kind: ItemKind
+    public var calendarId: String
+    public var time: Time
+    public var durationMin: Int?
+    public var buffers: Buffers
+    public var alertLeadMin: Int?
+    @OrBlank public var isUrgent: Bool
+    @OrBlank public var checklist: [String]
+    public var location: String?
+    public var notes: String?
+    public var colorHex: String?
+}
+
+public struct Countdown: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { item.id }
+    /// Ready to open; a repeating item comes as its next occurrence.
+    public var item: CalendarItem
+    public var date: String
+    public var days: Int
+    /// `Today`, `Tomorrow` or `12 days`.
+    public var label: String
+}
+
+/// What Running late moves, or would move.
+public struct RunLate: Codable, Equatable, Sendable {
+    public struct Moved: Codable, Equatable, Sendable {
+        public var itemId: String
+        public var title: String
+        public var fromLabel: String
+        public var toLabel: String
+    }
+    public struct Stop: Codable, Equatable, Sendable {
+        public var itemId: String
+        public var title: String
+        public var startLabel: String
+    }
+    public var moved: [Moved]
+    /// The fixed plan it stopped before.
+    public var stoppedBy: Stop?
+    /// Plans that could move but stayed.
+    public var left: Int
+    /// "Moved 2 plans 15 min later. Stopped before Dentist at 15:00."
+    public var summary: String
+    /// `nil` for a preview or when nothing moved.
+    public var result: MutationResult?
+}
+
+public struct TaskBuckets: Codable, Equatable, Sendable {
+    public var thisWeek: [CalendarItem] = []
+    public var thisMonth: [CalendarItem] = []
+    public var later: [CalendarItem] = []
+    public var someday: [CalendarItem] = []
+    public init() {}
+}
+
+// MARK: Sky
+
+public struct SkyCity: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var country: String
+    public var tz: String
+    public var lat: Double
+    public var lon: Double
+}
+
+public struct Moon: Codable, Equatable, Sendable {
+    /// The four named phases fall on one day each; the others fill the time between.
+    public enum Phase: String, Codable, Sendable {
+        case new, waxingCrescent, firstQuarter, waxingGibbous, full, waningGibbous, lastQuarter, waningCrescent
+        public var isPrincipal: Bool { [.new, .firstQuarter, .full, .lastQuarter].contains(self) }
+    }
+    public var phase: Phase
+    public var name: String
+    /// Lit share of the disc, 0 to 1.
+    public var lit: Double
+    public var isWaxing: Bool
+}
+
+/// Sun and moon of one day in one city. `polar` says so when the sun does not rise or set.
+public struct SkyDay: Codable, Equatable, Identifiable, Sendable {
+    public struct Band: Codable, Equatable, Hashable, Sendable {
+        public enum Kind: String, Codable, Sendable { case astronomical, blue, golden }
+        public var kind: Kind
+        public var name: String
+        public var isMorning: Bool
+        public var startUtc: String
+        public var endUtc: String
+        public var startLabel: String
+        public var endLabel: String
+    }
+    public var id: String { date }
+    public var date: String
+    public var moon: Moon
+    public var sunriseUtc: String?
+    public var sunsetUtc: String?
+    public var sunriseLabel: String?
+    public var sunsetLabel: String?
+    public var polar: String?
+    @OrBlank public var bands: [Band]
+}
+
+/// How light it is at a minute of the day: 0 at night, 1 in full day.
+public struct LightStop: Codable, Equatable, Sendable {
+    public var min: Int
+    public var light: Double
+}
+
+// MARK: Looking back
+
+public struct LifeLog: Codable, Equatable, Sendable {
+    public struct Hit: Codable, Equatable, Sendable {
+        public var item: CalendarItem?
+        public var note: DayNote?
+        public var title: String
+        public var date: String?
+        /// "4 months ago"
+        public var when: String
+        /// "Aug 12"
+        public var dateLabel: String
+        public var isRepeating: Bool
+    }
+    /// Nearest to today first in each list.
+    public var last: [Hit] = []
+    public var upcoming: [Hit] = []
+    public var open: [Hit] = []
+    public init() {}
+}
+
+public struct TrashLine: Codable, Equatable, Identifiable, Sendable {
+    public enum Kind: String, Codable, Sendable { case item, series, occurrence, following, calendar, dayNote }
+    public var id: String
+    public var kind: Kind
+    public var title: String
+    public var deletedMs: Int64
+    public var daysLeft: Int
+    public var count: Int
+    public var item: CalendarItem?
+    public var note: DayNote?
+}
+
+public struct YearPlan: Codable, Equatable, Sendable {
+    public struct Day: Codable, Equatable, Sendable {
+        public var date: String
+        public var busyLevel: Int
+        public var holiday: String?
+        @OrBlank public var hasNote: Bool
+    }
+    /// Something that lasts more than a day. Bars in one lane never touch.
+    public struct Bar: Codable, Equatable, Sendable {
+        public var itemId: String
+        public var title: String
+        public var startDate: String
+        public var endDate: String
+        public var isTrip: Bool
+        public var lane: Int
+        public var colorHex: String?
+    }
+    /// A countdown or an urgent item.
+    public struct Mark: Codable, Equatable, Sendable {
+        public var itemId: String
+        public var title: String
+        public var date: String
+        public var isUrgent: Bool
+        public var colorHex: String?
+    }
+    public var year: Int
+    public var days: [Day]
+    public var bars: [Bar]
+    public var laneCount: Int
+    public var marks: [Mark]
+}
+
+/// Where the time went between two days.
+public struct Insights: Codable, Equatable, Sendable {
+    public struct Day: Codable, Equatable, Identifiable, Sendable {
+        public var id: String { date }
+        public var date: String
+        public var minutes: Int
+        public var label: String
+    }
+    public struct Share: Codable, Equatable, Identifiable, Sendable {
+        public var id: String { calendarId }
+        public var calendarId: String
+        public var name: String
+        public var colorHex: String?
+        public var minutes: Int
+        public var label: String
+        public var previousMin: Int
+        /// 0 to 1.
+        public var share: Double
+    }
+    public var startDate: String
+    public var endDate: String
+    public var totalMin: Int
+    public var totalLabel: String
+    public var previousMin: Int
+    /// Empty when there was nothing to compare with.
+    public var changeLabel: String
+    public var travelMin: Int
+    public var travelLabel: String
+    public var tasksDone: Int
+    public var days: [Day]
+    public var calendars: [Share]
+}
+
+/// A trip as text, to send or to save.
+public struct TripText: Codable, Equatable, Sendable {
+    public enum Format: String, Codable, Sendable { case text, markdown }
+    public var fileName: String
+    public var text: String
 }

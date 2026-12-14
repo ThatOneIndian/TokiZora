@@ -73,6 +73,7 @@ import {
   type UserPreferences,
   type ViewMode,
 } from './preferences';
+import type { AskMethod, AskRequest, EngineAnswers } from './ask';
 import {
   WasmCoreTransport,
   initWasm,
@@ -422,6 +423,10 @@ export class CoreBridge {
 
   flushDueSync(nowMs?: number): PendingSyncOperation[] {
     return this.active().flushDueSync(nowMs);
+  }
+
+  ask<M extends AskMethod>(request: AskRequest<M>, nowMs?: number): EngineAnswers[M] {
+    return this.active().ask(request, nowMs);
   }
 
   reloadFromSnapshot(): void {

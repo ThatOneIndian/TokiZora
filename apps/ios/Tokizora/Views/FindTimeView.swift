@@ -24,6 +24,8 @@ struct FindTimeView: View {
     @State private var options = FindTimeOptions()
     @State private var hours = Hours.work
     @State private var travel = 0
+    /// Shown for a moment after the times were copied.
+    @State private var isCopied = false
 
     private static let reach = [7, 14, 30, 60]
 
@@ -50,6 +52,24 @@ struct FindTimeView: View {
                     if other != nil { FormNote("The hours apply in both places.") }
                 }
                 .listRowBackground(theme.elevated)
+
+                if !times.isEmpty, let text = store.text(for: times, with: options.otherTz) {
+                    Section {
+                        Button(isCopied ? "Copied" : "Copy as text", systemImage: isCopied ? "checkmark" : "doc.on.doc") {
+                            UIPasteboard.general.string = text
+                            isCopied = true
+                            AccessibilityNotification.Announcement("Copied").post()
+                        }
+                        .contentTransition(.opacity).accessibilityIdentifier("find-copy")
+                        ShareLink(item: text) { Label("Share", systemImage: "square.and.arrow.up") }.accessibilityIdentifier("find-share")
+                    }
+                    .foregroundStyle(theme.goldText).listRowBackground(theme.elevated)
+                    .task(id: isCopied) {
+                        guard isCopied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+                        isCopied = false
+                    }
+                    .onChange(of: text) { isCopied = false }
+                }
 
                 ForEach(Dictionary(grouping: times, by: \.date).sorted { $0.key < $1.key }, id: \.key) { day, times in
                     Section { LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) { ForEach(times) { row($0) } } } header: {

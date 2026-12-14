@@ -98,7 +98,7 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(store.calendars.map(\.layer.displayName), ["Personal", "Tokizora"])
         XCTAssertEqual(store.calendars.map(\.count), [2, 2])
         func shown() -> Int { store.day("2026-12-09", hourHeight: 60, seamHeight: 40)?.timedItems.count ?? -1 }
-        XCTAssertEqual(shown(), 2)
+        XCTAssertEqual(shown(), 1, "the same event in two calendars is shown once")
         let imported = store.calendars[1].layer
         XCTAssertTrue(store.setShown(imported, false))
         XCTAssertEqual(shown(), 1)
@@ -148,6 +148,9 @@ final class StoreTests: XCTestCase {
         let first = try XCTUnwrap(store.findTime(options).first { $0.date == tomorrow })
         XCTAssertEqual(first.startLabel, "10:30")
         XCTAssertEqual(first.other?.startLabel, "16:00")
+        let lines = try XCTUnwrap(store.text(for: [first], with: options.otherTz)).split(separator: "\n")
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertTrue(lines[0].contains("10:30") && lines[0].contains("16:00"), "both clocks are in \(lines[0])")
         XCTAssertTrue(store.save(CalendarItem(id: "b", title: "More", timeMode: .fixedUtc(startUtc: "\(tomorrow)T10:00:00Z", endUtc: "\(tomorrow)T20:00:00Z"))))
         XCTAssertFalse(store.findTime(options).contains { $0.date == tomorrow })
     }

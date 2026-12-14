@@ -121,6 +121,7 @@ class HolidayTest {
         val copy = store.duplicate(holiday)!!
         assertEquals("local", copy.item.calendarId)
         assertTrue(store.save(copy.build()))
-        assertEquals(2, store.allDay().size)
+        // Both are the same day with the same name, so they show once, as the user's.
+        assertEquals("local" to listOf("holidays:jp"), store.allDay().single().let { it.calendarId to it.copies.map { copy -> copy.calendarId } })
     }
 }

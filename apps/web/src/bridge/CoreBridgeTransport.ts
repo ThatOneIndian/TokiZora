@@ -30,6 +30,7 @@ import type {
   TravelRequest,
   TravelState,
 } from '../wasm/tokizora_wasm';
+import type { AskMethod, AskRequest, EngineAnswers } from './ask';
 import type { UserPreferences } from './preferences';
 
 /** What the last restore replaced: a backup file's text and when it was made (null when unknown). */
@@ -214,6 +215,9 @@ export interface CoreBridgeTransportShape<
    */
   reloadFromSnapshot(): TransportResult<Mode, void>;
 
+  /** Any request of `EngineAnswers`, for what has no method of its own. */
+  ask<M extends AskMethod>(request: AskRequest<M>, nowMs?: number): TransportResult<Mode, EngineAnswers[M]>;
+
   // Lifecycle + preferences (web: localStorage, desktop: SQLite `preferences` table)
   getPreferences(): TransportResult<Mode, UserPreferences>;
   updatePreferences(
@@ -256,6 +260,7 @@ export const CORE_BRIDGE_TRANSPORT_METHODS = [
   'inspectBackup',
   'restoreBackup',
   'replacedBackup',
+  'ask',
   'applyCommand',
   'bulkShiftRemaining',
   'importIcs',

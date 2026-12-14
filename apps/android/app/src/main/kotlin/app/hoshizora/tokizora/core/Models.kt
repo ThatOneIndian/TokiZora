@@ -68,7 +68,51 @@ data class CalendarItem(
     val recurrenceTzMode: String? = null,
     /** Minutes of notice before prep and travel begin. Null: the app's setting; negative: no alert. */
     val alertLeadMin: Int? = null,
+    /** Show the days until it. Null: trips do, the rest does not. */
+    val countdown: Boolean? = null,
+    /** Pencilled in: holds its time, but may still change. */
+    val isTentative: Boolean = false,
+    /** May be moved when the day runs late. Null: tasks may, events not. */
+    val isFlexible: Boolean? = null,
+    /** Rings like an alarm instead of a quiet notice. */
+    val isUrgent: Boolean = false,
+    /** Something without a date that is meant for a week or a month. */
+    val bucket: Bucket? = null,
+    /** When it was ticked off; the engine keeps it. */
+    val completedAt: String? = null,
+    /** Comes back this many days after it is done. Not together with `rrule`. */
+    val repeatAfterDays: Int? = null,
+    /** The year a yearly item counts from ("25th Birthday"). */
+    val startYear: Int? = null,
+    /** The trip it was put on. */
+    val tripId: String? = null,
+    val tripRole: TripRole? = null,
+    /** For a journey: where it leaves and where it arrives. */
+    val zones: List<String> = emptyList(),
+    /** Only handed out, never stored: the title to show instead of [title]. */
+    val displayTitle: String? = null,
+    /** Only handed out: the same event in other calendars, shown as this one. */
+    val copies: List<ItemCopy> = emptyList(),
 )
+
+@Serializable
+enum class BucketSpan {
+    @SerialName("week") Week,
+    @SerialName("month") Month,
+}
+
+/** `from` is any day in the week or month meant. */
+@Serializable
+data class Bucket(val span: BucketSpan, val from: String)
+
+@Serializable
+enum class TripRole(val label: String) {
+    @SerialName("lodging") Stay("Stay"),
+    @SerialName("transit") Journey("Journey"),
+}
+
+@Serializable
+data class ItemCopy(val itemId: String, val calendarId: String, val calendarName: String, val colorHex: String? = null)
 
 @Serializable
 data class QuietHours(
@@ -109,6 +153,8 @@ data class TimedItem(
     val layerColor: String? = null,
     val readOnly: Boolean = false,
     val busyOnly: Boolean = false,
+    /** `10:30 PST → 15:20 JST (+1)` for a journey between zones; shown in place of the times. */
+    val zoneLabel: String? = null,
 )
 
 @Serializable
@@ -118,7 +164,14 @@ data class ProjectedDay(
     val allDayItems: List<CalendarItem>,
     val timedItems: List<TimedItem>,
     val quietHours: QuietHours,
+    /** How full the day is, from 0 (open) to 3 (full). */
+    val busyLevel: Int = 0,
+    val dayNotes: List<DayNote> = emptyList(),
 )
+
+/** A short note about a day. Not a plan: it takes no time and no room. */
+@Serializable
+data class DayNote(val id: String, val date: String, val text: String)
 
 @Serializable
 data class ProjectedRange(val days: List<ProjectedDay>)
@@ -150,6 +203,7 @@ data class EventAlert(
     val isFloating: Boolean,
     val fireAtMs: Long,
     val startMs: Long,
+    val isUrgent: Boolean = false,
 )
 
 @Serializable
@@ -202,7 +256,13 @@ data class Layer(
 }
 
 @Serializable
-data class LayerSubscription(val showOnHome: Boolean, val colorOverride: String? = null, val muted: Boolean)
+data class LayerSubscription(
+    val showOnHome: Boolean,
+    val colorOverride: String? = null,
+    val muted: Boolean,
+    /** Notice for items without their own. Null: the app's setting; negative: no alert. */
+    val alertLeadMin: Int? = null,
+)
 
 // Automatic travel time (crates/tokizora-core/src/travel.rs)
 
@@ -323,13 +383,22 @@ data class TripPlan(
     val days: List<Day>,
     val entryCount: Int,
     val openDays: Int,
+    /** Put on this trip but before or after its days; their date is in `until`. */
+    val outside: List<Entry> = emptyList(),
 ) {
     @Serializable
-    data class Day(val date: String, val number: Int, val isToday: Boolean, val entries: List<Entry>)
+    data class Day(
+        val date: String,
+        val number: Int,
+        val isToday: Boolean,
+        val entries: List<Entry>,
+        /** Where the night is spent, each with its `displayTitle`. */
+        val stays: List<CalendarItem> = emptyList(),
+    )
 
     /** `until` is the last day, for something that runs on past this one. */
     @Serializable
-    data class Entry(val item: CalendarItem, val startLabel: String? = null, val endLabel: String? = null, val until: String? = null)
+    data class Entry(val item: CalendarItem, val startLabel: String? = null, val endLabel: String? = null, val until: String? = null, val zoneLabel: String? = null)
 
     /** "5 days · starts tomorrow · 1 day still open" */
     val summary: String get() {

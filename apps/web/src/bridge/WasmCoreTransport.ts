@@ -33,7 +33,8 @@ import type {
   TravelState,
 } from '../wasm/tokizora_wasm';
 import { createDemoSeed } from '../data/seed';
-import { readDeviceLocale } from '../utils/deviceLocale';
+import { browserTimeZone, readDeviceLocale } from '../utils/deviceLocale';
+import { askChangesData, type AskMethod, type AskRequest, type EngineAnswers } from './ask';
 import type { ReplacedBackup, SyncCoreBridgeTransport } from './CoreBridgeTransport';
 import {
   applyPreferencesPatch,
@@ -143,7 +144,8 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
   }
 
   private withLocale(engine: WasmEngine): WasmEngine {
-    engine.dispatchJson(JSON.stringify({ method: 'setDeviceLocale', ...this.locale }), null);
+    const request: EngineRequest = { method: 'setDeviceLocale', timeZone: browserTimeZone(), ...this.locale };
+    engine.dispatchJson(JSON.stringify(request), null);
     return engine;
   }
 
@@ -352,6 +354,14 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
 
   private request<T>(request: EngineRequest, nowMs?: number): T {
     return JSON.parse(this.engine.dispatchJson(JSON.stringify(request), nowMs ?? null)) as T;
+  }
+
+  ask<M extends AskMethod>(request: AskRequest<M>, nowMs?: number): EngineAnswers[M] {
+    const answer = this.request<EngineAnswers[M]>(request, nowMs);
+    if (askChangesData(request)) {
+      this.persistSnapshot();
+    }
+    return answer;
   }
 
   exportIcs(options: ExportIcsOptions, viewTz: string, nowMs?: number): IcsExport {

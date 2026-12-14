@@ -105,6 +105,7 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
             })),
           );
         }
+        if (['countdowns', 'listCities', 'sky', 'skyLight', 'listTemplates', 'listTrash'].includes(request.method)) return '[]';
         return JSON.stringify(request.method === 'inspectBackup' ? summary : {});
       },
       'plugin:event|listen': () => 1,

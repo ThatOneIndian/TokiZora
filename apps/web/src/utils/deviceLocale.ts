@@ -29,6 +29,11 @@ export function browserLocaleFacts(): LocaleFacts {
   return { hour12, firstDay };
 }
 
+/** Where the browser is (IANA); absent when it does not say. */
+export function browserTimeZone(): string | undefined {
+  return new Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+}
+
 /** The device's weeks and clock; `read` is replaceable for tests. */
 export function readDeviceLocale(read: () => LocaleFacts = browserLocaleFacts): DeviceLocale {
   const { hour12, firstDay } = read();

@@ -28,6 +28,7 @@ import { SheetToastContext } from './src/components/SheetToast';
 import type { UndoToastProps } from './src/components/UndoToast';
 import { ScopeDialog, type ScopeQuestion } from './src/components/ScopeDialog';
 import { BackupReminder } from './src/components/BackupReminder';
+import { EngineContext } from './src/hooks/engineContext';
 import { useBackupReminder } from './src/hooks/useBackupReminder';
 import { TbdDrawer } from './src/components/TbdDrawer';
 import { TimeGrid } from './src/components/TimeGrid';
@@ -125,23 +126,25 @@ function TokizoraShellWithSyncedTheme(): React.ReactElement {
   const [calendarsOpen, setCalendarsOpen] = useState(false);
 
   return (
-    <ThemeProvider
-      mode={engine.preferences.theme}
-      onToggle={engine.toggleTheme}
-      onSetMode={engine.setThemeMode}
-    >
-      <TokizoraBoundView
-        engine={engine}
-        quickAddOpen={quickAddOpen}
-        setQuickAddOpen={setQuickAddOpen}
-        inspector={inspector}
-        setInspector={setInspector}
-        settingsOpen={settingsOpen}
-        setSettingsOpen={setSettingsOpen}
-        calendarsOpen={calendarsOpen}
-        setCalendarsOpen={setCalendarsOpen}
-      />
-    </ThemeProvider>
+    <EngineContext.Provider value={engine}>
+      <ThemeProvider
+        mode={engine.preferences.theme}
+        onToggle={engine.toggleTheme}
+        onSetMode={engine.setThemeMode}
+      >
+        <TokizoraBoundView
+          engine={engine}
+          quickAddOpen={quickAddOpen}
+          setQuickAddOpen={setQuickAddOpen}
+          inspector={inspector}
+          setInspector={setInspector}
+          settingsOpen={settingsOpen}
+          setSettingsOpen={setSettingsOpen}
+          calendarsOpen={calendarsOpen}
+          setCalendarsOpen={setCalendarsOpen}
+        />
+      </ThemeProvider>
+    </EngineContext.Provider>
   );
 }
 
@@ -500,6 +503,8 @@ function TokizoraBoundView({
     settingsOpen ||
     calendarsOpen ||
     inspector !== null ||
+    findTimeOpen ||
+    tripId !== null ||
     engine.importReport !== null;
   const reminder = useBackupReminder({
     ready: !engine.loading && !engine.error,
@@ -509,8 +514,6 @@ function TokizoraBoundView({
       engine.setupPending ||
       quickAddOpen ||
       searchOpen ||
-      findTimeOpen ||
-      tripId !== null ||
       scopeQuestion !== null ||
       openedFiles.length > 0,
     desktop: engine.runtime === 'tauri',

@@ -3,7 +3,7 @@
 //! is set when the app starts, refreshed by the alerts tick and by the page, and kept when the
 //! engine is replaced.
 
-use tokizora_core::{DeviceLocale, WeekStart};
+use tokizora_core::{CoreError, DeviceLocale, EngineRequest, TokizoraEngine, WeekStart};
 
 /// `1` Sunday, `2` Monday, `7` Saturday, as `NSCalendar.firstWeekday`; anything else counts as Monday.
 pub fn week_start_from_first_weekday(first: isize) -> WeekStart {
@@ -73,6 +73,16 @@ pub fn system() -> Option<DeviceLocale> {
 #[cfg(not(target_os = "macos"))]
 pub fn system() -> Option<DeviceLocale> {
     None
+}
+
+/// Where this Mac is, so that "days after it is done" counts from its today.
+pub fn time_zone() -> Option<String> {
+    jiff::tz::TimeZone::system().iana_name().map(str::to_string)
+}
+
+/// Tells an engine what the device says; every engine the host makes gets it, none stores it.
+pub fn give(engine: &mut TokizoraEngine, locale: DeviceLocale, time_zone: Option<String>) -> Result<(), CoreError> {
+    engine.dispatch(EngineRequest::SetDeviceLocale { locale, time_zone }, 0).map(|_| ())
 }
 
 #[cfg(test)]

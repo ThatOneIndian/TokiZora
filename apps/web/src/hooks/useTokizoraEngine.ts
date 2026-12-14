@@ -37,6 +37,9 @@ import {
   type UserPreferences,
   type ViewMode,
   type WeekStart,
+  type AskMethod,
+  type AskRequest,
+  type EngineAnswers,
 } from '../bridge';
 import { computeToastExpiryMs } from '../utils/toast';
 import { describeEngineError } from '../utils/engineErrors';
@@ -222,6 +225,14 @@ export interface UseTokizoraEngineResult {
     layerId: string,
     patch: Partial<LayerSubscription>,
   ) => Promise<EngineMutationResult | null>;
+  /** Asks the engine for anything in `EngineAnswers`; null (with the reason shown) when it refuses. */
+  ask: <M extends AskMethod>(request: AskRequest<M>) => Promise<EngineAnswers[M] | null>;
+  /** Runs any command as one undo step; `note` replaces the words of its undo note. */
+  run: (command: Command, note?: string) => Promise<EngineMutationResult | null>;
+  /** Shows what a change did, with Undo, and reads everything again. */
+  showChange: (res: EngineMutationResult, note?: string) => void;
+  /** A short note without Undo ("Copied"). */
+  showInfo: (title: string, detail?: string) => void;
   showError: (err: unknown) => void;
   /** Re-reads the engine after a change made outside this window (desktop quick panel). */
   refresh: () => void;
@@ -761,12 +772,12 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [preferences.viewTz, nowTick],
   );
 
-  const pushToastFromMutation = useCallback((res: EngineMutationResult) => {
+  const pushToastFromMutation = useCallback((res: EngineMutationResult, note?: string) => {
     const now = Date.now();
     setImportReport(null);
     setActiveToast({
       id: createItemId('toast'),
-      undoLabel: friendlyUndoLabel(res.undoLabel, layersRef.current),
+      undoLabel: note ?? friendlyUndoLabel(res.undoLabel, layersRef.current),
       affectedCount: res.affectedIds.length,
       deadlineMs: res.pendingSyncDeadlineMs,
       createdAtMs: now,
@@ -1449,7 +1460,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     });
   }, []);
 
-  const showInfo = useCallback((undoLabel: string, detail: string) => {
+  const showInfo = useCallback((undoLabel: string, detail?: string) => {
     setActiveToast({
       id: createItemId('toast'),
       undoLabel,
@@ -1569,6 +1580,37 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       });
     },
     [guarded, pushToastFromMutation],
+  );
+
+  const showChange = useCallback(
+    (res: EngineMutationResult, note?: string): void => {
+      setRevision((r) => r + 1);
+      pushToastFromMutation(res, note);
+    },
+    [pushToastFromMutation],
+  );
+
+  const run = useCallback(
+    async (command: Command, note?: string): Promise<EngineMutationResult | null> => {
+      const transport = transportRef.current;
+      if (!transport) {
+        return null;
+      }
+      return guarded(async () => {
+        const res = await transport.applyCommand(command, Date.now());
+        showChange(res, note);
+        return res;
+      });
+    },
+    [guarded, showChange],
+  );
+
+  const ask = useCallback(
+    async <M extends AskMethod>(request: AskRequest<M>): Promise<EngineAnswers[M] | null> => {
+      const transport = transportRef.current;
+      return transport ? guarded(() => transport.ask(request, Date.now())) : null;
+    },
+    [guarded],
   );
 
   const patchLayerSubscription = useCallback(
@@ -1716,6 +1758,10 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     setEnginePreferences,
     applyLayerCommand,
     patchLayerSubscription,
+    ask,
+    run,
+    showChange,
+    showInfo,
     showError,
     refresh,
     goPrev,

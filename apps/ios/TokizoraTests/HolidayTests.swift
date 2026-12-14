@@ -117,15 +117,16 @@ final class HolidayTests: XCTestCase {
         let store = store()
         for calendar in store.holidayCalendars { store.setHoliday(calendar, true) }
         let day = try XCTUnwrap(store.range(from: "2027-01-01", to: "2027-01-01")?.days.first)
-        XCTAssertEqual(day.allDayItems.map(\.id).sorted(), ["holidays:jp:2027-01-01", "holidays:us:2027-01-01"])
-        XCTAssertEqual(day.allDayItems.map(\.title), ["New Year's Day", "New Year's Day"])
+        // The same holiday in both countries is shown once and names the other.
+        XCTAssertEqual(day.allDayItems.map(\.title), ["New Year's Day"])
+        XCTAssertEqual(Set(day.allDayItems.map(\.id) + day.allDayItems[0].copies.map(\.itemId)), ["holidays:jp:2027-01-01", "holidays:us:2027-01-01"])
         // Hold and drag, resize and the cards' accessibility actions exist only for timed items, and a
         // holiday is all-day: it can never be one of them. Running late has nothing to move on its day.
         let days = try XCTUnwrap(store.month("2027-01")).days
         XCTAssertTrue(days.flatMap(\.timedItems).isEmpty)
         let noon = CivilTime.parseLocal("2027-01-01T08:00:00", in: store.settings.viewZone)!
         XCTAssertEqual(store.runningLate(for: noon, by: 15), 0)
-        XCTAssertEqual(try XCTUnwrap(store.range(from: "2027-01-01", to: "2027-01-01")).days[0].allDayItems.count, 2)
+        XCTAssertEqual(try XCTUnwrap(store.range(from: "2027-01-01", to: "2027-01-01")).days[0].allDayItems.count, 1)
     }
 
     func testNothingHolidayLikeIsSavedBackedUpOrExported() throws {

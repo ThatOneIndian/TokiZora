@@ -354,6 +354,11 @@ final class CalendarStore {
         return (try? engine.findTime(options, tz: settings.viewZone.identifier)) ?? []
     }
 
+    /// Open times to send to somebody, a line each.
+    func text(for times: [OpenTime], with otherTz: String?) -> String? {
+        try? engine.formatSlots(times, tz: settings.viewZone.identifier, otherTz: otherTz)
+    }
+
     func parse(_ text: String, now: Date = .now) -> ParsedQuickAdd? {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let zone = settings.viewZone

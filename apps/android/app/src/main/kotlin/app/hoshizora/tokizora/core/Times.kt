@@ -52,7 +52,8 @@ val ZoneId.city: String get() = id.substringAfterLast('/').replace('_', ' ')
 
 // Reading items
 
-val CalendarItem.shownTitle: String get() = title.ifEmpty { "Untitled" }
+/** The title to show anywhere but in the form's title field: "25th Birthday", "Check in · Hotel". */
+val CalendarItem.shownTitle: String get() = (displayTitle ?: title).ifEmpty { "Untitled" }
 
 fun CalendarItem.firstDay(zone: ZoneId): LocalDate? = when (val time = timeMode) {
     is TimeMode.FixedUtc -> time.startUtc.toInstant().local(zone).toLocalDate()

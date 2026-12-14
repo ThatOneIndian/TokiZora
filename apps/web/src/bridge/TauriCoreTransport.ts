@@ -37,6 +37,7 @@ import type {
 } from '../wasm/tokizora_wasm';
 import { createDemoSeed } from '../data/seed';
 import { readDeviceLocale } from '../utils/deviceLocale';
+import type { AskMethod, AskRequest, EngineAnswers } from './ask';
 import type { AsyncCoreBridgeTransport, ReplacedBackup } from './CoreBridgeTransport';
 import type { UserPreferences } from './preferences';
 
@@ -335,6 +336,10 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
       nowMs: nowMs ?? null,
     });
     return JSON.parse(json) as T;
+  }
+
+  ask<M extends AskMethod>(request: AskRequest<M>, nowMs?: number): Promise<EngineAnswers[M]> {
+    return this.request(request, nowMs);
   }
 
   exportIcs(options: ExportIcsOptions, viewTz: string, nowMs?: number): Promise<IcsExport> {

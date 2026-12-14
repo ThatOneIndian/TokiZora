@@ -126,11 +126,12 @@ class StoreTest {
         assertTrue(store.importIcs(file))
         assertEquals("Added “Tokizora”.", store.toast?.text)
         assertEquals(listOf("Personal" to 2, "Tokizora" to 2), store.calendars.map { it.layer.displayName to it.count })
-        fun shown() = store.day(LocalDate.parse("2026-12-09"), 60.0, 40.0)!!.timedItems.size
-        assertEquals(2, shown())
+        fun shown() = store.day(LocalDate.parse("2026-12-09"), 60.0, 40.0)!!.timedItems.map { it.item.copies.size }
+        // The same events in two calendars show once, with the other calendar named.
+        assertEquals(listOf(1), shown())
         val imported = store.calendars[1].layer
         assertTrue(store.setShown(imported, false))
-        assertEquals(1, shown())
+        assertEquals(listOf(0), shown())
         assertTrue(store.removeCalendar(imported))
         assertEquals(1, store.calendars.size)
         store.undo()

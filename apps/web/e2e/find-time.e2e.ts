@@ -43,3 +43,17 @@ test('Find a time says so when nothing is open', async ({ page }) => {
   await page.getByTestId('find-further').click();
   await expect(page.getByText('Nothing open in the next 14 days.')).toBeVisible();
 });
+
+test('Find a time copies what it shows as text, with the other zone', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openApp(page, { snapshot: { version: 1, items: busy }, preferences: { tbdDrawerOpen: false } });
+  await topbarAction(page, 'Find a time');
+  const sheet = page.getByTestId('find-time-sheet');
+  await sheet.getByTestId('find-zone-America/New_York').click();
+  await expect(sheet.getByTestId('find-time').first()).toContainText('ET');
+  await sheet.getByTestId('find-copy').click();
+  await expect(page.getByText('Copied')).toBeVisible();
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text.split('\n')).toHaveLength(await sheet.getByTestId('find-time').count());
+  expect(text.split('\n')[0]).toMatch(/^Wed 9 Dec · 15:00–16:00 UTC \(10:00–11:00 ET\)$/);
+});

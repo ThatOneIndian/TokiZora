@@ -38,10 +38,16 @@ data class EnginePreferences(
     val weekStart: WeekStart? = null,
     /** Countries whose holidays are shown: `jp`, `us`. */
     val holidays: List<String> = emptyList(),
+    /** The city whose sun and moon are shown, from `listCities`. Null shows none. */
+    val skyCity: String? = null,
+    /** Golden hour from the horizon up instead of from a little below it. */
+    val goldenAboveHorizon: Boolean = false,
+    /** Show an event once for every calendar that has it; normally copies are shown as one. */
+    val showEveryCopy: Boolean = false,
 ) {
     companion object {
         /** The fields above, as the core names them. */
-        val FIELDS = setOf("syncLocalOnlyItems", "defaultRecurrenceTzMode", "weekStart", "holidays")
+        val FIELDS = setOf("syncLocalOnlyItems", "defaultRecurrenceTzMode", "weekStart", "holidays", "skyCity", "goldenAboveHorizon", "showEveryCopy")
     }
 }
 

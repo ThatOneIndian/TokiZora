@@ -1,7 +1,15 @@
 package app.hoshizora.tokizora
 
 import app.hoshizora.tokizora.core.CalendarItem
+import app.hoshizora.tokizora.core.Bucket
+import app.hoshizora.tokizora.core.BucketSpan
+import app.hoshizora.tokizora.core.DayNote
 import app.hoshizora.tokizora.core.Engine
+import app.hoshizora.tokizora.core.ItemKind
+import app.hoshizora.tokizora.core.Layer
+import app.hoshizora.tokizora.core.LayerSubscription
+import app.hoshizora.tokizora.core.OpenTime
+import app.hoshizora.tokizora.core.TrashLine
 import app.hoshizora.tokizora.core.SeriesScope
 import app.hoshizora.tokizora.core.TimeMode
 import app.hoshizora.tokizora.core.firstDay
@@ -41,14 +49,85 @@ class ModelTest {
             "notes":"n","location":"l","timeMode":{"kind":"fixedUtc","startUtc":"2026-12-12T17:00:00Z","endUtc":"2026-12-12T18:00:00Z"},
             "buffers":{"prepMin":1,"travelMin":2,"recoveryMin":3},"rrule":"FREQ=DAILY","recurrenceMasterId":null,"originalStartUtc":null,
             "isCancelled":false,"isCompleted":true,"checklist":[{"id":"c","label":"x","done":true}],"colorHex":"#E684A7","syncState":"localOnly",
-            "importSource":{"uid":"u","recurrenceId":"r","calendarName":"Cal","importId":"i"},"alertLeadMin":60,"originTz":"Asia/Tokyo","recurrenceTzMode":"followCurrent"}]}
+            "importSource":{"uid":"u","recurrenceId":"r","calendarName":"Cal","importId":"i"},"alertLeadMin":60,"originTz":"Asia/Tokyo","recurrenceTzMode":"followCurrent",
+            "countdown":false,"isTentative":true,"isFlexible":true,"isUrgent":true,"bucket":null,"completedAt":"2026-12-12T18:05:00Z",
+            "repeatAfterDays":null,"startYear":2001,"tripId":"trip","tripRole":"transit","zones":["America/Los_Angeles","Asia/Tokyo"]}]}
         """
         fun Engine.fields(): JsonObject = Json.parseToJsonElement(snapshot()).jsonObject.getValue("items").jsonArray.first().jsonObject
         val engine = Engine.fromSnapshot(snapshot)
         val before = engine.fields()
-        assertEquals("CalendarItem gained a field: add it to Models.kt", 22, before.size)
+        assertEquals("CalendarItem gained a field: add it to Models.kt", 31, before.size)
         engine.update(engine.item("a")!!)
         assertEquals(before, engine.fields())
+    }
+
+    /** Fields that only something without a date can have. */
+    @Test
+    fun bucketsAndRepeatAfterDoneSurviveAKotlinEdit() {
+        val engine = Engine()
+        engine.create(CalendarItem("t", ItemKind.Task, "Filter", bucket = Bucket(BucketSpan.Month, "2026-12-13"), repeatAfterDays = 14))
+        val before = engine.snapshot()
+        engine.update(engine.item("t")!!.also { assertEquals(BucketSpan.Month to 14, it.bucket?.span to it.repeatAfterDays) })
+        assertEquals(before, engine.snapshot())
+    }
+
+    /** Templates, day notes, the trash, a calendar's alert and the newer preferences come back with the saved calendar. */
+    @Test
+    fun theNewerPartsOfTheCalendarAreSaved() {
+        val engine = Engine()
+        val call = CalendarItem("call", title = "Call", timeMode = TimeMode.FixedUtc("2026-12-14T17:00:00Z", "2026-12-14T17:30:00Z"))
+        engine.create(call)
+        engine.saveLayer(Layer("work", "Work"))
+        engine.subscribe("work", LayerSubscription(showOnHome = true, muted = false, alertLeadMin = 30))
+        val template = engine.template(call).copy(id = "t1", isUrgent = true, checklist = listOf("Agenda"), location = "Room 2", notes = "Weekly", alertLeadMin = 10, colorHex = "#7C9EF8")
+        engine.saveTemplate(template)
+        val note = DayNote("n1", "2026-12-14", "Car battery replaced")
+        engine.saveDayNote(note)
+        engine.delete("call")
+        engine.editPreferences { it.copy(skyCity = "tokyo", goldenAboveHorizon = true, showEveryCopy = true) }
+
+        val again = Engine.fromSnapshot(engine.snapshot())
+        assertEquals(engine.snapshot(), again.snapshot())
+        assertEquals(listOf(template), again.templates())
+        assertEquals(30, again.layers().single { it.id == "work" }.subscription.alertLeadMin)
+        assertEquals(listOf(note), again.day(LocalDate.parse("2026-12-14"), la, quiet).dayNotes)
+        assertEquals("tokyo", again.preferences().skyCity)
+        // The trash holds the whole item.
+        val line = again.trash().single()
+        assertEquals("Call" to TrashLine.Kind.Item, line.title to line.kind)
+        again.restoreFromTrash(line.id)
+        assertEquals("Call", again.item("call")?.title)
+        assertEquals(emptyList<TrashLine>(), again.trash())
+        // A calendar that is renamed or hidden keeps its alert.
+        val work = again.layers().single { it.id == "work" }
+        again.saveLayer(work.copy(name = "Office"))
+        again.subscribe("work", work.subscription.copy(showOnHome = false))
+        assertEquals(30, again.layers().single { it.id == "work" }.subscription.alertLeadMin)
+    }
+
+    /** Every request of the newer features is understood on both sides. */
+    @Test
+    fun theNewerRequestsAnswer() {
+        val engine = Engine()
+        val day = LocalDate.parse("2026-12-14")
+        engine.create(CalendarItem("trip", ItemKind.Context, "Kyoto", TimeMode.AllDay("2030-12-14", "2030-12-18")))
+        assertEquals(listOf("trip"), engine.countdowns(la).map { it.item.id })
+        val tokyoCity = engine.cities().single { it.id == "tokyo" }
+        val sky = engine.sky(day, day, tokyoCity.id).single()
+        assertTrue(sky.sunriseLabel != null && sky.bands.isNotEmpty() && sky.moon.lit in 0.0..1.0)
+        assertEquals(97, engine.skyLight(day, la).size)
+        assertTrue(engine.taskBuckets(la).someday.isEmpty())
+        assertEquals("Kyoto", engine.searchLog("kyoto", la).upcoming.single().title)
+        assertEquals(365, engine.year(2030, la).days.size)
+        assertEquals("trip", engine.year(2030, la, listOf("local")).bars.single().itemId)
+        assertEquals(0, engine.insights(day, day.plusDays(6), la).totalMin)
+        assertTrue(engine.tripText("trip", la, isMarkdown = true).fileName.endsWith(".md"))
+        assertEquals("Nothing left to move today.", engine.runLate(day.atTime(9, 0), 15, la).summary)
+        val copy = engine.duplicateTo(engine.item("trip")!!, day, null, la)
+        assertEquals(TimeMode.AllDay("2026-12-14", "2026-12-18"), copy.timeMode)
+        assertEquals(0, engine.purgeTrash())
+        val open = OpenTime("2026-12-14", "2026-12-14T17:00:00Z", "2026-12-14T18:00:00Z", "09:00", "10:00")
+        assertTrue(engine.formatSlots(listOf(open), la, "Asia/Tokyo").contains("09:00"))
     }
 
     @Test

@@ -74,7 +74,7 @@ Both phone apps have only run in simulators. Before release, use TestFlight and 
 
 ## 2. First updates — high value, small or medium
 
-### 2.1 Copy free times as text — S
+### 2.1 Copy free times as text — S — **done 2026-12-14**
 
 **Why.** Most plans are made in a chat, not through booking links; Vimcal's "copy availability" is its most praised feature, and it costs little here because Find a time exists.
 **What.** A Copy button on Find a time results. A core request `formatSlots` returns one line per slot, e.g. `Tue 16 Dec · 2:00–3:30 pm PT (Wed 7:00–8:30 am JST)`, adding the companion zone when one is set.

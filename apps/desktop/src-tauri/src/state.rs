@@ -26,6 +26,8 @@ pub struct DesktopState {
     /// What the device says about weeks and the clock. Never stored; kept when the engine is replaced.
     /// Lock order: the engine first, then this; never the other way round.
     pub locale: Mutex<DeviceLocale>,
+    /// The zone the engine was last given.
+    time_zone: Mutex<Option<String>>,
 }
 
 impl DesktopState {
@@ -45,7 +47,7 @@ impl DesktopState {
             day_notes: db::load_list(&conn, "day_notes")?,
             trash: db::load_list(&conn, "trash")?,
         });
-        engine.set_device_locale(locale);
+        crate::locale::give(&mut engine, locale, crate::locale::time_zone())?;
         let data_dir = conn
             .path()
             .filter(|path| !path.is_empty())
@@ -58,6 +60,7 @@ impl DesktopState {
             data_dir,
             backup_lock: Mutex::new(()),
             locale: Mutex::new(locale),
+            time_zone: Mutex::new(crate::locale::time_zone()),
         })
     }
 
@@ -275,7 +278,8 @@ impl DesktopState {
         let mut next_engine = TokizoraEngine::from_snapshot(snapshot);
         let mut engine = self.engine.write().map_err(IpcError::poisoned)?;
         let before = engine.clone();
-        next_engine.set_device_locale(*self.locale.lock().map_err(IpcError::poisoned)?);
+        let locale = *self.locale.lock().map_err(IpcError::poisoned)?;
+        crate::locale::give(&mut next_engine, locale, crate::locale::time_zone())?;
         *engine = next_engine;
         let mut db = self.db.lock().map_err(IpcError::poisoned)?;
         if let Err(err) = db::replace_all_items(&mut db, &engine, now_ms) {
@@ -293,7 +297,8 @@ impl DesktopState {
         let mut next_engine = TokizoraEngine::with_items(initial_items.unwrap_or_default());
         let mut engine = self.engine.write().map_err(IpcError::poisoned)?;
         let before = engine.clone();
-        next_engine.set_device_locale(*self.locale.lock().map_err(IpcError::poisoned)?);
+        let locale = *self.locale.lock().map_err(IpcError::poisoned)?;
+        crate::locale::give(&mut next_engine, locale, crate::locale::time_zone())?;
         *engine = next_engine;
         let mut db = self.db.lock().map_err(IpcError::poisoned)?;
         if let Err(err) = db::replace_all_items(&mut db, &engine, now_ms) {
@@ -344,14 +349,16 @@ impl DesktopState {
 
     pub fn set_device_locale_inner(&self, next: DeviceLocale) -> Result<(), IpcError> {
         let mut current = self.locale.lock().map_err(IpcError::poisoned)?;
-        if *current == next {
+        let mut zone = self.time_zone.lock().map_err(IpcError::poisoned)?;
+        let here = crate::locale::time_zone();
+        if *current == next && *zone == here {
             return Ok(());
         }
         *current = next;
-        drop(current);
+        zone.clone_from(&here);
+        drop((current, zone));
         let mut engine = self.engine.write().map_err(IpcError::poisoned)?;
-        engine.set_device_locale(next);
-        Ok(())
+        Ok(crate::locale::give(&mut engine, next, here)?)
     }
 
     pub fn desktop_settings_inner(&self) -> Result<DesktopSettings, IpcError> {

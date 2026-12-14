@@ -18,17 +18,94 @@ final class ModelTests: XCTestCase {
         "notes":"n","location":"l","timeMode":{"kind":"fixedUtc","startUtc":"2026-12-12T17:00:00Z","endUtc":"2026-12-12T18:00:00Z"},
         "buffers":{"prepMin":1,"travelMin":2,"recoveryMin":3},"rrule":"FREQ=DAILY","recurrenceMasterId":null,"originalStartUtc":null,
         "isCancelled":false,"isCompleted":true,"checklist":[{"id":"c","label":"x","done":true}],"colorHex":"#E684A7","syncState":"localOnly",
-        "importSource":{"uid":"u","recurrenceId":"r","calendarName":"Cal","importId":"i"},"alertLeadMin":60,"originTz":"Asia/Tokyo","recurrenceTzMode":"followCurrent"}]}
+        "importSource":{"uid":"u","recurrenceId":"r","calendarName":"Cal","importId":"i"},"alertLeadMin":60,"originTz":"Asia/Tokyo","recurrenceTzMode":"followCurrent",
+        "countdown":false,"isTentative":true,"isFlexible":false,"isUrgent":true,"bucket":{"span":"week","from":"2026-12-07"},
+        "completedAt":"2026-12-12T18:00:00Z","repeatAfterDays":14,"startYear":2001,"tripId":"trip","tripRole":"transit","zones":["America/Los_Angeles","Asia/Tokyo"]}]}
         """
         func fields(_ snapshot: String) throws -> NSDictionary {
             let root = try JSONSerialization.jsonObject(with: Data(snapshot.utf8)) as? [String: Any]
             return try XCTUnwrap((root?["items"] as? [NSDictionary])?.first)
         }
+        // What can't go together goes in turn: a rule or days after it is done, a time or a week.
+        let bucket = "\"bucket\":{\"span\":\"week\",\"from\":\"2026-12-07\"},"
+        let timed = json.replacingOccurrences(of: bucket, with: "")
+        let afterDone = json.replacingOccurrences(of: "\"FREQ=DAILY\"", with: "null")
+        let undated = afterDone.replacingOccurrences(of: #""timeMode":\{[^}]*\}"#, with: #""timeMode":{"kind":"unscheduled"}"#, options: .regularExpression)
+        for (json, count) in [(timed.replacingOccurrences(of: "\"repeatAfterDays\":14,", with: ""), 31),
+                              (afterDone.replacingOccurrences(of: bucket, with: ""), 32), (undated, 33)] {
+            let engine = try Engine(snapshot: json)
+            let before = try fields(engine.snapshot())
+            XCTAssertEqual(before.count, count, "CalendarItem gained a field: add it to Models.swift")
+            _ = try engine.update(XCTUnwrap(engine.item("a")))
+            XCTAssertEqual(try fields(engine.snapshot()), before)
+        }
+    }
+
+    /// Settings and calendars are written back whole too, and the rest has to pass through untouched.
+    func testEverythingElseInASnapshotSurvivesSwiftEdits() throws {
+        let json = """
+        {"version":1,"items":[{"id":"gone","kind":"event","title":"Old","timeMode":{"kind":"unscheduled"}}],
+        "layers":[{"id":"work","name":"Work","colorHex":"#64D2C5","subscription":{"showOnHome":true,"colorOverride":"#E684A7","muted":false,"alertLeadMin":30}}],
+        "preferences":{"syncLocalOnlyItems":true,"defaultRecurrenceTzMode":"followCurrent","weekStart":"monday","holidays":["jp"],
+        "skyCity":"tokyo","goldenAboveHorizon":true,"showEveryCopy":true},
+        "templates":[{"id":"t","name":"gym","title":"Gym","kind":"event","calendarId":"work","time":"fixed","durationMin":60,
+        "buffers":{"prepMin":0,"travelMin":10,"recoveryMin":0},"alertLeadMin":15,"isUrgent":true,"checklist":["Shoes"],"location":"Studio","notes":"n","colorHex":"#E684A7"}],
+        "dayNotes":[{"id":"n","date":"2026-12-13","text":"Rain"}]}
+        """
+        func part(_ engine: Engine, _ key: String) throws -> NSObject? {
+            (try JSONSerialization.jsonObject(with: Data(engine.snapshot().utf8)) as? [String: Any])?[key] as? NSObject
+        }
         let engine = try Engine(snapshot: json)
-        let before = try fields(engine.snapshot())
-        XCTAssertEqual(before.count, 22, "CalendarItem gained a field: add it to Models.swift")
-        _ = try engine.update(XCTUnwrap(engine.item("a")))
-        XCTAssertEqual(try fields(engine.snapshot()), before)
+        _ = try engine.delete("gone")
+        let keys = ["layers", "preferences", "templates", "dayNotes", "trash"]
+        let before = try keys.map { try XCTUnwrap(part(engine, $0), $0) }
+
+        _ = try engine.setPreferences(engine.preferences())
+        let work = try XCTUnwrap(engine.layers().first { $0.id == "work" })
+        _ = try engine.saveLayer(work)
+        _ = try engine.subscribe("work", work.subscription)
+        _ = try engine.saveTemplate(XCTUnwrap(engine.templates().first))
+        _ = try engine.saveNote(DayNote(id: "n", date: "2026-12-13", text: "Rain"))
+        let again = try Engine(snapshot: engine.snapshot())
+        XCTAssertEqual(try keys.map { try XCTUnwrap(part(again, $0), $0) }, before)
+        XCTAssertEqual(try again.trash().map(\.title), ["Old"])
+    }
+
+    /// Every answer of the newer requests has to fit its Swift type.
+    func testTheNewerRequestsAnswer() throws {
+        let engine = Engine(), tz = la.identifier
+        var trip = CalendarItem(id: "trip", kind: .context, title: "Kyoto", timeMode: .allDay(startDate: "2099-04-01", endDate: "2099-04-04"))
+        trip.countdown = true
+        _ = try engine.save(trip)
+        _ = try engine.save(event("Dinner", "2099-04-02T03:00:00Z", "2099-04-02T05:00:00Z"))
+        _ = try engine.save(CalendarItem(id: "todo", kind: .task, title: "Pack"))
+        _ = try engine.saveNote(DayNote(id: "n", date: "2099-04-01", text: "Rain"))
+        var preferences = try engine.preferences()
+        preferences.skyCity = try XCTUnwrap(engine.cities().first { $0.name == "Los Angeles" }).id
+        _ = try engine.setPreferences(preferences)
+
+        XCTAssertEqual(try engine.countdowns(tz: tz).map(\.item.id), ["trip"])
+        let sky = try engine.sky("2099-04-01", "2099-04-02")
+        XCTAssertEqual(sky.count, 2)
+        XCTAssertFalse(sky[0].bands.isEmpty)
+        XCTAssertEqual(try engine.skyLight("2099-04-01", tz: tz).count, 97)
+        _ = try engine.setBucket("todo", .week, tz: tz)
+        XCTAssertEqual(try engine.taskBuckets(tz: tz).thisWeek.map(\.id), ["todo"])
+        XCTAssertEqual(try engine.lifeLog("rain", tz: tz).upcoming.map(\.note?.id), ["n"])
+        XCTAssertEqual(try engine.day("2099-04-01", tz: tz, quiet: .init(collapsed: true, pxPerHour: 64, seamPx: 36)).dayNotes.map(\.text), ["Rain"])
+        XCTAssertEqual(try engine.year(2099, tz: tz).bars.map(\.title), ["Kyoto"])
+        XCTAssertEqual(try engine.insights("2099-03-30", "2099-04-05", tz: tz).totalMin, 120)
+        XCTAssertTrue(try engine.tripText("trip", tz: tz, format: .markdown).text.contains("Kyoto"))
+        XCTAssertEqual(try engine.runLate(date: "2099-04-01", afterMinute: 0, deltaMin: 15, tz: tz, preview: true).moved, [])
+        XCTAssertEqual(try engine.findEvents(in: "Recital\nMay 3, 2099 at 6pm", nowLocal: "2099-04-01T09:00:00", tz: tz).count, 1)
+        let copy = try engine.duplicate(XCTUnwrap(engine.item("Dinner")), to: "2099-04-10", tz: tz)
+        XCTAssertNotEqual(copy.id, "Dinner")
+        _ = try engine.create([copy])
+        _ = try engine.delete(copy.id)
+        _ = try engine.restoreFromTrash(XCTUnwrap(engine.trash().first).id)
+        XCTAssertNotNil(try engine.item(copy.id))
+        _ = try engine.delete(copy.id)
+        XCTAssertEqual(try engine.purgeTrash(all: true), 1)
     }
 
     func testQuickAddParsesAndProjects() throws {

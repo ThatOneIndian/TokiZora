@@ -111,6 +111,9 @@ class CalendarStore(
 
     private var engine = Engine()
 
+    /** Where the engine thinks the phone is. */
+    private var toldZone = settings.deviceZone
+
     /** A backup file that was read, waiting for a yes before it replaces anything. Never saved: it may be large. */
     class Offer(val text: String, val summary: BackupSummary)
     var offer by mutableStateOf<Offer?>(null)
@@ -162,16 +165,19 @@ class CalendarStore(
     /** An engine that takes over (loaded, or swapped in by a restore) first hears what the phone says and shows. */
     private fun start(next: Engine) {
         engine = next
-        next.setDeviceLocale(locale)
+        toldZone = settings.deviceZone
+        next.setDeviceLocale(locale, settings.deviceZone)
         next.setDevice(device)
     }
 
-    /** The phone's clock or week may have been switched while the app was open. */
+    /** The phone's clock or week may have been switched, or the phone moved, while the app was open. */
     private fun refreshLocale() {
         val now = readLocale()
-        if (now == locale || !isReady) return
+        if (!isReady || now == locale && toldZone == settings.deviceZone) return
+        toldZone = settings.deviceZone
+        engine.setDeviceLocale(now, settings.deviceZone)
+        if (now == locale) return
         locale = now
-        engine.setDeviceLocale(now)
         didChange()
         onSaved()
     }
@@ -213,6 +219,10 @@ class CalendarStore(
         query { item.copy(timeMode = engine.adjusted(item.timeMode, settings.viewZone, minutes, lengthDeltaMin)) }
 
     fun findTime(options: FindTimeOptions): List<OpenTime> = query { engine.findTime(options, settings.viewZone) }.orEmpty()
+
+    /** The open times as text for somebody; with [otherTz] it names their hours too. */
+    fun freeTimesText(times: List<OpenTime>, otherTz: String? = null): String? =
+        if (times.isEmpty()) null else query { engine.formatSlots(times, settings.viewZone, otherTz) }
 
     /** A form with a copy of an item, not saved yet. */
     fun duplicate(item: CalendarItem): ItemDraft? = query { ItemDraft.of(engine.duplicate(item), isNew = true, zone = settings.viewZone) }

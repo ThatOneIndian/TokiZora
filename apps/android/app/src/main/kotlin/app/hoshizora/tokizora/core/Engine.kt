@@ -126,12 +126,86 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         put("viewTz", zone.id)
     }
 
-    /** How the phone writes times and starts weeks. Not saved, so every engine needs it again. */
-    fun setDeviceLocale(locale: DeviceLocale) {
+    /**
+     * How the phone writes times and starts weeks, and where it is (what comes back days after it is
+     * done counts from today there). Not saved, so every engine needs it again.
+     */
+    fun setDeviceLocale(locale: DeviceLocale, zone: ZoneId = ZoneId.systemDefault()) {
         raw("setDeviceLocale") {
+            put("timeZone", zone.id)
             put("hour12", locale.hour12)
             put("weekStart", json.encodeToJsonElement(locale.weekStart))
         }
+    }
+
+    /** Open times as text to send to somebody. */
+    fun formatSlots(times: List<OpenTime>, zone: ZoneId, other: String? = null): String = call("formatSlots") {
+        put("slots", JsonArray(times.map { buildJsonObject { put("startUtc", it.startUtc); put("endUtc", it.endUtc) } }))
+        put("viewTz", zone.id)
+        put("otherTz", other)
+    }
+
+    /** Days until trips and marked items, soonest first. */
+    fun countdowns(zone: ZoneId, limit: Int = 50): List<Countdown> = call("countdowns") {
+        put("viewTz", zone.id)
+        put("limit", limit)
+    }
+
+    fun templates(): List<ItemTemplate> = call("listTemplates")
+
+    /** `item` as a template named after its title, still without an id. */
+    fun template(item: CalendarItem): ItemTemplate = call("templateFromItem") { put("item", json.encodeToJsonElement(item)) }
+
+    fun cities(): List<SkyCity> = call("listCities")
+
+    /** Sun and moon of each day in the chosen city (`skyCity`), or in [cityId]. */
+    fun sky(start: LocalDate, end: LocalDate, cityId: String? = null): List<SkyDay> = call("sky") {
+        put("startDate", start.toString())
+        put("endDate", end.toString())
+        put("cityId", cityId)
+    }
+
+    /** How light it is through a day, every quarter of an hour. */
+    fun skyLight(date: LocalDate, zone: ZoneId): List<LightStop> = call("skyLight") {
+        put("date", date.toString())
+        put("viewTz", zone.id)
+    }
+
+    fun taskBuckets(zone: ZoneId): TaskBuckets = call("taskBuckets") { put("viewTz", zone.id) }
+
+    /** The last time, the next one, and what is open. */
+    fun searchLog(query: String, zone: ZoneId): LifeLog = call("searchLog") {
+        put("query", query)
+        put("viewTz", zone.id)
+    }
+
+    fun trash(): List<TrashLine> = call("listTrash")
+
+    fun year(year: Int, zone: ZoneId, calendarIds: List<String>? = null): YearPlan = call("projectYear") {
+        put("year", year)
+        put("viewTz", zone.id)
+        if (calendarIds != null) put("calendarIds", json.encodeToJsonElement(calendarIds))
+    }
+
+    fun insights(start: LocalDate, end: LocalDate, zone: ZoneId): Insights = call("insights") {
+        put("startDate", start.toString())
+        put("endDate", end.toString())
+        put("viewTz", zone.id)
+    }
+
+    fun tripText(id: String, zone: ZoneId, isMarkdown: Boolean = false): TripText = call("tripText") {
+        put("id", id)
+        put("viewTz", zone.id)
+        put("format", if (isMarkdown) "markdown" else "text")
+    }
+
+    /** A copy for another day, at `startMin` if given. Changes nothing itself. */
+    fun duplicateTo(item: CalendarItem, date: LocalDate, startMin: Int?, zone: ZoneId): CalendarItem = call("duplicateTo") {
+        put("item", json.encodeToJsonElement(item))
+        put("newId", newId())
+        put("date", date.toString())
+        put("startMin", startMin)
+        put("viewTz", zone.id)
     }
 
     fun layers(): List<Layer> = call("listLayers")
@@ -203,6 +277,37 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         put("viewTz", zone.id)
         put("afterMinute", now.minuteOfDay)
         put("deltaMin", deltaMin)
+    }
+
+    /** Moves what can move by `deltaMin`, up to the next fixed plan. A `preview` changes nothing. */
+    fun runLate(from: LocalDateTime, deltaMin: Int, zone: ZoneId, preview: Boolean = false): RunLate = call("runLate") {
+        put("date", from.toLocalDate().toString())
+        put("viewTz", zone.id)
+        put("afterMinute", from.minuteOfDay)
+        put("deltaMin", deltaMin)
+        put("preview", preview)
+    }
+
+    /** Saving under a name that is taken replaces that template. */
+    fun saveTemplate(template: ItemTemplate): MutationResult = apply(command("upsertTemplate") { put("template", json.encodeToJsonElement(template)) })
+    fun deleteTemplate(id: String): MutationResult = apply(command("deleteTemplate") { put("templateId", id) })
+
+    /** Takes an item off its time and into this week or month; without `span` it only loses its time. */
+    fun setBucket(itemId: String, span: BucketSpan?, zone: ZoneId): MutationResult = apply(command("setBucket") {
+        put("itemId", itemId)
+        if (span != null) put("span", json.encodeToJsonElement(span))
+        put("viewTz", zone.id)
+    })
+
+    fun saveDayNote(note: DayNote): MutationResult = apply(command("upsertDayNote") { put("note", json.encodeToJsonElement(note)) })
+    fun deleteDayNote(id: String): MutationResult = apply(command("deleteDayNote") { put("noteId", id) })
+
+    fun restoreFromTrash(id: String): MutationResult = apply(command("restoreFromTrash") { put("trashId", id) })
+
+    /** Deletes for good, with no undo: what is older than thirty days, or one entry, or everything. Returns how many went. */
+    fun purgeTrash(id: String? = null, all: Boolean = false): Int = call("purgeTrash") {
+        put("all", all)
+        put("trashId", id)
     }
 
     /**
