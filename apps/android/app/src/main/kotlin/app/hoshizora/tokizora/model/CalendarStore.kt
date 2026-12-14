@@ -257,13 +257,16 @@ class CalendarStore(
         else -> null
     }
 
-    /** Adds a calendar, or renames and recolours [layer]. */
-    fun saveCalendar(layer: Layer?, name: String, color: String?): Boolean {
+    /** One calendar, or null once it is gone. */
+    fun layer(id: String): Layer? = query { engine.layers() }?.firstOrNull { it.id == id }
+
+    /** Adds a calendar, or renames and recolours [layer]; [alertLead] is its own notice for events that have none. */
+    fun saveCalendar(layer: Layer?, name: String, color: String?, alertLead: Int? = layer?.subscription?.alertLeadMin): Boolean {
         val old = layer ?: Layer(Engine.newId("calendar"), name.trim())
         return change {
             it.saveLayer(old.copy(
                 name = if (name.trim() == old.displayName) old.name else name.trim(),
-                colorHex = color, subscription = old.subscription.copy(colorOverride = null),
+                colorHex = color, subscription = old.subscription.copy(colorOverride = null, alertLeadMin = alertLead),
             ))
         }
     }

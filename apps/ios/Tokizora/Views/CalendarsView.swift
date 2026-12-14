@@ -126,6 +126,7 @@ private struct CalendarForm: View {
     let layer: Layer?
     @State private var name = ""
     @State private var color: String?
+    @State private var alertLead: Int?
     @State private var failure: String?
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
@@ -148,6 +149,10 @@ private struct CalendarForm: View {
                     else { FormNote("Everything in it gets this color. Floating times stay teal.") }
                 }
                 .listRowBackground(theme.elevated)
+                Section {
+                    AlertPicker(lead: $alertLead, first: "As in Settings", id: "calendar-alert")
+                } footer: { FormNote("For items in this calendar that have no alert of their own.") }
+                .listRowBackground(theme.elevated)
             }
             .scrollContentBackground(.hidden).background(theme.sky)
             .font(.ui(16)).foregroundStyle(theme.textPrimary)
@@ -156,7 +161,7 @@ private struct CalendarForm: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        if store.saveCalendar(layer, name: name, color: color) { dismiss() } else { failure = store.toast?.text }
+                        if store.saveCalendar(layer, name: name, color: color, alertLead: alertLead) { dismiss() } else { failure = store.toast?.text }
                     }
                     .disabled(problem != nil || name.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityIdentifier("calendar-save")
                 }
@@ -165,6 +170,7 @@ private struct CalendarForm: View {
         .presentationDetents([.medium, .large])
         .onAppear {
             name = layer?.displayName ?? ""
+            alertLead = layer?.subscription.alertLeadMin
             // A new one gets the first color that no other calendar has.
             color = layer == nil ? EditorView.colors.map(\.0).first { !store.layerColors.values.contains($0) } : layer?.color
             nameFocused = layer == nil

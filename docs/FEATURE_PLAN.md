@@ -80,7 +80,7 @@ Both phone apps have only run in simulators. Before release, use TestFlight and 
 **What.** A Copy button on Find a time results. A core request `formatSlots` returns one line per slot, e.g. `Tue 16 Dec · 2:00–3:30 pm PT (Wed 7:00–8:30 am JST)`, adding the companion zone when one is set.
 **Done when.** The copied text matches core tests in one and two zones, on every app.
 
-### 2.2 Default alert per calendar — S
+### 2.2 Default alert per calendar — S — **done 2026-12-14**
 
 **Why.** Work meetings and birthdays need different notice; Fantastical sets default alerts per calendar.
 **What.** An optional `alertLeadMin` on a calendar (layer); `alerts.rs` uses item, then calendar, then the app setting.

@@ -14,6 +14,8 @@ export interface DesktopHostConfig {
   locale?: { hour12: boolean; weekStart: string };
   /** A database nothing was saved to: first-run setup is offered. */
   newDatabase?: boolean;
+  /** Calendars the host lists; `setLayerSubscription` changes them. */
+  layers?: Array<Record<string, unknown>>;
   /** The system refuses notifications when alerts are turned on. */
   alertsRefused?: boolean;
 }
@@ -46,6 +48,7 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
       originalStartUtc: null, isCancelled: false, isCompleted: false, checklist: [], colorHex: null, syncState: 'localOnly',
     });
     let enginePrefs: Record<string, unknown> = { syncLocalOnlyItems: false, defaultRecurrenceTzMode: 'origin' };
+    const layers = [...(cfg.layers ?? [])];
     let desktopSettings = { alertsEnabled: false, alertLeadMin: 5, quickAddShortcut: true };
     const answers: Record<string, (a: Record<string, unknown>) => unknown> = {
       tokizora_is_new_database: () => cfg.newDatabase ?? false,
@@ -59,11 +62,17 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
       tokizora_can_redo: () => false,
       tokizora_pending_sync_count: () => 0,
       tokizora_next_sync_deadline_ms: () => null,
-      tokizora_list_layers: () => [],
+      tokizora_list_layers: () => structuredClone(layers),
       tokizora_get_engine_preferences: () => enginePrefs,
       tokizora_apply_command: (a) => {
-        const command = a.command as { kind: string; preferences: Record<string, unknown> };
+        const command = a.command as { kind: string; preferences: Record<string, unknown>; layerId: string; subscription: Record<string, unknown> };
         if (command.kind === 'setPreferences') enginePrefs = command.preferences;
+        if (command.kind === 'setLayerSubscription') {
+          // Like the host's JSON: a null leaves nothing behind.
+          const kept = Object.fromEntries(Object.entries(command.subscription).filter(([, v]) => v !== null));
+          const at = layers.findIndex((l) => l.id === command.layerId);
+          layers[at] = { ...layers[at], subscription: kept };
+        }
         return { changed: true, undoLabel: 'Change preferences', affectedIds: [] };
       },
       tokizora_reset_engine: () => [],

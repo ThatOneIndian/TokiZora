@@ -65,3 +65,34 @@ fn nothing_is_lost_over_a_restart() {
     assert_eq!(stored(&state)["items"], before["items"]);
     state.undo_inner(NOW).unwrap();
 }
+
+/// An event without a lead of its own is alerted at its calendar's, also after a restart; clearing
+/// the calendar's value (null, as the page sends it) brings back the app's setting.
+#[test]
+fn a_calendars_alert_lead_applies_and_survives_a_restart() {
+    let path = file("calendar-alert");
+    let state = open(&path);
+    command(&state, json!({"kind": "upsertLayer", "layer": {"id": "work", "name": "Work", "subscription": {"alertLeadMin": 30}}}));
+    for (id, calendar) in [("standup", "work"), ("lunch", "local")] {
+        command(&state, json!({"kind": "createItem", "item": {
+            "id": id, "calendarId": calendar, "kind": "event", "title": id,
+            "timeMode": {"kind": "fixedUtc", "startUtc": "2026-12-14T10:00:00Z", "endUtc": "2026-12-14T11:00:00Z"}}}));
+    }
+    let lead_of = |state: &DesktopState, id: &str| {
+        let alerts = state.engine.read().unwrap().upcoming_alerts("UTC", 10, 3, NOW).unwrap();
+        let alert = alerts.iter().find(|a| a.occurrence_id == id).unwrap();
+        (alert.start_ms - alert.fire_at_ms) / 60_000
+    };
+    assert_eq!(lead_of(&state, "standup"), 30);
+    assert_eq!(lead_of(&state, "lunch"), 10);
+    drop(state);
+
+    let state = open(&path);
+    assert_eq!(lead_of(&state, "standup"), 30);
+    command(&state, json!({"kind": "setLayerSubscription", "layerId": "work",
+        "subscription": {"showOnHome": true, "muted": false, "alertLeadMin": null}}));
+    assert_eq!(lead_of(&state, "standup"), 10);
+    drop(state);
+    let state = open(&path);
+    assert_eq!(lead_of(&state, "standup"), 10);
+}

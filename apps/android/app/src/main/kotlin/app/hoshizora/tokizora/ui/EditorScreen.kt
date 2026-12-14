@@ -1,10 +1,12 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package app.hoshizora.tokizora.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,6 +69,7 @@ import app.hoshizora.tokizora.core.clock
 import app.hoshizora.tokizora.core.durationText
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.core.travelKey
+import app.hoshizora.tokizora.model.AlertChoices
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.ItemDraft
 import app.hoshizora.tokizora.model.Repeat
@@ -76,10 +79,6 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 
 val COLORS = listOf("#7C9EF8" to "Periwinkle", "#E684A7" to "Rose", "#E8C87A" to "Gold", "#64D2C5" to "Teal", "#F07178" to "Coral")
-private val ALERTS = listOf<Pair<Int?, String>>(
-    null to "Automatic", -1 to "None", 0 to "On time", 5 to "5 min early", 15 to "15 min early", 30 to "30 min early", 60 to "1 hour early",
-    120 to "2 hours early", 1440 to "1 day early", 2880 to "2 days early", 10080 to "1 week early",
-)
 private val KINDS = listOf(ItemKind.Event to "Event", ItemKind.Task to "Task", ItemKind.TbdDraft to "To be decided", ItemKind.Context to "Trip or theme")
 
 @Composable
@@ -141,8 +140,9 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
                 BufferCard(item.buffers, isAuto) { edit { i -> i.copy(buffers = it) } }
                 TravelCard(draft, store, isAuto) { change(draft.copy(travel = it)) }
                 Card {
-                    val custom = item.alertLeadMin.takeIf { min -> ALERTS.none { it.first == min } }?.let { listOf(it to "Custom") }.orEmpty()
-                    Choice("Alert", ALERTS + custom, item.alertLeadMin) { edit { i -> i.copy(alertLeadMin = it) } }
+                    val calendar = store.layer(item.calendarId)
+                    val first = AlertChoices.inherited(calendar?.displayName.orEmpty(), calendar?.subscription?.alertLeadMin, store.settings.alertLead)
+                    Choice("Alert", AlertChoices.options(item.alertLeadMin, first), item.alertLeadMin) { edit { i -> i.copy(alertLeadMin = it) } }
                     Note(if (store.settings.alertsOn) "Counted from when prep and travel begin." else "Alerts are off. Turn them on in Settings to get this one.")
                 }
             }
@@ -200,11 +200,12 @@ private fun Moment(label: String, value: LocalDateTime, hasClock: Boolean, chang
     var isDateOpen by rememberSaveable { mutableStateOf(false) }
     var isTimeOpen by rememberSaveable { mutableStateOf(false) }
     val hour12 = LocalHour12.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), style = ui(16))
+    // At large text the buttons drop under the label instead of squeezing it.
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f).padding(end = 8.dp), style = ui(16))
         val day = value.text("EEE, MMM d, yyyy")
-        TextButton({ isDateOpen = true }, Modifier.semantics { contentDescription = "$label on $day" }) { Text(day, style = ui(16)) }
-        if (hasClock) TextButton({ isTimeOpen = true }, Modifier.semantics { contentDescription = "$label at ${value.clock(hour12)}" }) { Text(value.clock(hour12), style = ui(16)) }
+        TextButton({ isDateOpen = true }, Modifier.semantics { contentDescription = "$label on $day" }) { Text(day, style = ui(16), maxLines = 1) }
+        if (hasClock) TextButton({ isTimeOpen = true }, Modifier.semantics { contentDescription = "$label at ${value.clock(hour12)}" }) { Text(value.clock(hour12), style = ui(16), maxLines = 1) }
     }
     if (isDateOpen) WeekStartLocale {
         val state = rememberDatePickerState(value.toLocalDate().atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())

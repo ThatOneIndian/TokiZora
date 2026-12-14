@@ -239,6 +239,11 @@ final class CalendarStore {
         return layers.sorted { ($0.isMain ? 0 : 1, $0.displayName) < ($1.isMain ? 0 : 1, $1.displayName) }
     }
 
+    func layer(_ id: String) -> Layer? {
+        _ = revision
+        return ((try? engine.layers()) ?? []).first { $0.id == id }
+    }
+
     func nameProblem(_ name: String, for layer: Layer?) -> String? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if name.count > 60 { return "Keep the name under 60 characters." }
@@ -248,12 +253,13 @@ final class CalendarStore {
 
     /// Adds a calendar, or renames and recolours `layer`.
     @discardableResult
-    func saveCalendar(_ layer: Layer?, name: String, color: String?) -> Bool {
+    func saveCalendar(_ layer: Layer?, name: String, color: String?, alertLead: Int? = nil) -> Bool {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         var next = layer ?? Layer(id: Engine.newId("calendar"), name: name)
         if name != next.displayName { next.name = name }
         next.colorHex = color
         next.subscription.colorOverride = nil
+        next.subscription.alertLeadMin = alertLead
         return change { try $0.saveLayer(next) }
     }
 

@@ -373,6 +373,7 @@ Not verified: the real macOS notification permission prompt, and a real first la
 Requests that need no host code of their own go through one transport method, `ask(request)` (`src/bridge/ask.ts` lists them with their answers), which is `tokizora_dispatch_json` on the Mac and `dispatchJson` plus a save in the browser. Components reach the engine through `useEngine()` and `useAnswer(request)` (`src/hooks/engineContext.ts`). `setDeviceLocale` now carries the device's time zone: the host reads macOS, the web `Intl`.
 
 - **Copy free times (2.1):** Find a time has **Copy as text**: one line per time shown, with the comparison zone in brackets. The text is asked for before the press, because WebKit only allows copying within it. The clipboard inside the real Mac app is not verified.
+- **Alert per calendar (2.2):** in the Mac app only, each calendar in Calendars has an **Alert** row with the choices of an event (first: As in Settings), stored as `subscription.alertLeadMin`; As in Settings sends `null`, so the stored value really goes away. Not offered for `device:` or holiday calendars. The event form's first alert choice says which value applies ("As in Work: 30 min before", else "As in Settings: 5 min before") and follows the calendar picked in the form. Covered by a host test that an event without a lead of its own is alerted at its calendar's, also after a restart. The real notification timing is not verified.
 
 ## 8. Packaging, Signing, Notarization
 

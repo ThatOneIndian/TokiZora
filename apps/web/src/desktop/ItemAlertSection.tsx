@@ -3,22 +3,32 @@ import { StyleSheet, Text, View } from 'react-native';
 import { isTauriRuntime } from '../bridge';
 import { ChipButton } from '../components/SheetKit';
 import { useTheme } from '../theme/ThemeContext';
-import { itemAlertChoices } from './settingsText';
+import { fallbackAlertLabel, itemAlertChoices } from './settingsText';
 import { desktopShell } from './shell';
 
 /** How early to be told about one event. Renders nothing on the web, which has no alerts. */
 export function ItemAlertSection({
   value,
+  calendar,
   onChange,
 }: {
   value: number | undefined;
+  /** The item's calendar: what its first choice says depends on it. */
+  calendar?: { name: string; alertLeadMin?: number | null };
   onChange: (minutes: number | undefined) => void;
 }): React.ReactElement | null {
   const { tokens, typography } = useTheme();
   const [areOn, setAreOn] = useState(true);
+  const [settingMin, setSettingMin] = useState(5);
   useEffect(() => {
     if (isTauriRuntime()) {
-      desktopShell.getSettings().then((s) => setAreOn(s.alertsEnabled), () => undefined);
+      desktopShell.getSettings().then(
+        (s) => {
+          setAreOn(s.alertsEnabled);
+          setSettingMin(s.alertLeadMin);
+        },
+        () => undefined,
+      );
     }
   }, []);
   if (!isTauriRuntime()) {
@@ -29,7 +39,7 @@ export function ItemAlertSection({
     <View style={styles.group} testID="inspector-alert">
       <Text style={[styles.label, font, { color: tokens.textTertiary }]}>ALERT</Text>
       <View style={styles.row}>
-        {itemAlertChoices(value).map(({ minutes, label }) => (
+        {itemAlertChoices(value, fallbackAlertLabel(calendar, settingMin)).map(({ minutes, label }) => (
           <ChipButton
             key={label}
             label={label}

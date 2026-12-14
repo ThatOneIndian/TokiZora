@@ -193,6 +193,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **Public holidays (all apps).** Japan and the United States, worked out by rule for 2000 to 2099 (`holidays.rs`), off until switched on under Calendars. They are read-only all-day items (ids start with `holidays:`) with the Japanese name in `notes`; never stored, exported or counted.
 - **First-run setup (all apps).** One sheet on a new install, "Make it yours": theme, week start, holidays and, where they exist, the phone's calendars and alerts. Skipping it changes nothing, and it never comes back.
 - **Free times as text (all apps).** Find a time copies its results as lines for a chat, with a second zone when one is set (`share_times.rs`, request `formatSlots`).
+- **Alert per calendar (all apps).** A calendar can have its own notice (`subscription.alertLeadMin`). The event's choice wins, then the calendar's, then the app's.
 
 ---
 

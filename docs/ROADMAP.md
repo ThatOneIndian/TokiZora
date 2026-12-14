@@ -70,6 +70,7 @@ Rules in `SPEC.md`, "Later Features".
 - **1.3 Public holidays** (all apps), 2026-12-13.
 - **1.4 First-run setup** (all apps), 2026-12-13.
 - **2.1 Free times as text** (all apps), 2026-12-14.
+- **2.2 Alert per calendar** (all apps), 2026-12-14.
 
 ---
 

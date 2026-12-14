@@ -30,6 +30,7 @@ import {
   upsertLayerCommand,
   type SharedLayerDraft,
 } from '../utils/layers';
+import { CalendarAlertRow } from '../desktop/CalendarAlertRow';
 import { webViewStyle } from '../utils/webStyle';
 import { InviteView } from './InviteView';
 import { SharedCalendarForm } from './SharedCalendarForm';
@@ -358,6 +359,8 @@ export function CalendarsSheet({
                     Only changes how it looks to you.
                   </Text>
                 </View>
+
+                <CalendarAlertRow layer={layer} name={name} onPatch={onPatchSubscription} />
 
                 {pendingRemoval === layer.id ? (
                   <View

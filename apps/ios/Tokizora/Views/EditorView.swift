@@ -163,18 +163,9 @@ struct EditorView: View {
         return "Worked out when you save. Times are demo estimates until live maps arrive."
     }
 
-    private static let alerts: [(Int?, String)] = [
-        (nil, "Automatic"), (-1, "None"), (0, "On time"), (5, "5 min early"), (15, "15 min early"), (30, "30 min early"), (60, "1 hour early"),
-        (120, "2 hours early"), (1440, "1 day early"), (2880, "2 days early"), (10080, "1 week early"),
-    ]
-
     private var alertSection: some View {
         Section {
-            Picker("Alert", selection: $draft.item.alertLeadMin) {
-                ForEach(Self.alerts, id: \.1) { Text($0.1).tag($0.0) }
-                if !Self.alerts.contains(where: { $0.0 == draft.item.alertLeadMin }) { Text("Custom").tag(draft.item.alertLeadMin) }
-            }
-            .accessibilityIdentifier("editor-alert")
+            AlertPicker(lead: $draft.item.alertLeadMin, first: AlertLead.inherited(calendar: store.layer(draft.item.calendarId), settingsLead: store.settings.alertLead), id: "editor-alert")
         } footer: { FormNote(store.settings.alertsOn ? "Counted from when prep and travel begin." : "Alerts are off. Turn them on in Settings to get this one.") }
     }
 
@@ -199,6 +190,9 @@ struct EditorView: View {
                     ForEach(Self.colors, id: \.0) { Text($0.1).tag(Optional($0.0)) }
                     if let hex = draft.item.colorHex, !Self.colors.contains(where: { $0.0 == hex }) { Text("Custom").tag(Optional(hex)) }
                 }
+            }
+            if draft.canCountDown {
+                Toggle("Count down the days", isOn: $draft.countsDown).tint(theme.gold).accessibilityIdentifier("editor-countdown")
             }
         }
     }

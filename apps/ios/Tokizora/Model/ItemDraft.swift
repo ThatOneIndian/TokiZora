@@ -91,6 +91,15 @@ struct ItemDraft: Identifiable {
         end = to
     }
 
+    /// Whether the days until it are counted: its own choice, else trips yes and the rest no. The default is written back as `nil`.
+    var countsDown: Bool {
+        get { item.countdown ?? (item.kind == .context) }
+        set { item.countdown = newValue == (item.kind == .context) ? nil : newValue }
+    }
+
+    /// A daily habit has no day to count down to, and neither does something without a date.
+    var canCountDown: Bool { when != .unscheduled && item.rrule?.hasPrefix("FREQ=DAILY") != true }
+
     mutating func setTravel(_ plan: TravelPlan?) { (travel, originalTravel) = (plan, plan) }
 
     /// What to change about travel when saving, if anything.

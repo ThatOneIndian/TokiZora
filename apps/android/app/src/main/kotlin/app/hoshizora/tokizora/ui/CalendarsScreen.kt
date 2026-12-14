@@ -48,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.hoshizora.tokizora.core.IcsExport
 import app.hoshizora.tokizora.core.Layer
+import app.hoshizora.tokizora.model.AlertChoices
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.DeviceCalendars
 import java.io.File
@@ -184,6 +185,7 @@ private fun DeviceCard(store: CalendarStore) = Card("On this phone") {
 private fun CalendarForm(layer: Layer?, store: CalendarStore, close: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(layer?.displayName.orEmpty()) }
     // A new one gets the first color that no other calendar has.
+    var alert by rememberSaveable { mutableStateOf(layer?.subscription?.alertLeadMin) }
     var color by rememberSaveable { mutableStateOf(if (layer == null) COLORS.map { it.first }.firstOrNull { it !in store.layerColors.values } else layer.color) }
     val problem = store.nameProblem(name, layer)
     val nameFocus = remember { FocusRequester() }
@@ -191,16 +193,18 @@ private fun CalendarForm(layer: Layer?, store: CalendarStore, close: () -> Unit)
         close, containerColor = LocalTheme.current.elevated,
         title = { Text(if (layer == null) "New calendar" else "Edit calendar", style = ui(20, 600)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Field(name, "Name, such as Japan Trip", Modifier.focusRequester(nameFocus).testTag("calendar-name"), size = 18) { name = it }
                 LaunchedEffect(Unit) { if (layer == null) nameFocus.requestFocus() }
                 val custom = color?.takeIf { hex -> COLORS.none { it.first == hex } }?.let { listOf(it to "Custom") }.orEmpty()
                 Choice("Color", listOf(null to "None") + COLORS + custom, color) { color = it }
                 Note(problem ?: "Everything in it gets this color. Floating times stay teal.", isError = problem != null)
+                Box(Modifier.testTag("calendar-alert")) { Choice("Alert", AlertChoices.options(alert, "As in Settings"), alert) { alert = it } }
+                Note(if (store.settings.alertsOn) "For events in it that have no alert of their own." else "Alerts are off. Turn them on in Settings to get these.")
             }
         },
         confirmButton = {
-            TextButton({ if (store.saveCalendar(layer, name, color)) close() }, Modifier.testTag("calendar-save"), enabled = problem == null && name.isNotBlank()) { Text("Save") }
+            TextButton({ if (store.saveCalendar(layer, name, color, alert)) close() }, Modifier.testTag("calendar-save"), enabled = problem == null && name.isNotBlank()) { Text("Save") }
         },
         dismissButton = { TextButton(close) { Text("Cancel") } },
     )
