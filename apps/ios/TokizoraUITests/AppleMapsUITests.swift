@@ -23,7 +23,7 @@ final class AppleMapsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Addresses of your events are sent to Apple to work out the trip."].waitForExistence(timeout: 5))
         shot("maps-on")
 
-        app.tabBars.buttons["Day"].tap()
+        app.tabBars.buttons["Calendar"].tap()
         app.swipeLeft()
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
         let title = app.descendants(matching: .any)["editor-title"].firstMatch

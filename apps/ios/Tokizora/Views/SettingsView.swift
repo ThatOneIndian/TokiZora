@@ -117,7 +117,7 @@ private struct TravelSettingsSection: View {
             if store.settings.useAppleMaps && settings.enabled {
                 FormNote("Addresses of your events are sent to Apple to work out the trip.")
             } else {
-                FormNote("Choose it on each event to get the time it takes to get there. Times are demo estimates until you use Apple Maps; addresses stay on this iPhone.")
+                FormNote("Choose it on each event to get the time it takes to get there. Times are demo estimates until you use Apple Maps, which is sent the addresses of these events. Until then they stay on this iPhone.")
             }
         }
         .onChange(of: store.settings.useAppleMaps) { store.refreshToday() }
