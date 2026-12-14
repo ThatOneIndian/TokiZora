@@ -25,7 +25,7 @@ final class CalendarAlertUITests: XCTestCase {
         app.buttons["calendar-save"].tap()
         XCTAssertTrue(name.waitForNonExistence(timeout: 5))
 
-        app.tabBars.buttons["Day"].tap()
+        app.tabBars.buttons["Calendar"].tap()
         app.buttons["quick-add"].tap()
         let field = app.textFields["quick-add-field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
