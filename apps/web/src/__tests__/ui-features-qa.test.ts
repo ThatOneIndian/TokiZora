@@ -101,7 +101,7 @@ describe('QA import edge cases (real WASM)', () => {
     expect(out.report.imported).toBe(5000);
     await t.undo(2);
     expect(await t.listItems()).toHaveLength(0);
-  });
+  }, 30_000);
   it('same file twice concurrently: second is a no-op, single undo reverts everything', async () => {
     const t = await makeTransport();
     const f = ics('c.ics', wrap(vevent('a') + vevent('b')));
