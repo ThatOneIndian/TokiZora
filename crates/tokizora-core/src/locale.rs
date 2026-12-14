@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::engine::{ProjectionOptions, TokizoraEngine};
 use crate::model::{CoreError, ProjectedDay, ProjectedRange, QuietHoursConfig, WeekStart};
 use crate::nlp::{parse_quick_add_in, ParsedQuickAdd};
+use crate::templates::find_named;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -83,10 +84,15 @@ impl TokizoraEngine {
         }
     }
 
-    /// [`crate::nlp::parse_quick_add`] with this device's weeks and clock.
+    /// [`crate::nlp::parse_quick_add`] with this device's weeks and clock, and the user's templates.
     pub fn parse_quick_add(&self, input: &str, reference_local: &str, view_tz: &str) -> Result<ParsedQuickAdd, CoreError> {
         let locale = DeviceLocale { week_start: self.week_start(), ..self.locale };
-        parse_quick_add_in(input, reference_local, view_tz, locale)
+        let named = find_named(input, self.templates());
+        let mut parsed = parse_quick_add_in(input, reference_local, view_tz, locale, named.as_ref())?;
+        if let Some(named) = named {
+            parsed.draft.calendar_id = self.calendar_of(named.template);
+        }
+        Ok(parsed)
     }
 
     /// The whole weeks that show `month` (`YYYY-MM`): four to six of them, from the first day of the

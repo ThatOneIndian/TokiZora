@@ -183,6 +183,7 @@ fn migration_0003_upgrades_a_v2_database_in_place() {
         let conn = db::open_db(&path).unwrap();
         conn.execute("DROP TABLE travel_plans", []).unwrap();
         conn.execute("ALTER TABLE calendar_items DROP COLUMN alert_lead_min", []).unwrap();
+        conn.execute_batch("ALTER TABLE calendar_items DROP COLUMN extra; ALTER TABLE layers DROP COLUMN alert_lead_min").unwrap();
         conn.execute("DELETE FROM meta WHERE key = 'travel_settings_version'", []).unwrap();
         conn.pragma_update(None, "user_version", 2).unwrap();
     }
@@ -190,7 +191,7 @@ fn migration_0003_upgrades_a_v2_database_in_place() {
     let conn = Connection::open(&path).unwrap();
     let v: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
     assert_eq!(v, db::CURRENT_SCHEMA_VERSION);
-    assert_eq!(db::CURRENT_SCHEMA_VERSION, 4);
+    assert_eq!(db::CURRENT_SCHEMA_VERSION, 5);
     assert!(state.engine.read().unwrap().travel_settings().is_default());
 }
 
@@ -234,6 +235,7 @@ fn v2_database_with_data_keeps_every_item_through_migration_and_reopens_cleanly(
         let conn = Connection::open(&path).unwrap();
         conn.execute("DROP TABLE travel_plans", []).unwrap();
         conn.execute("ALTER TABLE calendar_items DROP COLUMN alert_lead_min", []).unwrap();
+        conn.execute_batch("ALTER TABLE calendar_items DROP COLUMN extra; ALTER TABLE layers DROP COLUMN alert_lead_min").unwrap();
         conn.execute("DELETE FROM meta WHERE key = 'travel_settings_version'", []).unwrap();
         conn.pragma_update(None, "user_version", 2).unwrap();
     }

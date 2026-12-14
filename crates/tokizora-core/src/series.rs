@@ -214,6 +214,14 @@ fn apply_changes(base: &CalendarItem, edited: &CalendarItem, target: &mut Calend
         checklist,
         color_hex,
         alert_lead_min,
+        countdown,
+        is_tentative,
+        is_flexible,
+        is_urgent,
+        start_year,
+        trip_id,
+        trip_role,
+        zones,
     );
 }
 

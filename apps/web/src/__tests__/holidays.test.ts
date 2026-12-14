@@ -52,17 +52,18 @@ describe('built-in holidays in the web view', () => {
     expect(before.holidayCalendars.every((c) => !c.isOn)).toBe(true);
   });
 
-  it('shows the English name with the Japanese one beside it, and both calendars together', async () => {
+  it('shows the English name with the Japanese one beside it, and a day both countries keep once', async () => {
     const t = await open();
     await turnOn(t, ['jp', 'us']);
     const snap = await fetchViewSnapshot(toAsyncTransport(t), '2027-01-01', 'month', MONDAY_24H(), TZ, QUIET);
     const jan1 = dayOf(snap.projectedRange, '2027-01-01').allDayItems;
-    expect(jan1.map((i) => i.calendarId).sort()).toEqual(['holidays:jp', 'holidays:us']);
-    const jp = jan1.find((i) => i.calendarId === 'holidays:jp')!;
+    expect(jan1.map((i) => i.calendarId)).toEqual(['holidays:jp']);
+    const jp = jan1[0];
+    expect(jp.copies?.map((c) => c.calendarName)).toEqual(['Holidays · United States']);
     expect(jp.title).toBe("New Year's Day");
     expect(holidayLocalName(jp)).toBe('元日');
-    const us = jan1.find((i) => i.calendarId === 'holidays:us')!;
-    expect(holidayLocalName(us)).toBeNull();
+    const observed = dayOf((await fetchViewSnapshot(toAsyncTransport(t), '2027-07-05', 'month', MONDAY_24H(), TZ, QUIET)).projectedRange, '2027-07-05').allDayItems;
+    expect(observed.map((i) => [i.calendarId, holidayLocalName(i)])).toEqual([['holidays:us', null]]);
     expect(snap.holidayCalendars.every((c) => c.isOn)).toBe(true);
   });
 

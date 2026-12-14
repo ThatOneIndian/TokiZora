@@ -5,8 +5,9 @@ use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 
+use crate::busy::{busy_level, busy_minutes};
 use crate::model::{
-    CalendarItem, CoreError, ItemKind, LayoutSpan, ProjectedDay, ProjectedRange,
+    TripRole, CalendarItem, CoreError, ItemKind, LayoutSpan, ProjectedDay, ProjectedRange,
     ProjectedTimedItem, QuietHoursConfig, QuietHoursSummary, TimeMode,
 };
 use crate::recurrence::expand_for_visible_range;
@@ -199,6 +200,11 @@ fn project_day_expanded(
                     continue;
                 }
 
+                if is_stay(item) && start_ts.to_zoned(tz.clone()).date() != end_ts.to_zoned(tz.clone()).date() {
+                    all_day_items.push(item.clone());
+                    continue;
+                }
+
                 let start_z = start_ts.to_zoned(tz.clone());
                 let end_z = end_ts.to_zoned(tz.clone());
 
@@ -258,6 +264,11 @@ fn project_day_expanded(
                     continue;
                 }
 
+                if is_stay(item) && start_dt.date() != end_dt.date() {
+                    all_day_items.push(item.clone());
+                    continue;
+                }
+
                 let (start_min, start_label) = if start_dt <= day_start_dt {
                     (0u16, "00:00".to_string())
                 } else {
@@ -312,7 +323,11 @@ fn project_day_expanded(
         "✦ 0 quiet hours".to_string()
     };
 
+    let busy_min = busy_minutes(&timed_items, &normalized_qh);
     Ok(ProjectedDay {
+        busy_min,
+        busy_level: busy_level(busy_min),
+        day_notes: Vec::new(),
         date: date_string,
         view_tz: view_tz.to_string(),
         context_ribbons,
@@ -333,6 +348,11 @@ fn project_day_expanded(
             label,
         },
     })
+}
+
+/// A night's stay is not something to draw over the hours in between.
+pub(crate) fn is_stay(item: &CalendarItem) -> bool {
+    item.trip_role == Some(TripRole::Lodging)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -395,6 +415,7 @@ fn build_projected_timed_item(
         read_only: false,
         busy_only: false,
         travel_auto: None,
+        zone_label: None,
     }
 }
 
@@ -482,7 +503,7 @@ mod tests {
             import_source: None,
             origin_tz: None,
             recurrence_tz_mode: None,
-            alert_lead_min: None,
+            ..Default::default()
         }
     }
 
@@ -740,7 +761,7 @@ mod tests {
             import_source: None,
             origin_tz: None,
             recurrence_tz_mode: None,
-            alert_lead_min: None,
+            ..Default::default()
         };
         let all_day_holiday = CalendarItem {
             id: "ad-1".to_string(),

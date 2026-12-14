@@ -21,14 +21,14 @@ use crate::{alerts, shell};
 #[serde(untagged)]
 pub enum SnapshotInput {
     Json(String),
-    Object(EngineSnapshot),
+    Object(Box<EngineSnapshot>),
 }
 
 impl SnapshotInput {
     pub fn into_snapshot(self) -> Result<EngineSnapshot, IpcError> {
         match self {
             SnapshotInput::Json(raw) => serde_json::from_str(&raw).map_err(IpcError::from),
-            SnapshotInput::Object(snap) => Ok(snap),
+            SnapshotInput::Object(snap) => Ok(*snap),
         }
     }
 }

@@ -52,6 +52,7 @@ fn call_at(start: &str) -> CalendarItem {
         origin_tz: None,
         recurrence_tz_mode: None,
         alert_lead_min: None,
+        ..Default::default()
     }
 }
 

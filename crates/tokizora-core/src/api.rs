@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::trip::TripFormat;
 use crate::commands::Command;
 use crate::engine::{ProjectionOptions, TokizoraEngine};
 use crate::find_time::FindTimeOptions;
@@ -15,6 +16,8 @@ use crate::ics_export::ExportIcsOptions;
 use crate::locale::DeviceLocale;
 use crate::model::{CalendarItem, CoreError, Layer, QuietHoursConfig, TimeMode};
 use crate::series::adjust_time;
+use crate::share_times::Slot;
+use crate::templates::ItemTemplate;
 use crate::travel::TravelEstimate;
 
 fn default_search_limit() -> usize {
@@ -63,6 +66,9 @@ pub enum EngineRequest {
     SetDeviceLocale {
         #[serde(flatten)]
         locale: DeviceLocale,
+        /// Where the device is; what comes back days after it is done counts from its today.
+        #[serde(default)]
+        time_zone: Option<String>,
     },
     /// The holiday calendars there are; `holidays` in the preferences switches them on.
     ListHolidayCalendars,
@@ -71,6 +77,12 @@ pub enum EngineRequest {
     GetPreferences,
     ParseQuickAdd {
         input: String,
+        reference_local: String,
+        view_tz: String,
+    },
+    /// Drafts to review for the events in a block of text (see [`TokizoraEngine::find_events_in_text`]).
+    FindEventsInText {
+        text: String,
         reference_local: String,
         view_tz: String,
     },
@@ -113,15 +125,107 @@ pub enum EngineRequest {
         #[serde(default)]
         options: FindTimeOptions,
     },
+    /// Open times as text to send to somebody (see [`TokizoraEngine::format_slots`]).
+    FormatSlots {
+        slots: Vec<Slot>,
+        view_tz: String,
+        #[serde(default)]
+        other_tz: Option<String>,
+    },
     /// A trip day by day (see [`TokizoraEngine::trip_plan`]).
     TripPlan {
         id: String,
         view_tz: String,
     },
+    /// Days until trips and marked items (see [`TokizoraEngine::countdowns`]).
+    Countdowns {
+        view_tz: String,
+        #[serde(default = "default_search_limit")]
+        limit: usize,
+    },
+    /// Cities to choose the sky for.
+    ListCities,
+    /// Sun and moon of each day (see [`TokizoraEngine::sky`]).
+    Sky {
+        start_date: String,
+        end_date: String,
+        #[serde(default)]
+        city_id: Option<String>,
+    },
+    /// Moves the day's flexible plans up to the next fixed one (see [`TokizoraEngine::run_late`]).
+    RunLate {
+        date: String,
+        after_minute: u16,
+        delta_min: u16,
+        view_tz: String,
+        #[serde(default)]
+        preview: bool,
+    },
+    /// Unscheduled items by week and month (see [`TokizoraEngine::task_buckets`]).
+    TaskBuckets {
+        view_tz: String,
+    },
+    /// The last times and the next ones (see [`TokizoraEngine::life_log`]).
+    SearchLog {
+        query: String,
+        view_tz: String,
+        #[serde(default = "default_search_limit")]
+        limit: usize,
+    },
+    ListTrash,
+    /// Deletes for good: what is older than thirty days (hosts ask for this at launch), or `all`, or
+    /// one entry. No undo. Returns how many went.
+    PurgeTrash {
+        #[serde(default)]
+        all: bool,
+        #[serde(default)]
+        trash_id: Option<String>,
+    },
+    ListTemplates,
+    /// `item` as a template to save with `upsertTemplate`, named after its title and still without an id.
+    TemplateFromItem {
+        item: Box<CalendarItem>,
+    },
     /// A fresh copy to change and save as a new item (see [`TokizoraEngine::duplicate`]). Changes nothing.
     DuplicateItem {
         item: Box<CalendarItem>,
         new_id: String,
+    },
+    /// A copy for another day (see [`TokizoraEngine::duplicate_to`]).
+    DuplicateTo {
+        item: Box<CalendarItem>,
+        new_id: String,
+        date: String,
+        #[serde(default)]
+        start_min: Option<u16>,
+        view_tz: String,
+    },
+    /// A trip to send or save (see [`TokizoraEngine::trip_text`]).
+    TripText {
+        id: String,
+        view_tz: String,
+        #[serde(default)]
+        format: TripFormat,
+    },
+    /// Twelve months at once (see [`TokizoraEngine::project_year`]).
+    ProjectYear {
+        year: i16,
+        view_tz: String,
+        #[serde(default)]
+        calendar_ids: Option<Vec<String>>,
+    },
+    /// Where the time goes (see [`TokizoraEngine::insights`]).
+    Insights {
+        start_date: String,
+        end_date: String,
+        view_tz: String,
+    },
+    /// Daylight through a day (see [`TokizoraEngine::sky_light`]).
+    SkyLight {
+        date: String,
+        view_tz: String,
+        #[serde(default)]
+        city_id: Option<String>,
     },
     ImportIcs {
         text: String,
@@ -228,8 +332,9 @@ impl TokizoraEngine {
                 let options = ProjectionOptions { include_hidden_layers };
                 to_value(&self.project_month(&month, &view_tz, quiet_hours.unwrap_or_default(), options)?)
             }
-            EngineRequest::SetDeviceLocale { locale } => {
+            EngineRequest::SetDeviceLocale { locale, time_zone } => {
                 self.set_device_locale(locale);
+                self.time_zone = time_zone.or(self.time_zone.take());
                 Ok(Value::Null)
             }
             EngineRequest::ListHolidayCalendars => to_value(&self.holiday_calendars()),
@@ -240,6 +345,9 @@ impl TokizoraEngine {
                 reference_local,
                 view_tz,
             } => to_value(&self.parse_quick_add(&input, &reference_local, &view_tz)?),
+            EngineRequest::FindEventsInText { text, reference_local, view_tz } => {
+                to_value(&self.find_events_in_text(&text, &reference_local, &view_tz)?)
+            }
             EngineRequest::ApplyCommand { command } => to_value(&self.apply(*command, now_ms)?),
             EngineRequest::BulkShiftRemaining {
                 date,
@@ -267,8 +375,32 @@ impl TokizoraEngine {
             EngineRequest::FindTime { view_tz, options } => {
                 to_value(&self.find_time(&options, &view_tz, now_ms)?)
             }
+            EngineRequest::FormatSlots { slots, view_tz, other_tz } => {
+                to_value(&self.format_slots(&slots, &view_tz, other_tz.as_deref())?)
+            }
             EngineRequest::TripPlan { id, view_tz } => to_value(&self.trip_plan(&id, &view_tz, now_ms)?),
+            EngineRequest::Countdowns { view_tz, limit } => to_value(&self.countdowns(&view_tz, limit, now_ms)?),
+            EngineRequest::ListCities => to_value(&crate::sky::CITIES),
+            EngineRequest::Sky { start_date, end_date, city_id } => to_value(&self.sky(&start_date, &end_date, city_id.as_deref())?),
+            EngineRequest::RunLate { date, after_minute, delta_min, view_tz, preview } => {
+                to_value(&self.run_late(&date, after_minute, delta_min, &view_tz, preview, now_ms)?)
+            }
+            EngineRequest::TaskBuckets { view_tz } => to_value(&self.task_buckets(&view_tz, now_ms)?),
+            EngineRequest::SearchLog { query, view_tz, limit } => to_value(&self.life_log(&query, &view_tz, limit, now_ms)?),
+            EngineRequest::ListTrash => to_value(&self.list_trash(now_ms)),
+            EngineRequest::PurgeTrash { all, trash_id } => to_value(&self.purge_trash(all, trash_id.as_deref(), now_ms)?),
+            EngineRequest::ListTemplates => to_value(&self.templates()),
+            EngineRequest::TemplateFromItem { item } => to_value(&ItemTemplate::of(&item)),
             EngineRequest::DuplicateItem { item, new_id } => to_value(&self.duplicate(&item, new_id)),
+            EngineRequest::DuplicateTo { item, new_id, date, start_min, view_tz } => {
+                to_value(&self.duplicate_to(&item, new_id, &date, start_min, &view_tz)?)
+            }
+            EngineRequest::TripText { id, view_tz, format } => to_value(&self.trip_text(&id, &view_tz, format, now_ms)?),
+            EngineRequest::ProjectYear { year, view_tz, calendar_ids } => {
+                to_value(&self.project_year(year, &view_tz, calendar_ids.as_deref())?)
+            }
+            EngineRequest::Insights { start_date, end_date, view_tz } => to_value(&self.insights(&start_date, &end_date, &view_tz)?),
+            EngineRequest::SkyLight { date, view_tz, city_id } => to_value(&self.sky_light(&date, &view_tz, city_id.as_deref())?),
             EngineRequest::ImportIcs { text, options } => {
                 to_value(&self.import_ics(&text, &options.unwrap_or_default(), now_ms)?)
             }

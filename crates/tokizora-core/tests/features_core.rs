@@ -655,7 +655,7 @@ fn show_on_home_false_hides_layer_unless_hidden_layers_are_requested() {
         .apply(
             Command::SetLayerSubscription {
                 layer_id: "trip".into(),
-                subscription: LayerSubscription { show_on_home: false, color_override: None, muted: true },
+                subscription: LayerSubscription { show_on_home: false, color_override: None, muted: true, ..Default::default() },
             },
             1,
         )
@@ -697,7 +697,7 @@ fn color_override_and_read_only_flags_reach_projected_items() {
         fixed("b", "local", "2026-04-10T12:00:00Z", "2026-04-10T13:00:00Z", "clean"),
     ]);
     upsert(&mut e, layer("vw", Some(LayerRole::Viewer)));
-    let sub = |c: &str| LayerSubscription { show_on_home: true, color_override: Some(c.to_string()), muted: false };
+    let sub = |c: &str| LayerSubscription { show_on_home: true, color_override: Some(c.to_string()), muted: false, ..Default::default() };
     // Invalid colours are rejected without changing anything.
     for bad in ["red", "#12345", "#GGGGGG", "123456", "#1234567"] {
         let err = e
@@ -818,7 +818,7 @@ fn implicit_layers_are_listed_and_legacy_items_behave_as_local_writable_shown() 
     e.apply(
         Command::SetLayerSubscription {
             layer_id: "local".into(),
-            subscription: LayerSubscription { show_on_home: false, color_override: None, muted: false },
+            subscription: LayerSubscription { show_on_home: false, color_override: None, muted: false, ..Default::default() },
         },
         0,
     )

@@ -41,6 +41,9 @@ impl DesktopState {
             travel_plans: db::load_travel_plans(&conn)?,
             // Desktop persists its queue in the SQLite outbox, not in the snapshot.
             pending_sync: Vec::new(),
+            templates: db::load_list(&conn, "templates")?,
+            day_notes: db::load_list(&conn, "day_notes")?,
+            trash: db::load_list(&conn, "trash")?,
         });
         engine.set_device_locale(locale);
         let data_dir = conn
@@ -136,6 +139,7 @@ impl DesktopState {
         let before_items = engine.list_items().to_vec();
         let before_layers = engine.stored_layers().to_vec();
         let before_prefs = engine.preferences().clone();
+        let before_lists = (engine.templates().to_vec(), engine.day_notes().to_vec(), engine.trash().to_vec());
         let before_travel = (engine.travel_settings().clone(), engine.travel_plans().clone());
         let out = engine.dispatch_json(request_json, now)?;
         if engine.list_items() != before_items.as_slice()
@@ -151,6 +155,15 @@ impl DesktopState {
             // Travel-only change: persist the sidecar without touching items or the sync outbox.
             let mut db = self.db.lock().map_err(IpcError::poisoned)?;
             if let Err(err) = crate::db::persist_travel(&mut db, &engine, now) {
+                *engine = before;
+                return Err(err);
+            }
+        }
+        if (engine.templates(), engine.day_notes(), engine.trash())
+            != (&before_lists.0[..], &before_lists.1[..], &before_lists.2[..])
+        {
+            let mut db = self.db.lock().map_err(IpcError::poisoned)?;
+            if let Err(err) = crate::db::persist_lists(&mut db, &engine) {
                 *engine = before;
                 return Err(err);
             }

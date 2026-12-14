@@ -672,6 +672,17 @@ impl Importer {
             origin_tz: None,
             recurrence_tz_mode: extras.recurrence_tz_mode,
             alert_lead_min: extras.alert_lead_min,
+            countdown: extras.countdown,
+            is_tentative: comp.prop("STATUS").is_some_and(|p| p.value.trim().eq_ignore_ascii_case("TENTATIVE")),
+            is_flexible: extras.is_flexible,
+            is_urgent: extras.is_urgent,
+            bucket: extras.bucket.filter(|b| b.from.parse::<Date>().is_ok()),
+            completed_at: extras.completed_at,
+            repeat_after_days: extras.repeat_after_days.filter(|d| *d > 0),
+            start_year: extras.start_year,
+            trip_role: extras.trip_role,
+            zones: extras.zones,
+            ..Default::default()
         }
     }
 

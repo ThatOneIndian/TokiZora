@@ -91,7 +91,7 @@ impl TokizoraEngine {
     pub fn restore_backup(&mut self, text: &str, view_tz: &str, now_ms: i64) -> Result<Restored, CoreError> {
         let (snapshot, created_ms) = read(text)?;
         let summary = summarize(&snapshot, created_ms, &zone(view_tz)?);
-        let is_empty = self.list_items().is_empty() && self.stored_layers().is_empty();
+        let is_empty = self.list_items().is_empty() && self.stored_layers().is_empty() && self.templates().is_empty() && self.day_notes().is_empty();
         let replaced = if is_empty { None } else { Some(self.export_backup(view_tz, now_ms)?) };
         self.replace_stored(snapshot);
         Ok(Restored { summary, replaced })

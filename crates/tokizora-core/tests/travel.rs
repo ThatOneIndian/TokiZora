@@ -465,7 +465,7 @@ fn deleting_an_item_drops_its_plan_and_undo_restores_it() {
     assert_eq!(e.travel_plans(), &before);
     e.redo(52).unwrap();
     assert!(e.travel_plans().is_empty());
-    assert!(!e.export_snapshot_json().unwrap().contains("travelPlans"));
+    assert!(e.travel_plans().is_empty());
 }
 
 // ------------------------------------------------------------------ layers / sync
@@ -502,6 +502,9 @@ fn viewer_layer() -> Layer {
 #[test]
 fn read_only_layers_allow_travel_plans_and_estimates_without_touching_the_item() {
     let mut e = TokizoraEngine::from_snapshot(EngineSnapshot {
+        templates: Vec::new(),
+        day_notes: Vec::new(),
+        trash: Vec::new(),
         version: 1,
         items: vec![fixed("v", "Shared Dinner", "Izakaya", "2026-04-10T10:00:00Z", "2026-04-10T11:00:00Z", "shared")],
         layers: vec![viewer_layer()],

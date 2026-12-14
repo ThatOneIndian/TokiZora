@@ -293,6 +293,9 @@ fn free_busy_items_never_leak_location_or_title_through_travel() {
         subscription: LayerSubscription::default(),
     };
     let mut e = TokizoraEngine::from_snapshot(EngineSnapshot {
+        templates: Vec::new(),
+        day_notes: Vec::new(),
+        trash: Vec::new(),
         version: 1,
         items: vec![
             fixed("s", secret_title, secret_loc, "2026-04-10T15:00:00Z", "2026-04-10T15:30:00Z", "fb"),
@@ -396,7 +399,7 @@ fn huge_data_planner_is_bounded_and_correct() {
         items.push(fixed(&format!("i{i}"), &format!("E{i}"), &format!("Loc{i}"), &format!("2026-04-10T{:02}:00:00Z", h), &format!("2026-04-10T{:02}:30:00Z", h), "local"));
     }
     let plans = items.iter().map(|i| (i.id.clone(), TravelPlan::default())).collect();
-    let mut e2 = TokizoraEngine::from_snapshot(EngineSnapshot { version: 1, items, layers: vec![], preferences: None, pending_sync: vec![], travel_settings: enabled(Some("H")), travel_plans: plans });
+    let mut e2 = TokizoraEngine::from_snapshot(EngineSnapshot { version: 1, items, layers: vec![], preferences: None, pending_sync: vec![], travel_settings: enabled(Some("H")), travel_plans: plans, templates: vec![], day_notes: vec![], trash: vec![] });
     let t = std::time::Instant::now();
     let out = reqs(&mut e2, NOW - 20 * HOUR);
     assert_eq!(out.len(), 1500);
@@ -442,6 +445,9 @@ fn forced_refresh_returns_nothing_for_a_free_busy_item_even_with_a_stored_plan()
         subscription: LayerSubscription::default(),
     };
     let mut e = TokizoraEngine::from_snapshot(EngineSnapshot {
+        templates: Vec::new(),
+        day_notes: Vec::new(),
+        trash: Vec::new(),
         version: 1,
         items: vec![fixed("s", "SECRET-TITLE", "SECRET-PLACE", "2026-04-10T19:00:00Z", "2026-04-10T20:00:00Z", "fb")],
         layers: vec![fb],

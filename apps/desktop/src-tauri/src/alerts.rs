@@ -207,7 +207,7 @@ mod tests {
         let alert = |start: i64| Alert {
             key: format!("a@{start}"), occurrence_id: "a".into(), title: "a".into(), lead_text: None,
             location: String::new(), starts_at: String::new(), is_floating: false,
-            fire_at_ms: start - 10 * MIN, start_ms: start,
+            fire_at_ms: start - 10 * MIN, start_ms: start, is_urgent: false,
         };
         let mut t = AlertTracker::new(0);
         assert!(t.take_due(vec![alert(60 * MIN)], 49 * MIN).is_empty());

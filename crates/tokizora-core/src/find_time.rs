@@ -6,6 +6,7 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
+use crate::time::is_stay;
 use crate::engine::{ProjectionOptions, TokizoraEngine};
 use crate::locale::clock_text;
 use crate::model::{Buffers, CalendarItem, CoreError, ItemKind, TimeMode};
@@ -202,7 +203,7 @@ fn overlap(a: &[Span], b: &[Span]) -> Vec<Span> {
 fn busy_spans(items: &[CalendarItem], tz: &TimeZone) -> Vec<Span> {
     let mut spans: Vec<Span> = items
         .iter()
-        .filter(|i| !i.is_cancelled && !i.is_completed && i.kind != ItemKind::Context)
+        .filter(|i| !i.is_cancelled && !i.is_completed && i.kind != ItemKind::Context && !is_stay(i))
         .filter_map(|i| {
             let (start, end) = match &i.time_mode {
                 TimeMode::FixedUtc { start_utc, end_utc } => (

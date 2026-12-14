@@ -174,8 +174,40 @@ pub fn expand_items_in_window(
             result.push(item.clone());
         }
     }
-
+    for item in &mut result {
+        item.display_title = counted_title(item, &tz);
+    }
     Ok(result)
+}
+
+/// "Mom's Birthday" counted from 1966 is "Mom's 60th Birthday" in 2026.
+fn counted_title(item: &CalendarItem, tz: &TimeZone) -> Option<String> {
+    let year = match &item.time_mode {
+        TimeMode::AllDay { start_date, .. } => start_date.parse::<Date>().ok()?.year(),
+        TimeMode::FloatingLocal { start_local, .. } => start_local.parse::<DateTime>().ok()?.year(),
+        TimeMode::FixedUtc { start_utc, .. } => start_utc.parse::<Timestamp>().ok()?.to_zoned(tz.clone()).year(),
+        TimeMode::Unscheduled => return None,
+    };
+    let n = year.checked_sub(item.start_year?).filter(|n| *n > 0)?;
+    let is_word = |w: &str, name: &str| w.trim_matches(|c: char| !c.is_alphabetic()).eq_ignore_ascii_case(name);
+    let words: Vec<&str> = item.title.split_whitespace().collect();
+    let birthday = words.iter().position(|w| is_word(w, "birthday"));
+    if birthday.is_none() && !words.iter().any(|w| is_word(w, "anniversary")) {
+        return Some(format!("{} · {n} {}", item.title.trim(), if n == 1 { "year" } else { "years" }));
+    }
+    let ordinal = format!("{n}{}", match (n % 10, n % 100) {
+        (_, 11..=13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    });
+    // Whose it is comes first: "Ana and Tom's 3rd Wedding Anniversary".
+    let is_owner = |w: &&str| ["'s", "’s", "s'", "s’"].iter().any(|end| w.ends_with(end));
+    let at = words.iter().rposition(is_owner).map(|i| i + 1).or(birthday).unwrap_or(0);
+    let mut counted = words.clone();
+    counted.insert(at, &ordinal);
+    Some(counted.join(" "))
 }
 
 #[derive(Debug, Clone)]
@@ -1393,7 +1425,7 @@ mod tests {
             import_source: None,
             origin_tz: None,
             recurrence_tz_mode: None,
-            alert_lead_min: None,
+            ..Default::default()
         }
     }
 

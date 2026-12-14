@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::engine::TokizoraEngine;
 use crate::model::{
-    Buffers, CalendarItem, ChecklistItem, CoreError, ItemKind, LayerRole, RecurrenceTzMode, TimeMode,
+    Bucket, Buffers, CalendarItem, ChecklistItem, CoreError, ItemKind, LayerRole, RecurrenceTzMode, TimeMode, TripRole,
 };
 use crate::recurrence::{parse_rrule, rule_zone};
 
@@ -64,6 +64,24 @@ pub(crate) struct Extras {
     pub recurrence_tz_mode: Option<RecurrenceTzMode>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alert_lead_min: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub countdown: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_flexible: Option<bool>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_urgent: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bucket: Option<Bucket>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repeat_after_days: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_year: Option<i16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trip_role: Option<TripRole>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub zones: Vec<String>,
 }
 
 impl Extras {
@@ -76,6 +94,15 @@ impl Extras {
             is_completed: item.is_completed,
             recurrence_tz_mode: item.recurrence_tz_mode,
             alert_lead_min: item.alert_lead_min,
+            countdown: item.countdown,
+            is_flexible: item.is_flexible,
+            is_urgent: item.is_urgent,
+            bucket: item.bucket.clone(),
+            completed_at: item.completed_at.clone(),
+            repeat_after_days: item.repeat_after_days,
+            start_year: item.start_year,
+            trip_role: item.trip_role,
+            zones: item.zones.clone(),
         }
     }
 }
@@ -233,6 +260,9 @@ impl Writer {
         }
         for (name, value) in extra_lines {
             self.line(name, value);
+        }
+        if item.is_tentative {
+            self.line("STATUS", "TENTATIVE");
         }
         if item.kind == ItemKind::Context {
             // A trip or theme says where you are, not that you are busy.

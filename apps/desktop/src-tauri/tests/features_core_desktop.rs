@@ -57,6 +57,7 @@ fn trip_layer(role: LayerRole) -> Layer {
             show_on_home: true,
             color_override: Some("#E684A7".into()),
             muted: true,
+            alert_lead_min: None,
         },
     }
 }
@@ -86,7 +87,7 @@ fn pre_migration_v1_database_opens_upgrades_in_place_and_keeps_legacy_behaviour(
     let conn = db::open_db(&path).expect("pre-migration db must open");
     let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
     assert_eq!(version, db::CURRENT_SCHEMA_VERSION);
-    assert_eq!(db::CURRENT_SCHEMA_VERSION, 4);
+    assert_eq!(db::CURRENT_SCHEMA_VERSION, 5);
     assert_eq!(db::get_preferences(&conn).unwrap().theme, "asazora", "host prefs untouched");
 
     let state = DesktopState::from_connection_default(conn).expect("hydrate");
@@ -149,6 +150,7 @@ fn layers_preferences_and_new_item_fields_persist_across_restart_with_undo_redo(
                         show_on_home: false,
                         color_override: None,
                         muted: false,
+                        alert_lead_min: None,
                     },
                 },
                 4_000,
@@ -254,7 +256,7 @@ fn ipc_parity_layers_prefs_and_projection_match_direct_core_and_replace_all_pers
         },
         Command::SetLayerSubscription {
             layer_id: "trip".into(),
-            subscription: LayerSubscription { show_on_home: true, color_override: Some("#7C9EF8".into()), muted: false },
+            subscription: LayerSubscription { show_on_home: true, color_override: Some("#7C9EF8".into()), muted: false, alert_lead_min: None },
         },
     ];
     for (i, cmd) in cmds.into_iter().enumerate() {

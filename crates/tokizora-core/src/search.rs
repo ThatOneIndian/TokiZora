@@ -109,7 +109,7 @@ impl TokizoraEngine {
 }
 
 /// The best field holding a word, when all words appear somewhere in the item.
-fn find(item: &CalendarItem, words: &[String]) -> Option<SearchMatch> {
+pub(crate) fn find(item: &CalendarItem, words: &[String]) -> Option<SearchMatch> {
     let checklist: Vec<&str> = item.checklist.iter().map(|c| c.label.as_str()).collect();
     let fields = [
         (SearchMatch::Title, item.title.to_lowercase()),
@@ -123,6 +123,55 @@ fn find(item: &CalendarItem, words: &[String]) -> Option<SearchMatch> {
         best = Some(best.map_or(hit, |b: SearchMatch| b.min(hit)));
     }
     best
+}
+
+/// Which occurrence of a series.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Side {
+    /// The last that began.
+    Last,
+    /// The next to begin.
+    Next,
+}
+
+pub(crate) fn occurrence(
+    items: &[CalendarItem],
+    master: &CalendarItem,
+    view_tz: &str,
+    tz: &TimeZone,
+    now: DateTime,
+    side: Side,
+) -> Result<Option<CalendarItem>, CoreError> {
+    let family: Vec<CalendarItem> =
+        items.iter().filter(|i| i.id == master.id || i.recurrence_master_id.as_ref() == Some(&master.id)).cloned().collect();
+    let Some((first, _)) = civil_span(&master.time_mode, tz)? else { return Ok(None) };
+    let reach = |from: Date, days: i32| from.saturating_add(jiff::Span::new().days(days));
+    let today = now.date();
+    let begins = today.max(first.date());
+    let windows = match side {
+        Side::Next => vec![(begins, reach(begins, SERIES_REACH_DAYS))],
+        // Something yearly or long over is looked for near its beginning, too.
+        Side::Last => vec![(reach(today, -SERIES_REACH_DAYS), today), (first.date(), reach(first.date(), SERIES_REACH_DAYS).min(today))],
+    };
+    for (from, to) in windows {
+        if to < from {
+            continue;
+        }
+        let mut found = Vec::new();
+        for one in expand_items_in_window(&family, from, to, view_tz)? {
+            if let Some((start, _)) = civil_span(&one.time_mode, tz)? {
+                if (start > now) == (side == Side::Next) {
+                    found.push((start, one));
+                }
+            }
+        }
+        found.sort_by_key(|(start, _)| *start);
+        let pick = if side == Side::Next { found.into_iter().next() } else { found.pop() };
+        if let Some((_, one)) = pick {
+            return Ok(Some(one));
+        }
+    }
+    Ok(None)
 }
 
 fn nearest_occurrence(
@@ -166,7 +215,7 @@ fn nearest_occurrence(
     pick(first.date(), reach(first.date(), SERIES_REACH_DAYS), true)
 }
 
-fn civil_span(mode: &TimeMode, tz: &TimeZone) -> Result<Option<(DateTime, DateTime)>, CoreError> {
+pub(crate) fn civil_span(mode: &TimeMode, tz: &TimeZone) -> Result<Option<(DateTime, DateTime)>, CoreError> {
     let instant = |s: &str| {
         s.trim()
             .parse::<Timestamp>()

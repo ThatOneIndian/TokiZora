@@ -2,9 +2,10 @@ use jiff::civil::DateTime;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{
-    CalendarItem, CoreError, EnginePreferences, Layer, LayerSubscription, SyncState, TimeMode,
-};
+use crate::day_notes::DayNote;
+use crate::templates::ItemTemplate;
+use crate::trash::TrashEntry;
+use crate::model::{BucketSpan, CalendarItem, CoreError, EnginePreferences, Layer, LayerSubscription, SyncState, TimeMode,};
 use crate::series::SeriesScope;
 use crate::travel::{TravelPlan, TravelSettings};
 use std::collections::BTreeMap;
@@ -88,10 +89,45 @@ pub enum Command {
         item_id: String,
         plan: Option<TravelPlan>,
     },
+    /// Takes an item off its time and into this week or month, or with no `span` just off its time.
+    SetBucket {
+        item_id: String,
+        #[serde(default)]
+        span: Option<BucketSpan>,
+        view_tz: String,
+    },
+    UpsertDayNote {
+        note: DayNote,
+    },
+    DeleteDayNote {
+        note_id: String,
+    },
+    /// Puts a deletion back (see [`TokizoraEngine::list_trash`](crate::TokizoraEngine::list_trash)).
+    RestoreFromTrash {
+        trash_id: String,
+    },
+    /// Saves a template; one of the same name is replaced.
+    UpsertTemplate {
+        template: ItemTemplate,
+    },
+    DeleteTemplate {
+        template_id: String,
+    },
     /// Runs several commands as one undoable step, named after the first that changes an item: all or none.
     Batch {
         commands: Vec<Command>,
     },
+}
+
+impl Command {
+    /// What it removes goes to the trash.
+    pub(crate) fn is_deletion(&self) -> bool {
+        match self {
+            Command::DeleteItem { .. } | Command::DeleteFollowing { .. } | Command::DeleteLayer { .. } | Command::DeleteDayNote { .. } => true,
+            Command::Batch { commands } => commands.iter().any(Command::is_deletion),
+            _ => false,
+        }
+    }
 }
 
 /// Outbound sync action produced after the debounce grace window expires.
@@ -152,6 +188,14 @@ pub struct EngineSnapshot {
     /// Personal per-item travel plans (omitted when empty).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "crate::travel::lenient_plans")]
     pub travel_plans: BTreeMap<String, TravelPlan>,
+    /// Templates by name (omitted when there are none).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub templates: Vec<ItemTemplate>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub day_notes: Vec<DayNote>,
+    /// Deletions of the last thirty days (omitted when there are none).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trash: Vec<TrashEntry>,
 }
 
 /// One persisted entry of the engine's 5-second sync-debounce queue.
@@ -178,6 +222,13 @@ pub struct HistoryEntry {
     pub after_prefs: EnginePreferences,
     pub before_travel_settings: TravelSettings,
     pub after_travel_settings: TravelSettings,
+    pub before_templates: Vec<ItemTemplate>,
+    pub after_templates: Vec<ItemTemplate>,
+    pub before_day_notes: Vec<DayNote>,
+    pub after_day_notes: Vec<DayNote>,
+    /// Only this step's own entries, because the trash can be emptied in between.
+    pub trash_added: Vec<TrashEntry>,
+    pub trash_taken: Vec<TrashEntry>,
     /// Per-item plan deltas only (never whole-map snapshots), so un-recorded background estimate
     /// updates for other items are not clobbered when this entry is undone or redone.
     pub plan_changes: Vec<PlanChange>,

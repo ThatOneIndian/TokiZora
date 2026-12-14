@@ -89,7 +89,7 @@ fn set_layer_subscription_undo_while_items_pending_keeps_queue_intact() {
     up(&mut e, layer("w", None));
     create(&mut e, fixed("a", "w", "2026-04-10T10:00:00Z", "2026-04-10T11:00:00Z", "clean"), 1_000);
     assert_eq!(e.pending_sync_count(), 1);
-    let sub = LayerSubscription { show_on_home: false, color_override: Some("#112233".into()), muted: true };
+    let sub = LayerSubscription { show_on_home: false, color_override: Some("#112233".into()), muted: true, ..Default::default() };
     e.apply(Command::SetLayerSubscription { layer_id: "w".into(), subscription: sub }, 2_000).unwrap();
     assert_eq!(e.pending_sync_count(), 1);
     assert_eq!(e.next_sync_deadline_ms(), Some(6_000), "subscription change must not re-arm debounce");

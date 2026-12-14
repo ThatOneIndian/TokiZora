@@ -1,5 +1,6 @@
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::day_notes::DayNote;
 use crate::holidays::HolidayCountry;
 
 /// Errors produced by `tokizora-core` domain, time, recurrence, and engine operations.
@@ -169,6 +170,15 @@ pub struct EnginePreferences {
     /// Countries whose public holidays are shown.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub holidays: Vec<HolidayCountry>,
+    /// City whose sun and moon are shown (an id from [`CITIES`](crate::sky::CITIES)). `None` shows none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sky_city: Option<String>,
+    /// Golden hour ends when the sun touches the horizon instead of a little below it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub golden_above_horizon: bool,
+    /// Shows an event once for every calendar that has it instead of once.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub show_every_copy: bool,
 }
 
 /// Membership role on a shared layer. Mirrors `calendar_members.role` in supabase migration 0002.
@@ -240,6 +250,10 @@ pub struct LayerSubscription {
     pub color_override: Option<String>,
     /// Notifications muted for this layer (no projection effect).
     pub muted: bool,
+    /// Notice for this layer's items that have none of their own. `None` uses the app's setting; a
+    /// negative number means no alert.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alert_lead_min: Option<i32>,
 }
 
 impl Default for LayerSubscription {
@@ -248,6 +262,7 @@ impl Default for LayerSubscription {
             show_on_home: default_true_flag(),
             color_override: None,
             muted: false,
+            alert_lead_min: None,
         }
     }
 }
@@ -363,6 +378,145 @@ pub struct CalendarItem {
     /// number means no alert.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alert_lead_min: Option<i32>,
+    /// Show the days until it. `None`: trips do, the rest does not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub countdown: Option<bool>,
+    /// Pencilled in: it holds its time like any other, and shows that it may still change.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_tentative: bool,
+    /// May be moved along when the day runs late (see [`CalendarItem::can_move`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_flexible: Option<bool>,
+    /// Rings like an alarm instead of a quiet notice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_urgent: bool,
+    /// For something unscheduled that is meant for a week or a month.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bucket: Option<Bucket>,
+    /// When it was ticked off; kept by the engine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<String>,
+    /// Comes back this many days after it is done. Not together with `rrule`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat_after_days: Option<u16>,
+    /// The year a yearly item counts from ("25th Birthday").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_year: Option<i16>,
+    /// The trip (a `Context` item) it belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trip_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trip_role: Option<TripRole>,
+    /// Zones it spans: where a flight leaves and lands, or where a trip goes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub zones: Vec<String>,
+    /// Only on what the engine hands out, never stored: the title to show when it differs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_title: Option<String>,
+    /// Only on what the engine hands out: the same event in other calendars, merged into this one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub copies: Vec<ItemCopy>,
+}
+
+impl Default for CalendarItem {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            calendar_id: default_calendar_id(),
+            external_id: None,
+            ical_uid: None,
+            kind: ItemKind::Event,
+            title: String::new(),
+            notes: String::new(),
+            location: String::new(),
+            time_mode: TimeMode::default(),
+            buffers: Buffers::default(),
+            rrule: None,
+            recurrence_master_id: None,
+            original_start_utc: None,
+            is_cancelled: false,
+            is_completed: false,
+            checklist: Vec::new(),
+            color_hex: None,
+            sync_state: SyncState::default(),
+            import_source: None,
+            origin_tz: None,
+            recurrence_tz_mode: None,
+            alert_lead_min: None,
+            countdown: None,
+            is_tentative: false,
+            is_flexible: None,
+            is_urgent: false,
+            bucket: None,
+            completed_at: None,
+            repeat_after_days: None,
+            start_year: None,
+            trip_id: None,
+            trip_role: None,
+            zones: Vec::new(),
+            display_title: None,
+            copies: Vec::new(),
+        }
+    }
+}
+
+impl CalendarItem {
+    /// The title as shown.
+    pub fn shown_title(&self) -> &str {
+        self.display_title.as_deref().unwrap_or(&self.title)
+    }
+
+    /// The user's word on it, else: tasks move, appointments stay.
+    pub fn can_move(&self) -> bool {
+        self.is_flexible.unwrap_or(matches!(self.kind, ItemKind::Task | ItemKind::TbdDraft))
+    }
+
+    /// Drops what only the engine adds on the way out, and the bucket of something with a time.
+    pub(crate) fn without_shown_parts(mut self) -> Self {
+        if !matches!(self.time_mode, TimeMode::Unscheduled) {
+            self.bucket = None;
+        }
+        self.display_title = None;
+        self.copies.clear();
+        self
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BucketSpan {
+    Week,
+    Month,
+}
+
+/// "Some time this week": the week or month that has `from` in it. What is not done by then stays
+/// until it is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bucket {
+    pub span: BucketSpan,
+    /// `YYYY-MM-DD`
+    pub from: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TripRole {
+    /// Where you sleep: from the day of checking in to the day of checking out.
+    Lodging,
+    /// A flight, train or ferry, from `zones[0]` to `zones[1]`.
+    Transit,
+}
+
+/// One more calendar that has this event.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemCopy {
+    pub item_id: String,
+    pub calendar_id: String,
+    pub calendar_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_hex: Option<String>,
 }
 
 fn default_quiet_start() -> u16 {
@@ -475,6 +629,9 @@ pub struct ProjectedTimedItem {
     /// Auto travel annotation when the effective travel buffer comes from a personal estimate.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub travel_auto: Option<crate::travel::TravelAuto>,
+    /// `10:30 PST → 15:20 JST (+1)` for a journey between two zones; shown in place of the times.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone_label: Option<String>,
 }
 
 /// Complete day projection containing context ribbons, all-day items, and timed items.
@@ -487,6 +644,14 @@ pub struct ProjectedDay {
     pub all_day_items: Vec<CalendarItem>,
     pub timed_items: Vec<ProjectedTimedItem>,
     pub quiet_hours: QuietHoursSummary,
+    /// Minutes taken outside quiet hours, buffers included.
+    #[serde(default)]
+    pub busy_min: u16,
+    /// How strongly to shade the day in a month: 0 (open) to 3 (full).
+    #[serde(default)]
+    pub busy_level: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub day_notes: Vec<DayNote>,
 }
 
 /// Multi-day range projection containing ordered `ProjectedDay` columns.
@@ -539,7 +704,7 @@ mod tests {
             import_source: None,
             origin_tz: None,
             recurrence_tz_mode: None,
-            alert_lead_min: None,
+            ..Default::default()
         }
     }
 
@@ -645,6 +810,9 @@ mod tests {
     #[test]
     fn serde_projected_day_roundtrip() {
         let day = ProjectedDay {
+            busy_min: 90,
+            busy_level: 1,
+            day_notes: Vec::new(),
             date: "2026-04-10".to_string(),
             view_tz: "Asia/Tokyo".to_string(),
             context_ribbons: vec![],
@@ -681,6 +849,7 @@ mod tests {
                 read_only: false,
                 busy_only: false,
                 travel_auto: None,
+                zone_label: None,
             }],
             quiet_hours: QuietHoursSummary {
                 start_min: 0,

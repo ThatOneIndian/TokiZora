@@ -47,6 +47,11 @@ impl HolidayCountry {
             HolidayCountry::UnitedStates => "Holidays · United States",
         }
     }
+
+    /// The name of the holiday calendar with this id.
+    pub(crate) fn named(calendar_id: &str) -> Option<&'static str> {
+        Self::ALL.into_iter().find(|c| c.calendar_id() == calendar_id).map(Self::calendar_name)
+    }
 }
 
 /// A holiday calendar that can be switched on.
@@ -168,6 +173,10 @@ fn united_states(year: i16) -> Vec<Holiday> {
     out
 }
 
+pub(crate) fn is_holiday_calendar(calendar_id: &str) -> bool {
+    HolidayCountry::ALL.iter().any(|c| c.calendar_id() == calendar_id)
+}
+
 fn item(country: HolidayCountry, holiday: &Holiday) -> CalendarItem {
     let date = holiday.date.to_string();
     CalendarItem {
@@ -192,7 +201,7 @@ fn item(country: HolidayCountry, holiday: &Holiday) -> CalendarItem {
         import_source: None,
         origin_tz: None,
         recurrence_tz_mode: None,
-        alert_lead_min: None,
+        ..Default::default()
     }
 }
 

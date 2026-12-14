@@ -7,7 +7,7 @@ use jiff::{civil, tz::TimeZone, Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 use crate::engine::{TokizoraEngine, DEVICE_PREFIX};
-use crate::model::{CoreError, QuietHoursConfig, TimeMode};
+use crate::model::{LayerRole, CoreError, QuietHoursConfig, TimeMode};
 
 /// Longest look-ahead a host may ask for.
 pub const MAX_ALERT_DAYS: u16 = 60;
@@ -25,6 +25,9 @@ pub struct Alert {
     /// Start as `HH:MM` (or `2:30 PM`, as the device has it) in the view timezone, after the day (`Sat Dec 12, 10:00`) when the alert comes on
     /// an earlier one.
     pub starts_at: String,
+    /// Rings like an alarm until it is answered.
+    #[serde(default)]
+    pub is_urgent: bool,
     /// The start is a wall-clock time that moves with the traveller.
     pub is_floating: bool,
     pub fire_at_ms: i64,
@@ -76,8 +79,8 @@ fn lead_text(prep_min: u16, travel_min: u16, lead_min: i64) -> Option<String> {
 
 impl TokizoraEngine {
     /// Alerts for events that have not started yet, from today until `days` ahead, soonest first.
-    /// Fires `lead_min` (or the event's own `alert_lead_min`) before prep and travel begin. Skips
-    /// completed, muted and busy-only events and those set to no alert.
+    /// Fires before prep and travel begin: by the event's own `alert_lead_min`, else its calendar's, else
+    /// `lead_min`. Skips completed, muted and busy-only events and those set to no alert.
     /// An alert whose moment has passed is included: whether to still show it is the host's call.
     pub fn upcoming_alerts(
         &self,
@@ -99,23 +102,23 @@ impl TokizoraEngine {
             view_tz,
             QuietHoursConfig::default(),
         )?;
-        let muted: HashSet<String> = self
-            .list_layers()
-            .into_iter()
-            .filter(|l| l.subscription.muted)
-            .map(|l| l.id)
-            .collect();
 
         let mut seen = HashSet::new();
         let mut out = Vec::new();
-        for timed in range.days.iter().flat_map(|d| &d.timed_items) {
-            let item = &timed.item;
+        // A stay with a time to check in is listed with the all-day items.
+        let items = range.days.iter().flat_map(|d| d.timed_items.iter().map(|t| &t.item).chain(&d.all_day_items));
+        for item in items.filter(|i| !matches!(i.time_mode, TimeMode::AllDay { .. })) {
             // Busy blocks are somebody else's event with its details hidden: nothing to leave for.
             // The device's calendar app has alerts of its own.
-            if timed.busy_only || item.is_completed || item.calendar_id.starts_with(DEVICE_PREFIX) || muted.contains(&item.calendar_id) {
+            if self.role_of(&item.calendar_id) == Some(LayerRole::FreeBusy) || item.is_completed || item.calendar_id.starts_with(DEVICE_PREFIX) {
                 continue;
             }
-            let lead_min = item.alert_lead_min.map_or(i64::from(lead_min), i64::from);
+            let layer = self.stored_layers().iter().find(|l| l.id == item.calendar_id).map(|l| &l.subscription);
+            if layer.is_some_and(|l| l.muted) {
+                continue;
+            }
+            let own = item.alert_lead_min.or(layer.and_then(|l| l.alert_lead_min));
+            let lead_min = own.map_or(i64::from(lead_min), i64::from);
             if lead_min < 0 {
                 continue;
             }
@@ -124,7 +127,7 @@ impl TokizoraEngine {
             if start_ms <= now_ms {
                 continue;
             }
-            let key = format!("{}@{start_ms}", timed.occurrence_id);
+            let key = format!("{}@{start_ms}", item.id);
             // An event crossing midnight is projected on both days.
             if !seen.insert(key.clone()) {
                 continue;
@@ -136,12 +139,13 @@ impl TokizoraEngine {
                 .is_ok_and(|at| at.to_zoned(tz.clone()).date() == starts.date());
             out.push(Alert {
                 key,
-                occurrence_id: timed.occurrence_id.clone(),
-                title: if item.title.trim().is_empty() { "Untitled event".into() } else { item.title.clone() },
+                occurrence_id: item.id.clone(),
+                title: if item.title.trim().is_empty() { "Untitled event".into() } else { item.shown_title().to_string() },
                 lead_text: lead_text(item.buffers.prep_min, item.buffers.travel_min, lead_min),
                 location: item.location.trim().to_string(),
                 starts_at: self.clock(&starts.strftime(if same_day { "%H:%M" } else { "%a %b %-d, %H:%M" }).to_string()),
-                is_floating: timed.is_floating,
+                is_urgent: item.is_urgent,
+                is_floating: matches!(item.time_mode, TimeMode::FloatingLocal { .. }),
                 fire_at_ms,
                 start_ms,
             });
@@ -193,6 +197,30 @@ mod tests {
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].fire_at_ms, ms("2026-12-12T17:25:00Z"));
         assert_eq!(alerts[0].body(), "Time to leave soon · 20 min travel · Starts 10:00 · Main St");
+    }
+
+    #[test]
+    fn the_events_notice_wins_over_its_calendars_and_that_over_the_apps() {
+        let at = ("2026-12-12T18:00:00Z", "2026-12-12T19:00:00Z");
+        let on = |id: &str, calendar: &str, own: Value| event(id, at.0, at.1, json!({"calendarId": calendar, "alertLeadMin": own}));
+        let e = engine(
+            vec![
+                on("own", "work", json!(45)),
+                on("calendar", "work", Value::Null),
+                on("app", "home", Value::Null),
+                on("quiet calendar", "birthdays", Value::Null),
+                on("loud in a quiet calendar", "birthdays", json!(0)),
+                on("silent in a loud calendar", "work", json!(-1)),
+            ],
+            json!([
+                {"id": "work", "name": "Work", "subscription": {"alertLeadMin": 30}},
+                {"id": "birthdays", "name": "Birthdays", "subscription": {"alertLeadMin": -1}},
+                {"id": "home", "name": "Home"},
+            ]),
+        );
+        let alerts = e.upcoming_alerts(TZ, 5, 2, ms("2026-12-12T15:00:00Z")).unwrap();
+        let notice: Vec<(&str, i64)> = alerts.iter().map(|a| (a.title.as_str(), (a.start_ms - a.fire_at_ms) / 60_000)).collect();
+        assert_eq!(notice, [("own", 45), ("calendar", 30), ("app", 5), ("loud in a quiet calendar", 0)]);
     }
 
     #[test]

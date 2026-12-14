@@ -82,7 +82,34 @@ export interface CalendarItem {
   recurrenceTzMode?: RecurrenceTzMode | null;
   /** Minutes of notice before prep and travel begin; missing = the app's setting, negative = no alert. */
   alertLeadMin?: number | null;
+  /** Show the days until it; absent: trips do, the rest does not. */
+  countdown?: boolean | null;
+  /** Pencilled in: holds its time, but may still change. */
+  isTentative?: boolean;
+  /** May be moved when the day runs late; absent: tasks may, events not. */
+  isFlexible?: boolean | null;
+  /** Rings like an alarm instead of a quiet notice. */
+  isUrgent?: boolean;
+  /** Something unscheduled meant for a week or month; `from` is any day in it. */
+  bucket?: { span: BucketSpan; from: string } | null;
+  /** When it was ticked off; kept by the engine. */
+  completedAt?: string | null;
+  /** Comes back this many days after it is done. Not together with `rrule`. */
+  repeatAfterDays?: number | null;
+  /** The year a yearly item counts from ("25th Birthday"). */
+  startYear?: number | null;
+  /** The trip (a `context` item) it was put on. */
+  tripId?: string | null;
+  tripRole?: 'lodging' | 'transit' | null;
+  /** For a journey: where it leaves and where it arrives. */
+  zones?: string[];
+  /** Only handed out, never stored: the title to show instead of `title`. */
+  displayTitle?: string;
+  /** Only handed out: the same event in other calendars, shown as this one. */
+  copies?: { itemId: string; calendarId: string; calendarName: string; colorHex?: string }[];
 }
+
+export type BucketSpan = 'week' | 'month';
 
 export type RecurrenceTzMode = 'origin' | 'followCurrent';
 
@@ -95,6 +122,12 @@ export interface EnginePreferences {
   weekStart?: WeekStart | null;
   /** Countries whose public holidays are shown; absent means none. */
   holidays?: HolidayCountry[];
+  /** City id from `listCities` whose sun and moon are shown; absent shows none. */
+  skyCity?: string | null;
+  /** Golden hour from the horizon up instead of from a little below it. */
+  goldenAboveHorizon?: boolean;
+  /** Show an event once for every calendar that has it; normally copies are shown as one. */
+  showEveryCopy?: boolean;
 }
 
 export type HolidayCountry = 'jp' | 'us';
@@ -139,6 +172,8 @@ export interface LayerSubscription {
   /** #RRGGBB */
   colorOverride?: string | null;
   muted: boolean;
+  /** Notice for items without their own; absent uses the app's setting, negative means no alert. */
+  alertLeadMin?: number | null;
 }
 
 export interface Layer {
@@ -243,6 +278,8 @@ export interface ProjectedTimedItem {
   busyOnly?: boolean;
   /** Set when the effective travel buffer comes from a personal auto estimate. */
   travelAuto?: TravelAuto | null;
+  /** `10:30 PST → 15:20 JST (+1)` for a journey between zones; show it in place of the times. */
+  zoneLabel?: string;
 }
 
 export interface ProjectedDay {
@@ -252,6 +289,18 @@ export interface ProjectedDay {
   allDayItems: CalendarItem[];
   timedItems: ProjectedTimedItem[];
   quietHours: QuietHoursSummary;
+  /** Minutes taken outside quiet hours, buffers included. */
+  busyMin: number;
+  /** How strongly to shade the day in a month: 0 (open) to 3 (full). */
+  busyLevel: number;
+  /** Absent when there are none. */
+  dayNotes?: DayNote[];
+}
+
+export interface DayNote {
+  id: string;
+  date: string;
+  text: string;
 }
 
 export interface ProjectedRange {
@@ -271,6 +320,7 @@ export type ParsedTokenKind =
   | 'buffer'
   | 'timeMode'
   | 'repeat'
+  | 'template'
   | 'location';
 
 export interface ParsedToken {
@@ -341,6 +391,7 @@ export interface TripEntry {
   endLabel: string | null;
   /** The last day, for something that runs on past this one. */
   until: string | null;
+  zoneLabel?: string;
 }
 
 export interface TripDay {
@@ -348,6 +399,8 @@ export interface TripDay {
   number: number;
   isToday: boolean;
   entries: TripEntry[];
+  /** Where the night is spent, with its `displayTitle`. */
+  stays?: CalendarItem[];
 }
 
 /** A trip day by day. */
@@ -361,6 +414,78 @@ export interface TripPlan {
   days: TripDay[];
   entryCount: number;
   openDays: number;
+  /** Put on this trip but before or after its days; their date is in `until`. */
+  outside?: TripEntry[];
+}
+
+export interface RunLate {
+  moved: { itemId: string; title: string; fromLabel: string; toLabel: string }[];
+  stoppedBy?: { itemId: string; title: string; startLabel: string };
+  /** Plans that could move but stayed. */
+  left: number;
+  summary: string;
+  /** Absent for a preview or when nothing moved. */
+  result?: EngineMutationResult;
+}
+
+export interface TaskBuckets {
+  thisWeek: CalendarItem[];
+  thisMonth: CalendarItem[];
+  later: CalendarItem[];
+  someday: CalendarItem[];
+}
+
+export interface LogHit {
+  item?: CalendarItem;
+  note?: DayNote;
+  title: string;
+  date?: string;
+  /** `4 months ago` */
+  when: string;
+  /** `Aug 12` */
+  dateLabel: string;
+  isRepeating: boolean;
+}
+
+/** Nearest to today first in each list. */
+export interface LifeLog {
+  last: LogHit[];
+  upcoming: LogHit[];
+  open: LogHit[];
+}
+
+export interface TrashLine {
+  id: string;
+  kind: 'item' | 'series' | 'occurrence' | 'following' | 'calendar' | 'dayNote';
+  title: string;
+  deletedMs: number;
+  daysLeft: number;
+  count: number;
+  item?: CalendarItem;
+  note?: DayNote;
+}
+
+export interface YearPlan {
+  year: number;
+  days: { date: string; busyLevel: number; holiday?: string; hasNote?: boolean }[];
+  bars: { itemId: string; title: string; startDate: string; endDate: string; isTrip: boolean; lane: number; colorHex?: string }[];
+  laneCount: number;
+  marks: { itemId: string; title: string; date: string; isUrgent: boolean; colorHex?: string }[];
+}
+
+export interface Insights {
+  startDate: string;
+  endDate: string;
+  totalMin: number;
+  totalLabel: string;
+  previousMin: number;
+  /** Empty when there was nothing to compare with. */
+  changeLabel: string;
+  travelMin: number;
+  travelLabel: string;
+  tasksDone: number;
+  days: { date: string; minutes: number; label: string }[];
+  calendars: { calendarId: string; name: string; colorHex?: string; minutes: number; label: string; previousMin: number; share: number }[];
 }
 
 export interface SearchHit {
@@ -393,6 +518,13 @@ export type Command =
   | { kind: 'upsertLayer'; layer: Layer }
   | { kind: 'deleteLayer'; layerId: string; cascade?: boolean }
   | { kind: 'setLayerSubscription'; layerId: string; subscription: LayerSubscription }
+  | { kind: 'upsertTemplate'; template: ItemTemplate }
+  | { kind: 'deleteTemplate'; templateId: string }
+  /** Takes an item off its time and into this week or month; without `span` it is just unscheduled. */
+  | { kind: 'setBucket'; itemId: string; span?: BucketSpan | null; viewTz: string }
+  | { kind: 'upsertDayNote'; note: DayNote }
+  | { kind: 'deleteDayNote'; noteId: string }
+  | { kind: 'restoreFromTrash'; trashId: string }
   | { kind: 'setTravelSettings'; settings: TravelSettings }
   | { kind: 'setTravelPlan'; itemId: string; plan: TravelPlan | null };
 
@@ -483,6 +615,71 @@ export interface EngineMutationResult {
   pendingSyncCount: number;
 }
 
+export interface SkyCity {
+  id: string;
+  name: string;
+  country: string;
+  tz: string;
+  lat: number;
+  lon: number;
+}
+
+/** Sun and moon of one day; `polar` says so when the sun does not rise or set. */
+export interface SkyDay {
+  date: string;
+  moon: {
+    phase: 'new' | 'waxingCrescent' | 'firstQuarter' | 'waxingGibbous' | 'full' | 'waningGibbous' | 'lastQuarter' | 'waningCrescent';
+    name: string;
+    /** Lit share of the disc, 0 to 1. */
+    lit: number;
+    isWaxing: boolean;
+  };
+  sunriseUtc?: string;
+  sunsetUtc?: string;
+  sunriseLabel?: string;
+  sunsetLabel?: string;
+  polar?: string;
+  bands?: LightBand[];
+}
+
+export interface LightBand {
+  kind: 'astronomical' | 'blue' | 'golden';
+  name: string;
+  isMorning: boolean;
+  startUtc: string;
+  endUtc: string;
+  startLabel: string;
+  endLabel: string;
+}
+
+/** What comes back each time with the same kind of plan; `/name` in Quick Add applies it. */
+export interface ItemTemplate {
+  id: string;
+  /** Typed after the slash. Saving another template under the same name replaces it. */
+  name: string;
+  title: string;
+  kind: ItemKind;
+  calendarId?: string;
+  time?: 'fixed' | 'floating' | 'allDay' | 'unscheduled';
+  durationMin?: number | null;
+  buffers?: Buffers;
+  alertLeadMin?: number | null;
+  isUrgent?: boolean;
+  checklist?: string[];
+  location?: string;
+  notes?: string;
+  colorHex?: string | null;
+}
+
+export interface Countdown {
+  /** Ready to open; a repeating item comes as its next occurrence. */
+  item: CalendarItem;
+  date: string;
+  days: number;
+  /** `Today`, `Tomorrow` or `12 days`. */
+  label: string;
+}
+
 export interface BackupSummary {
   /** When it was made; null for a bare snapshot. */
   createdMs: number | null;
@@ -517,6 +714,18 @@ export interface EngineSnapshot {
   travelSettings?: TravelSettings;
   /** Personal per-item travel plans (omitted when empty). */
   travelPlans?: Record<string, TravelPlan>;
+  /** Templates by name (omitted when there are none). */
+  templates?: ItemTemplate[];
+  dayNotes?: DayNote[];
+  /** Deletions of the last thirty days, each with all it takes to put it back. */
+  trash?: TrashEntry[];
+}
+
+/** Kept as it is; show `listTrash` instead. */
+export interface TrashEntry {
+  id: string;
+  deletedMs: number;
+  [key: string]: unknown;
 }
 
 export interface PersistedPendingSync {
@@ -532,11 +741,12 @@ export type EngineRequest =
   | { method: 'projectDay'; date: string; viewTz: string; quietHours?: QuietHoursConfig | null; includeHiddenLayers?: boolean }
   | { method: 'projectRange'; startDate: string; endDate: string; viewTz: string; quietHours?: QuietHoursConfig | null; includeHiddenLayers?: boolean }
   | { method: 'projectMonth'; month: string; viewTz: string; quietHours?: QuietHoursConfig | null; includeHiddenLayers?: boolean }
-  | ({ method: 'setDeviceLocale' } & DeviceLocale)
+  | ({ method: 'setDeviceLocale'; timeZone?: string } & DeviceLocale)
   | { method: 'listHolidayCalendars' }
   | { method: 'listLayers' }
   | { method: 'getPreferences' }
   | { method: 'parseQuickAdd'; input: string; referenceLocal: string; viewTz: string }
+  | { method: 'findEventsInText'; text: string; referenceLocal: string; viewTz: string }
   | { method: 'applyCommand'; command: Command }
   | { method: 'bulkShiftRemaining'; date: string; afterMinute: number; deltaMin: number; viewTz: string }
   | { method: 'upcomingAlerts'; viewTz: string; leadMin: number; days: number }
@@ -544,8 +754,24 @@ export type EngineRequest =
   | { method: 'adjustTime'; timeMode: TimeMode; viewTz: string } & TimeAdjustment
   | { method: 'importIcs'; text: string; options?: ImportIcsOptions | null }
   | { method: 'findTime'; viewTz: string; options?: FindTimeOptions }
+  | { method: 'formatSlots'; slots: { startUtc: string; endUtc: string }[]; viewTz: string; otherTz?: string | null }
   | { method: 'tripPlan'; id: string; viewTz: string }
+  | { method: 'countdowns'; viewTz: string; limit?: number }
+  | { method: 'listCities' }
+  | { method: 'sky'; startDate: string; endDate: string; cityId?: string | null }
+  | { method: 'listTemplates' }
+  | { method: 'templateFromItem'; item: CalendarItem }
   | { method: 'duplicateItem'; item: CalendarItem; newId: string }
+  | { method: 'duplicateTo'; item: CalendarItem; newId: string; date: string; startMin?: number | null; viewTz: string }
+  | { method: 'tripText'; id: string; viewTz: string; format?: 'text' | 'markdown' }
+  | { method: 'runLate'; date: string; afterMinute: number; deltaMin: number; viewTz: string; preview?: boolean }
+  | { method: 'taskBuckets'; viewTz: string }
+  | { method: 'searchLog'; query: string; viewTz: string; limit?: number }
+  | { method: 'listTrash' }
+  | { method: 'purgeTrash'; all?: boolean; trashId?: string }
+  | { method: 'projectYear'; year: number; viewTz: string; calendarIds?: string[] | null }
+  | { method: 'insights'; startDate: string; endDate: string; viewTz: string }
+  | { method: 'skyLight'; date: string; viewTz: string; cityId?: string | null }
   | { method: 'exportIcs'; viewTz: string; options?: ExportIcsOptions }
   | { method: 'undo' }
   | { method: 'redo' }

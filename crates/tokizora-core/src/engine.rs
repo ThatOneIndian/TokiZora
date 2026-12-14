@@ -5,6 +5,10 @@ use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 
+use crate::day_notes::{self, DayNote};
+use crate::tasks;
+use crate::trash::{self, TrashEntry};
+use crate::templates::{self, ItemTemplate};
 use crate::commands::{
     dirty_sync_state, shift_time_mode, Command, CommandHistory, EngineMutationResult,
     EngineSnapshot, HistoryEntry, PendingSyncOperation, PlanChange, PersistedPendingSync, SyncOperationKind, SYNC_GRACE_WINDOW_MS,
@@ -42,6 +46,11 @@ pub(crate) struct Working {
     pub prefs: EnginePreferences,
     pub travel_settings: TravelSettings,
     pub travel_plans: BTreeMap<String, TravelPlan>,
+    pub templates: Vec<ItemTemplate>,
+    pub day_notes: Vec<DayNote>,
+    pub trash: Vec<TrashEntry>,
+    pub now_ms: i64,
+    pub time_zone: Option<String>,
 }
 
 /// "1 item" / "N items".
@@ -72,10 +81,15 @@ pub struct TokizoraEngine {
     travel_plans: BTreeMap<String, TravelPlan>,
     /// Viewport of the latest tracked `plan_travel_requests` call (not persisted).
     travel_window: Option<TravelWindow>,
+    templates: Vec<ItemTemplate>,
+    pub(crate) day_notes: Vec<DayNote>,
+    pub(crate) trash: Vec<TrashEntry>,
     /// The device's own calendars, as the host last read them: shown, never stored or changed.
     device_layers: Vec<Layer>,
     device_items: Vec<CalendarItem>,
     pub(crate) locale: DeviceLocale,
+    /// Where the device is, for what happens "today". Told by the host, not stored.
+    pub(crate) time_zone: Option<String>,
 }
 
 /// Every id of a device calendar or event starts with this, so they can't be mistaken for our own.
@@ -96,9 +110,13 @@ impl TokizoraEngine {
             travel_settings: TravelSettings::default(),
             travel_plans: BTreeMap::new(),
             travel_window: None,
+            templates: Vec::new(),
+            day_notes: Vec::new(),
+            trash: Vec::new(),
             device_layers: Vec::new(),
             device_items: Vec::new(),
             locale: DeviceLocale::default(),
+            time_zone: None,
         }
     }
 
@@ -131,6 +149,10 @@ impl TokizoraEngine {
         &self.layers
     }
 
+    pub fn templates(&self) -> &[ItemTemplate] {
+        &self.templates
+    }
+
     pub fn preferences(&self) -> &EnginePreferences {
         &self.prefs
     }
@@ -154,13 +176,22 @@ impl TokizoraEngine {
         out
     }
 
-    fn layer(&self, calendar_id: &str) -> Option<&Layer> {
+    pub(crate) fn layer(&self, calendar_id: &str) -> Option<&Layer> {
         self.layers.iter().chain(&self.device_layers).find(|l| l.id == calendar_id)
     }
 
     /// Executes a reversible `Command` and arms the 5-second sync-debounce queue.
     pub fn apply(&mut self, cmd: Command, now_ms: i64) -> Result<EngineMutationResult, CoreError> {
-        self.apply_with(now_ms, |w| execute_command(w, cmd))
+        self.apply_with(now_ms, |w| {
+            let (before, is_deletion) = (w.clone(), cmd.is_deletion());
+            // What comes back brings the days that had been taken out of it along.
+            let is_restore = matches!(cmd, Command::RestoreFromTrash { .. });
+            let done = execute_command(w, cmd)?;
+            if !is_restore {
+                trash::collect(w, &before, is_deletion);
+            }
+            Ok(done)
+        })
     }
 
     /// Runs `mutate` against a scratch copy of the items; on success commits it as one atomic,
@@ -173,14 +204,22 @@ impl TokizoraEngine {
         let before_layers = self.layers.clone();
         let before_prefs = self.prefs.clone();
         let before_travel_settings = self.travel_settings.clone();
+        let before_templates = self.templates.clone();
+        let before_day_notes = self.day_notes.clone();
         let mut working = Working {
             items: self.items.clone(),
             layers: self.layers.clone(),
             prefs: self.prefs.clone(),
             travel_settings: self.travel_settings.clone(),
             travel_plans: self.travel_plans.clone(),
+            templates: self.templates.clone(),
+            day_notes: self.day_notes.clone(),
+            trash: self.trash.clone(),
+            now_ms,
+            time_zone: self.time_zone.clone(),
         };
-        let (undo_label, affected_ids) = mutate(&mut working)?;
+        let (undo_label, mut affected_ids) = mutate(&mut working)?;
+        tasks::follow_completions(&mut working, &before_items, &mut affected_ids)?;
         // A plan never outlives its item (delete, cascade, layer removal): same undoable step.
         let live: HashSet<&str> = working.items.iter().map(|i| i.id.as_str()).collect();
         working.travel_plans.retain(|id, _| live.contains(id.as_str()));
@@ -194,6 +233,11 @@ impl TokizoraEngine {
         self.prefs = working.prefs;
         self.travel_settings = working.travel_settings;
         self.travel_plans = working.travel_plans;
+        self.templates = working.templates;
+        self.day_notes = working.day_notes;
+        let before_trash = std::mem::replace(&mut self.trash, working.trash);
+        let only_in = |a: &[TrashEntry], b: &[TrashEntry]| a.iter().filter(|e| !b.iter().any(|o| o.id == e.id)).cloned().collect();
+        let (trash_added, trash_taken) = (only_in(&self.trash, &before_trash), only_in(&before_trash, &self.trash));
         self.history.push(HistoryEntry {
             undo_label: undo_label.clone(),
             affected_ids: affected_ids.clone(),
@@ -205,6 +249,12 @@ impl TokizoraEngine {
             after_prefs: self.prefs.clone(),
             before_travel_settings,
             after_travel_settings: self.travel_settings.clone(),
+            before_templates,
+            after_templates: self.templates.clone(),
+            before_day_notes,
+            after_day_notes: self.day_notes.clone(),
+            trash_added,
+            trash_taken,
             plan_changes,
         });
 
@@ -258,6 +308,7 @@ impl TokizoraEngine {
                     item.external_id = existing.external_id.clone();
                     item.sync_state = existing.sync_state;
                     item.alert_lead_min = existing.alert_lead_min;
+                    item.countdown = existing.countdown;
                     if item.recurrence_tz_mode.is_none() {
                         item.recurrence_tz_mode = existing.recurrence_tz_mode;
                     }
@@ -329,11 +380,20 @@ impl TokizoraEngine {
         let prev_layers = std::mem::replace(&mut self.layers, entry.before_layers);
         self.prefs = entry.before_prefs;
         self.travel_settings = entry.before_travel_settings;
+        self.templates = entry.before_templates;
+        self.day_notes = entry.before_day_notes;
+        self.swap_trash(&entry.trash_added, &entry.trash_taken);
         self.restore_plans(&entry.plan_changes, false);
         self.enqueue_baselines(baselines, now_ms, &prev_layers);
         self.reconcile_pending_sync(&entry.affected_ids, now_ms);
 
         Some(self.mutation_result(entry.undo_label, entry.affected_ids))
+    }
+
+    /// The trash may have been emptied since, so a step only takes back its own entries.
+    fn swap_trash(&mut self, out: &[TrashEntry], back: &[TrashEntry]) {
+        self.trash.retain(|e| !out.iter().any(|o| o.id == e.id));
+        self.trash.extend(back.iter().cloned());
     }
 
     /// Redoes the most recently undone command and updates the sync-debounce queue.
@@ -347,11 +407,18 @@ impl TokizoraEngine {
         let prev_layers = std::mem::replace(&mut self.layers, entry.after_layers);
         self.prefs = entry.after_prefs;
         self.travel_settings = entry.after_travel_settings;
+        self.templates = entry.after_templates;
+        self.day_notes = entry.after_day_notes;
+        self.swap_trash(&entry.trash_taken, &entry.trash_added);
         self.restore_plans(&entry.plan_changes, true);
         self.enqueue_baselines(baselines, now_ms, &prev_layers);
         self.reconcile_pending_sync(&entry.affected_ids, now_ms);
 
         Some(self.mutation_result(entry.undo_label, entry.affected_ids))
+    }
+
+    pub(crate) fn can_shift(&self, item: &CalendarItem) -> bool {
+        is_shiftable_candidate(item) && self.layer_allows_bulk_shift(&item.calendar_id)
     }
 
     /// Finds all non-completed, non-cancelled `Event`/`Task` items starting at or after
@@ -374,7 +441,20 @@ impl TokizoraEngine {
             .trim()
             .parse()
             .map_err(|e| CoreError::InvalidDate(format!("{date_str}: {e}")))?;
+        self.shift_on_day(target_date, delta_min, view_tz, now_ms, |item| {
+            starts_on_or_after(item, &tz, target_date, after_minute)
+        })
+    }
 
+    /// Shifts what `is_meant` says of the day's items, occurrences of series included, as one step.
+    pub(crate) fn shift_on_day(
+        &mut self,
+        target_date: Date,
+        delta_min: i32,
+        view_tz: &str,
+        now_ms: i64,
+        is_meant: impl Fn(&CalendarItem) -> Result<bool, CoreError>,
+    ) -> Result<EngineMutationResult, CoreError> {
         let mut item_ids = Vec::new();
         for item in &self.items {
             if item.rrule.is_some()
@@ -383,7 +463,7 @@ impl TokizoraEngine {
             {
                 continue;
             }
-            if starts_on_or_after(item, &tz, target_date, after_minute)? {
+            if is_meant(item)? {
                 item_ids.push(item.id.clone());
             }
         }
@@ -401,7 +481,7 @@ impl TokizoraEngine {
                 {
                     continue;
                 }
-                if starts_on_or_after(&occ, &tz, target_date, after_minute)? {
+                if is_meant(&occ)? {
                     let mut occ = occ;
                     // The stored exception must not claim the master's provider event id (a push
                     // would overwrite the whole series). `ical_uid` stays: iCal exceptions share
@@ -564,6 +644,7 @@ impl TokizoraEngine {
     ) -> Result<ProjectedDay, CoreError> {
         let items = self.items_between(options, date_str, date_str);
         let mut day = project_day_items(&items, date_str, view_tz, quiet_hours)?;
+        self.merge_day(&mut day, &quiet_hours);
         self.annotate_day(&mut day);
         let expected = self.expected_travel_fingerprints(date_str, date_str, view_tz);
         self.annotate_travel(&mut day, &expected);
@@ -598,7 +679,9 @@ impl TokizoraEngine {
         let items = self.items_between(options, start_date, end_date);
         let mut range = project_range(&items, start_date, end_date, view_tz, quiet_hours)?;
         let expected = self.expected_travel_fingerprints(start_date, end_date, view_tz);
+        range.context_ribbons = self.merge_items(std::mem::take(&mut range.context_ribbons));
         for day in &mut range.days {
+            self.merge_day(day, &quiet_hours);
             self.annotate_day(day);
             self.annotate_travel(day, &expected);
             self.clock_labels(day);
@@ -766,6 +849,8 @@ impl TokizoraEngine {
     }
 
     fn annotate_day(&self, day: &mut ProjectedDay) {
+        day.day_notes = self.notes_on(&day.date);
+        self.arrange_day(day);
         if self.layers.is_empty() && self.device_layers.is_empty() {
             return;
         }
@@ -1073,6 +1158,9 @@ impl TokizoraEngine {
                 .collect(),
             travel_settings: self.travel_settings.clone(),
             travel_plans: self.travel_plans.clone(),
+            templates: self.templates.clone(),
+            day_notes: self.day_notes.clone(),
+            trash: self.trash.clone(),
         }
     }
 
@@ -1082,6 +1170,9 @@ impl TokizoraEngine {
         engine.prefs = snapshot.preferences.unwrap_or_default();
         engine.travel_settings = snapshot.travel_settings.normalized();
         engine.travel_plans = snapshot.travel_plans;
+        engine.templates = snapshot.templates;
+        engine.day_notes = snapshot.day_notes;
+        engine.trash = snapshot.trash;
         // Orphans (item gone) and absurd minutes from damaged/hand-edited data.
         let live: HashSet<&str> = engine.items.iter().map(|i| i.id.as_str()).collect();
         engine.travel_plans.retain(|id, _| live.contains(id.as_str()));
@@ -1112,7 +1203,8 @@ impl TokizoraEngine {
         let device_layers = std::mem::take(&mut self.device_layers);
         let device_items = std::mem::take(&mut self.device_items);
         let locale = self.locale;
-        *self = Self { device_layers, device_items, locale, ..Self::from_snapshot(snapshot) };
+        let time_zone = self.time_zone.take();
+        *self = Self { device_layers, device_items, locale, time_zone, ..Self::from_snapshot(snapshot) };
     }
 
     pub fn export_snapshot_json(&self) -> Result<String, CoreError> {
@@ -1222,6 +1314,10 @@ fn redact_busy(item: &CalendarItem) -> CalendarItem {
     busy.ical_uid = None;
     busy.import_source = None;
     busy.color_hex = None;
+    busy.start_year = None;
+    busy.trip_id = None;
+    busy.trip_role = None;
+    busy.zones.clear();
     busy
 }
 
@@ -1252,7 +1348,9 @@ impl TokizoraEngine {
             import_source: None,
             origin_tz: None,
             recurrence_tz_mode: None,
-            ..item.clone()
+            completed_at: None,
+            start_year: None,
+            ..item.clone().without_shown_parts()
         }
     }
 }
@@ -1475,6 +1573,17 @@ pub(crate) fn validate_item(item: &CalendarItem) -> Result<(), CoreError> {
         TimeZone::get(tz_name)
             .map_err(|e| CoreError::InvalidTimeZone(format!("{tz_name}: {e}")))?;
     }
+    for zone in &item.zones {
+        TimeZone::get(zone).map_err(|e| CoreError::InvalidTimeZone(format!("{zone}: {e}")))?;
+    }
+    if let Some(bucket) = &item.bucket {
+        bucket.from.parse::<Date>().map_err(|e| CoreError::InvalidDate(format!("{}: {e}", bucket.from)))?;
+    }
+    if item.repeat_after_days == Some(0) || (item.repeat_after_days.is_some() && item.rrule.is_some()) {
+        return Err(CoreError::InvalidRecurrenceRule(
+            "an item repeats on its days or some days after it is done, not both".to_string(),
+        ));
+    }
     if !item.is_cancelled {
         if let Some(rrule) = &item.rrule {
             validate_rrule(rrule)?;
@@ -1540,6 +1649,12 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
                 None => Command::DeleteItem { item_id },
             }
         }
+        Command::SetBucket { item_id, span, view_tz } => return tasks::set_bucket(w, item_id, span, &view_tz),
+        Command::UpsertDayNote { note } => return day_notes::upsert(w, note),
+        Command::DeleteDayNote { note_id } => return day_notes::delete(w, &note_id),
+        Command::RestoreFromTrash { trash_id } => return trash::restore(w, &trash_id),
+        Command::UpsertTemplate { template } => return templates::upsert(w, template),
+        Command::DeleteTemplate { template_id } => return templates::delete(w, &template_id),
         other => other,
     };
     let Working {
@@ -1548,9 +1663,11 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
         prefs,
         travel_settings,
         travel_plans,
+        ..
     } = w;
     match cmd {
-        Command::CreateItem { mut item } => {
+        Command::CreateItem { item } => {
+            let mut item = item.without_shown_parts();
             if item.id.trim().is_empty() {
                 return Err(CoreError::InvalidCommand(
                     "item id cannot be empty".to_string(),
@@ -1572,7 +1689,8 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
             items.push(item);
             Ok((label, vec![id]))
         }
-        Command::UpdateItem { mut item } => {
+        Command::UpdateItem { item } => {
+            let mut item = item.without_shown_parts();
             let Some(pos) = items.iter().position(|existing| existing.id == item.id) else {
                 return Err(CoreError::ItemNotFound(item.id));
             };
@@ -1631,6 +1749,9 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
             if existing.kind == ItemKind::TbdDraft && !matches!(time_mode, TimeMode::Unscheduled) {
                 existing.kind = ItemKind::Event;
             }
+            if !matches!(time_mode, TimeMode::Unscheduled) {
+                existing.bucket = None;
+            }
             existing.time_mode = time_mode;
             existing.sync_state = dirty_sync_state(existing.sync_state);
             let label = format!("Schedule \"{}\"", existing.title);
@@ -1680,6 +1801,10 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
                 "Change holidays"
             } else if prefs.week_start != preferences.week_start {
                 "Change the start of the week"
+            } else if prefs.sky_city != preferences.sky_city || prefs.golden_above_horizon != preferences.golden_above_horizon {
+                "Change moon and sun"
+            } else if prefs.show_every_copy != preferences.show_every_copy {
+                "Change how copies are shown"
             } else {
                 "Change sync & timezone preferences"
             };
@@ -1784,9 +1909,15 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
             }
             Ok((label, Vec::new()))
         }
-        Command::Batch { .. } | Command::EditSeries { .. } | Command::DeleteFollowing { .. } => {
-            unreachable!("handled above")
-        }
+        Command::Batch { .. }
+        | Command::EditSeries { .. }
+        | Command::DeleteFollowing { .. }
+        | Command::SetBucket { .. }
+        | Command::UpsertDayNote { .. }
+        | Command::DeleteDayNote { .. }
+        | Command::RestoreFromTrash { .. }
+        | Command::UpsertTemplate { .. }
+        | Command::DeleteTemplate { .. } => unreachable!("handled above"),
     }
 }
 
@@ -1818,7 +1949,7 @@ mod tests {
             import_source: None,
             origin_tz: None,
             recurrence_tz_mode: None,
-            alert_lead_min: None,
+            ..Default::default()
         }
     }
 

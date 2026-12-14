@@ -388,6 +388,9 @@ fn reimport_is_idempotent_and_updates_in_place() {
 /// Imported items are `localOnly`; they are only queued for sync when the preference is on.
 fn syncing_engine() -> TokizoraEngine {
     TokizoraEngine::from_snapshot(EngineSnapshot {
+        templates: Vec::new(),
+        day_notes: Vec::new(),
+        trash: Vec::new(),
         version: 1,
         items: Vec::new(),
         layers: Vec::new(),

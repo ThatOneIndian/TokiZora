@@ -3,7 +3,8 @@ use std::path::Path;
 
 use jiff::tz::TimeZone;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::{Map, Value};
 use tokizora_core::{
     Buffers, CalendarItem, ChecklistItem, EnginePreferences, ImportSource, ItemKind, Layer,
     LayerSharing, LayerSubscription, PendingSyncOperation, RecurrenceTzMode, SyncOperationKind,
@@ -16,7 +17,8 @@ const MIGRATION_0001: &str = include_str!("../migrations/0001_local.sql");
 const MIGRATION_0002: &str = include_str!("../migrations/0002_layers_prefs.sql");
 const MIGRATION_0003: &str = include_str!("../migrations/0003_travel.sql");
 const MIGRATION_0004: &str = include_str!("../migrations/0004_item_alerts.sql");
-pub const CURRENT_SCHEMA_VERSION: i64 = 4;
+const MIGRATION_0005: &str = include_str!("../migrations/0005_item_extra.sql");
+pub const CURRENT_SCHEMA_VERSION: i64 = 5;
 pub const MAX_SECONDARY_TIMEZONES: usize = 3;
 pub const DEFAULT_VIEW_TZ: &str = "America/Los_Angeles";
 
@@ -109,7 +111,42 @@ fn configure_and_migrate(conn: &mut Connection) -> Result<(), IpcError> {
         tx.pragma_update(None, "user_version", 4)?;
         tx.commit()?;
     }
+    if user_version < 5 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(MIGRATION_0005)?;
+        tx.pragma_update(None, "user_version", 5)?;
+        tx.commit()?;
+    }
     Ok(())
+}
+
+/// JSON names of the item fields that have columns. Every other field goes into `extra`, so a new
+/// one in the core is stored without a migration.
+const COLUMN_FIELDS: [&str; 22] = [
+    "id", "calendarId", "externalId", "icalUid", "kind", "title", "notes", "location", "timeMode",
+    "buffers", "rrule", "recurrenceMasterId", "originalStartUtc", "isCancelled", "isCompleted",
+    "checklist", "colorHex", "syncState", "importSource", "originTz", "recurrenceTzMode",
+    "alertLeadMin",
+];
+
+fn item_extra(item: &CalendarItem) -> Result<Option<String>, IpcError> {
+    let Value::Object(mut fields) = serde_json::to_value(item)? else {
+        return Ok(None);
+    };
+    fields.retain(|name, _| !COLUMN_FIELDS.contains(&name.as_str()));
+    Ok(if fields.is_empty() { None } else { Some(serde_json::to_string(&fields)?) })
+}
+
+fn with_extra(item: CalendarItem, extra: Option<String>) -> Result<CalendarItem, IpcError> {
+    let Some(raw) = extra else {
+        return Ok(item);
+    };
+    let more: Map<String, Value> = serde_json::from_str(&raw)?;
+    let mut all = serde_json::to_value(&item)?;
+    if let Value::Object(fields) = &mut all {
+        fields.extend(more);
+    }
+    Ok(serde_json::from_value(all)?)
 }
 
 /// Loads all stored `CalendarItem`s ordered by `position ASC`.
@@ -123,7 +160,7 @@ pub fn load_items(conn: &Connection) -> Result<Vec<CalendarItem>, IpcError> {
             checklist, color_hex,
             rrule, recurrence_master_id, original_start_utc,
             is_cancelled, is_completed, sync_state, import_source,
-            recurrence_origin_tz, recurrence_tz_mode, alert_lead_min
+            recurrence_origin_tz, recurrence_tz_mode, alert_lead_min, extra
          FROM calendar_items
          ORDER BY position ASC",
     )?;
@@ -160,6 +197,7 @@ pub fn load_items(conn: &Connection) -> Result<Vec<CalendarItem>, IpcError> {
         let recurrence_origin_tz: Option<String> = row.get(28)?;
         let recurrence_tz_mode: Option<String> = row.get(29)?;
         let alert_lead_min: Option<i32> = row.get(30)?;
+        let extra: Option<String> = row.get(31)?;
 
         Ok((
             id,
@@ -193,6 +231,7 @@ pub fn load_items(conn: &Connection) -> Result<Vec<CalendarItem>, IpcError> {
             recurrence_origin_tz,
             recurrence_tz_mode,
             alert_lead_min,
+            extra,
         ))
     })?;
 
@@ -230,6 +269,7 @@ pub fn load_items(conn: &Connection) -> Result<Vec<CalendarItem>, IpcError> {
             recurrence_origin_tz,
             recurrence_tz_mode,
             alert_lead_min,
+            extra,
         ) = row?;
 
         let kind = parse_item_kind(&item_kind_str)?;
@@ -250,7 +290,7 @@ pub fn load_items(conn: &Connection) -> Result<Vec<CalendarItem>, IpcError> {
             None => None,
         };
 
-        items.push(CalendarItem {
+        let item = CalendarItem {
             id,
             calendar_id,
             external_id,
@@ -287,7 +327,9 @@ pub fn load_items(conn: &Connection) -> Result<Vec<CalendarItem>, IpcError> {
                 }
             },
             alert_lead_min,
-        });
+            ..Default::default()
+        };
+        items.push(with_extra(item, extra)?);
     }
 
     Ok(items)
@@ -296,7 +338,7 @@ pub fn load_items(conn: &Connection) -> Result<Vec<CalendarItem>, IpcError> {
 /// Loads stored layers ordered by `position ASC`.
 pub fn load_layers(conn: &Connection) -> Result<Vec<Layer>, IpcError> {
     let mut stmt = conn.prepare(
-        "SELECT id, name, color_hex, sharing, show_on_home, color_override, muted
+        "SELECT id, name, color_hex, sharing, show_on_home, color_override, muted, alert_lead_min
          FROM layers ORDER BY position ASC",
     )?;
     let rows = stmt.query_map([], |row| {
@@ -308,11 +350,12 @@ pub fn load_layers(conn: &Connection) -> Result<Vec<Layer>, IpcError> {
             row.get::<_, i64>(4)?,
             row.get::<_, Option<String>>(5)?,
             row.get::<_, i64>(6)?,
+            row.get::<_, Option<i32>>(7)?,
         ))
     })?;
     let mut layers = Vec::new();
     for row in rows {
-        let (id, name, color_hex, sharing_json, show_on_home, color_override, muted) = row?;
+        let (id, name, color_hex, sharing_json, show_on_home, color_override, muted, alert_lead_min) = row?;
         let sharing: Option<LayerSharing> = match sharing_json {
             Some(raw) => Some(serde_json::from_str(&raw)?),
             None => None,
@@ -326,6 +369,7 @@ pub fn load_layers(conn: &Connection) -> Result<Vec<Layer>, IpcError> {
                 show_on_home: show_on_home != 0,
                 color_override,
                 muted: muted != 0,
+                alert_lead_min,
             },
         });
     }
@@ -406,9 +450,45 @@ pub fn persist_travel(conn: &mut Connection, engine: &TokizoraEngine, now_ms: i6
     Ok(())
 }
 
+/// Loads one of the lists kept whole in `meta` (`templates`, `day_notes`, `trash`).
+pub fn load_list<T: DeserializeOwned>(conn: &Connection, key: &str) -> Result<Vec<T>, IpcError> {
+    let raw: Option<String> =
+        conn.query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| row.get(0)).optional()?;
+    // Damaged extras must never stop the calendar from opening.
+    Ok(raw.and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default())
+}
+
+fn save_list<T: Serialize>(tx: &Transaction<'_>, key: &str, list: &[T]) -> Result<(), IpcError> {
+    if list.is_empty() {
+        tx.execute("DELETE FROM meta WHERE key = ?1", [key])?;
+    } else {
+        tx.execute(
+            "INSERT INTO meta (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE value <> excluded.value",
+            params![key, serde_json::to_string(list)?],
+        )?;
+    }
+    Ok(())
+}
+
+fn persist_lists_tx(tx: &Transaction<'_>, engine: &TokizoraEngine) -> Result<(), IpcError> {
+    save_list(tx, "templates", engine.templates())?;
+    save_list(tx, "day_notes", engine.day_notes())?;
+    save_list(tx, "trash", engine.trash())
+}
+
+/// Persists only templates, day notes and the trash.
+pub fn persist_lists(conn: &mut Connection, engine: &TokizoraEngine) -> Result<(), IpcError> {
+    let tx = conn.transaction()?;
+    persist_lists_tx(&tx, engine)?;
+    tx.commit()?;
+    Ok(())
+}
+
 /// Rewrites the (small) layers table and engine preferences from the engine's stored state.
 fn persist_layers_and_prefs(tx: &Transaction<'_>, engine: &TokizoraEngine) -> Result<(), IpcError> {
     persist_travel_tx(tx, engine, 0)?;
+    persist_lists_tx(tx, engine)?;
     tx.execute("DELETE FROM layers", [])?;
     for (pos, layer) in engine.stored_layers().iter().enumerate() {
         let sharing_json = match &layer.sharing {
@@ -417,8 +497,8 @@ fn persist_layers_and_prefs(tx: &Transaction<'_>, engine: &TokizoraEngine) -> Re
         };
         tx.execute(
             "INSERT INTO layers
-               (id, name, color_hex, sharing, show_on_home, color_override, muted, position)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+               (id, name, color_hex, sharing, show_on_home, color_override, muted, position, alert_lead_min)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 layer.id,
                 layer.name,
@@ -428,6 +508,7 @@ fn persist_layers_and_prefs(tx: &Transaction<'_>, engine: &TokizoraEngine) -> Re
                 layer.subscription.color_override,
                 i64::from(layer.subscription.muted),
                 pos as i64,
+                layer.subscription.alert_lead_min,
             ],
         )?;
     }
@@ -633,7 +714,7 @@ fn upsert_item_row(
             rrule, recurrence_master_id, original_start_utc,
             is_cancelled, is_completed, sync_state, import_source,
             position, updated_at_ms,
-            recurrence_origin_tz, recurrence_tz_mode, alert_lead_min
+            recurrence_origin_tz, recurrence_tz_mode, alert_lead_min, extra
          ) VALUES (
             ?1, ?2, ?3, ?4,
             ?5, ?6, ?7, ?8,
@@ -643,7 +724,7 @@ fn upsert_item_row(
             ?22, ?23, ?24,
             ?25, ?26, ?27, ?28,
             ?29, ?30,
-            ?31, ?32, ?33
+            ?31, ?32, ?33, ?34
          )
          ON CONFLICT(id) DO UPDATE SET
             calendar_id = excluded.calendar_id,
@@ -677,7 +758,8 @@ fn upsert_item_row(
             updated_at_ms = excluded.updated_at_ms,
             recurrence_origin_tz = excluded.recurrence_origin_tz,
             recurrence_tz_mode = excluded.recurrence_tz_mode,
-            alert_lead_min = excluded.alert_lead_min",
+            alert_lead_min = excluded.alert_lead_min,
+            extra = excluded.extra",
         params![
             item.id,
             item.calendar_id,
@@ -712,6 +794,7 @@ fn upsert_item_row(
             item.origin_tz,
             recurrence_tz_mode,
             item.alert_lead_min,
+            item_extra(item)?,
         ],
     )?;
 

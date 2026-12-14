@@ -4,7 +4,10 @@ use jiff::{SignedDuration, Span, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::locale::{clock_text, DeviceLocale};
-use crate::model::{Buffers, CalendarItem, CoreError, ItemKind, SyncState, TimeMode, WeekStart};
+use crate::model::{Bucket, BucketSpan, Buffers, CalendarItem, ChecklistItem, CoreError, ItemKind, SyncState, TimeMode, WeekStart};
+use crate::templates::{Named, TemplateTime};
+
+mod find_events;
 
 /// Semantic category of a token highlighted in the Quick-Add (`Cmd+K`) input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,6 +22,8 @@ pub enum ParsedTokenKind {
     TimeMode,
     Repeat,
     Location,
+    /// `/name` of a template.
+    Template,
 }
 
 /// Byte-bounded token extracted from Quick-Add natural language input.
@@ -117,6 +122,9 @@ enum Meaning {
     Moment(DateTime),
     Time(TimeChoice),
     Duration(u32),
+    /// "this week", for a task without a day.
+    Bucket(BucketSpan),
+    Tentative,
     Buffer(BufferSlot),
     TimeMode(TimeModeChoice),
     AllDay,
@@ -143,15 +151,17 @@ pub fn parse_quick_add(
     reference_local: &str,
     view_tz: &str,
 ) -> Result<ParsedQuickAdd, CoreError> {
-    parse_quick_add_in(input, reference_local, view_tz, DeviceLocale::default())
+    parse_quick_add_in(input, reference_local, view_tz, DeviceLocale::default(), None)
 }
 
-/// [`parse_quick_add`] with the first day of "next week" and the clock used in labels.
+/// [`parse_quick_add`] with the first day of "next week", the clock used in labels, and a template
+/// that fills in what was not typed.
 pub(crate) fn parse_quick_add_in(
     input: &str,
     reference_local: &str,
     view_tz: &str,
     locale: DeviceLocale,
+    template: Option<&Named<'_>>,
 ) -> Result<ParsedQuickAdd, CoreError> {
     let tz = TimeZone::get(view_tz)
         .map_err(|e| CoreError::InvalidTimeZone(format!("{view_tz}: {e}")))?;
@@ -184,10 +194,23 @@ pub(crate) fn parse_quick_add_in(
     let mut all_day = false;
     let mut repeat: Option<Repeat> = None;
     let mut until: Option<Date> = None;
+    let mut bucket: Option<BucketSpan> = None;
+    let mut is_tentative = false;
     let mut warnings: Vec<String> = Vec::new();
 
     let mut idx = 0usize;
     while idx < words.len() {
+        if let Some(named) = template.filter(|t| t.start == words[idx].start) {
+            tokens.push(ParsedToken {
+                kind: ParsedTokenKind::Template,
+                raw: input[named.start..named.end].to_string(),
+                label: named.template.name.clone(),
+                start_index: named.start,
+                end_index: named.end,
+            });
+            idx += words[idx..].iter().take_while(|w| w.start < named.end).count();
+            continue;
+        }
         // Location: `@<place>` or `@ <place words...>`
         if words[idx].text.starts_with('@') {
             let start_byte = words[idx].start;
@@ -282,6 +305,14 @@ pub(crate) fn parse_quick_add_in(
                     duration_min = Some(minutes);
                     ParsedTokenKind::Duration
                 }
+                Meaning::Bucket(span) => {
+                    bucket = Some(span);
+                    ParsedTokenKind::Date
+                }
+                Meaning::Tentative => {
+                    is_tentative = true;
+                    ParsedTokenKind::Kind
+                }
                 Meaning::Buffer(slot) => {
                     let (total, minutes) = match slot {
                         BufferSlot::Travel(m) => (&mut buffers.travel_min, m),
@@ -323,6 +354,36 @@ pub(crate) fn parse_quick_add_in(
         }
     }
 
+    let mut is_unscheduled = false;
+    let has_day = date_choice.is_some() || time_choice.is_some() || default_time.is_some() || all_day || repeat.is_some() || until.is_some();
+    let bucket = bucket.filter(|_| !has_day && kind != Some(ItemKind::Context));
+    if bucket.is_some() {
+        kind = kind.or(Some(ItemKind::Task));
+        is_unscheduled = true;
+    }
+    if let Some(Named { template, .. }) = template {
+        kind = kind.or(Some(template.kind));
+        duration_min = duration_min.or(template.duration_min);
+        for (typed, usual) in [
+            (&mut buffers.prep_min, template.buffers.prep_min),
+            (&mut buffers.travel_min, template.buffers.travel_min),
+            (&mut buffers.recovery_min, template.buffers.recovery_min),
+        ] {
+            *typed = if *typed == 0 { usual } else { *typed };
+        }
+        if location.is_empty() {
+            location = template.location.clone();
+        }
+        let has_time = time_choice.is_some() || default_time.is_some();
+        match template.time {
+            TemplateTime::Fixed => {}
+            TemplateTime::Floating => time_mode_choice = time_mode_choice.or(Some(TimeModeChoice::Floating)),
+            TemplateTime::AllDay => all_day |= !has_time && bucket.is_none(),
+            TemplateTime::Unscheduled => {
+                is_unscheduled |= !has_time && !all_day && date_choice.is_none() && repeat.is_none() && until.is_none();
+            }
+        }
+    }
     if time_choice.is_none() && !all_day {
         time_choice = default_time.map(TimeChoice::Single);
     }
@@ -384,7 +445,7 @@ pub(crate) fn parse_quick_add_in(
     }
 
     tokens.sort_by_key(|t| t.start_index);
-    let title = title_parts.join(" ");
+    let mut title = title_parts.join(" ");
     let resolved_kind = kind.unwrap_or(ItemKind::Event);
 
     let time_mode = resolve_time_mode(
@@ -400,9 +461,24 @@ pub(crate) fn parse_quick_add_in(
     )?;
 
     let mut draft = empty_draft(draft_id, resolved_kind);
+    if let Some(Named { template, .. }) = template {
+        if title.is_empty() {
+            title = template.title.clone();
+        }
+        draft.notes = template.notes.clone();
+        draft.color_hex = template.color_hex.clone();
+        draft.alert_lead_min = template.alert_lead_min;
+        draft.is_urgent = template.is_urgent;
+        draft.checklist = (1..)
+            .zip(&template.checklist)
+            .map(|(n, label)| ChecklistItem { id: format!("{}-c{n}", draft.id), label: label.clone(), done: false })
+            .collect();
+    }
     draft.title = title;
     draft.location = location;
-    draft.time_mode = time_mode;
+    draft.is_tentative = is_tentative;
+    draft.bucket = bucket.map(|span| Bucket { span, from: ref_date.to_string() });
+    draft.time_mode = if is_unscheduled { TimeMode::Unscheduled } else { time_mode };
     draft.buffers = buffers;
     if let (Some(repeat), true) = (repeat, draft.time_mode != TimeMode::Unscheduled && resolved_kind != ItemKind::Context) {
         let end = until.map(|d| format!(";UNTIL={}", d.strftime("%Y%m%d"))).unwrap_or_default();
@@ -653,7 +729,7 @@ fn empty_draft(id: String, kind: ItemKind) -> CalendarItem {
         import_source: None,
         origin_tz: None,
         recurrence_tz_mode: None,
-        alert_lead_min: None,
+        ..Default::default()
     }
 }
 
@@ -760,6 +836,9 @@ fn match_core(words: &[Word<'_>], idx: usize, now: Now) -> Option<MetadataMatch>
         ("fixed" | "utc", _) => {
             return MetadataMatch::new(1, "Fixed UTC", Meaning::TimeMode(TimeModeChoice::Fixed));
         }
+        ("tentative", _) => return MetadataMatch::new(1, "Tentative", Meaning::Tentative),
+        ("this", "week") => return MetadataMatch::new(2, "This week", Meaning::Bucket(BucketSpan::Week)),
+        ("this", "month") => return MetadataMatch::new(2, "This month", Meaning::Bucket(BucketSpan::Month)),
         ("all-day", _) => return MetadataMatch::new(1, "All day", Meaning::AllDay),
         ("all", "day") => return MetadataMatch::new(2, "All day", Meaning::AllDay),
         _ => {}
@@ -1463,7 +1542,12 @@ fn build_summary(draft: &CalendarItem, view_tz: &str) -> String {
     };
 
     let time_part = match &draft.time_mode {
-        TimeMode::Unscheduled => "Unscheduled".to_string(),
+        TimeMode::Unscheduled => match draft.bucket.as_ref().map(|b| b.span) {
+            Some(BucketSpan::Week) => "This week",
+            Some(BucketSpan::Month) => "This month",
+            None => "Unscheduled",
+        }
+        .to_string(),
         TimeMode::AllDay {
             start_date,
             end_date,

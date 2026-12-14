@@ -91,3 +91,19 @@ fn a_trip_counts_plans_not_holidays() {
     let plan = call(&mut app, json!({"method": "tripPlan", "id": "trip", "viewTz": TZ})).unwrap();
     assert_eq!((&plan["entryCount"], &plan["openDays"]), (&json!(0), &json!(3)));
 }
+
+#[test]
+fn a_day_both_countries_keep_is_shown_once_and_behind_the_users_own() {
+    let mut app = TokizoraEngine::new();
+    switch_on(&mut app, json!(["jp", "us"]));
+    let day = |app: &mut TokizoraEngine, date: &str| call(app, json!({"method": "projectDay", "date": date, "viewTz": TZ})).unwrap()["allDayItems"].clone();
+    let new_year = day(&mut app, "2027-01-01");
+    assert_eq!(new_year.as_array().unwrap().len(), 1);
+    assert_eq!((&new_year[0]["notes"], &new_year[0]["copies"][0]["calendarName"]), (&json!("元日"), &json!("Holidays · United States")));
+
+    call(&mut app, json!({"method": "applyCommand", "command": {"kind": "createItem", "item": {
+        "id": "mine", "calendarId": "local", "kind": "event", "title": "Christmas Day",
+        "timeMode": {"kind": "allDay", "startDate": "2026-12-25", "endDate": "2026-12-25"}}}})).unwrap();
+    let christmas = day(&mut app, "2026-12-25");
+    assert_eq!((christmas.as_array().unwrap().len(), &christmas[0]["id"]), (1, &json!("mine")));
+}
