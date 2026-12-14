@@ -29,7 +29,7 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
     const w = window as unknown as Record<string, unknown>;
     const calls: Array<{ cmd: string; args: unknown }> = [];
     w.__hostCalls = calls;
-    const prefs = { theme: cfg.theme ?? 'yozora', viewTz: 'UTC', secondaryTimeZones: [], viewMode: 'week', quietHoursCollapsed: true, tbdDrawerOpen: false };
+    const prefs = { theme: cfg.theme ?? 'yozora', viewTz: 'UTC', secondaryTimeZones: [], viewMode: 'week', quietHoursCollapsed: true, tbdDrawerOpen: false, switches: {} };
     const status = { ...{ folder: null, lastCopyMs: null, lastError: null }, ...(cfg.backup ?? {}) };
     const summary = { createdMs: 1_796_750_400_000, eventCount: 3, taskCount: 0, calendarCount: 1, firstDate: '2026-12-01', lastDate: '2026-12-20' };
     const days = (start: string, end: string) => {

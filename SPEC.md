@@ -195,6 +195,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **Free times as text (all apps).** Find a time copies its results as lines for a chat, with a second zone when one is set (`share_times.rs`, request `formatSlots`).
 - **Alert per calendar (all apps).** A calendar can have its own notice (`subscription.alertLeadMin`). The event's choice wins, then the calendar's, then the app's.
 - **Countdowns (all apps).** `item.countdown` shows the days until it; trips have it unless it is turned off (`countdown.rs`, request `countdowns`). On phones also as a small widget that turns over at midnight, on iPhone on the lock screen too.
+- **Busy shading (all apps).** Days carry `busyMin` and `busyLevel` 0 to 3 (from 1, 3 and 6 busy hours, buffers included, quiet hours not). Month shades them in soft gold; a setting turns it off.
 
 ---
 

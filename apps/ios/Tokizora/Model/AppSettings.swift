@@ -17,6 +17,8 @@ final class AppSettings {
 
     var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
     var quietHoursCollapsed: Bool { didSet { defaults.set(quietHoursCollapsed, forKey: "quietHoursCollapsed") } }
+    /// Month cells (and the widget) tinted by how full the day is.
+    var shadeBusyDays: Bool { didSet { defaults.set(shadeBusyDays, forKey: "shadeBusyDays") } }
     /// `nil` follows the phone.
     var fixedZone: String? { didSet { defaults.set(fixedZone, forKey: "fixedZone") } }
     /// Second time zone shown next to the main one.
@@ -39,6 +41,7 @@ final class AppSettings {
         self.defaults = defaults
         appearance = defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .yozora
         quietHoursCollapsed = defaults.object(forKey: "quietHoursCollapsed") as? Bool ?? true
+        shadeBusyDays = defaults.object(forKey: "shadeBusyDays") as? Bool ?? true
         fixedZone = defaults.string(forKey: "fixedZone")
         companionZone = defaults.string(forKey: "companionZone")
         alertsOn = defaults.bool(forKey: "alertsOn")

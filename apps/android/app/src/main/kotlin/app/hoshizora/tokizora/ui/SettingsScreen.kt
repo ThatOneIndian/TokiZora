@@ -120,6 +120,7 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
         AlertsCard(store)
         TravelCard(store)
         WeekCard(store)
+        ViewCard(store)
         Card("Time zones") {
             val main = settings.fixedZone?.let { settings.viewZone.city } ?: "Follow phone (${settings.deviceZone.city})"
             ValueRow("Main", main) { open(Page.MainZone) }

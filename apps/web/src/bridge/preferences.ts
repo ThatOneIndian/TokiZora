@@ -3,6 +3,32 @@ import type { ThemeMode } from '../theme/tokens';
 
 export type ViewMode = 'day' | 'week' | 'month';
 
+/** The yes/no choices about how views look, kept together so a new one needs only a line in the table below. */
+export type ViewSwitch = 'busyShading';
+
+export const VIEW_SWITCH_DEFAULTS: Record<ViewSwitch, boolean> = {
+  busyShading: true,
+};
+
+/** A switch as the user has it: set by them, else its default. */
+export function switchOn(preferences: Pick<UserPreferences, 'switches'>, name: ViewSwitch): boolean {
+  return preferences.switches[name] ?? VIEW_SWITCH_DEFAULTS[name];
+}
+
+/** Keeps the known switches that hold a boolean; anything else is dropped. */
+export function sanitizeSwitches(candidate: unknown): Partial<Record<ViewSwitch, boolean>> {
+  const result: Partial<Record<ViewSwitch, boolean>> = {};
+  if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+    for (const key of Object.keys(VIEW_SWITCH_DEFAULTS) as ViewSwitch[]) {
+      const value = (candidate as Record<string, unknown>)[key];
+      if (typeof value === 'boolean') {
+        result[key] = value;
+      }
+    }
+  }
+  return result;
+}
+
 export interface UserPreferences {
   theme: ThemeMode;
   viewTz: string;
@@ -10,6 +36,8 @@ export interface UserPreferences {
   viewMode: ViewMode;
   quietHoursCollapsed: boolean;
   tbdDrawerOpen: boolean;
+  /** Only the switches the user has set; the rest follow `VIEW_SWITCH_DEFAULTS`. */
+  switches: Partial<Record<ViewSwitch, boolean>>;
 }
 
 export interface StorageAdapter {
@@ -68,6 +96,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   viewMode: 'week',
   quietHoursCollapsed: true,
   tbdDrawerOpen: true,
+  switches: {},
 };
 
 export function createMemoryStorage(
@@ -259,6 +288,8 @@ export function sanitizePreferences(
       ? candidate.tbdDrawerOpen
       : base.tbdDrawerOpen;
 
+  const switches = 'switches' in candidate ? sanitizeSwitches(candidate.switches) : base.switches;
+
   return {
     theme,
     viewTz,
@@ -266,6 +297,7 @@ export function sanitizePreferences(
     viewMode,
     quietHoursCollapsed,
     tbdDrawerOpen,
+    switches,
   };
 }
 
@@ -312,6 +344,11 @@ export function applyPreferencesPatch(
       swapped[idx] = current.viewTz;
       effectivePatch = { ...patch, secondaryTimeZones: swapped };
     }
+  }
+
+  if (patch.switches) {
+    // Key by key: a patch that sets one switch leaves the others as they were.
+    effectivePatch = { ...effectivePatch, switches: { ...current.switches, ...sanitizeSwitches(patch.switches) } };
   }
 
   const next = sanitizePreferences({ ...current, ...effectivePatch }, current);

@@ -54,6 +54,8 @@
 
 **Countdowns:** Trips show their countdown through CalendarStore.countdownPhrase (cached per revision and day) in TripView, the Day banner (DayTimeline) and the month ribbon (MonthView); Shared/Countdowns.swift holds CountdownLine, the date-based day count and the wording; TokizoraWidget/CountdownWidget.swift is the small and lock-screen widget with a timeline entry per midnight, registered in the widget bundle.
 
+**Busy days:** Month cells and the Month widget are tinted by ProjectedDay.busyLevel through Theme.busyShade (gold at 14% scaled by level/3); AppSettings.shadeBusyDays (default on) is set in Settings and handed to the widget as the optional WidgetData.shadeBusy (absent means on); ProjectedDay.busyWord in Shared/MonthWeeks.swift gives the spoken "busy" and "very busy".
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

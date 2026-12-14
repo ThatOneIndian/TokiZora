@@ -38,6 +38,9 @@ struct Theme: Equatable {
         return copy
     }
 
+    /// A month cell's tint by `busyLevel`: the gold-soft token (gold at 14%) at a third, two thirds and full strength.
+    func busyShade(_ level: Int) -> Color { gold.opacity(0.14 * Double(min(max(level, 0), 3)) / 3) }
+
     /// Stored colours are the night accents; daylight needs their darker partners.
     func accent(hex: String) -> Color {
         switch hex.uppercased() {

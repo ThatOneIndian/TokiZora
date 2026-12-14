@@ -130,6 +130,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
         secondaryTimeZones: ['Asia/Tokyo'],
         quietHoursCollapsed: false,
         tbdDrawerOpen: false,
+        switches: {},
       });
 
       const paddedTzStorage = createMemoryStorage({

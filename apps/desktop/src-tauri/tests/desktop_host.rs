@@ -297,6 +297,44 @@ fn preferences_persist_sanitize_and_swap_primary_with_secondary() {
 }
 
 #[test]
+fn view_switches_merge_by_key_keep_only_booleans_and_survive_a_restart() {
+    let dir = std::env::temp_dir().join(format!("tokizora-switches-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let path = dir.join("switches.sqlite");
+    let _ = std::fs::remove_file(&path);
+    let patch = |json: serde_json::Value| UserPreferencesPatch {
+        switches: Some(serde_json::from_value(json).expect("map")),
+        ..Default::default()
+    };
+    {
+        let mut conn = db::open_db(&path).expect("open");
+        assert!(db::get_preferences(&conn).unwrap().switches.is_empty(), "an old database has none");
+        db::update_preferences(&mut conn, patch(serde_json::json!({ "busyShading": false }))).unwrap();
+        // Any name is kept if it is a boolean; text, numbers and null are dropped; the other keys stay.
+        let next = db::update_preferences(
+            &mut conn,
+            patch(serde_json::json!({ "goldenHour": true, "bad": "yes", "num": 1, "none": null, "busyShading": "no" })),
+        )
+        .unwrap();
+        assert_eq!(next.switches.get("busyShading"), Some(&false));
+        assert_eq!(next.switches.get("goldenHour"), Some(&true));
+        assert_eq!(next.switches.len(), 2);
+        // Another kind of patch leaves them alone.
+        let themed = db::update_preferences(
+            &mut conn,
+            UserPreferencesPatch { theme: Some("asazora".into()), ..Default::default() },
+        )
+        .unwrap();
+        assert_eq!(themed.switches, next.switches);
+    }
+    let conn = db::open_db(&path).expect("reopen");
+    let again = db::get_preferences(&conn).unwrap();
+    assert_eq!(again.switches.get("busyShading"), Some(&false));
+    assert_eq!(again.switches.get("goldenHour"), Some(&true));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn contract_parity_sequence_matches_direct_tokizora_core() {
     let conn = db::open_in_memory().expect("in-memory db");
     let desktop = DesktopState::from_connection_default(conn).expect("desktop");

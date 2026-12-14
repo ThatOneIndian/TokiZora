@@ -360,7 +360,7 @@ describe('preferences sanitisation against corrupt storage (real path)', () => {
       expect(p.secondaryTimeZones.length).toBeLessThanOrEqual(3);
       expect(p.secondaryTimeZones).not.toContain(p.viewTz);
       expect(Object.keys(p).sort()).toEqual(
-        ['quietHoursCollapsed', 'secondaryTimeZones', 'tbdDrawerOpen', 'theme', 'viewMode', 'viewTz'],
+        ['quietHoursCollapsed', 'secondaryTimeZones', 'switches', 'tbdDrawerOpen', 'theme', 'viewMode', 'viewTz'],
       );
       const stored = JSON.parse(storage.getItem(PREFERENCES_STORAGE_KEY)!);
       expect(stored).toEqual(p);

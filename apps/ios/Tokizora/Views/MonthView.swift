@@ -86,6 +86,8 @@ struct MonthView: View {
             + day.timedItems.map { (id: $0.occurrenceId, title: $0.busyOnly ? "Busy" : $0.item.shownTitle, color: theme.accent(for: $0)) }
         let isToday = day.date == store.today
         let spoken = day.contextRibbons.map(\.shownTitle) + entries.map(\.title)
+        let level = store.settings.shadeBusyDays ? day.busyLevel : 0
+        let busy = store.settings.shadeBusyDays ? day.busyWord : nil
         return Button { openDay(day.date) } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(CivilTime.title(day.date, "d")).font(.ui(14, isToday ? .bold : .regular)).monospacedDigit()
@@ -101,14 +103,16 @@ struct MonthView: View {
                         .clipShape(.rect(cornerRadius: 4))
                 }
                 if entries.count > visible {
-                    Text("+\(entries.count - visible)").font(.ui(11, .medium, relativeTo: .caption2)).monospacedDigit().foregroundStyle(theme.textTertiary).padding(.leading, 5)
+                    Text("+\(entries.count - visible)").font(.ui(11, .medium, relativeTo: .caption2)).monospacedDigit().foregroundStyle(theme.textSecondary).padding(.leading, 5)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 1.5)
-            .frame(maxWidth: .infinity, minHeight: height, alignment: .top).contentShape(.rect).opacity(isOutside ? 0.45 : 1)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .top)
+            .background { RoundedRectangle(cornerRadius: 6).fill(theme.busyShade(level)).padding(.horizontal, 1) }
+            .contentShape(.rect).opacity(isOutside ? 0.45 : 1)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(CivilTime.title(day.date, "EEEE, MMMM d")), \(spoken.isEmpty ? "nothing planned" : spoken.joined(separator: ", "))")
+        .accessibilityLabel(([CivilTime.title(day.date, "EEEE, MMMM d")] + [busy].compactMap { $0 } + [spoken.isEmpty ? "nothing planned" : spoken.joined(separator: ", ")]).joined(separator: ", "))
     }
 }

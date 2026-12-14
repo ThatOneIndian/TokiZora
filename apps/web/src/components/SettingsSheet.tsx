@@ -8,6 +8,7 @@ import { DesktopSettingsSection } from '../desktop/DesktopSettingsSection';
 import { BackupSection } from './BackupSection';
 import { useTheme } from '../theme/ThemeContext';
 import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
+import { ViewSwitchRow } from './ViewSwitchRow';
 
 export interface SettingsSheetProps {
   visible: boolean;
@@ -317,6 +318,11 @@ export function SettingsSheet({
               onChange={onToggleTheme}
             />
           </View>
+          <ViewSwitchRow
+            name="busyShading"
+            title="Shade busy days"
+            hint="Busier days in the month view get a soft golden tint."
+          />
         </View>
       </View>
     </Sheet>

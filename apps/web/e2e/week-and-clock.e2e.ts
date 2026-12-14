@@ -14,7 +14,7 @@ const open = (page: Page, preferences: object = {}) =>
 
 const weekDays = (page: Page) => page.locator('[data-day]').evaluateAll((els) => els.map((el) => el.getAttribute('data-day')));
 const monthCells = (page: Page) =>
-  page.getByRole('button', { name: /^Open day view for/ }).evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')!.slice(-10)));
+  page.getByRole('button', { name: /^Open day view for/ }).evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')!.match(/\d{4}-\d{2}-\d{2}/)![0]));
 const header = (page: Page) => page.getByText(/^(MON|TUE|WED|THU|FRI|SAT|SUN)$/).allTextContents();
 const settings = async (page: Page) => {
   await topbarAction(page, 'Open settings');

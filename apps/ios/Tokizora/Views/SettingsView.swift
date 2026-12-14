@@ -64,6 +64,9 @@ struct SettingsView: View {
                         Toggle("Fold quiet hours", isOn: $settings.quietHoursCollapsed).tint(theme.gold)
                     } footer: { FormNote("Shows \(store.locale.clock(minute: 0))–\(store.locale.clock(minute: 360)) as one slim line.") }
                     Section {
+                        Toggle("Shade busy days", isOn: $settings.shadeBusyDays).tint(theme.gold).accessibilityIdentifier("shade-busy")
+                    } footer: { FormNote("The month tints the fuller days a little more.") }
+                    Section {
                         NavigationLink("Calendars and files") { CalendarsView() }.accessibilityIdentifier("calendars")
                     } footer: { FormNote("Make calendars, show the ones on your iPhone, and import or export .ics files.") }
                     BackupSection()

@@ -89,7 +89,7 @@ struct RootView: View {
         .sheet(item: $draft) { EditorView(draft: $0).themed(theme) }
         .environment(\.theme, theme)
         .onOpenURL { open($0) }
-        .onChange(of: [store.settings.appearance.rawValue, store.settings.fixedZone], initial: true) { store.updateWidget() }
+        .onChange(of: [store.settings.appearance.rawValue, store.settings.fixedZone, String(store.settings.shadeBusyDays)], initial: true) { store.updateWidget() }
         .alert("Add this calendar?", isPresented: Binding(get: { offered != nil && !setupOpen }, set: { if !$0 { offered = nil } }), presenting: offered) { url in
             Button("Add") { if store.importFile(url) { tab = .day } }
             Button("Cancel", role: .cancel) {}

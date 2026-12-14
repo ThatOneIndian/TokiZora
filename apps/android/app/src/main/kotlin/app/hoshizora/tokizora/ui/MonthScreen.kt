@@ -88,7 +88,7 @@ fun MonthScreen(store: CalendarStore, openDay: (LocalDate) -> Unit) = CappedText
             // The weeks share the screen; busy ones may need more, then the month scrolls.
             val height = (maxHeight / weeks.size.coerceAtLeast(1)).coerceAtLeast(96.dp)
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                for (week in weeks) Week(week, month, store.today, height, openDay)
+                for (week in weeks) Week(week, month, store.today, height, store.settings.shadeBusyDays, openDay)
             }
         }
     }
@@ -97,7 +97,7 @@ fun MonthScreen(store: CalendarStore, openDay: (LocalDate) -> Unit) = CappedText
 private val LINE = 20.dp
 
 @Composable
-private fun Week(days: List<ProjectedDay>, month: LocalDate, today: LocalDate, height: Dp, openDay: (LocalDate) -> Unit) {
+private fun Week(days: List<ProjectedDay>, month: LocalDate, today: LocalDate, height: Dp, isShaded: Boolean, openDay: (LocalDate) -> Unit) {
     val ribbons = days.flatMap { it.contextRibbons }.distinctBy { it.id }
     // What is left of the row after its ribbons, the day number and the "+2" line.
     val cell = height - 5.dp - LINE * ribbons.size
@@ -112,7 +112,7 @@ private fun Week(days: List<ProjectedDay>, month: LocalDate, today: LocalDate, h
         Row(Modifier.height(IntrinsicSize.Min).heightIn(min = cell)) {
             for (day in days) {
                 val date = LocalDate.parse(day.date)
-                DayCell(day, date, date == today, visible, Modifier.weight(1f).fillMaxHeight().alpha(if (date.month == month.month) 1f else 0.45f), openDay)
+                DayCell(day, date, date == today, visible, isShaded, Modifier.weight(1f).fillMaxHeight().alpha(if (date.month == month.month) 1f else 0.45f), openDay)
             }
         }
     }
@@ -133,14 +133,15 @@ private fun Ribbon(ribbon: CalendarItem, from: Int, to: Int) {
 }
 
 @Composable
-private fun DayCell(day: ProjectedDay, date: LocalDate, isToday: Boolean, visible: Int, modifier: Modifier, openDay: (LocalDate) -> Unit) {
+private fun DayCell(day: ProjectedDay, date: LocalDate, isToday: Boolean, visible: Int, isShaded: Boolean, modifier: Modifier, openDay: (LocalDate) -> Unit) {
     val theme = LocalTheme.current
     val entries = day.allDayItems.map { it.shownTitle to theme.accent(it) } +
         day.timedItems.map { (if (it.busyOnly) "Busy" else it.item.shownTitle) to theme.accent(it) }
     val titles = day.contextRibbons.map { it.shownTitle } + entries.map { it.first }
     Column(
-        modifier.clickable { openDay(date) }.clearAndSetSemantics {
-            contentDescription = "${date.text("EEEE, MMMM d")}, ${titles.ifEmpty { listOf("nothing planned") }.joinToString(", ")}"
+        modifier.padding(horizontal = 1.dp).clip(RoundedCornerShape(6.dp)).background(if (isShaded) theme.busyShade(day.busyLevel) else Color.Transparent)
+            .clickable { openDay(date) }.clearAndSetSemantics {
+            contentDescription = (listOf(date.text("EEEE, MMMM d")) + listOfNotNull(Theme.busyWord(day.busyLevel)) + titles.ifEmpty { listOf("nothing planned") }).joinToString(", ")
             testTag = "month-day"
             role = Role.Button
             onClick { openDay(date); true }

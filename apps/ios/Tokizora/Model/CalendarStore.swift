@@ -593,7 +593,7 @@ final class CalendarStore {
     /// Gives the home-screen widget the calendar as it is now. Test calendars stay out of it.
     func updateWidget() {
         guard isReady, file.url == SnapshotFile.standard.url, let snapshot = try? engine.snapshot() else { return }
-        WidgetData(snapshot: snapshot, appearance: settings.appearance.rawValue, fixedZone: settings.fixedZone, device: device).publish()
+        WidgetData(snapshot: snapshot, appearance: settings.appearance.rawValue, fixedZone: settings.fixedZone, device: device, shadeBusy: settings.shadeBusyDays).publish()
     }
 
     static func message(for error: Error) -> String {

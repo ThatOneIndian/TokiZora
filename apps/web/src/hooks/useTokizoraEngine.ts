@@ -36,6 +36,7 @@ import {
   type TravelState,
   type UserPreferences,
   type ViewMode,
+  type ViewSwitch,
   type WeekStart,
   type AskMethod,
   type AskRequest,
@@ -215,6 +216,8 @@ export interface UseTokizoraEngineResult {
   setEnginePreferences: (
     patch: Partial<EnginePreferences>,
   ) => Promise<EngineMutationResult | null>;
+  /** Sets one yes/no view choice (`preferences.switches`, else its default). */
+  setSwitch: (name: ViewSwitch, on: boolean) => void;
   /** Applies a layer command; engine rejections become an error toast (never thrown). */
   applyLayerCommand: (command: Command) => Promise<EngineMutationResult | null>;
   /**
@@ -875,6 +878,11 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       })
       .catch((err: unknown) => showError(err));
   }, [showError]);
+
+  const setSwitch = useCallback(
+    (name: ViewSwitch, on: boolean) => updatePrefs({ switches: { [name]: on } }),
+    [updatePrefs],
+  );
 
   const setViewMode = useCallback(
     (viewMode: ViewMode) => updatePrefs({ viewMode }),
@@ -1756,6 +1764,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     importIcsFile,
     dismissImportReport,
     setEnginePreferences,
+    setSwitch,
     applyLayerCommand,
     patchLayerSubscription,
     ask,

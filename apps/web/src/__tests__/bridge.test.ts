@@ -260,6 +260,7 @@ describe('CoreBridge + tokizora-wasm integration', () => {
       viewMode: 'month',
       quietHoursCollapsed: false,
       tbdDrawerOpen: false,
+      switches: {},
     });
 
     // Reset demo data removes custom item and restores canonical seed

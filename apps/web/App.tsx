@@ -8,6 +8,7 @@ import type {
   TimeAdjustment,
   TravelAuto,
 } from './src/bridge';
+import { switchOn } from './src/bridge';
 import { BulkShiftBar } from './src/components/BulkShiftBar';
 import { SetupSheet, setupPatch } from './src/components/SetupSheet';
 import { HolidaySheet } from './src/components/HolidaySheet';
@@ -675,6 +676,7 @@ function TokizoraBoundView({
             onZoomToDay={handleZoomToDay}
             onEmptySlotClick={handleEmptySlotClick}
             layerColors={layerColors}
+            shadeBusy={switchOn(engine.preferences, 'busyShading')}
           />
         ) : (
           <TimeGrid

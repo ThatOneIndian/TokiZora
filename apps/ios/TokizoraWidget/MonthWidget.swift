@@ -19,6 +19,7 @@ struct MonthEntry: TimelineEntry {
     var weeks: [[ProjectedDay]] = []
     var appearance = "yozora"
     var layerColors: [String: String] = [:]
+    var shadeBusy = true
 }
 
 struct MonthProvider: TimelineProvider {
@@ -36,7 +37,7 @@ struct MonthProvider: TimelineProvider {
         guard let data = WidgetData.read(), let engine = try? data.engine() else { return MonthEntry(date: date, today: CivilTime.day(date, in: .current)) }
         let today = CivilTime.day(date, in: data.zone)
         return MonthEntry(date: date, today: today, weeks: monthWeeks(engine, today: today, zone: data.zone),
-                          appearance: data.appearance, layerColors: engine.layerColors())
+                          appearance: data.appearance, layerColors: engine.layerColors(), shadeBusy: data.shadeBusy ?? true)
     }
 }
 
@@ -109,12 +110,14 @@ struct MonthWidgetView: View {
             + day.timedItems.map { (id: $0.occurrenceId, title: $0.busyOnly ? "Busy" : $0.item.shownTitle, color: theme.accent(for: $0)) }
         let isToday = day.date == entry.today
         let spoken = (day.contextRibbons.map(\.shownTitle) + entries.map(\.title)).joined(separator: ", ")
+        let level = entry.shadeBusy ? day.busyLevel : 0
+        let busy = entry.shadeBusy ? day.busyWord.map { $0 + ", " } ?? "" : ""
         return VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 2) {
                 Text(CivilTime.title(day.date, "d")).font(.ui(11, isToday ? .bold : .regular)).foregroundStyle(isToday ? theme.sky : theme.textSecondary)
                     .frame(minWidth: 16).background { if isToday { Capsule().fill(theme.gold) } }
                 Spacer(minLength: 0)
-                if entries.count > visible { Text("+\(entries.count - visible)").font(.ui(9, .medium)).foregroundStyle(theme.textTertiary).padding(.trailing, 4) }
+                if entries.count > visible { Text("+\(entries.count - visible)").font(.ui(9, .medium)).foregroundStyle(theme.textSecondary).padding(.trailing, 4) }
             }
             .monospacedDigit().frame(height: 15)
             if hasTrip { Color.clear.frame(height: line) }
@@ -128,9 +131,10 @@ struct MonthWidgetView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 1).padding(.top, 1)
+        .background { RoundedRectangle(cornerRadius: 4).fill(theme.busyShade(level)).padding(.horizontal, 0.5) }
         .opacity(day.date.prefix(7) == entry.today.prefix(7) ? 1 : 0.45)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(CivilTime.title(day.date, "EEEE, MMMM d")), \(spoken.isEmpty ? "nothing planned" : spoken)")
+        .accessibilityLabel("\(CivilTime.title(day.date, "EEEE, MMMM d")), \(busy)\(spoken.isEmpty ? "nothing planned" : spoken)")
     }
 }

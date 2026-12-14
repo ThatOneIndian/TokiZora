@@ -8,6 +8,7 @@ import type {
 } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import { resolveThemeAccent } from '../utils/accent';
+import { busyShade, busyWords } from '../utils/busyShade';
 import { formatClockShort } from '../utils/clock';
 import { formatDayHeaderParts } from '../utils/dates';
 import { resolveCardAccent, softTint } from '../utils/layerStyle';
@@ -27,6 +28,8 @@ export interface MonthGridProps {
   onEmptySlotClick: (dateStr: string, startMin: number) => void;
   /** calendarId -> effective layer colour, for all-day pills. */
   layerColors?: Record<string, string>;
+  /** Tint the busier days (Settings > Shade busy days). */
+  shadeBusy?: boolean;
 }
 
 const MAX_VISIBLE_PILLS = 3;
@@ -132,6 +135,7 @@ export function MonthGrid({
   onZoomToDay,
   onEmptySlotClick,
   layerColors,
+  shadeBusy = true,
 }: MonthGridProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
@@ -249,6 +253,8 @@ export function MonthGrid({
                 {weekDays.map((day, colIdx) => {
                   const parts = formatDayHeaderParts(day.date);
                   const isToday = day.date === todayDateStr;
+                  const shade = shadeBusy ? busyShade(day.busyLevel, tokens.goldSoft) : undefined;
+                  const busy = busyWords(day.busyLevel);
                   const pills = buildCellPills(day, tokens, layerColors);
                   const visiblePills = pills.slice(0, MAX_VISIBLE_PILLS);
                   const overflowCount = Math.max(
@@ -267,10 +273,10 @@ export function MonthGrid({
                           borderRightWidth: 1,
                           borderRightColor: tokens.border,
                         },
-                        isToday && {
-                          backgroundColor: isDark
-                            ? 'rgba(232, 200, 122, 0.045)'
-                            : 'rgba(181, 139, 46, 0.055)',
+                        (shade ?? isToday) && {
+                          backgroundColor:
+                            shade ??
+                            (isDark ? 'rgba(232, 200, 122, 0.045)' : 'rgba(181, 139, 46, 0.055)'),
                         },
                       ]}
                     >
@@ -278,7 +284,7 @@ export function MonthGrid({
                       <View style={styles.cellTopRow}>
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel={`Open day view for ${day.date}`}
+                          accessibilityLabel={`Open day view for ${day.date}${busy ? `, ${busy}` : ''}`}
                           onPress={() => onZoomToDay(day.date)}
                           style={[
                             styles.cellDateBadge,

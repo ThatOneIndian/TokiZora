@@ -32,6 +32,10 @@ pub struct UserPreferences {
     pub view_mode: String,
     pub quiet_hours_collapsed: bool,
     pub tbd_drawer_open: bool,
+    /// Yes/no view choices by name (`busyShading`, ...). The host keeps whatever name arrives, so a
+    /// new switch in the web app needs no change here.
+    #[serde(default)]
+    pub switches: BTreeMap<String, bool>,
 }
 
 impl Default for UserPreferences {
@@ -43,6 +47,7 @@ impl Default for UserPreferences {
             view_mode: "week".to_string(),
             quiet_hours_collapsed: true,
             tbd_drawer_open: true,
+            switches: BTreeMap::new(),
         }
     }
 }
@@ -57,6 +62,13 @@ pub struct UserPreferencesPatch {
     pub view_mode: Option<String>,
     pub quiet_hours_collapsed: Option<bool>,
     pub tbd_drawer_open: Option<bool>,
+    /// Only the booleans are kept; each key replaces that switch and leaves the others.
+    pub switches: Option<BTreeMap<String, Value>>,
+}
+
+/// The booleans among `values`.
+fn boolean_switches(values: &BTreeMap<String, Value>) -> BTreeMap<String, bool> {
+    values.iter().filter_map(|(k, v)| v.as_bool().map(|b| (k.clone(), b))).collect()
 }
 
 /// Opens (or creates) a WAL-mode SQLite database at `path` and runs embedded migrations.
@@ -923,6 +935,11 @@ pub fn get_preferences(conn: &Connection) -> Result<UserPreferences, IpcError> {
             prefs.tbd_drawer_open = val;
         }
     }
+    if let Some(raw_switches) = read_str("switches")? {
+        if let Ok(parsed) = serde_json::from_str::<BTreeMap<String, Value>>(&raw_switches) {
+            prefs.switches = boolean_switches(&parsed);
+        }
+    }
 
     Ok(prefs)
 }
@@ -951,6 +968,9 @@ pub fn update_preferences(
     }
     if let Some(tbd) = patch.tbd_drawer_open {
         next.tbd_drawer_open = tbd;
+    }
+    if let Some(switches) = &patch.switches {
+        next.switches.extend(boolean_switches(switches));
     }
 
     let mut swapped_secondaries: Option<Vec<String>> = None;
@@ -992,6 +1012,7 @@ pub fn update_preferences(
             serde_json::to_string(&next.quiet_hours_collapsed)?,
         ),
         ("tbdDrawerOpen", serde_json::to_string(&next.tbd_drawer_open)?),
+        ("switches", serde_json::to_string(&next.switches)?),
     ];
     for (k, v) in pairs {
         tx.execute(

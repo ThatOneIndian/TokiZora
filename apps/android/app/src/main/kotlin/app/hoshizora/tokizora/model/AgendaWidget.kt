@@ -125,7 +125,7 @@ class AgendaWidget : HomeWidget() {
             for (id in agendas) widgets.updateAppWidget(id, views(app, agenda, today, zone, theme, rows(app, widgets.getAppWidgetOptions(id)), hour12))
             if (months.isNotEmpty()) {
                 val days = engine.month(YearMonth.from(today), zone).days
-                for (id in months) widgets.updateAppWidget(id, MonthWidget.views(app, days, today, theme, height(widgets.getAppWidgetOptions(id), 300)))
+                for (id in months) widgets.updateAppWidget(id, MonthWidget.views(app, days, today, theme, height(widgets.getAppWidgetOptions(id), 300), settings.shadeBusyDays))
             }
             if (countdowns.isNotEmpty()) {
                 val next = engine.countdowns(zone, 1).firstOrNull()

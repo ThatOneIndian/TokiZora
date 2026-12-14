@@ -11,6 +11,8 @@ struct WidgetData: Codable {
     var fixedZone: String?
     /// Events of the phone's own calendars, when they are shown.
     var device: DeviceContent?
+    /// Tint busy days in the month; absent (an older copy) means yes.
+    var shadeBusy: Bool?
 
     var zone: TimeZone { fixedZone.flatMap(TimeZone.init(identifier:)) ?? .current }
 

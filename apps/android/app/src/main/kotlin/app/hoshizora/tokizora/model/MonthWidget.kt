@@ -22,7 +22,7 @@ class MonthWidget : HomeWidget() {
         private const val ABOVE_WEEKS = 72
         private const val DAY_NUMBER = 19
 
-        fun views(app: Context, days: List<ProjectedDay>, today: LocalDate, theme: Theme, height: Int): RemoteViews {
+        fun views(app: Context, days: List<ProjectedDay>, today: LocalDate, theme: Theme, height: Int, isShaded: Boolean = true): RemoteViews {
             val root = RemoteViews(app.packageName, R.layout.widget_month)
             root.setInt(android.R.id.background, "setBackgroundResource", if (theme.isDark) R.drawable.widget_night else R.drawable.widget_day)
             root.setTextViewText(R.id.month_title, today.text("MMMM yyyy"))
@@ -39,17 +39,17 @@ class MonthWidget : HomeWidget() {
             }
             root.removeAllViews(R.id.month_weeks)
             val weeks = days.chunked(7)
-            for (week in weeks) root.addView(R.id.month_weeks, week(app, week, today, theme, (height - ABOVE_WEEKS) / weeks.size))
+            for (week in weeks) root.addView(R.id.month_weeks, week(app, week, today, theme, (height - ABOVE_WEEKS) / weeks.size, isShaded))
             return root
         }
 
-        private fun week(app: Context, days: List<ProjectedDay>, today: LocalDate, theme: Theme, height: Int): RemoteViews {
+        private fun week(app: Context, days: List<ProjectedDay>, today: LocalDate, theme: Theme, height: Int, isShaded: Boolean): RemoteViews {
             val view = RemoteViews(app.packageName, R.layout.widget_month_week)
             view.setInt(R.id.month_line, "setBackgroundColor", theme.border.toArgb())
             val trip = days.firstNotNullOfOrNull { it.contextRibbons.firstOrNull() }
             val visible = ((height - DAY_NUMBER - if (trip == null) 0 else LINE) / LINE).coerceAtLeast(1)
             view.removeAllViews(R.id.month_days)
-            for (day in days) view.addView(R.id.month_days, cell(app, day, today, theme, visible, hasTrip = trip != null))
+            for (day in days) view.addView(R.id.month_days, cell(app, day, today, theme, visible, hasTrip = trip != null, isShaded))
             if (trip != null) bar(view, trip, days, theme)
             return view
         }
@@ -66,7 +66,7 @@ class MonthWidget : HomeWidget() {
             week.setInt(R.id.month_trip_back, "setColorFilter", theme.gold.toArgb())
         }
 
-        private fun cell(app: Context, day: ProjectedDay, today: LocalDate, theme: Theme, visible: Int, hasTrip: Boolean): RemoteViews {
+        private fun cell(app: Context, day: ProjectedDay, today: LocalDate, theme: Theme, visible: Int, hasTrip: Boolean, isShaded: Boolean): RemoteViews {
             val date = LocalDate.parse(day.date)
             val isToday = date == today
             val fade = if (date.month == today.month) 1f else 0.45f
@@ -75,6 +75,8 @@ class MonthWidget : HomeWidget() {
                 day.timedItems.map { (if (it.busyOnly) "Busy" else it.item.shownTitle) to theme.accent(it) }
 
             val view = RemoteViews(app.packageName, R.layout.widget_month_day)
+            val shade = if (isShaded) theme.busyShade(day.busyLevel) else Color.Transparent
+            view.setInt(R.id.month_day, "setBackgroundColor", shade.copy(alpha = shade.alpha * fade).toArgb())
             view.setTextViewText(R.id.month_number, date.text("d"))
             view.setTextColor(R.id.month_number, if (isToday) theme.onGold.toArgb() else theme.textSecondary.faded())
             if (isToday) view.setInt(R.id.month_number, "setBackgroundResource", if (theme.isDark) R.drawable.widget_today_night else R.drawable.widget_today_day)
@@ -93,7 +95,7 @@ class MonthWidget : HomeWidget() {
                 view.addView(R.id.month_entries, pill)
             }
             val spoken = (day.contextRibbons.map { it.shownTitle } + entries.map { it.first }).ifEmpty { listOf("nothing planned") }
-            view.setContentDescription(R.id.month_day, "${date.text("EEEE, MMMM d")}, ${spoken.joinToString(", ")}")
+            view.setContentDescription(R.id.month_day, (listOf(date.text("EEEE, MMMM d")) + listOfNotNull(Theme.busyWord(day.busyLevel)) + spoken).joinToString(", "))
             view.setOnClickPendingIntent(R.id.month_day, open(app, "day/$date") { setAction(AgendaWidget.OPEN_DAY).putExtra(AgendaWidget.OPEN_DAY, date.toString()) })
             return view
         }

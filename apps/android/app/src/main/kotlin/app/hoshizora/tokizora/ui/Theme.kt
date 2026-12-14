@@ -67,7 +67,21 @@ data class Theme(
         else -> gold
     }
 
+    /** The wash behind a busy day: gold at three quiet strengths, kept thin enough for 4.5:1 text on top. */
+    fun busyShade(level: Int): Color =
+        if (level < 1) Color.Transparent else gold.copy(alpha = (if (isDark) DARK_SHADES else LIGHT_SHADES)[level.coerceAtMost(3) - 1])
+
     companion object {
+        private val DARK_SHADES = listOf(0.04f, 0.07f, 0.11f)
+        private val LIGHT_SHADES = listOf(0.05f, 0.09f, 0.12f)
+
+        /** How a screen reader hears how full a day is; nothing for the first level, which is a light day. */
+        fun busyWord(level: Int): String? = when {
+            level >= 3 -> "very busy"
+            level == 2 -> "busy"
+            else -> null
+        }
+
         val Yozora = Theme(
             isDark = true,
             sky = Color(0xFF0B0C1A), surface = Color(0xFF101224), elevated = Color(0xFF171A33),

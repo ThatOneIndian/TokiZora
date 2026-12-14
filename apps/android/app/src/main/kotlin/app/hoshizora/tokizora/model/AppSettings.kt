@@ -28,6 +28,8 @@ class PreferencesStorage(private val prefs: SharedPreferences) : SettingsStorage
 
 class AppSettings(private val storage: SettingsStorage) {
     var appearance by stored({ name -> Appearance.entries.find { it.name == name } ?: Appearance.Yozora }, { it.name })
+    /** A faint gold wash behind busy days in Month and the month widget. */
+    var shadeBusyDays by stored({ it != "false" }, { it.toString() })
     var quietHoursCollapsed by stored({ it != "false" }, { it.toString() })
 
     /** `null` follows the phone. */

@@ -92,7 +92,7 @@ Both phone apps have only run in simulators. Before release, use TestFlight and 
 **What.** A `countdown` flag on any item (on by default for trips); a small and lock-screen widget ("12 days · Japan trip"); trips show "in 12 days".
 **Done when.** Widgets update at midnight; tests cover all-day, floating and past items.
 
-### 2.4 Busy shading in Month — S
+### 2.4 Busy shading in Month — S — **done 2026-12-14**
 
 **Why.** Timepage's month heatmap shows free days at a glance. Tokizora's pills say what is on a day; shading says how full it is, without adding mystery dots.
 **What.** `ProjectRange` returns busy minutes within waking hours per day; month cells and the month widget tint their background in `goldSoft` at three levels. A switch turns it off.

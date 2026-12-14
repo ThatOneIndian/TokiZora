@@ -49,6 +49,7 @@ export {
 export {
   CoreBridge,
   DEFAULT_PREFERENCES,
+  switchOn,
   MAX_SECONDARY_TIMEZONES,
   PREFERENCES_STORAGE_KEY,
   SNAPSHOT_STORAGE_KEY,
@@ -119,5 +120,6 @@ export {
   type TravelState,
   type UserPreferences,
   type ViewMode,
+  type ViewSwitch,
   type WeekStart,
 } from './CoreBridge';
