@@ -11,6 +11,9 @@ struct EditorView: View {
     @State private var newStep = ""
     @State private var failure: String?
     @State private var sharing: SharedFile?
+    @State private var namingTemplate = false
+    @State private var templateName = ""
+    @State private var savedTemplate: String?
     @FocusState private var titleFocused: Bool
 
     static let colors = [("#7C9EF8", "Periwinkle"), ("#E684A7", "Rose"), ("#E8C87A", "Gold"), ("#64D2C5", "Teal"), ("#F07178", "Coral")]
@@ -113,9 +116,9 @@ struct EditorView: View {
 
     private var bufferSection: some View {
         Section {
-            stepper("Prep", $draft.item.buffers.prepMin)
-            if isTravelAuto { LabeledContent("Travel", value: "Automatic") } else { stepper("Travel", $draft.item.buffers.travelMin) }
-            stepper("Recovery", $draft.item.buffers.recoveryMin)
+            MinutesStepper(name: "Prep", minutes: $draft.item.buffers.prepMin)
+            if isTravelAuto { LabeledContent("Travel", value: "Automatic") } else { MinutesStepper(name: "Travel", minutes: $draft.item.buffers.travelMin) }
+            MinutesStepper(name: "Recovery", minutes: $draft.item.buffers.recoveryMin)
         } header: { FormNote("Time around it") }
     }
 
@@ -169,16 +172,6 @@ struct EditorView: View {
         } footer: { FormNote(store.settings.alertsOn ? "Counted from when prep and travel begin." : "Alerts are off. Turn them on in Settings to get this one.") }
     }
 
-    private func stepper(_ name: String, _ value: Binding<Int>) -> some View {
-        Stepper(value: value, in: 0...720, step: 5) {
-            HStack {
-                Text(name)
-                Spacer()
-                Text(value.wrappedValue == 0 ? "None" : CivilTime.duration(value.wrappedValue)).monospacedDigit().foregroundStyle(theme.textSecondary)
-            }
-        }
-    }
-
     private var detailSection: some View {
         Section {
             TextField("Location", text: $draft.item.location)
@@ -217,6 +210,12 @@ struct EditorView: View {
         } header: { FormNote("Checklist") }
     }
 
+    private func saveTemplate() {
+        guard var template = store.template(from: draft.build()) else { return failure = "That couldn’t be made into a template." }
+        (template.id, template.name) = (Engine.newId("template"), templateName)
+        if store.saveTemplate(template) { savedTemplate = store.templates.first { $0.id == template.id }?.name } else { failure = store.toast?.text }
+    }
+
     private var deleteSection: some View {
         Section {
             Button("Duplicate") {
@@ -232,6 +231,17 @@ struct EditorView: View {
             .foregroundStyle(theme.goldText)
             .accessibilityIdentifier("editor-share")
             .sheet(item: $sharing) { ShareSheet(url: $0.url) }
+            Button("Save as template…") {
+                templateName = store.template(from: draft.build())?.name ?? draft.item.title
+                namingTemplate = true
+            }
+            .foregroundStyle(theme.goldText).disabled(draft.item.title.trimmingCharacters(in: .whitespaces).isEmpty)
+            .accessibilityIdentifier("editor-template")
+            .alert("Save as template", isPresented: $namingTemplate) {
+                TextField("Name", text: $templateName).accessibilityIdentifier("template-name")
+                Button("Save", action: saveTemplate)
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("Type /name in Quick Add to start from this one.") }
             if let id = draft.item.recurrenceMasterId, let series = store.stored(id) {
                 Button("Edit the whole series") { draft = store.draft(series) }
                     .foregroundStyle(theme.goldText)
@@ -250,6 +260,8 @@ struct EditorView: View {
                 }
                 Button("Delete the whole series", role: .destructive) { finish(store.removeSeries(of: draft.item)) }
             }
+        } footer: {
+            if let savedTemplate { FormNote("Saved as “/\(savedTemplate)”. Type it in Quick Add.").accessibilityIdentifier("editor-template-saved") }
         }
     }
 
@@ -291,4 +303,22 @@ extension TravelMode {
 
 private extension TravelOrigin {
     var isCustom: Bool { if case .custom = self { true } else { false } }
+}
+
+/// A row of minutes with a stepper, "None" at zero.
+struct MinutesStepper: View {
+    let name: String
+    @Binding var minutes: Int
+    var range = 0...720
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Stepper(value: $minutes, in: range, step: 5) {
+            HStack {
+                Text(name)
+                Spacer()
+                Text(minutes == 0 ? "None" : CivilTime.duration(minutes)).monospacedDigit().foregroundStyle(theme.textSecondary)
+            }
+        }
+    }
 }

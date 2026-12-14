@@ -16,6 +16,7 @@ import app.hoshizora.tokizora.core.FindTimeOptions
 import app.hoshizora.tokizora.core.HolidayCalendar
 import app.hoshizora.tokizora.core.IcsExport
 import app.hoshizora.tokizora.core.IcsImport
+import app.hoshizora.tokizora.core.ItemTemplate
 import app.hoshizora.tokizora.core.Layer
 import app.hoshizora.tokizora.core.MutationResult
 import app.hoshizora.tokizora.core.OpenTime
@@ -223,6 +224,32 @@ class CalendarStore(
     /** The open times as text for somebody; with [otherTz] it names their hours too. */
     fun freeTimesText(times: List<OpenTime>, otherTz: String? = null): String? =
         if (times.isEmpty()) null else query { engine.formatSlots(times, settings.viewZone, otherTz) }
+
+    val templates: List<ItemTemplate> get() = query { engine.templates() }.orEmpty()
+
+    /** [item] as a template named after its title, not saved yet. */
+    fun templateFrom(item: CalendarItem): ItemTemplate? = query { engine.template(item) }
+
+    /** A name that is taken replaces that template; a template without an id is new. */
+    fun saveTemplate(template: ItemTemplate): Boolean {
+        val tidy = template.copy(id = template.id.ifEmpty { Engine.newId("template") }, name = Templates.tidy(template.name))
+        return tidy.name.isNotEmpty() && change { it.saveTemplate(tidy) }.also(::undoable)
+    }
+
+    fun deleteTemplate(id: String) = change { it.deleteTemplate(id) }.also(::undoable)
+
+    /** A template command names no item, so the engine's result offers no undo; the history still has it. */
+    private fun undoable(done: Boolean) {
+        val said = toast
+        if (done && said != null && !said.isError) toast = Toast(said.text, ToastAction.Undo)
+    }
+
+    /** The calendars a template can put its events in, the one it has now included. */
+    fun templateCalendars(current: String): List<Layer> {
+        val all = query { engine.layers() }.orEmpty()
+        val main = if (all.none { it.isMain }) listOf(Layer("local", "Local")) else emptyList()
+        return (main + all.filter { it.isWritable || it.id == current }).sortedWith(compareBy({ !it.isMain }, { it.displayName }))
+    }
 
     /** A form with a copy of an item, not saved yet. */
     fun duplicate(item: CalendarItem): ItemDraft? = query { ItemDraft.of(engine.duplicate(item), isNew = true, zone = settings.viewZone) }

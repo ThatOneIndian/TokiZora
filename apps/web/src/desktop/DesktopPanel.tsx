@@ -4,10 +4,12 @@ import {
   DEFAULT_PREFERENCES,
   TauriCoreTransport,
   type CalendarItem,
+  type ItemTemplate,
   type ParsedQuickAdd,
   type ProjectedDay,
   type UserPreferences,
 } from '../bridge';
+import { TemplateChips, chipsOnArrowDown, focusAtEnd } from '../components/TemplateChips';
 import { ThemeProvider, useTheme } from '../theme/ThemeContext';
 import { createItemId, getNowInTimeZone } from '../utils/dates';
 import { describeEngineError } from '../utils/engineErrors';
@@ -32,6 +34,7 @@ export function DesktopPanel(): React.ReactElement {
   const transport = useMemo(() => new TauriCoreTransport(), []);
   const [prefs, setPrefs] = useState<UserPreferences>(DEFAULT_PREFERENCES);
   const [day, setDay] = useState<ProjectedDay | null>(null);
+  const [templates, setTemplates] = useState<ItemTemplate[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [mode, setMode] = useState<PanelMode>('agenda');
@@ -47,6 +50,7 @@ export function DesktopPanel(): React.ReactElement {
       const nextDay = await transport.projectDay(today, nextPrefs.viewTz);
       setPrefs(nextPrefs);
       setDay(nextDay);
+      setTemplates(await transport.ask({ method: 'listTemplates' }, Date.now()));
       setNowMs(Date.now());
       setError(null);
     } catch (err) {
@@ -104,6 +108,7 @@ export function DesktopPanel(): React.ReactElement {
       <PanelBody
         key={session}
         day={day}
+        templates={templates}
         error={error}
         mode={mode}
         nowMin={getNowInTimeZone(prefs.viewTz, new Date(nowMs)).minuteOfDay}
@@ -116,6 +121,7 @@ export function DesktopPanel(): React.ReactElement {
 
 interface PanelBodyProps {
   day: ProjectedDay | null;
+  templates: ItemTemplate[] | null;
   error: string | null;
   mode: PanelMode;
   nowMin: number;
@@ -123,7 +129,7 @@ interface PanelBodyProps {
   commit: (item: CalendarItem) => Promise<void>;
 }
 
-function PanelBody({ day, error, mode, nowMin, parse, commit }: PanelBodyProps): React.ReactElement {
+function PanelBody({ day, templates, error, mode, nowMin, parse, commit }: PanelBodyProps): React.ReactElement {
   const { tokens, typography } = useTheme();
   const inputRef = useRef<TextInput | null>(null);
   const [input, setInput] = useState('');
@@ -213,6 +219,7 @@ function PanelBody({ day, error, mode, nowMin, parse, commit }: PanelBodyProps):
           value={input}
           onChangeText={setInput}
           onSubmitEditing={() => void submit()}
+          onKeyPress={chipsOnArrowDown}
           blurOnSubmit={false}
           placeholder="Quick add: Dentist Thu 2pm 1h"
           placeholderTextColor={tokens.textTertiary}
@@ -221,6 +228,15 @@ function PanelBody({ day, error, mode, nowMin, parse, commit }: PanelBodyProps):
             ui,
             { backgroundColor: tokens.surface, borderColor: tokens.border, color: tokens.textPrimary },
           ]}
+        />
+        <TemplateChips
+          templates={templates}
+          input={input}
+          onPick={(text) => {
+            setInput(text);
+            focusAtEnd(inputRef.current, text.length);
+          }}
+          onLeaveUp={() => inputRef.current?.focus()}
         />
         {status ? (
           <Text

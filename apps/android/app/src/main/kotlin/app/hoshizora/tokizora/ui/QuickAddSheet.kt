@@ -4,6 +4,7 @@ package app.hoshizora.tokizora.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -51,11 +53,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.Engine
+import app.hoshizora.tokizora.core.ItemTemplate
 import app.hoshizora.tokizora.core.firstDay
 import app.hoshizora.tokizora.core.summary
 import app.hoshizora.tokizora.core.whenText
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.ItemDraft
+import app.hoshizora.tokizora.model.Templates
 import java.time.ZoneId
 
 private val EXAMPLES = listOf("Dentist Thu 2pm 1h +25m drive", "task Book tickets", "tbd Dinner with Sam", "Yoga every Tue 6 pm", "trip: Kyoto Dec 14-18")
@@ -90,7 +94,10 @@ fun QuickAddSheet(store: CalendarStore, start: String, close: () -> Unit) {
                     focusedBorderColor = theme.gold.copy(alpha = 0.6f), unfocusedBorderColor = theme.border,
                 ),
             )
-            if (draft != null) Preview(draft, parsed.repeatText, store.settings.viewZone, store.hour12) else Examples { text = TextFieldValue(it, TextRange(it.length)) }
+            val offered = Templates.matching(store.templates, text.text)
+            if (offered.isNotEmpty()) TemplateChips(offered) { text = TextFieldValue(Templates.typing(it), TextRange(Templates.typing(it).length)) }
+            val used = parsed?.tokens?.lastOrNull { it.kind == "template" }?.label
+            if (draft != null) Preview(draft, parsed.repeatText, store.settings.viewZone, store.hour12, used) else Examples { text = TextFieldValue(it, TextRange(it.length)) }
             for (warning in parsed?.warnings.orEmpty()) {
                 Text(warning, Modifier.testTag("quick-add-warning"), style = ui(14, color = theme.coralText))
             }
@@ -100,6 +107,21 @@ fun QuickAddSheet(store: CalendarStore, start: String, close: () -> Unit) {
             ) { Text("Add to calendar", style = ui(17, 600)) }
         }
         LaunchedEffect(Unit) { focus.requestFocus() }
+    }
+}
+
+/** Saved templates in one row that scrolls; a tap starts the text with the slash and the name. */
+@Composable
+private fun TemplateChips(templates: List<ItemTemplate>, pick: (ItemTemplate) -> Unit) {
+    val theme = LocalTheme.current
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("template-chips"), Arrangement.spacedBy(8.dp)) {
+        for (template in templates) {
+            Box(
+                Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(theme.surface).clickable(role = Role.Button) { pick(template) }
+                    .padding(horizontal = 16.dp).testTag("template-chip-${template.name}"),
+                Alignment.Center,
+            ) { Text("/${template.name}", style = ui(15, color = theme.goldText)) }
+        }
     }
 }
 
@@ -117,7 +139,7 @@ private fun Examples(pick: (String) -> Unit) {
 }
 
 @Composable
-private fun Preview(item: CalendarItem, repeatText: String?, zone: ZoneId, hour12: Boolean) {
+private fun Preview(item: CalendarItem, repeatText: String?, zone: ZoneId, hour12: Boolean, template: String?) {
     val theme = LocalTheme.current
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(12.dp)).background(theme.surface)
@@ -126,7 +148,7 @@ private fun Preview(item: CalendarItem, repeatText: String?, zone: ZoneId, hour1
         Spacer(Modifier.width(4.dp).fillMaxHeight().background(theme.accent(item)))
         Column(Modifier.padding(14.dp), Arrangement.spacedBy(6.dp)) {
             Text(item.title, style = ui(17, 600, theme.textPrimary))
-            for (line in listOfNotNull(item.whenText(zone, hour12), repeatText, item.location.ifEmpty { null }, item.buffers.summary)) {
+            for (line in listOfNotNull(item.whenText(zone, hour12), repeatText, item.location.ifEmpty { null }, item.buffers.summary, template?.let { "From /$it" })) {
                 Text(line, style = ui(15, color = theme.textSecondary))
             }
         }

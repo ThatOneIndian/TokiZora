@@ -29,6 +29,7 @@ struct QuickAddSheet: View {
                     .padding(14).background(theme.elevated, in: .rect(cornerRadius: 14))
                     .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(theme.gold.opacity(0.6)))
                     .accessibilityIdentifier("quick-add-field")
+                templateChips
                 if let parsed, ready { QuickAddPreview(parsed: parsed, zone: store.settings.viewZone, locale: store.locale) } else { examples }
                 ForEach(parsed?.warnings ?? [], id: \.self) { warning in
                     Label(warning, systemImage: "exclamationmark.circle").font(.ui(14)).monospacedDigit().foregroundStyle(theme.coralText)
@@ -52,6 +53,26 @@ struct QuickAddSheet: View {
         guard let item = parsed?.newItem(in: store.settings.viewZone), store.save(item) else { return }
         if let day = item.firstDay(in: store.settings.viewZone) { store.selectedDay = day }
         dismiss()
+    }
+
+    /// Templates to start from, while nothing or just a slash and the start of a name is typed.
+    @ViewBuilder private var templateChips: some View {
+        let typed = text.hasPrefix("/") ? text.dropFirst().lowercased() : ""
+        let shown = text.isEmpty || text.hasPrefix("/") ? store.templates.filter { $0.name.lowercased().hasPrefix(typed) } : []
+        if !shown.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(shown) { template in
+                        Button { text = "/\(template.name) " } label: {
+                            Text("/" + template.name).font(.ui(15, .medium)).foregroundStyle(theme.goldText).padding(.horizontal, 14)
+                                .frame(minHeight: 44).background(theme.elevated, in: .capsule).overlay(Capsule().strokeBorder(theme.border))
+                        }
+                        .accessibilityLabel("Template \(template.name)").accessibilityIdentifier("template-chip")
+                    }
+                }
+            }
+            .scrollClipDisabled()
+        }
     }
 
     private var examples: some View {

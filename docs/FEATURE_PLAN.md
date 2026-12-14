@@ -106,7 +106,7 @@ Both phone apps have only run in simulators. Before release, use TestFlight and 
 - Android: a Quick Settings tile, app shortcuts on a long press of the icon, and a share target for text.
 **Done when.** Each entry point opens Quick Add filled in, and nothing is added without the user confirming.
 
-### 2.6 Templates — M
+### 2.6 Templates — M — **done 2026-12-14**
 
 **Why.** Recurring kinds of plans (gym, class, shifts) carry the same length, calendar, buffers, alert and checklist; Fantastical has event and task templates.
 **What.** `ItemTemplate` in the snapshot (title, duration, kind, calendar, buffers, alert, checklist, time mode). "Save as template" in the form; templates as chips in Quick Add, and `/name` applies one while the rest of the text is parsed as usual.

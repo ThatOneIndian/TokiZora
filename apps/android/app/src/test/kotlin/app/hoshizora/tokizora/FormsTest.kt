@@ -16,6 +16,8 @@ import app.hoshizora.tokizora.model.AlertChoices
 import app.hoshizora.tokizora.model.CountdownFace
 import app.hoshizora.tokizora.model.ItemDraft
 import app.hoshizora.tokizora.model.Shortcuts
+import app.hoshizora.tokizora.model.Templates
+import app.hoshizora.tokizora.core.ItemTemplate
 import java.time.LocalDate
 import app.hoshizora.tokizora.model.AppSettings
 import app.hoshizora.tokizora.model.CalendarStore
@@ -225,5 +227,84 @@ class FormsTest {
         assertTrue(Shortcuts.quickAddText("https://example.com/" + "y".repeat(400), "Tickets").startsWith("Tickets https://"))
         // Cut where the text is, with no space left hanging.
         assertEquals("a".repeat(299), Shortcuts.quickAddText("a".repeat(299) + " b"))
+    }
+
+    private fun template(id: String, name: String, minutes: Int? = 60, time: ItemTemplate.Time = ItemTemplate.Time.Fixed) =
+        ItemTemplate(id, name, name.replaceFirstChar { it.uppercase() }, ItemKind.Event, time = time, durationMin = minutes)
+
+    @Test
+    fun templateNamesAreTidyAtMost40AndReplaceTheOneWithTheSameName() {
+        assertEquals("Gym class", Templates.tidy("  //Gym   class "))
+        assertEquals(null, Templates.problem("a".repeat(40)))
+        assertEquals("Keep the name under 40 characters.", Templates.problem("/" + "a".repeat(41)))
+        val all = listOf(template("1", "gym"), template("2", "Dentist"))
+        assertEquals("1", Templates.replaced("/GYM ", all)?.id)
+        assertEquals(null, Templates.replaced("gym", all, own = "1"))
+        assertEquals(null, Templates.replaced("yoga", all))
+    }
+
+    @Test
+    fun chipsFollowWhatIsTypedAfterTheSlashAndOnlyThen() {
+        val all = listOf(template("1", "gym"), template("2", "gym class"), template("3", "dentist"))
+        assertEquals(listOf("gym", "gym class", "dentist"), Templates.matching(all, "").map { it.name })
+        assertEquals(listOf("gym", "gym class", "dentist"), Templates.matching(all, "/").map { it.name })
+        assertEquals(listOf("gym", "gym class"), Templates.matching(all, "/gy").map { it.name })
+        assertEquals(listOf("gym class"), Templates.matching(all, "/gym c").map { it.name })
+        assertEquals(listOf("dentist"), Templates.matching(all, "/DEN").map { it.name })
+        assertEquals(emptyList<ItemTemplate>(), Templates.matching(all, "/zzz"))
+        assertEquals(emptyList<ItemTemplate>(), Templates.matching(all, "Gym tomorrow"))
+        assertEquals("/gym class ", Templates.typing(all[1]))
+    }
+
+    @Test
+    fun lengthsAreForTimedTemplatesAndKeepAnUnusualOne() {
+        assertTrue(Templates.hasLength(template("1", "a")))
+        assertFalse(Templates.hasLength(template("1", "a", null, ItemTemplate.Time.AllDay)))
+        assertFalse(Templates.hasLength(template("1", "a", null, ItemTemplate.Time.Unscheduled)))
+        assertEquals("1h 10m", Templates.lengthOptions(70).single { it.first == 70 }.second)
+        assertEquals(listOf(null, 15), Templates.lengthOptions(null).map { it.first }.take(2))
+        assertEquals("1h", Templates.lengthText(template("1", "a")))
+        assertEquals("All day", Templates.lengthText(template("1", "a", null, ItemTemplate.Time.AllDay)))
+        assertNull(Templates.lengthText(template("1", "a", null, ItemTemplate.Time.Unscheduled)))
+    }
+
+    @Test
+    fun templatesSaveReplaceDeleteAndUndoThroughTheStoreAndQuickAddUsesThem() {
+        val store = store()
+        val event = CalendarItem(
+            "e", kind = ItemKind.Event, title = "Gym", location = "Hall", notes = "Bring towel", colorHex = "#E684A7",
+            timeMode = TimeMode.FixedUtc("2026-12-20T09:00:00Z", "2026-12-20T10:30:00Z"),
+        )
+        assertTrue(store.save(event))
+        val made = store.templateFrom(store.stored("e")!!)!!
+        assertEquals("Gym", made.name)
+        assertEquals(90, made.durationMin)
+        assertEquals("Hall", made.location)
+        assertTrue(store.saveTemplate(made.copy(name = "/gym")))
+        assertEquals(listOf("gym"), store.templates.map { it.name })
+        assertEquals("Save template \"gym\"", store.toast?.text)
+        assertEquals(CalendarStore.ToastAction.Undo, store.toast?.action)
+
+        // Quick Add names it as a token and uses its length.
+        val parsed = store.parse("/gym tomorrow 6pm")!!
+        assertEquals("gym", parsed.tokens.single { it.kind == "template" }.label)
+        assertEquals("Gym", parsed.draft.title)
+
+        // The same name from another template replaces; the id is kept for the edit.
+        assertTrue(store.saveTemplate(made.copy(id = "", name = "GYM", durationMin = 45)))
+        assertEquals(listOf(45), store.templates.map { it.durationMin })
+        store.undo()
+        assertEquals(listOf(90), store.templates.map { it.durationMin })
+        store.redo()
+        val kept = store.templates.single()
+        // Editing keeps what the form does not show.
+        assertTrue(store.saveTemplate(kept.copy(title = "Gym time", alertLeadMin = 15)))
+        val edited = store.templates.single()
+        assertEquals(listOf("Gym time", "Hall", "Bring towel", "#E684A7", 15), listOf(edited.title, edited.location, edited.notes, edited.colorHex, edited.alertLeadMin))
+        assertTrue(store.deleteTemplate(edited.id))
+        assertTrue(store.templates.isEmpty())
+        store.undo()
+        assertEquals(1, store.templates.size)
+        assertFalse(store.saveTemplate(made.copy(id = "", name = "///")))
     }
 }

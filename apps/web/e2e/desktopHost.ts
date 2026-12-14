@@ -16,6 +16,10 @@ export interface DesktopHostConfig {
   newDatabase?: boolean;
   /** Calendars the host lists; `setLayerSubscription` changes them. */
   layers?: Array<Record<string, unknown>>;
+  /** Templates the host lists. */
+  templates?: Array<Record<string, unknown>>;
+  /** The page is the floating Quick Add window, not the main one. */
+  panel?: boolean;
   /** The system refuses notifications when alerts are turned on. */
   alertsRefused?: boolean;
 }
@@ -56,6 +60,7 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
       tokizora_get_preferences: () => prefs,
       tokizora_update_preferences: (a) => ({ ...prefs, ...(a.patch as object) }),
       tokizora_project_range: (a) => ({ startDate: a.startDate, endDate: a.endDate, viewTz: 'UTC', days: days(a.startDate as string, a.endDate as string), contextRibbons: [] }),
+      tokizora_project_day: (a) => days(a.dateStr as string, a.dateStr as string)[0],
       tokizora_list_unscheduled: () => [],
       tokizora_list_items: () => Array.from({ length: cfg.itemCount ?? 3 }, (_, i) => item(i)),
       tokizora_can_undo: () => false,
@@ -79,6 +84,7 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
       tokizora_export_snapshot_json: () => JSON.stringify({ version: 1, items: [], preferences: enginePrefs }),
       tokizora_load_snapshot: () => null,
       tokizora_get_travel_state: () => ({ settings: { enabled: false, defaultMode: 'driving', homeAddress: null, workAddress: null }, plans: {} }),
+      tokizora_panel_mode: () => 'quickAdd',
       tokizora_take_opened_files: () => [],
       tokizora_get_desktop_settings: () => desktopSettings,
       tokizora_update_desktop_settings: (a) => {
@@ -114,7 +120,8 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
             })),
           );
         }
-        if (['countdowns', 'listCities', 'sky', 'skyLight', 'listTemplates', 'listTrash'].includes(request.method)) return '[]';
+        if (request.method === 'listTemplates') return JSON.stringify(cfg.templates ?? []);
+        if (['countdowns', 'listCities', 'sky', 'skyLight', 'listTrash'].includes(request.method)) return '[]';
         return JSON.stringify(request.method === 'inspectBackup' ? summary : {});
       },
       'plugin:event|listen': () => 1,
@@ -122,7 +129,7 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
     };
     w.isTauri = true;
     w.__TAURI_INTERNALS__ = {
-      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
+      metadata: { currentWindow: { label: cfg.panel ? 'panel' : 'main' }, currentWebview: { label: cfg.panel ? 'panel' : 'main', windowLabel: cfg.panel ? 'panel' : 'main' } },
       transformCallback: () => 1,
       unregisterCallback: () => undefined,
       convertFileSrc: (p: string) => p,

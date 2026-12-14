@@ -12,6 +12,7 @@ import type {
   ParsedQuickAdd,
   ParsedTokenKind,
 } from '../bridge';
+import { useAnswer } from '../hooks/engineContext';
 import { useModalLayer } from '../hooks/useModalLayer';
 import { useTheme } from '../theme/ThemeContext';
 import {
@@ -20,6 +21,7 @@ import {
   getTimezoneOption,
 } from '../utils/dates';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
+import { TemplateChips, chipsOnArrowDown, focusAtEnd } from './TemplateChips';
 
 export interface QuickAddModalProps {
   visible: boolean;
@@ -55,6 +57,8 @@ function resolveTokenColors(
     case 'timeMode':
     case 'repeat':
       return { bg: tokens.goldSoft, fg: tokens.gold };
+    case 'template':
+      return { bg: tokens.goldSoft, fg: tokens.goldText };
     case 'kind':
       return { bg: tokens.roseSoft, fg: tokens.rose };
     case 'location':
@@ -78,6 +82,7 @@ export function QuickAddModal({
   const [input, setInput] = useState('');
   const [entryTz, setEntryTz] = useState(viewTz);
   const inputRef = useRef<TextInput | null>(null);
+  const templates = useAnswer(visible ? { method: 'listTemplates' } : null);
 
   const entryTzOptions = useMemo(() => {
     const unique: string[] = [viewTz];
@@ -299,6 +304,7 @@ export function QuickAddModal({
               value={input}
               onChangeText={setInput}
               onSubmitEditing={handleCommit}
+              onKeyPress={chipsOnArrowDown}
               placeholder="Dentist Thu 2pm 1h +25m drive floating"
               placeholderTextColor={tokens.textTertiary}
               autoFocus
@@ -312,6 +318,16 @@ export function QuickAddModal({
               ]}
             />
           </View>
+
+          <TemplateChips
+            templates={templates}
+            input={input}
+            onPick={(text) => {
+              setInput(text);
+              focusAtEnd(inputRef.current, text.length);
+            }}
+            onLeaveUp={() => inputRef.current?.focus()}
+          />
 
           {/* Live Parsed Token Chips */}
           {highlightTokens.length > 0 && (

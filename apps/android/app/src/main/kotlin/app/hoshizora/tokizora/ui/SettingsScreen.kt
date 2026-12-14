@@ -71,7 +71,7 @@ import java.time.Instant
 import java.time.ZoneId
 import uniffi.tokizora_uniffi.coreVersion
 
-private enum class Page { MainZone, SecondZone, Calendars }
+private enum class Page { MainZone, SecondZone, Calendars, Templates }
 
 @Composable
 fun SettingsScreen(store: CalendarStore) {
@@ -93,6 +93,7 @@ fun SettingsScreen(store: CalendarStore) {
             zonesChanged()
         }
         Page.Calendars -> CalendarsScreen(store) { page = null }
+        Page.Templates -> TemplatesScreen(store) { page = null }
         null -> SettingsList(store) { page = it }
     }
 }
@@ -134,6 +135,10 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
         Card {
             ValueRow("Calendars and files", "") { open(Page.Calendars) }
             Note("Make calendars, show the ones on your phone, and import or export .ics files.")
+        }
+        Card {
+            ValueRow("Templates", store.templates.size.takeIf { it > 0 }?.toString().orEmpty()) { open(Page.Templates) }
+            Note("Events you repeat in your own way, started in Quick Add with a slash.")
         }
         BackupCard(store)
         if (AgendaWidget.canPin(context)) {

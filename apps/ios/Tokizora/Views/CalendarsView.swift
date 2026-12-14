@@ -47,6 +47,7 @@ struct CalendarsView: View {
                 holidaySection
                 Section {
                     Button("New calendar") { editing = Editing() }.accessibilityIdentifier("new-calendar")
+                    NavigationLink("Templates") { TemplatesView() }.accessibilityIdentifier("templates")
                     Button("Import .ics file") { importing = true }.accessibilityIdentifier("import-ics")
                     Button("Export everything") { share() }.disabled(store.calendars.isEmpty).accessibilityIdentifier("export-all")
                 } footer: {

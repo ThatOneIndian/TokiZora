@@ -7,8 +7,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.FindTimeOptions
@@ -65,7 +68,9 @@ class FormsUiTest {
         rule.onNodeWithText("Copied").assertIsDisplayed()
         val clip = rule.activity.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
         assertTrue(clip, clip.isNotBlank())
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Copied").fetchSemanticsNodes().isEmpty() }
+        // The test clock, not the wall clock: a slow emulator must not decide.
+        rule.mainClock.advanceTimeBy(2_500)
+        rule.waitForIdle()
         rule.onNodeWithText("Copy as text").assertIsDisplayed()
     }
 
@@ -126,5 +131,54 @@ class FormsUiTest {
         rule.waitUntil(5_000) { screens.draft == null }
         rule.onNodeWithText("Day").performClick()
         rule.onAllNodesWithText("in 12 days", substring = true).onFirst().assertIsDisplayed()
+    }
+
+    @Test
+    fun aTemplateIsSavedFromTheMenuOfferedAsAChipAndEditedInSettings() {
+        val store = store("templates")
+        val screens = Screens()
+        rule.setContent { Root(store, screens) }
+        val start = Instant.now().plusSeconds(86_400).truncatedTo(ChronoUnit.HOURS)
+        val event = CalendarItem("g", title = "Gym class", timeMode = TimeMode.FixedUtc(start.toString(), start.plusSeconds(5400).toString()))
+        rule.runOnIdle { assertTrue(store.save(event)) }
+        rule.runOnIdle { screens.open(store.draft(store.stored("g")!!)) }
+
+        rule.onNodeWithTag("editor-template").performScrollTo().performClick()
+        rule.onNodeWithTag("template-name").assertTextContains("Gym class")
+        rule.onNodeWithText("Typed after a slash in Quick Add.").assertIsDisplayed()
+        rule.onNodeWithTag("template-save").performClick()
+        rule.waitUntil(5_000) { store.templates.size == 1 }
+        assertEquals(90, store.templates.single().durationMin)
+        assertEquals(CalendarStore.ToastAction.Undo, store.toast?.action)
+
+        // The same name again says what it does, and does it.
+        rule.onNodeWithTag("editor-template").performScrollTo().performClick()
+        rule.onNodeWithText("Replaces the one with this name.").assertIsDisplayed()
+        rule.onNodeWithTag("template-save").performClick()
+        rule.runOnIdle { assertEquals(1, store.templates.size); screens.open(null) }
+
+        // Quick Add: a chip, then the slash and the name in the field, then the template named in the preview.
+        rule.runOnIdle { screens.quickAdd = "" }
+        rule.onNodeWithTag("template-chip-Gym class").assertIsDisplayed().performClick()
+        rule.onNodeWithTag("quick-add-field").assertTextContains("/Gym class ")
+        rule.onNodeWithTag("quick-add-field").performTextInput("tomorrow 6pm")
+        rule.onNodeWithText("From /Gym class", substring = true).assertIsDisplayed()
+        rule.onNodeWithTag("template-chips").assertDoesNotExist()
+        rule.runOnIdle { screens.quickAdd = null }
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("quick-add-field").fetchSemanticsNodes().isEmpty() }
+
+        // Settings: the page lists it, a form changes it, Delete takes it away with an undo.
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Templates").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithText("1h 30m", substring = true).assertIsDisplayed()
+        rule.onNodeWithTag("template-Gym class").performClick()
+        rule.onNodeWithTag("template-name").performTextReplacement("Gym class 2")
+        rule.onNodeWithTag("template-save").performClick()
+        rule.waitUntil(5_000) { store.templates.single().name == "Gym class 2" }
+        rule.onNodeWithTag("template-Gym class 2").performClick()
+        rule.onNodeWithTag("template-delete").performClick()
+        rule.waitUntil(5_000) { store.templates.isEmpty() }
+        rule.onNodeWithText("Save an event as a template from its menu, then type / in Quick Add.").assertIsDisplayed()
+        assertEquals(CalendarStore.ToastAction.Undo, store.toast?.action)
     }
 }

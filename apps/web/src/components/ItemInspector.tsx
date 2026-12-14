@@ -60,6 +60,7 @@ import {
   TravelInspectorSection,
   type InspectorTravel,
 } from './TravelInspectorSection';
+import { SaveAsTemplate } from './SaveAsTemplate';
 import { SheetToastDock } from './SheetToast';
 
 export interface ItemInspectorProps {
@@ -1590,6 +1591,7 @@ export function ItemInspector({
                   accessibilityLabel="Duplicate as a new item"
                   onPress={() => onDuplicate(prepare())}
                 />
+                {readOnly ? null : <SaveAsTemplate getItem={prepare} />}
                 <ChipButton
                   testID="inspector-export"
                   label="Save as .ics"
@@ -1684,7 +1686,7 @@ export function ItemInspector({
 }
 
 const styles = StyleSheet.create({
-  shareRow: { flexDirection: 'row', marginTop: 16 },
+  shareRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(6, 7, 16, 0.56)',

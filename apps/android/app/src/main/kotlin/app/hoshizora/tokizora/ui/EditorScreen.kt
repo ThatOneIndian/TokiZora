@@ -68,7 +68,9 @@ import app.hoshizora.tokizora.core.TravelPlan
 import app.hoshizora.tokizora.core.clock
 import app.hoshizora.tokizora.core.countsDown
 import app.hoshizora.tokizora.core.withCountdown
+import app.hoshizora.tokizora.core.ItemTemplate
 import app.hoshizora.tokizora.core.durationText
+import app.hoshizora.tokizora.core.isOutside
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.core.travelKey
 import app.hoshizora.tokizora.model.AlertChoices
@@ -311,6 +313,8 @@ private fun ChecklistCard(steps: List<ChecklistItem>, change: (List<ChecklistIte
 private fun DeleteCard(draft: ItemDraft, store: CalendarStore, screens: Screens, finish: (Boolean) -> Unit) = Card {
     val theme = LocalTheme.current
     var isAsking by rememberSaveable { mutableStateOf(false) }
+    // Not saved across a turn: the template is made from the form again when asked for.
+    var saving by remember { mutableStateOf<ItemTemplate?>(null) }
     val context = LocalContext.current
     TextButton({ store.duplicate(draft.build())?.let(screens::open) }, Modifier.testTag("editor-duplicate"), contentPadding = PaddingValues()) {
         Text("Duplicate", style = ui(16, 500, theme.goldText))
@@ -318,6 +322,12 @@ private fun DeleteCard(draft: ItemDraft, store: CalendarStore, screens: Screens,
     TextButton(
         { store.export(item = draft.item.recurrenceMasterId ?: draft.item.id)?.let { share(context, it) } }, Modifier.testTag("editor-share"), contentPadding = PaddingValues(),
     ) { Text("Share as .ics", style = ui(16, 500, theme.goldText)) }
+    if (!draft.item.isOutside) {
+        TextButton({ saving = store.templateFrom(draft.build()) }, Modifier.testTag("editor-template"), contentPadding = PaddingValues()) {
+            Text("Save as template…", style = ui(16, 500, theme.goldText))
+        }
+    }
+    saving?.let { SaveTemplateDialog(it, store) { saving = null } }
     draft.item.recurrenceMasterId?.let(store::stored)?.let { series ->
         TextButton({ screens.edit(series, store) }, contentPadding = PaddingValues()) { Text("Edit the whole series", style = ui(16, 500, theme.goldText)) }
     }

@@ -14,6 +14,7 @@ struct QuickAddPreview: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(parsed.draft.title).font(.ui(17, .semibold)).foregroundStyle(theme.textPrimary)
             Label(parsed.draft.whenText(in: zone, locale), systemImage: "clock").monospacedDigit()
+            if let template = parsed.tokens.first(where: { $0.kind == "template" }) { Label("From the template “\(template.label)”", systemImage: "square.on.square") }
             if let repeatText = parsed.repeatText { Label(repeatText, systemImage: "repeat") }
             if !parsed.draft.location.isEmpty { Label(parsed.draft.location, systemImage: "mappin") }
             if let buffers = parsed.draft.buffers.summary { Label(buffers, systemImage: "point.topleft.down.to.point.bottomright.curvepath") }

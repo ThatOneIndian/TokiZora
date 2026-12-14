@@ -382,6 +382,14 @@ final class CalendarStore {
         try? engine.formatSlots(times, tz: settings.viewZone.identifier, otherTz: otherTz)
     }
 
+    var templates: [ItemTemplate] {
+        _ = revision
+        return (try? engine.templates()) ?? []
+    }
+
+    /// The template an item would make, named after its title and still without an id.
+    func template(from item: CalendarItem) -> ItemTemplate? { try? engine.template(from: item) }
+
     func parse(_ text: String, now: Date = .now) -> ParsedQuickAdd? {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let zone = settings.viewZone
@@ -517,6 +525,20 @@ final class CalendarStore {
         var subscription = layer.subscription
         subscription.showOnHome = isShown
         return change { try $0.subscribe(layer.id, subscription) }
+    }
+
+    /// Adds a template, or changes one; another with the same name is replaced.
+    @discardableResult
+    func saveTemplate(_ template: ItemTemplate) -> Bool { changeTemplate { try $0.saveTemplate(template) } }
+
+    @discardableResult
+    func removeTemplate(_ template: ItemTemplate) -> Bool { changeTemplate { try $0.removeTemplate(template.id) } }
+
+    /// A template has no item ids, so the toast would not offer Undo by itself.
+    private func changeTemplate(_ body: (Engine) throws -> MutationResult?) -> Bool {
+        guard change(body) else { return false }
+        toast?.action = .undo
+        return true
     }
 
     @discardableResult

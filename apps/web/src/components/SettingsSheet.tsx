@@ -6,6 +6,7 @@ import { DEMO_PROVIDER_LINE, TRAVEL_MODES } from '../travel';
 import { TravelAddressField } from './TravelAddressField';
 import { DesktopSettingsSection } from '../desktop/DesktopSettingsSection';
 import { BackupSection } from './BackupSection';
+import { TemplatesSection } from './TemplatesSection';
 import { useTheme } from '../theme/ThemeContext';
 import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
 import { ViewSwitchRow } from './ViewSwitchRow';
@@ -288,6 +289,8 @@ export function SettingsSheet({
       ) : null}
 
       <DesktopSettingsSection visible={visible} />
+
+      <TemplatesSection />
 
       {backup ? <BackupSection backup={backup} viewTz={viewTz} visible={visible} /> : null}
 
