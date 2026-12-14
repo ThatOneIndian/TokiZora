@@ -118,7 +118,7 @@ Both phone apps have only run in simulators. Before release, use TestFlight and 
 **What.** A 3-day and week view (landscape, or a switch) reusing the day timeline, and an agenda list of upcoming items like the widget. iPad and tablet layouts are a separate later item.
 **Done when.** Dragging, resizing and Running late work in the new views.
 
-### 2.8 Scan an image to an event — M
+### 2.8 Scan an image to an event — M — **done 2026-12-14**
 
 **Why.** Apple added screenshot-to-event in iOS 26 and flyer scanning in iOS 27, and TimeTree scans images. School and event flyers are common.
 **What.** Pick or share a photo; recognise its text on the device (Vision on iPhone; on Android, ML Kit's bundled model, which adds a dependency, so do iPhone first); a new core request `findEventsInText` finds dates, times and places in a block of text, reusing `nlp.rs`, and returns drafts to review. Everything stays on the device, so Android's no-internet rule holds.

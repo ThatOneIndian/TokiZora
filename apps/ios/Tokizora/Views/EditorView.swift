@@ -3,6 +3,8 @@ import TokizoraCoreKit
 
 struct EditorView: View {
     @State var draft: ItemDraft
+    /// Hands the edited item back instead of saving it, for a draft that belongs to a list being reviewed.
+    var collect: ((CalendarItem) -> Void)?
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
@@ -53,6 +55,7 @@ struct EditorView: View {
 
     private func save() {
         let item = draft.build()
+        if let collect { collect(item); return dismiss() }
         guard store.series(of: item) != nil else { return finish(store.save(item, travel: draft.travelChange)) }
         let scopes = SeriesScope.choices(from: draft.original, to: item)
         switch scopes {

@@ -62,6 +62,8 @@
 
 **Day, Week, Month, Agenda:** The Calendar tab (CalendarView.swift) holds the shared header and a ViewSwitch over DayView, WeekView, MonthView and AgendaListView; AppSettings.calendarMode keeps the choice and RootView.showDay (widget tap, search hit, trip day) selects Day. DayTimeline.swift is split into DayTimeline, DayColumn (one day's grid, cards and drag), HourGutter and SeamButton; WeekView pages by WeekLayout.days (3, 7 turned, 2 or 1 and 3 or 2 in large text) and OrientationDelegate (TokizoraApp adaptor; Info orientations include landscape) allows landscape only while Week is showing. Shared/Agenda.swift has AgendaList.blocks, quietLine and heading for the list.
 
+**Scanning a flyer:** Quick Add (QuickAddSheet.swift) has Photo (`PhotosPicker`, no permission) and Scan (`VNDocumentCameraViewController` when supported; NSCameraUsageDescription in Info.plist). `TextRecognizer` (Model/FlyerScan.swift) reads English and Japanese with Vision on the device, `CalendarStore.findEvents(in:)` calls the engine's `findEventsInText`, and `FlyerResultsView` lists the drafts with a tick and Edit each (Edit is the normal EditorView with a `collect` closure that hands the draft back to the list); Add puts the ticked ones in with `CalendarStore.add` as one undo step. None found says "No date found in this picture." Tests use `-uiTestingPicture flyer|blank`, a picture drawn in code in place of the picker.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

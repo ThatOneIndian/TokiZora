@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import VisionKit
 import TokizoraCoreKit
 
 struct QuickAddSheet: View {
@@ -7,6 +9,15 @@ struct QuickAddSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text: String
     @FocusState private var focused: Bool
+    @State private var picked: PhotosPickerItem?
+    @State private var isReading = false
+    @State private var camera = false
+    @State private var scan: Scan?
+
+    private struct Scan: Identifiable {
+        let id = UUID()
+        var drafts: [CalendarItem]
+    }
 
     /// `text` fills the field in, for a shortcut or the Share extension.
     init(text: String = "") { _text = State(initialValue: text) }
@@ -30,6 +41,7 @@ struct QuickAddSheet: View {
                     .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(theme.gold.opacity(0.6)))
                     .accessibilityIdentifier("quick-add-field")
                 templateChips
+                pictureButtons
                 if let parsed, ready { QuickAddPreview(parsed: parsed, zone: store.settings.viewZone, locale: store.locale) } else { examples }
                 ForEach(parsed?.warnings ?? [], id: \.self) { warning in
                     Label(warning, systemImage: "exclamationmark.circle").font(.ui(14)).monospacedDigit().foregroundStyle(theme.coralText)
@@ -47,6 +59,56 @@ struct QuickAddSheet: View {
         .scrollBounceBehavior(.basedOnSize)
         .presentationDetents([.medium, .large])
         .onAppear { focused = true }
+        .sheet(item: $scan) { found in FlyerResultsView(drafts: found.drafts) { scan = nil; dismiss() }.themed(theme) }
+        .fullScreenCover(isPresented: $camera) { DocumentCamera { images in camera = false; read(images) }.ignoresSafeArea() }
+        .onChange(of: picked) { _, item in
+            guard let item else { return }
+            picked = nil
+            Task {
+                guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data)?.cgImage else { return }
+                read([image])
+            }
+        }
+    }
+
+    /// A photo from the library, or a page scanned with the camera; the words are read on the phone.
+    private var pictureButtons: some View {
+        HStack(spacing: 8) {
+            #if DEBUG
+            if let at = CommandLine.arguments.firstIndex(of: "-uiTestingPicture") {
+                button("Photo", "photo") { read([TestPicture.make(CommandLine.arguments[at + 1])]) }
+            } else { photos }
+            #else
+            photos
+            #endif
+            if VNDocumentCameraViewController.isSupported { button("Scan", "doc.viewfinder") { camera = true } }
+            if isReading { ProgressView().frame(minWidth: 44, minHeight: 44).accessibilityLabel("Reading the picture") }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var photos: some View {
+        PhotosPicker(selection: $picked, matching: .images) { label("Photo", "photo") }.accessibilityIdentifier("quick-add-photo")
+    }
+
+    private func button(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { label(title, icon) }.accessibilityIdentifier("quick-add-" + title.lowercased())
+    }
+
+    private func label(_ title: String, _ icon: String) -> some View {
+        Label(title, systemImage: icon).font(.ui(15, .medium)).foregroundStyle(theme.goldText).padding(.horizontal, 12).frame(minHeight: 44)
+            .background(theme.elevated, in: .capsule).overlay(Capsule().strokeBorder(theme.border))
+    }
+
+    private func read(_ images: [CGImage]) {
+        guard !images.isEmpty else { return }
+        isReading = true
+        Task {
+            var text = ""
+            for image in images { text += await TextRecognizer.recognize(image) + "\n" }
+            isReading = false
+            scan = Scan(drafts: store.findEvents(in: text))
+        }
     }
 
     private func add(_ parsed: ParsedQuickAdd?) {

@@ -199,6 +199,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **Phone shortcuts (iPhone, Android).** iPhone: Siri and Shortcuts actions, a Control Center control, sharing text into Quick Add, ticking tasks in the widget. Android: a Quick Settings tile, shortcuts on the icon, sharing text. Quick Add opens filled in and nothing is added without a tap.
 - **Templates (all apps).** Saved from an event's menu and kept with the calendar (`templates.rs`, commands `upsertTemplate`, `deleteTemplate`). `/name` in Quick Add fills in its title, length, calendar, buffers, alert, checklist and place; everything else typed wins.
 - **Week and Agenda on phones (iPhone, Android).** Week shows three days upright and seven in landscape with the same dragging as Day; Agenda is a list by day from today on.
+- **Scan a flyer (iPhone).** A photo's text is read on the device and turned into drafts to review (`nlp/find_events.rs`, request `findEventsInText`; English and Japanese). Not on Android yet: it would need ML Kit, a new dependency.
 
 ---
 
