@@ -73,7 +73,7 @@ struct MonthView: View {
     private func ribbonBar(_ ribbon: CalendarItem, from: Int, to: Int) -> some View {
         GeometryReader { geo in
             let cell = geo.size.width / 7
-            Text("✦ \(ribbon.shownTitle)").font(.ui(11, .medium, relativeTo: .caption2)).lineLimit(1).foregroundStyle(theme.goldText)
+            Text("✦ \(ribbon.shownTitle)" + (store.countdownPhrase(ribbon).map { " · \($0)" } ?? "")).font(.ui(11, .medium, relativeTo: .caption2)).lineLimit(1).foregroundStyle(theme.goldText)
                 .padding(.horizontal, 6).frame(width: cell * Double(to - from + 1) - 4, height: 18, alignment: .leading)
                 .background(theme.gold.opacity(0.16), in: .rect(cornerRadius: 5))
                 .offset(x: cell * Double(from) + 2)

@@ -47,6 +47,7 @@ final class CalendarStore {
     /// Every new engine is told how the phone writes times and starts weeks, before anything is read from it.
     private var engine = Engine() { didSet { sendLocale() } }
     private var device = DeviceContent()
+    @ObservationIgnored private var countdownCache: (revision: Int, today: String, list: [Countdown])?
 
     init(settings: AppSettings, file: SnapshotFile = .standard, locale: @escaping () -> DeviceLocale = { .current }) {
         self.settings = settings
@@ -181,6 +182,20 @@ final class CalendarStore {
     var unscheduled: [CalendarItem] {
         _ = revision
         return (try? engine.unscheduled()) ?? []
+    }
+
+    /// Days until trips and marked items, soonest first; asked again only after a change or at midnight.
+    func countdowns() -> [Countdown] {
+        _ = revision
+        if let cache = countdownCache, cache.revision == revision, cache.today == today { return cache.list }
+        let list = (try? engine.countdowns(tz: settings.viewZone.identifier)) ?? []
+        countdownCache = (revision, today, list)
+        return list
+    }
+
+    /// "in 12 days" for a trip that has not begun, else nil.
+    func countdownPhrase(_ trip: CalendarItem) -> String? {
+        trip.isTrip ? countdowns().first { $0.item.id == trip.id }.map { CountdownLine.phrase(days: $0.days) } : nil
     }
 
     func alerts(leadMin: Int, days: Int) -> [EventAlert]? {

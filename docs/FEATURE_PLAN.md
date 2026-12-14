@@ -86,7 +86,7 @@ Both phone apps have only run in simulators. Before release, use TestFlight and 
 **What.** An optional `alertLeadMin` on a calendar (layer); `alerts.rs` uses item, then calendar, then the app setting.
 **Done when.** Alert tests cover all three levels.
 
-### 2.3 Countdowns — S
+### 2.3 Countdowns — S — **done 2026-12-14**
 
 **Why.** HEY and Jorte have them, Tokizora already has trips, and people count down to trips.
 **What.** A `countdown` flag on any item (on by default for trips); a small and lock-screen widget ("12 days · Japan trip"); trips show "in 12 days".

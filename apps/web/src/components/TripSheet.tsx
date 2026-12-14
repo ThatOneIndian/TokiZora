@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CalendarItem, TripEntry, TripPlan } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
+import { tripWait } from '../utils/countdown';
 import { formatDayHeaderParts } from '../utils/dates';
 import { webViewStyle } from '../utils/webStyle';
 import { ChipButton, Sheet } from './SheetKit';
@@ -26,20 +27,19 @@ const dayLabel = (date: string): string => {
 };
 const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-/** "5 days · starts tomorrow · 1 day still open" */
+/** "5 days · Tomorrow · 1 day still open" */
 export function describeTrip(trip: TripPlan): string {
   const { startsInDays: wait, days, openDays } = trip;
   const today = days.find((day) => day.isToday);
+  const counts = trip.item.countdown !== false;
   const when = trip.isOver
     ? 'over'
     : today
       ? `day ${today.number} today`
-      : wait === 1
-        ? 'starts tomorrow'
-        : `starts in ${count(wait, 'day')}`;
+      : tripWait(wait, counts);
   return [
     count(days.length, 'day'),
-    when,
+    ...(when ? [when] : []),
     ...(openDays > 0 && !trip.isOver ? [`${count(openDays, 'day')} still open`] : []),
   ].join(' · ');
 }

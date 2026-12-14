@@ -3,9 +3,14 @@ package app.hoshizora.tokizora
 import android.content.ClipboardManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -14,6 +19,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.FindTimeOptions
+import app.hoshizora.tokizora.core.ItemKind
 import app.hoshizora.tokizora.core.TimeMode
 import app.hoshizora.tokizora.model.ItemDraft
 import app.hoshizora.tokizora.model.AppSettings
@@ -24,6 +30,7 @@ import app.hoshizora.tokizora.ui.Root
 import app.hoshizora.tokizora.ui.Screens
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -90,5 +97,34 @@ class FormsUiTest {
         rule.onNodeWithText("Work").performScrollTo().performClick()
         rule.onNodeWithText("Personal").performClick()
         rule.onNodeWithText("As in Settings: 5 min before").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun aTripCountsDownByDefaultTheSwitchStoresOnlyAChoiceAndTheBannerSaysHowFarAway() {
+        val store = store("countdown")
+        val screens = Screens()
+        rule.setContent { Root(store, screens) }
+        val today = LocalDate.now(store.settings.viewZone)
+        val trip = CalendarItem("t", kind = ItemKind.Context, title = "Kyoto", timeMode = TimeMode.AllDay(today.plusDays(12).toString(), today.plusDays(15).toString()))
+
+        rule.runOnIdle { screens.open(ItemDraft.of(trip, isNew = true, zone = store.settings.viewZone)) }
+        rule.onNodeWithTag("editor-countdown").performScrollTo().assertIsOn()
+        rule.onNodeWithTag("editor-countdown").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("editor-countdown").assertIsOff()
+        rule.onNodeWithTag("editor-save").performClick()
+        rule.waitUntil(5_000) { store.stored("t") != null }
+        assertEquals(false, store.stored("t")?.countdown)
+
+        // On again is what a trip does anyway: nothing is kept.
+        rule.runOnIdle { screens.open(store.draft(store.stored("t")!!)) }
+        rule.onNodeWithTag("editor-countdown").performScrollTo().assertIsOff()
+        rule.onNodeWithTag("editor-countdown").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("editor-save").performClick()
+        rule.waitUntil(5_000) { store.stored("t")?.countdown == null }
+
+        store.selectedDay = today.plusDays(13)
+        rule.waitUntil(5_000) { screens.draft == null }
+        rule.onNodeWithText("Day").performClick()
+        rule.onAllNodesWithText("in 12 days", substring = true).onFirst().assertIsDisplayed()
     }
 }

@@ -74,6 +74,7 @@ class AgendaWidget : HomeWidget() {
     companion object {
         const val QUICK_ADD = "app.hoshizora.tokizora.QUICK_ADD"
         const val OPEN_DAY = "app.hoshizora.tokizora.OPEN_DAY"
+        const val OPEN_ITEM = "app.hoshizora.tokizora.OPEN_ITEM"
         private val worker = Executors.newSingleThreadExecutor()
 
         fun canPin(context: Context) = AppWidgetManager.getInstance(context)?.isRequestPinAppWidgetSupported == true
@@ -89,10 +90,11 @@ class AgendaWidget : HomeWidget() {
             fun ids(widget: Class<out HomeWidget>) = widgets?.getAppWidgetIds(ComponentName(app, widget)) ?: IntArray(0)
             val agendas = ids(AgendaWidget::class.java)
             val months = ids(MonthWidget::class.java)
-            if (agendas.isEmpty() && months.isEmpty()) return done()
+            val countdowns = ids(CountdownWidget::class.java)
+            if (agendas.isEmpty() && months.isEmpty() && countdowns.isEmpty()) return done()
             worker.execute {
                 try {
-                    draw(app, widgets, agendas, months)
+                    draw(app, widgets, agendas, months, countdowns)
                 } catch (e: Exception) {
                     // For example a damaged file; the app itself reports those.
                     Log.w("Tokizora", "Widget not updated", e)
@@ -102,7 +104,7 @@ class AgendaWidget : HomeWidget() {
             }
         }
 
-        private fun draw(app: Context, widgets: AppWidgetManager, agendas: IntArray, months: IntArray) {
+        private fun draw(app: Context, widgets: AppWidgetManager, agendas: IntArray, months: IntArray, countdowns: IntArray) {
             val settings = AppSettings(TokizoraApp.storage(app))
             val zone = settings.viewZone
             val now = Instant.now().local(zone)
@@ -124,6 +126,10 @@ class AgendaWidget : HomeWidget() {
             if (months.isNotEmpty()) {
                 val days = engine.month(YearMonth.from(today), zone).days
                 for (id in months) widgets.updateAppWidget(id, MonthWidget.views(app, days, today, theme, height(widgets.getAppWidgetOptions(id), 300)))
+            }
+            if (countdowns.isNotEmpty()) {
+                val next = engine.countdowns(zone, 1).firstOrNull()
+                for (id in countdowns) widgets.updateAppWidget(id, CountdownWidget.views(app, next, today, theme, widgets.getAppWidgetOptions(id)))
             }
 
             // Does not wake the phone; it runs when the screen is next on.

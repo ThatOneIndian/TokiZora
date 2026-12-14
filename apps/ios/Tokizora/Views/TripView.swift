@@ -34,7 +34,8 @@ struct TripView: View {
     private func header(_ plan: TripPlan) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(plan.item.shownTitle).font(.editorial(.largeTitle)).foregroundStyle(theme.textPrimary).accessibilityAddTraits(.isHeader)
-            Text("\(CivilTime.title(plan.startDate, "EEE d MMM")) – \(CivilTime.title(plan.endDate, "EEE d MMM"))").foregroundStyle(theme.goldText)
+            Text("\(CivilTime.title(plan.startDate, "EEE d MMM")) – \(CivilTime.title(plan.endDate, "EEE d MMM"))" + (store.countdownPhrase(plan.item).map { " · \($0)" } ?? ""))
+                .foregroundStyle(theme.goldText)
             Text(plan.summary)
             if !plan.item.location.isEmpty { Text(plan.item.location) }
             if !plan.item.notes.isEmpty { Text(plan.item.notes) }

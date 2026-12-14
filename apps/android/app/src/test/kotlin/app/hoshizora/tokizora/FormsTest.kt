@@ -6,12 +6,22 @@ import app.hoshizora.tokizora.core.FindTimeOptions
 import app.hoshizora.tokizora.core.Layer
 import app.hoshizora.tokizora.core.LayerSubscription
 import app.hoshizora.tokizora.core.TimeMode
+import app.hoshizora.tokizora.core.Countdown
+import app.hoshizora.tokizora.core.ItemKind
+import app.hoshizora.tokizora.core.awayText
+import app.hoshizora.tokizora.core.countdownText
+import app.hoshizora.tokizora.core.countsDown
+import app.hoshizora.tokizora.core.withCountdown
 import app.hoshizora.tokizora.model.AlertChoices
+import app.hoshizora.tokizora.model.CountdownFace
+import app.hoshizora.tokizora.model.ItemDraft
+import java.time.LocalDate
 import app.hoshizora.tokizora.model.AppSettings
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.SnapshotFile
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -102,5 +112,98 @@ class FormsTest {
         // Changing it later, and back to the Settings value.
         assertTrue(store.saveCalendar(work, "Office", "#E684A7", alertLead = null))
         assertEquals(null, store.layer(work.id)?.subscription?.alertLeadMin)
+    }
+
+    private val zone = ZoneId.of("UTC")
+    private val today = LocalDate.now(zone)
+
+    private fun trip(id: String, from: Long, to: Long, countdown: Boolean? = null) = CalendarItem(
+        id, kind = ItemKind.Context, title = id, countdown = countdown,
+        timeMode = TimeMode.AllDay(today.plusDays(from).toString(), today.plusDays(to).toString()),
+    )
+
+    @Test
+    fun countdownsSayTodayTomorrowAndHowManyDays() {
+        assertEquals(null, countdownText(-1))
+        assertEquals("Today", countdownText(0))
+        assertEquals("Tomorrow", countdownText(1))
+        assertEquals("in 2 days", countdownText(2))
+        assertEquals("in 12 days", countdownText(12))
+    }
+
+    @Test
+    fun theSwitchStoresNothingWhenItIsWhatWouldHappenAnyway() {
+        val trip = trip("t", 5, 8)
+        val event = CalendarItem("e", title = "Exam")
+        assertTrue(trip.countsDown)
+        assertFalse(event.countsDown)
+        assertEquals(null, trip.withCountdown(true).countdown)
+        assertEquals(false, trip.withCountdown(false).countdown)
+        assertFalse(trip.withCountdown(false).countsDown)
+        assertEquals(true, event.withCountdown(true).countdown)
+        assertEquals(null, event.withCountdown(true).withCountdown(false).countdown)
+    }
+
+    @Test
+    fun theSwitchIsHiddenForWhatRepeatsEveryDayAndForWhatHasNoDate() {
+        fun draft(item: CalendarItem) = ItemDraft.of(item, isNew = true, zone = zone)
+        val event = CalendarItem("e", title = "Exam", timeMode = TimeMode.FixedUtc("2027-01-05T09:00:00Z", "2027-01-05T10:00:00Z"))
+        assertTrue(draft(event).canCountDown)
+        assertTrue(draft(event.copy(rrule = "FREQ=WEEKLY")).canCountDown)
+        assertTrue(draft(event.copy(rrule = "FREQ=DAILY;INTERVAL=2")).canCountDown)
+        assertTrue(draft(event.copy(rrule = "FREQ=DAILY;BYDAY=MO,TU")).canCountDown)
+        assertFalse(draft(event.copy(rrule = "FREQ=DAILY")).canCountDown)
+        assertFalse(draft(event.copy(rrule = "FREQ=DAILY;INTERVAL=1")).canCountDown)
+        assertFalse(draft(CalendarItem("t", kind = ItemKind.Task, title = "Pack")).canCountDown)
+    }
+
+    @Test
+    fun aTripPlanSaysHowFarAwayItIsUnlessTheCountdownIsOff() {
+        val store = store()
+        assertTrue(store.save(trip("far", 12, 14)))
+        assertTrue(store.save(trip("near", 1, 2)))
+        assertTrue(store.save(trip("quiet", 3, 4, countdown = false)))
+        assertEquals("3 days · starts in 12 days", store.tripPlan("far")!!.summary.substringBefore(" · 3 days still"))
+        assertEquals("2 days · starts tomorrow", store.tripPlan("near")!!.summary.substringBefore(" · 2 days still"))
+        assertEquals("2 days · 2 days still open", store.tripPlan("quiet")!!.summary)
+    }
+
+    @Test
+    fun theBannerOfATripAheadSaysHowFarAway() {
+        assertEquals("in 12 days", trip("t", 12, 14).awayText(today, zone))
+        assertEquals("Tomorrow", trip("t", 1, 3).awayText(today, zone))
+        assertEquals(null, trip("t", 0, 3).awayText(today, zone))
+        assertEquals(null, trip("t", -2, 3).awayText(today, zone))
+        assertEquals(null, trip("t", 5, 8, countdown = false).awayText(today, zone))
+        assertEquals("in 5 days", CalendarItem("e", title = "Exam", countdown = true, timeMode = TimeMode.FixedUtc("${today.plusDays(5)}T09:00:00Z", "${today.plusDays(5)}T10:00:00Z")).awayText(today, zone))
+    }
+
+    @Test
+    fun theWidgetShowsTheFirstCountdownAsANumberOrAWord() {
+        val engine = Engine()
+        engine.create(trip("later", 20, 22))
+        engine.create(trip("soon", 4, 6))
+        engine.create(CalendarItem("exam", title = "Exam", countdown = true, timeMode = TimeMode.AllDay(today.plusDays(9).toString(), today.plusDays(9).toString())))
+        engine.create(CalendarItem("plain", title = "Lunch", timeMode = TimeMode.AllDay(today.plusDays(1).toString(), today.plusDays(1).toString())))
+        val all = engine.countdowns(zone)
+        assertEquals(listOf("soon", "Exam", "later"), all.map { it.item.title })
+        val face = CountdownFace.of(all.first(), today)
+        assertEquals("4", face.big)
+        assertEquals("days", face.unit)
+        assertEquals("soon", face.title)
+        assertEquals("4 days until soon", face.spoken)
+
+        fun at(days: Int) = CountdownFace.of(Countdown(CalendarItem("x", title = "Kyoto"), today.plusDays(days.toLong()).toString(), days, ""), today)
+        assertEquals("Today", at(0).big)
+        assertEquals(null, at(0).unit)
+        assertEquals("Tomorrow", at(1).big)
+        assertEquals("Kyoto, tomorrow", at(1).spoken)
+        // A widget that was not redrawn at midnight does not show a trip that has begun.
+        assertEquals(null, at(-1).big)
+        val empty = CountdownFace.of(null, today)
+        assertEquals(null, empty.big)
+        assertEquals("Nothing to count down to", empty.title)
+        // The days come from the date, not from the stored number.
+        assertEquals("3", CountdownFace.of(Countdown(CalendarItem("x", title = "Kyoto"), today.plusDays(3).toString(), 99, ""), today).big)
     }
 }

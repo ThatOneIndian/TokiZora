@@ -404,11 +404,12 @@ data class TripPlan(
     val summary: String get() {
         fun count(n: Int) = if (n == 1) "1 day" else "$n days"
         val today = days.firstOrNull { it.isToday }
+        // A trip that is not to be counted down to does not say how far away it is.
         val whenText = when {
             isOver -> "over"
             today != null -> "day ${today.number} today"
-            startsInDays == 1 -> "starts tomorrow"
-            else -> "starts in ${count(startsInDays)}"
+            item.countsDown -> countdownText(startsInDays)?.let { "starts ${it.replaceFirstChar(Char::lowercase)}" }
+            else -> null
         }
         return listOfNotNull(count(days.size), whenText, "${count(openDays)} still open".takeIf { openDays > 0 && !isOver }).joinToString(" · ")
     }

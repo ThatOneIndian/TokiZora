@@ -35,6 +35,7 @@ import { TimeGrid } from './src/components/TimeGrid';
 import { TokizoraIcon } from './src/components/TokizoraIcon';
 import { OpenedFileSheet } from './src/components/OpenedFileSheet';
 import { TripSheet } from './src/components/TripSheet';
+import { CountdownLine } from './src/components/CountdownLine';
 import { TopBar } from './src/components/TopBar';
 import { DesktopPanel } from './src/desktop/DesktopPanel';
 import { desktopShell, isPanelWindow, type OpenedFile, type OpenItemTarget } from './src/desktop/shell';
@@ -645,7 +646,9 @@ function TokizoraBoundView({
         onOpenCalendars={() => setCalendarsOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         importing={engine.importing}
+        countdown={<CountdownLine variant="bar" viewMode={engine.preferences.viewMode} onOpen={handleSelectOnCalendar} />}
       />
+      <CountdownLine variant="row" viewMode={engine.preferences.viewMode} onOpen={handleSelectOnCalendar} />
 
       {reminder.visible ? (
         <BackupReminder onBackUp={() => void backup.backUpNow()} onNotNow={reminder.dismiss} />

@@ -54,6 +54,7 @@ import { REPEAT_OPTIONS } from '../utils/seriesEdit';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { ChipButton, Toggle } from './SheetKit';
 import { ClockField } from './ClockField';
+import { CountdownToggle } from './CountdownToggle';
 import { clockText } from '../utils/clock';
 import {
   TravelInspectorSection,
@@ -1488,6 +1489,13 @@ export function ItemInspector({
                 />
               </View>
             ) : null}
+
+            <CountdownToggle
+              item={draft}
+              scheduled={scheduleKind !== 'unscheduled'}
+              disabled={readOnly}
+              onChange={(countdown) => setDraft((prev) => (prev ? { ...prev, countdown } : prev))}
+            />
 
             {/* Accent Color Swatches & Completion */}
             <View style={styles.metaFooterRow}>

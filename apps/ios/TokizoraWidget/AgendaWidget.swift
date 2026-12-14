@@ -7,6 +7,7 @@ struct TokizoraWidgets: WidgetBundle {
     var body: some Widget {
         AgendaWidget()
         MonthWidget()
+        CountdownWidget()
     }
 }
 

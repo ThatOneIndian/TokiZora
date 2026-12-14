@@ -1,5 +1,8 @@
 package app.hoshizora.tokizora.core
 
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -36,6 +39,27 @@ data class ItemTemplate(
 /** `label`: `Today`, `Tomorrow` or `12 days`. A repeating item comes as its next occurrence. */
 @Serializable
 data class Countdown(val item: CalendarItem, val date: String, val days: Int, val label: String)
+
+/** The days until something, in words: `Today`, `Tomorrow`, `in 12 days`. Null once it has begun. */
+fun countdownText(days: Int): String? = when {
+    days < 0 -> null
+    days == 0 -> "Today"
+    days == 1 -> "Tomorrow"
+    else -> "in $days days"
+}
+
+/** Trips count down unless told not to, other things only when asked (the core's rule). */
+val CalendarItem.countsDown: Boolean get() = countdown ?: (kind == ItemKind.Context)
+
+/** Whole days from [today] to the first day of an item, null when it has no date. */
+fun CalendarItem.daysUntil(today: LocalDate, zone: ZoneId): Int? = firstDay(zone)?.let { ChronoUnit.DAYS.between(today, it).toInt() }
+
+/** What a trip's banner says after its title: only while the trip is still ahead. */
+fun CalendarItem.awayText(today: LocalDate, zone: ZoneId): String? =
+    if (countsDown) daysUntil(today, zone)?.takeIf { it > 0 }?.let(::countdownText) else null
+
+/** Switches the countdown; what it would be anyway is stored as "not chosen". */
+fun CalendarItem.withCountdown(isOn: Boolean): CalendarItem = copy(countdown = isOn.takeIf { it != (kind == ItemKind.Context) })
 
 @Serializable
 data class SkyCity(val id: String, val name: String, val country: String, val tz: String, val lat: Double, val lon: Double)

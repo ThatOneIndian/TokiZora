@@ -46,6 +46,8 @@ export interface TopBarProps {
   onOpenCalendars: () => void;
   onOpenSettings: () => void;
   importing?: boolean;
+  /** Sits in the free space of the first row. */
+  countdown?: React.ReactNode;
 }
 
 const VIEW_MODES: { mode: ViewMode; label: string }[] = [
@@ -84,6 +86,7 @@ export function TopBar({
   onOpenCalendars,
   onOpenSettings,
   importing = false,
+  countdown,
 }: TopBarProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
   const [tzMenuOpen, setTzMenuOpen] = useState(false);
@@ -730,6 +733,8 @@ export function TopBar({
         {compact ? moreActions : null}
       </View>
 
+      {compact ? null : <View style={styles.countdownSlot}>{countdown}</View>}
+
       {/* Right: View mode, TZ selector, Quick Add, Undo/Redo, Sync pill, TBD, Theme, Reset */}
       <View style={[styles.rightCluster, compact && styles.clusterCompact]}>
         {/* View Mode Segmented Switcher */}
@@ -984,6 +989,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
   },
+  countdownSlot: { flexGrow: 1, flexBasis: 0, minWidth: 0, alignItems: 'flex-end' },
   barCompact: { gap: 8, paddingHorizontal: 10, paddingVertical: 8 },
   clusterCompact: { width: '100%', justifyContent: 'space-between', gap: 3 },
   monthHeroCompact: { fontSize: 21 },

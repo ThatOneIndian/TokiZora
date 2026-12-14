@@ -1,6 +1,8 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CalendarItem, ProjectedDay } from '../bridge';
+import { useAnswer, useEngine } from '../hooks/engineContext';
+import { countdownWords } from '../utils/countdown';
 import { resolveThemeAccent } from '../utils/accent';
 import { useTheme } from '../theme/ThemeContext';
 import { computeContextRibbonSpans } from '../utils/ribbonLayout';
@@ -35,6 +37,8 @@ export function ContextRibbon({
 }: ContextRibbonProps): React.ReactElement | null {
   const { tokens, typography, isDark } = useTheme();
   const spans = computeContextRibbonSpans(days, contextRibbons);
+  const { preferences } = useEngine();
+  const counting = useAnswer({ method: 'countdowns', viewTz: preferences.viewTz, limit: 100 });
 
   if (spans.length === 0 || days.length === 0) {
     return null;
@@ -49,6 +53,8 @@ export function ContextRibbon({
         const leftPct = `${(span.startIndex / totalCols) * 100}%` as const;
         const widthPct = `${(span.spanCount / totalCols) * 100}%` as const;
 
+        const wait = counting?.find((entry) => entry.item.id === span.item.id)?.days;
+        const label = `Context: ${span.item.title}${wait === undefined ? '' : `, ${countdownWords(wait)}`}`;
         return (
           <View
             key={span.key}
@@ -56,7 +62,8 @@ export function ContextRibbon({
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Context: ${span.item.title}`}
+              accessibilityLabel={label}
+              {...{ title: label }}
               onPress={() => onPressItem(span.item)}
               style={({ pressed }) => [
                 styles.pillWrap,

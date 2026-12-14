@@ -73,12 +73,26 @@ class MainActivity : ComponentActivity() {
         // Other apps' files only: a `file:` address could point at our own.
         if (file != null) app.screens.offered = file.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT && it.authority != "$packageName.files" }
         else if (intent.action == AgendaWidget.QUICK_ADD) app.screens.quickAdd = true
+        else if (intent.action == AgendaWidget.OPEN_ITEM) openItem(intent)
         else if (intent.action == AgendaWidget.OPEN_DAY) {
             app.store.selectedDay = LocalDate.parse(intent.getStringExtra(AgendaWidget.OPEN_DAY) ?: return)
             app.screens.tab = Tab.Day
             app.screens.close()
         }
         else openAlert(intent)
+    }
+
+    /** Opens what a tap on the Countdown widget names: a trip as its plan, anything else in its form. */
+    private fun openItem(intent: Intent) {
+        val id = intent.getStringExtra(AgendaWidget.OPEN_ITEM) ?: return
+        val day = LocalDate.parse(intent.getStringExtra(AgendaWidget.OPEN_DAY) ?: return)
+        val (store, screens) = app.store to app.screens
+        store.refreshToday()
+        store.selectedDay = day
+        screens.tab = Tab.Day
+        if (!screens.close()) return
+        val shown = store.range(day, day)?.days?.firstOrNull()?.let { d -> d.contextRibbons + d.allDayItems + d.timedItems.map { it.item } }
+        (shown?.firstOrNull { it.id == id } ?: store.stored(id))?.let { screens.show(it, store) }
     }
 
     /** Shows the event of a tapped alert. */

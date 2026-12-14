@@ -169,7 +169,7 @@ struct DayTimeline: View {
                 ForEach(items) { item in
                     Button { open(item) } label: {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text((item.kind == .context ? "✦ " : "") + item.shownTitle).font(.ui(14, .medium)).lineLimit(1)
+                            Text((item.kind == .context ? "✦ " : "") + item.shownTitle + (store.countdownPhrase(item).map { " · \($0)" } ?? "")).font(.ui(14, .medium)).lineLimit(1)
                                 .foregroundStyle(item.kind == .context ? theme.goldText : theme.textPrimary)
                             // A holiday's own-language name, smaller, underneath.
                             if item.isHoliday, !item.notes.isEmpty {
@@ -182,7 +182,7 @@ struct DayTimeline: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
-                    .accessibilityLabel(([item.shownTitle] + (item.isHoliday && !item.notes.isEmpty ? [item.notes] : []) + ["all day"]).joined(separator: ", "))
+                    .accessibilityLabel(([item.shownTitle] + (item.isHoliday && !item.notes.isEmpty ? [item.notes] : []) + [store.countdownPhrase(item), "all day"].compactMap { $0 }).joined(separator: ", "))
                     .accessibilityIdentifier(item.isHoliday ? "holiday-banner" : "all-day-banner")
                 }
             }

@@ -51,6 +51,9 @@ data class ItemDraft(
 
     val isTravelAsOpened get() = travel == originalTravel
 
+    /** Nothing to count down to when there is no date, or it comes every day. */
+    val canCountDown get() = mode != When.Unscheduled && !isEveryDay(item.rrule)
+
     /** What to change about travel when saving, if anything. */
     val travelChange: Engine.TravelChange? get() {
         // Not asked for items without a clock time.
@@ -122,6 +125,12 @@ data class ItemDraft(
 
     companion object {
         private const val END_FIRST = "The end is before the start."
+
+        /** `FREQ=DAILY` with no gaps or other limits. */
+        fun isEveryDay(rule: String?): Boolean {
+            val parts = rule?.split(';').orEmpty()
+            return "FREQ=DAILY" in parts && parts.all { it == "FREQ=DAILY" || it == "INTERVAL=1" }
+        }
 
         fun of(item: CalendarItem, isNew: Boolean, zone: ZoneId, now: Instant = Instant.now(), travel: TravelPlan? = null): ItemDraft {
             fun draft(mode: When, start: LocalDateTime, end: LocalDateTime) = ItemDraft(item, isNew, zone, mode, start, end, travel = travel)

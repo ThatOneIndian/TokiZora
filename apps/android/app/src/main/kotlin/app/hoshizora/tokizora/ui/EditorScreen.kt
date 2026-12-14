@@ -66,6 +66,8 @@ import app.hoshizora.tokizora.core.TravelMode
 import app.hoshizora.tokizora.core.TravelOrigin
 import app.hoshizora.tokizora.core.TravelPlan
 import app.hoshizora.tokizora.core.clock
+import app.hoshizora.tokizora.core.countsDown
+import app.hoshizora.tokizora.core.withCountdown
 import app.hoshizora.tokizora.core.durationText
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.core.travelKey
@@ -154,6 +156,10 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
                     val custom = item.colorHex?.takeIf { hex -> COLORS.none { it.first == hex } }?.let { listOf(it to "Custom") }.orEmpty()
                     Choice("Color", listOf(null to "Automatic") + COLORS + custom, item.colorHex) { edit { i -> i.copy(colorHex = it) } }
                 }
+            }
+            if (draft.canCountDown) Card {
+                Switching("Count down the days", item.countsDown, Modifier.testTag("editor-countdown")) { edit { i -> i.withCountdown(it) } }
+                Note("Shows how many days are left, also in the Countdown widget.")
             }
             if (item.kind == ItemKind.Task || item.checklist.isNotEmpty()) ChecklistCard(item.checklist) { edit { i -> i.copy(checklist = it) } }
             if (!draft.isNew) DeleteCard(draft, store, screens, ::finish)

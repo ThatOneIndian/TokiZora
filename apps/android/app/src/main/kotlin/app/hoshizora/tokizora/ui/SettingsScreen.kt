@@ -65,6 +65,7 @@ import app.hoshizora.tokizora.model.AgendaWidget
 import app.hoshizora.tokizora.model.Alerts
 import app.hoshizora.tokizora.model.Appearance
 import app.hoshizora.tokizora.model.CalendarStore
+import app.hoshizora.tokizora.model.CountdownWidget
 import app.hoshizora.tokizora.model.MonthWidget
 import java.time.Instant
 import java.time.ZoneId
@@ -138,7 +139,8 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
             Card {
                 ValueRow("Agenda widget", "Add") { AgendaWidget.pin(context, AgendaWidget::class.java) }
                 ValueRow("Month widget", "Add") { AgendaWidget.pin(context, MonthWidget::class.java) }
-                Note("Your next events, or the whole month, on your home screen.")
+                ValueRow("Countdown widget", "Add") { AgendaWidget.pin(context, CountdownWidget::class.java) }
+                Note("Your next events, the whole month, or the days until your next trip, on your home screen.")
             }
         }
         Card {

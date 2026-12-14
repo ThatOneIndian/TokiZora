@@ -52,6 +52,8 @@
 
 **Alert per calendar, and counting down:** The calendar editor (CalendarsView.swift) has an Alert row that writes `subscription.alertLeadMin`; the event form's first Alert choice is named by `AlertLead.inherited` (AlertLead.swift), and both rows share `AlertPicker` and `AlertLead.choices`. The form's Count down the days switch (`ItemDraft.countsDown`) writes `countdown` as nil when it equals the default (trips yes, others no) and is hidden for daily repeats and undated items.
 
+**Countdowns:** Trips show their countdown through CalendarStore.countdownPhrase (cached per revision and day) in TripView, the Day banner (DayTimeline) and the month ribbon (MonthView); Shared/Countdowns.swift holds CountdownLine, the date-based day count and the wording; TokizoraWidget/CountdownWidget.swift is the small and lock-screen widget with a timeline entry per midnight, registered in the widget bundle.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

@@ -76,6 +76,7 @@ import app.hoshizora.tokizora.core.QuietHours
 import app.hoshizora.tokizora.core.SeriesScope
 import app.hoshizora.tokizora.core.TimeMode
 import app.hoshizora.tokizora.core.TimedItem
+import app.hoshizora.tokizora.core.awayText
 import app.hoshizora.tokizora.core.city
 import app.hoshizora.tokizora.core.clock
 import app.hoshizora.tokizora.core.clockOfMinute
@@ -239,7 +240,7 @@ fun DayTimeline(day: LocalDate, store: CalendarStore, screens: Screens) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Banners(projected) { screens.show(it, store) }
+        Banners(projected, store.today, store.settings.viewZone) { screens.show(it, store) }
         Box(Modifier.weight(1f)) {
             BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 val width = maxWidth - gutter - 12.dp
@@ -287,25 +288,29 @@ private fun EmptyDay(modifier: Modifier) {
 }
 
 @Composable
-private fun Banners(day: ProjectedDay, open: (CalendarItem) -> Unit) {
+private fun Banners(day: ProjectedDay, today: LocalDate, zone: ZoneId, open: (CalendarItem) -> Unit) {
     val items = day.contextRibbons + day.allDayItems
     if (items.isEmpty()) return
     val theme = LocalTheme.current
     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(4.dp)) {
         for (item in items) {
             val isContext = item.kind == ItemKind.Context
+            val away = item.awayText(today, zone)
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
                     .background((if (isContext) theme.gold else theme.accent(item)).copy(alpha = 0.16f))
-                    .clickable { open(item) }.spokenAs(listOf(item.shownTitle, item.notes.takeIf { item.isHoliday }, "all day").filter { !it.isNullOrBlank() }.joinToString(", "))
+                    .clickable { open(item) }.spokenAs(listOf(item.shownTitle, away, item.notes.takeIf { item.isHoliday }, "all day").filter { !it.isNullOrBlank() }.joinToString(", "))
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 Alignment.CenterStart,
             ) {
                 Column {
-                    Text(
-                        (if (isContext) "✦ " else "") + item.shownTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = ui(14, 500, if (isContext) theme.goldText else theme.textPrimary),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            (if (isContext) "✦ " else "") + item.shownTitle, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = ui(14, 500, if (isContext) theme.goldText else theme.textPrimary),
+                        )
+                        if (away != null) Text(" · $away", maxLines = 1, style = ui(13, color = theme.textSecondary))
+                    }
                     // A holiday also has its Japanese name.
                     if (item.isHoliday && item.notes.isNotBlank()) {
                         Text(item.notes, maxLines = 1, overflow = TextOverflow.Ellipsis, style = ui(12, color = theme.textSecondary))

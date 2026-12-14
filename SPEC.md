@@ -194,6 +194,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **First-run setup (all apps).** One sheet on a new install, "Make it yours": theme, week start, holidays and, where they exist, the phone's calendars and alerts. Skipping it changes nothing, and it never comes back.
 - **Free times as text (all apps).** Find a time copies its results as lines for a chat, with a second zone when one is set (`share_times.rs`, request `formatSlots`).
 - **Alert per calendar (all apps).** A calendar can have its own notice (`subscription.alertLeadMin`). The event's choice wins, then the calendar's, then the app's.
+- **Countdowns (all apps).** `item.countdown` shows the days until it; trips have it unless it is turned off (`countdown.rs`, request `countdowns`). On phones also as a small widget that turns over at midnight, on iPhone on the lock screen too.
 
 ---
 
