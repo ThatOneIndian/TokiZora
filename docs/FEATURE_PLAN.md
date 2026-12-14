@@ -124,7 +124,7 @@ Both phone apps have only run in simulators. Before release, use TestFlight and 
 **What.** Pick or share a photo; recognise its text on the device (Vision on iPhone; on Android, ML Kit's bundled model, which adds a dependency, so do iPhone first); a new core request `findEventsInText` finds dates, times and places in a block of text, reusing `nlp.rs`, and returns drafts to review. Everything stays on the device, so Android's no-internet rule holds.
 **Done when.** Core tests on sample flyer texts give the right drafts, and nothing is saved without review.
 
-### 2.9 Moon and sun — S
+### 2.9 Moon and sun — S — **done 2026-12-14**
 
 **Why.** It fits 時空 and the star motifs, and no mainstream calendar does it well.
 **What.** Core computes the moon phase for each day and sunrise and sunset for a chosen city (a picker; no GPS, no network). Shown small in Day and Month headers, optionally in widgets. Off by default.

@@ -59,6 +59,7 @@ struct SettingsView: View {
                         }
                         .accessibilityIdentifier("week-start")
                     } footer: { FormNote("The month, the week strip and the widgets begin on this day.") }
+                    SkySettingsSection()
                     TravelSettingsSection()
                     Section {
                         Toggle("Fold quiet hours", isOn: $settings.quietHoursCollapsed).tint(theme.gold)

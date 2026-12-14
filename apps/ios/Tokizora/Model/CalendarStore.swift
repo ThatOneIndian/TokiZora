@@ -47,6 +47,8 @@ final class CalendarStore {
     /// Every new engine is told how the phone writes times and starts weeks, before anything is read from it.
     private var engine = Engine() { didSet { sendLocale() } }
     private var device = DeviceContent()
+    @ObservationIgnored private var skyCache: (city: String, days: [String: SkyDay]) = ("", [:])
+    @ObservationIgnored private var cityList: [SkyCity]?
     @ObservationIgnored private var countdownCache: (revision: Int, today: String, list: [Countdown])?
     /// What the Share extension and the widget left; nil where there is no app group.
     var outbox = Outbox.standard
@@ -193,6 +195,37 @@ final class CalendarStore {
         let list = (try? engine.countdowns(tz: settings.viewZone.identifier)) ?? []
         countdownCache = (revision, today, list)
         return list
+    }
+
+    /// The cities the moon and sun can be shown for.
+    var skyCities: [SkyCity] {
+        if cityList == nil { cityList = (try? engine.cities()) ?? [] }
+        return cityList ?? []
+    }
+
+    var skyCity: SkyCity? { preferences.skyCity.flatMap { id in skyCities.first { $0.id == id } } }
+    var skyIsSouthern: Bool { (skyCity?.lat ?? 0) < 0 }
+
+    /// Moon and sun of a day in the chosen city, nil when none is chosen. A miss asks the engine once
+    /// for the weeks around it, so a month of cells costs one question.
+    func sky(_ date: String) -> SkyDay? {
+        guard let city = preferences.skyCity else { return nil }
+        if skyCache.city != city { skyCache = (city, [:]) }
+        if skyCache.days[date] == nil {
+            for day in (try? engine.sky(CivilTime.addDays(date, -15), CivilTime.addDays(date, 45))) ?? [] { skyCache.days[day.date] = day }
+        }
+        return skyCache.days[date]
+    }
+
+    /// `nil` shows no moon or sun.
+    @discardableResult
+    func setSkyCity(_ id: String?) -> Bool {
+        var next = preferences
+        next.skyCity = id
+        guard next != preferences else { return true }
+        guard change({ try $0.setPreferences(next) }) else { return false }
+        toast = nil
+        return true
     }
 
     /// "in 12 days" for a trip that has not begun, else nil.

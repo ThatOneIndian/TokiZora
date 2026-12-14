@@ -24,6 +24,8 @@ import app.hoshizora.tokizora.core.ParsedQuickAdd
 import app.hoshizora.tokizora.core.ProjectedDay
 import app.hoshizora.tokizora.core.ProjectedRange
 import app.hoshizora.tokizora.core.SearchHit
+import app.hoshizora.tokizora.core.SkyCity
+import app.hoshizora.tokizora.core.SkyDay
 import app.hoshizora.tokizora.core.SeriesScope
 import app.hoshizora.tokizora.core.TimedItem
 import app.hoshizora.tokizora.core.TravelSettings
@@ -199,6 +201,16 @@ class CalendarStore(
     /** The whole weeks that show `month`: four to six of them, from the first day of the week. */
     fun month(month: YearMonth): ProjectedRange? = query { engine.month(month, settings.viewZone) }
 
+    /** Every city the sky can be worked out for. Fixed, so read once. */
+    val cities: List<SkyCity> by lazy { query { engine.cities() }.orEmpty() }
+
+    /** The chosen city, if any. */
+    val skyCity: SkyCity? get() = preferences.skyCity?.let { id -> cities.firstOrNull { it.id == id } }
+
+    /** Sun and moon of each day from `start` to `end` in the chosen city: one read for a whole screen. Empty while none is chosen. */
+    fun sky(start: LocalDate, end: LocalDate): Map<LocalDate, SkyDay> =
+        if (skyCity == null) emptyMap() else query { engine.sky(start, end) }.orEmpty().associateBy { LocalDate.parse(it.date) }
+
     val unscheduled: List<CalendarItem> get() = query { engine.unscheduled() }.orEmpty()
 
     /** One event as shown on the calendar, looked up around its start. */
@@ -334,6 +346,11 @@ class CalendarStore(
         if (change { engine -> engine.editPreferences { it.copy(holidays = ordered) } }) toast = null
     }
     fun setTravel(change: Engine.TravelChange) = change { it.setTravel(change) }
+
+    /** `null` turns the moon and sun off. The row itself shows what happened, so no toast. */
+    fun setSkyCity(id: String?) {
+        if (change { engine -> engine.editPreferences { it.copy(skyCity = id) } }) toast = null
+    }
 
     /** `null` follows the phone. The switch itself shows what happened, so no toast. */
     fun setWeekStart(start: WeekStart?) {

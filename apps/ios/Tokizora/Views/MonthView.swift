@@ -93,11 +93,14 @@ struct MonthView: View {
         let spoken = day.contextRibbons.map(\.shownTitle) + entries.map(\.title)
         let level = store.settings.shadeBusyDays ? day.busyLevel : 0
         let busy = store.settings.shadeBusyDays ? day.busyWord : nil
+        // Only the four named phases get a moon here, and it says its name.
+        let phase = store.sky(day.date).flatMap { $0.moon.phase.isPrincipal ? $0 : nil }
         return Button { openDay(day.date) } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(CivilTime.title(day.date, "d")).font(.ui(14, isToday ? .bold : .regular)).monospacedDigit()
                     .foregroundStyle(isToday ? theme.goldText : theme.textSecondary)
                     .frame(maxWidth: .infinity).frame(height: 24)
+                    .overlay(alignment: .trailing) { if let phase { MoonView(moon: phase.moon, isSouthern: store.skyIsSouthern, size: 11).padding(.trailing, 1) } }
                     .background { if isToday { Circle().strokeBorder(theme.gold, lineWidth: 1.5) } }
                 ForEach(entries.prefix(visible), id: \.id) { entry in
                     Text(entry.title).font(.ui(11, .medium, relativeTo: .caption2)).lineLimit(1).truncationMode(.tail)
@@ -118,6 +121,6 @@ struct MonthView: View {
             .contentShape(.rect).opacity(isOutside ? 0.45 : 1)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(([CivilTime.title(day.date, "EEEE, MMMM d")] + [busy].compactMap { $0 } + [spoken.isEmpty ? "nothing planned" : spoken.joined(separator: ", ")]).joined(separator: ", "))
+        .accessibilityLabel(([CivilTime.title(day.date, "EEEE, MMMM d")] + [busy, phase?.moon.name].compactMap { $0 } + [spoken.isEmpty ? "nothing planned" : spoken.joined(separator: ", ")]).joined(separator: ", "))
     }
 }

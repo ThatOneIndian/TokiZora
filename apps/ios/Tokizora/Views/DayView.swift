@@ -16,6 +16,7 @@ struct DayView: View {
     var body: some View {
         VStack(spacing: 0) {
             WeekStrip()
+            SkyLine(day: store.selectedDay)
             pager
         }
         .onAppear { if center.isEmpty { center = store.selectedDay } }

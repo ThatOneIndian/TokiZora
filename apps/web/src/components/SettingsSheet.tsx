@@ -9,6 +9,7 @@ import { BackupSection } from './BackupSection';
 import { TemplatesSection } from './TemplatesSection';
 import { useTheme } from '../theme/ThemeContext';
 import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
+import { SkySection } from './SkySection';
 import { ViewSwitchRow } from './ViewSwitchRow';
 
 export interface SettingsSheetProps {
@@ -211,6 +212,8 @@ export function SettingsSheet({
           </Text>
         </View>
       </View>
+
+      <SkySection />
 
       {travel ? (
         <View style={styles.section} testID="settings-travel">

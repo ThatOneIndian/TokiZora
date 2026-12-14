@@ -8,7 +8,9 @@ import type {
 } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import { resolveThemeAccent } from '../utils/accent';
+import { useSky } from '../hooks/useSky';
 import { busyShade, busyWords } from '../utils/busyShade';
+import { principalPhaseName } from '../utils/moon';
 import { formatClockShort } from '../utils/clock';
 import { formatDayHeaderParts } from '../utils/dates';
 import { resolveCardAccent, softTint } from '../utils/layerStyle';
@@ -17,6 +19,7 @@ import { shouldCollapseTopBar } from '../utils/sheetLayout';
 import { isBuiltInItem } from '../utils/builtInItems';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
+import { MoonDisc } from './MoonDisc';
 
 export interface MonthGridProps {
   /** `YYYY-MM`; days of the months around it are dimmed. */
@@ -138,6 +141,7 @@ export function MonthGrid({
   shadeBusy = true,
 }: MonthGridProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
+  const sky = useSky(projectedRange.startDate, projectedRange.endDate);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
   // On a phone the whole week fits: titles alone, as in the phone apps.
   const isNarrow = shouldCollapseTopBar(containerSize.width);
@@ -254,7 +258,9 @@ export function MonthGrid({
                   const parts = formatDayHeaderParts(day.date);
                   const isToday = day.date === todayDateStr;
                   const shade = shadeBusy ? busyShade(day.busyLevel, tokens.goldSoft) : undefined;
-                  const busy = busyWords(day.busyLevel);
+                  const moon = sky?.byDate[day.date];
+                  const phase = principalPhaseName(moon);
+                  const spoken = [busyWords(day.busyLevel), phase].filter(Boolean).map((word) => `, ${word}`).join('');
                   const pills = buildCellPills(day, tokens, layerColors);
                   const visiblePills = pills.slice(0, MAX_VISIBLE_PILLS);
                   const overflowCount = Math.max(
@@ -284,7 +290,7 @@ export function MonthGrid({
                       <View style={styles.cellTopRow}>
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel={`Open day view for ${day.date}${busy ? `, ${busy}` : ''}`}
+                          accessibilityLabel={`Open day view for ${day.date}${spoken}`}
                           onPress={() => onZoomToDay(day.date)}
                           style={[
                             styles.cellDateBadge,
@@ -312,6 +318,9 @@ export function MonthGrid({
                               ? `${parts.monthShort} ${parts.dayNumber}`
                               : parts.dayNumber}
                           </Text>
+                          {phase && moon && sky ? (
+                            <MoonDisc size={10} lit={moon.moon.lit} isWaxing={moon.moon.isWaxing} lat={sky.lat} />
+                          ) : null}
                         </Pressable>
 
                         {isNarrow ? null : <Pressable
@@ -539,6 +548,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   cellDateBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 999,

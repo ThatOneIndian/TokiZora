@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type {
   CalendarItem,
   ProjectedDay,
@@ -8,6 +8,7 @@ import type {
   QuietHoursSummary,
   TimeAdjustment,
 } from '../bridge';
+import { useEngine } from '../hooks/engineContext';
 import { useTheme } from '../theme/ThemeContext';
 import { holidayLocalName, isBuiltInItem } from '../utils/builtInItems';
 import { formatClock, formatClockShort } from '../utils/clock';
@@ -38,6 +39,7 @@ import {
 import { planGridWidth } from '../utils/gridWidth';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
+import { DaySky } from './DaySky';
 import { EventCard } from './EventCard';
 
 export interface TimeGridProps {
@@ -151,6 +153,10 @@ export function TimeGrid({
   onAdjustItem,
 }: TimeGridProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
+  const { enginePreferences } = useEngine();
+  const { width: windowWidth } = useWindowDimensions();
+  /** On a phone the date moves aside for the sun's times. */
+  const dateAside = projectedRange.days.length === 1 && !!enginePreferences.skyCity && windowWidth < 600;
   const [dragPreview, setDragPreview] = useState<DragPreviewState | null>(null);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
   const containerWidth = containerSize.width;
@@ -407,6 +413,7 @@ export function TimeGrid({
                   style={[
                     styles.dayHeaderCell,
                     webViewStyle({ cursor: 'pointer' }),
+                    dateAside && styles.dayHeaderAside,
                     idx < days.length - 1 && {
                       borderRightWidth: 1,
                       borderRightColor: tokens.border,
@@ -469,6 +476,7 @@ export function TimeGrid({
                 </Pressable>
               );
             })}
+            {days.length === 1 ? <DaySky date={days[0].date} /> : null}
           </View>
         </View>
 
@@ -1120,6 +1128,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 6,
   },
+  dayHeaderAside: { alignItems: 'flex-start', paddingLeft: 14 },
   dayHeaderPrimaryLine: {
     flexDirection: 'row',
     alignItems: 'center',

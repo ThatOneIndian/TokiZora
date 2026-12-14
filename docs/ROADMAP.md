@@ -77,6 +77,7 @@ Rules in `SPEC.md`, "Later Features".
 - **2.6 Templates** (all apps), 2026-12-14.
 - **2.7 Week and Agenda on phones** (iPhone, Android), 2026-12-14.
 - **2.8 Scan a flyer** (iPhone), 2026-12-14.
+- **2.9 Moon and sun** (all apps), 2026-12-14.
 
 ---
 

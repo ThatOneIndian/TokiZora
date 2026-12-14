@@ -69,7 +69,12 @@ fun DayScreen(store: CalendarStore, screens: Screens) {
         snapshotFlow { pager.settledPage }.drop(1).collect { store.selectedDay = FIRST_DAY.plusDays(it.toLong()) }
     }
     Column(Modifier.fillMaxSize()) {
-        CappedText(1.35f) { WeekStrip(store) }
+        CappedText(1.35f) {
+            Column {
+                WeekStrip(store)
+                SkyLine(store)
+            }
+        }
         HorizontalDivider(color = LocalTheme.current.border)
         HorizontalPager(pager, Modifier.weight(1f)) { index ->
             CappedText(1.6f) { DayTimeline(FIRST_DAY.plusDays(index.toLong()), store, screens) }

@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.ProjectedDay
+import app.hoshizora.tokizora.core.SkyDay
 import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.model.CalendarStore
@@ -68,6 +69,9 @@ import java.time.YearMonth
 fun MonthScreen(store: CalendarStore, month: LocalDate, openDay: (LocalDate) -> Unit) = CappedText(1.15f) {
     val theme = LocalTheme.current
     val weeks = store.month(YearMonth.from(month))?.days.orEmpty().chunked(7)
+    // One read for the whole month, not one per cell.
+    val sky = weeks.firstOrNull()?.let { store.sky(LocalDate.parse(it.first().date), LocalDate.parse(weeks.last().last().date)) }.orEmpty()
+    val isNorth = (store.skyCity?.lat ?: 0.0) >= 0
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp).clearAndSetSemantics { }) {
             for (day in weeks.firstOrNull().orEmpty()) Box(Modifier.weight(1f), Alignment.Center) { Text(LocalDate.parse(day.date).text("EEE"), Modifier.testTag("weekday"), style = ui(12, 500, theme.textTertiary), maxLines = 1) }
@@ -76,7 +80,7 @@ fun MonthScreen(store: CalendarStore, month: LocalDate, openDay: (LocalDate) -> 
             // The weeks share the screen; busy ones may need more, then the month scrolls.
             val height = (maxHeight / weeks.size.coerceAtLeast(1)).coerceAtLeast(96.dp)
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                for (week in weeks) Week(week, month, store.today, height, store.settings.shadeBusyDays, openDay)
+                for (week in weeks) Week(week, month, store.today, height, store.settings.shadeBusyDays, sky, isNorth, openDay)
             }
         }
     }
@@ -85,7 +89,7 @@ fun MonthScreen(store: CalendarStore, month: LocalDate, openDay: (LocalDate) -> 
 private val LINE = 20.dp
 
 @Composable
-private fun Week(days: List<ProjectedDay>, month: LocalDate, today: LocalDate, height: Dp, isShaded: Boolean, openDay: (LocalDate) -> Unit) {
+private fun Week(days: List<ProjectedDay>, month: LocalDate, today: LocalDate, height: Dp, isShaded: Boolean, sky: Map<LocalDate, SkyDay>, isNorth: Boolean, openDay: (LocalDate) -> Unit) {
     val ribbons = days.flatMap { it.contextRibbons }.distinctBy { it.id }
     // What is left of the row after its ribbons, the day number and the "+2" line.
     val cell = height - 5.dp - LINE * ribbons.size
@@ -100,7 +104,7 @@ private fun Week(days: List<ProjectedDay>, month: LocalDate, today: LocalDate, h
         Row(Modifier.height(IntrinsicSize.Min).heightIn(min = cell)) {
             for (day in days) {
                 val date = LocalDate.parse(day.date)
-                DayCell(day, date, date == today, visible, isShaded, Modifier.weight(1f).fillMaxHeight().alpha(if (date.month == month.month) 1f else 0.45f), openDay)
+                DayCell(day, date, date == today, visible, isShaded, sky[date], isNorth, Modifier.weight(1f).fillMaxHeight().alpha(if (date.month == month.month) 1f else 0.45f), openDay)
             }
         }
     }
@@ -121,7 +125,7 @@ private fun Ribbon(ribbon: CalendarItem, from: Int, to: Int) {
 }
 
 @Composable
-private fun DayCell(day: ProjectedDay, date: LocalDate, isToday: Boolean, visible: Int, isShaded: Boolean, modifier: Modifier, openDay: (LocalDate) -> Unit) {
+private fun DayCell(day: ProjectedDay, date: LocalDate, isToday: Boolean, visible: Int, isShaded: Boolean, sky: SkyDay?, isNorth: Boolean, modifier: Modifier, openDay: (LocalDate) -> Unit) {
     val theme = LocalTheme.current
     val entries = day.allDayItems.map { it.shownTitle to theme.accent(it) } +
         day.timedItems.map { (if (it.busyOnly) "Busy" else it.item.shownTitle) to theme.accent(it) }
@@ -129,17 +133,21 @@ private fun DayCell(day: ProjectedDay, date: LocalDate, isToday: Boolean, visibl
     Column(
         modifier.padding(horizontal = 1.dp).clip(RoundedCornerShape(6.dp)).background(if (isShaded) theme.busyShade(day.busyLevel) else Color.Transparent)
             .clickable { openDay(date) }.clearAndSetSemantics {
-            contentDescription = (listOf(date.text("EEEE, MMMM d")) + listOfNotNull(Theme.busyWord(day.busyLevel)) + titles.ifEmpty { listOf("nothing planned") }).joinToString(", ")
+            contentDescription = (listOf(date.text("EEEE, MMMM d")) + listOfNotNull(Theme.busyWord(day.busyLevel), principalMoon(sky)) + titles.ifEmpty { listOf("nothing planned") }).joinToString(", ")
             testTag = "month-day"
             role = Role.Button
             onClick { openDay(date); true }
         }.padding(horizontal = 1.5.dp).padding(bottom = 4.dp),
         Arrangement.spacedBy(2.dp),
     ) {
-        Box(
-            Modifier.align(Alignment.CenterHorizontally).size(26.dp).border(1.5.dp, if (isToday) theme.gold else Color.Transparent, CircleShape),
-            Alignment.Center,
-        ) { Text(date.text("d"), style = ui(14, if (isToday) 700 else 400, if (isToday) theme.goldText else theme.textSecondary)) }
+        // The moon sits in the corner and takes no room from the number.
+        Box(Modifier.fillMaxWidth().height(26.dp)) {
+            Box(
+                Modifier.align(Alignment.Center).size(26.dp).border(1.5.dp, if (isToday) theme.gold else Color.Transparent, CircleShape),
+                Alignment.Center,
+            ) { Text(date.text("d"), style = ui(14, if (isToday) 700 else 400, if (isToday) theme.goldText else theme.textSecondary)) }
+            if (sky != null && sky.moon.phase.isPrincipal) MoonDisc(sky.moon, isNorth, 10.dp, Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 1.dp))
+        }
         for ((title, color) in entries.take(visible)) {
             Row(
                 Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = if (theme.isDark) 0.22f else 0.16f)),

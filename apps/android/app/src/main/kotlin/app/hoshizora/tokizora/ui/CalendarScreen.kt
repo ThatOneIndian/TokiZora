@@ -2,6 +2,7 @@
 
 package app.hoshizora.tokizora.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color

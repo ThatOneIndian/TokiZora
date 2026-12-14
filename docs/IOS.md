@@ -64,6 +64,8 @@
 
 **Scanning a flyer:** Quick Add (QuickAddSheet.swift) has Photo (`PhotosPicker`, no permission) and Scan (`VNDocumentCameraViewController` when supported; NSCameraUsageDescription in Info.plist). `TextRecognizer` (Model/FlyerScan.swift) reads English and Japanese with Vision on the device, `CalendarStore.findEvents(in:)` calls the engine's `findEventsInText`, and `FlyerResultsView` lists the drafts with a tick and Edit each (Edit is the normal EditorView with a `collect` closure that hands the draft back to the list); Add puts the ticked ones in with `CalendarStore.add` as one undo step. None found says "No date found in this picture." Tests use `-uiTestingPicture flyer|blank`, a picture drawn in code in place of the picker.
 
+**Moon and sun:** Tokizora/Views/SkyViews.swift holds MoonView (Canvas), SkyLine under the week strip in Day, and SkySettingsSection and CityPicker in Settings; CalendarStore.sky(_:) caches the engine's sky for the weeks around a day (reset when the city changes) so cells never ask the engine, skyCities lists the cities, and setSkyCity writes EnginePreferences.skyCity.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

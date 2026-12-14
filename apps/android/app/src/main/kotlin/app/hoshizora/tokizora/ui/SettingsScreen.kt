@@ -71,7 +71,7 @@ import java.time.Instant
 import java.time.ZoneId
 import uniffi.tokizora_uniffi.coreVersion
 
-private enum class Page { MainZone, SecondZone, Calendars, Templates }
+private enum class Page { MainZone, SecondZone, Calendars, Templates, Sky }
 
 @Composable
 fun SettingsScreen(store: CalendarStore) {
@@ -94,6 +94,7 @@ fun SettingsScreen(store: CalendarStore) {
         }
         Page.Calendars -> CalendarsScreen(store) { page = null }
         Page.Templates -> TemplatesScreen(store) { page = null }
+        Page.Sky -> SkyCityPicker(store) { page = null }
         null -> SettingsList(store) { page = it }
     }
 }
@@ -121,7 +122,7 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
         AlertsCard(store)
         TravelCard(store)
         WeekCard(store)
-        ViewCard(store)
+        ViewCard(store) { open(Page.Sky) }
         Card("Time zones") {
             val main = settings.fixedZone?.let { settings.viewZone.city } ?: "Follow phone (${settings.deviceZone.city})"
             ValueRow("Main", main) { open(Page.MainZone) }
