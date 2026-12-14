@@ -1,4 +1,5 @@
 import SwiftUI
+import TokizoraCoreKit
 
 @main
 struct TokizoraApp: App {
@@ -6,6 +7,8 @@ struct TokizoraApp: App {
     @State private var alerts: Alerts
     @State private var device = DeviceCalendars()
     @State private var backups: Backups
+    /// Debug only: shows the Share extension's sheet with this text, then the app.
+    @State private var testShare: String?
 
     init() {
         Self.useBrandFontInSystemControls()
@@ -26,6 +29,10 @@ struct TokizoraApp: App {
             if CommandLine.arguments.contains("-uiTestingWipe") { try? FileManager.default.removeItem(at: file.url) }
             let store = CalendarStore(settings: AppSettings(defaults: defaults), file: file)
             alerts.store = store
+            store.outbox = Outbox(url: .temporaryDirectory.appending(path: "uitest-outbox-\(UUID().uuidString).json"))
+            if let at = CommandLine.arguments.firstIndex(of: "-uiTestingShare") { _testShare = State(initialValue: CommandLine.arguments[at + 1]) }
+            // Stands in for the shortcut that opens Quick Add with words in it.
+            if let at = CommandLine.arguments.firstIndex(of: "-uiTestingQuickAdd") { IntentRouter.shared.quickAdd = CommandLine.arguments[at + 1] }
             _store = State(initialValue: store)
             // A folder that stands in for the Files picker, which another process draws.
             let folder = CommandLine.arguments.contains("-uiTestingBackups") ? URL.temporaryDirectory.appending(path: "uitest-backups-\(UUID().uuidString)") : nil
@@ -49,6 +56,16 @@ struct TokizoraApp: App {
     }
 
     var body: some Scene {
-        WindowGroup { RootView().environment(store).environment(alerts).environment(device).environment(backups) }
+        WindowGroup {
+            if let text = testShare {
+                ShareView(text: text, link: URL(string: "https://example.com/flyer"), appearance: store.settings.appearance.rawValue, zone: store.settings.viewZone,
+                          engine: Engine(), outbox: store.outbox) { _ in
+                    testShare = nil
+                    store.takeInOutbox()
+                }
+            } else {
+                RootView().environment(store).environment(alerts).environment(device).environment(backups)
+            }
+        }
     }
 }

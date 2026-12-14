@@ -22,6 +22,7 @@ struct WidgetData: Codable {
         let engine = try Engine(snapshot: snapshot)
         try engine.setDeviceLocale(hour12: locale.hour12, weekStart: locale.weekStart)
         if let device { try engine.setDevice(device) }
+        Outbox.standard?.apply(to: engine)
         return engine
     }
 

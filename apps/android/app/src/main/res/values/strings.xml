@@ -3,4 +3,9 @@
     <string name="widget_description">What is next today and tomorrow</string>
     <string name="month_widget_description">This month, with what is on each day</string>
     <string name="countdown_widget_description">The days until your next trip or marked event</string>
+    <string name="shortcut_add">Add</string>
+    <string name="shortcut_add_long">Add an event</string>
+    <string name="shortcut_today">Today</string>
+    <string name="shortcut_find">Find a time</string>
+    <string name="tile_label">Add event</string>
 </resources>

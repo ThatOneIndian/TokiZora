@@ -61,9 +61,9 @@ import java.time.ZoneId
 private val EXAMPLES = listOf("Dentist Thu 2pm 1h +25m drive", "task Book tickets", "tbd Dinner with Sam", "Yoga every Tue 6 pm", "trip: Kyoto Dec 14-18")
 
 @Composable
-fun QuickAddSheet(store: CalendarStore, close: () -> Unit) {
+fun QuickAddSheet(store: CalendarStore, start: String, close: () -> Unit) {
     val theme = LocalTheme.current
-    var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var text by rememberSaveable(start, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
     val focus = remember { FocusRequester() }
     val parsed = store.parse(text.text)
     val draft = parsed?.draft?.takeIf { it.title.isNotEmpty() }

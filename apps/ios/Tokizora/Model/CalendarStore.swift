@@ -48,6 +48,8 @@ final class CalendarStore {
     private var engine = Engine() { didSet { sendLocale() } }
     private var device = DeviceContent()
     @ObservationIgnored private var countdownCache: (revision: Int, today: String, list: [Countdown])?
+    /// What the Share extension and the widget left; nil where there is no app group.
+    var outbox = Outbox.standard
 
     init(settings: AppSettings, file: SnapshotFile = .standard, locale: @escaping () -> DeviceLocale = { .current }) {
         self.settings = settings
@@ -388,6 +390,10 @@ final class CalendarStore {
 
     // MARK: Changing
 
+    /// New items as one undo step.
+    @discardableResult
+    func add(_ items: [CalendarItem]) -> Bool { change { try $0.create(items) } }
+
     @discardableResult
     func save(_ item: CalendarItem, travel: Engine.TravelChange? = nil) -> Bool { change { try $0.save(item, travel: travel) } }
 
@@ -607,9 +613,4 @@ final class CalendarStore {
         default: "That change couldn’t be made."
         }
     }
-}
-
-extension CalendarItem {
-    /// The id a travel plan is kept under: a series has one plan.
-    var travelKey: String { recurrenceMasterId ?? id }
 }

@@ -14,6 +14,8 @@ struct RootView: View {
     @State private var tab = Tab.day
     @State private var draft: ItemDraft?
     @State private var quickAddOpen = false
+    @State private var quickAddText = ""
+    @State private var router = IntentRouter.shared
     @State private var searchOpen = false
     @State private var findTimeOpen = false
     @State private var found: ItemDraft?
@@ -55,7 +57,7 @@ struct RootView: View {
                 .tabItem { Label("Settings", systemImage: "gearshape") }.tag(Tab.settings)
         }
         .tint(theme.goldText)
-        .sheet(isPresented: $quickAddOpen) { QuickAddSheet().themed(theme) }
+        .sheet(isPresented: $quickAddOpen) { QuickAddSheet(text: quickAddText).themed(theme) }
         .sheet(isPresented: $searchOpen, onDismiss: openFound) {
             SearchView { hit in
                 if let day = hit.date { store.selectedDay = day }
@@ -109,6 +111,11 @@ struct RootView: View {
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in store.refreshToday() }
         .task(id: alertTrigger) { await alerts.sync(store) }
         .onChange(of: alerts.opened, initial: true) { showOpenedAlert() }
+        .onChange(of: router.quickAdd, initial: true) { runIntents() }
+        .onChange(of: router.showToday, initial: true) { runIntents() }
+        .onChange(of: router.late, initial: true) { runIntents() }
+        .onChange(of: quickAddOpen) { if !quickAddOpen { quickAddText = "" } }
+        .task { store.takeInOutbox() }
     }
 
     private var alertTrigger: Alerts.Trigger {
@@ -146,6 +153,23 @@ struct RootView: View {
         guard let next, next.item.isFromDevice else { return draft = next }
         deviceEvent = device.event(next.item.id).map { OpenDeviceEvent(id: next.item.id, event: $0) }
         if deviceEvent == nil { store.toast = .init(text: "That event is no longer in your iPhone’s calendar.", isError: true) }
+    }
+
+    /// What a shortcut or the Control Center control asked for.
+    private func runIntents() {
+        if let text = router.quickAdd {
+            router.quickAdd = nil
+            if !isBusy { (quickAddText, quickAddOpen) = (text, true) }
+        }
+        if router.showToday {
+            router.showToday = false
+            store.selectedDay = store.today
+            tab = .day
+        }
+        if let minutes = router.late {
+            router.late = nil
+            store.runningLate(by: minutes)
+        }
     }
 
     private func showOpenedAlert() {
@@ -194,6 +218,7 @@ struct RootView: View {
         store.settings.refreshDeviceZone()
         store.refreshLocale()
         store.refreshToday()
+        store.takeInOutbox()
     }
 
     private func page(@ViewBuilder _ content: () -> some View) -> some View {

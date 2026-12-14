@@ -98,7 +98,7 @@ Both phone apps have only run in simulators. Before release, use TestFlight and 
 **What.** `ProjectRange` returns busy minutes within waking hours per day; month cells and the month widget tint their background in `goldSoft` at three levels. A switch turns it off.
 **Done when.** Core tests for the levels; checked in both themes for contrast.
 
-### 2.5 Phone capture shortcuts — M
+### 2.5 Phone capture shortcuts — M — **done 2026-12-14**
 
 **Why.** On a phone, how fast Quick Add opens decides whether people use it.
 **What.**

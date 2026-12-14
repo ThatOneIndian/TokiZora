@@ -13,8 +13,8 @@
 		70C100000000000000000007 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TokizoraUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		70C100000000000000000008 = {isa = PBXFileSystemSynchronizedRootGroup; path = TokizoraUITests; sourceTree = "<group>"; };
 		70C100000000000000000009 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		70C10000000000000000000A = {isa = PBXGroup; children = (70C100000000000000000003, 70C100000000000000000005, 70C100000000000000000007, 70C100000000000000000101, ); name = Products; sourceTree = "<group>"; };
-		70C10000000000000000000B = {isa = PBXGroup; children = (70C100000000000000000004, 70C100000000000000000006, 70C100000000000000000008, 70C100000000000000000102, 70C100000000000000000103, 70C100000000000000000009, 70C100000000000000000104, 70C100000000000000000105, 70C10000000000000000000A, ); sourceTree = "<group>"; };
+		70C10000000000000000000A = {isa = PBXGroup; children = (70C100000000000000000003, 70C100000000000000000005, 70C100000000000000000007, 70C100000000000000000101, 70C100000000000000000201, ); name = Products; sourceTree = "<group>"; };
+		70C10000000000000000000B = {isa = PBXGroup; children = (70C100000000000000000004, 70C100000000000000000006, 70C100000000000000000008, 70C100000000000000000102, 70C100000000000000000103, 70C100000000000000000009, 70C100000000000000000104, 70C100000000000000000105, 70C100000000000000000202, 70C100000000000000000203, 70C10000000000000000000A, ); sourceTree = "<group>"; };
 		70C10000000000000000000C = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		70C10000000000000000000D = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (70C100000000000000000001, ); runOnlyForDeploymentPostprocessing = 0; };
 		70C10000000000000000000E = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
@@ -23,7 +23,7 @@
 			buildConfigurationList = 70C100000000000000000010;
 			buildPhases = (70C10000000000000000000C, 70C10000000000000000000D, 70C10000000000000000000E, 70C10000000000000000010E, );
 			buildRules = ();
-			dependencies = (70C100000000000000000110, );
+			dependencies = (70C100000000000000000110, 70C10000000000000000020F, );
 			fileSystemSynchronizedGroups = (70C100000000000000000004, 70C100000000000000000103, );
 			name = Tokizora;
 			packageProductDependencies = (70C100000000000000000002, );
@@ -69,7 +69,7 @@
 		};
 		70C100000000000000000015 = {
 			isa = PBXProject;
-			attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2720; LastUpgradeCheck = 2720; TargetAttributes = {70C10000000000000000010B = {CreatedOnToolsVersion = 27.2; }; 70C10000000000000000000F = {CreatedOnToolsVersion = 27.2; }; 70C100000000000000000017 = {CreatedOnToolsVersion = 27.2; TestTargetID = 70C10000000000000000000F; }; 70C10000000000000000001E = {CreatedOnToolsVersion = 27.2; TestTargetID = 70C10000000000000000000F; }; }; };
+			attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2720; LastUpgradeCheck = 2720; TargetAttributes = {70C100000000000000000209 = {CreatedOnToolsVersion = 27.2; }; 70C10000000000000000010B = {CreatedOnToolsVersion = 27.2; }; 70C10000000000000000000F = {CreatedOnToolsVersion = 27.2; }; 70C100000000000000000017 = {CreatedOnToolsVersion = 27.2; TestTargetID = 70C10000000000000000000F; }; 70C10000000000000000001E = {CreatedOnToolsVersion = 27.2; TestTargetID = 70C10000000000000000000F; }; }; };
 			buildConfigurationList = 70C100000000000000000020;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -80,7 +80,7 @@
 			productRefGroup = 70C10000000000000000000A;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (70C10000000000000000000F, 70C10000000000000000010B, 70C100000000000000000017, 70C10000000000000000001E, );
+			targets = (70C10000000000000000000F, 70C10000000000000000010B, 70C100000000000000000209, 70C100000000000000000017, 70C10000000000000000001E, );
 		};
 		70C100000000000000000021 = {isa = XCLocalSwiftPackageReference; relativePath = TokizoraCoreKit; };
 		70C100000000000000000002 = {isa = XCSwiftPackageProductDependency; productName = TokizoraCoreKit; };
@@ -258,7 +258,7 @@
 			productType = "com.apple.product-type.app-extension";
 		};
 		70C10000000000000000010D = {isa = PBXBuildFile; fileRef = 70C100000000000000000101; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		70C10000000000000000010E = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (70C10000000000000000010D, ); name = "Embed Widget"; runOnlyForDeploymentPostprocessing = 0; };
+		70C10000000000000000010E = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (70C10000000000000000010D, 70C10000000000000000020D, ); name = "Embed Widget"; runOnlyForDeploymentPostprocessing = 0; };
 		70C10000000000000000010F = {isa = PBXContainerItemProxy; containerPortal = 70C100000000000000000015; proxyType = 1; remoteGlobalIDString = 70C10000000000000000010B; remoteInfo = TokizoraWidget; };
 		70C100000000000000000110 = {isa = PBXTargetDependency; target = 70C10000000000000000010B; targetProxy = 70C10000000000000000010F; };
 		70C100000000000000000111 /* Debug */ = {
@@ -294,6 +294,67 @@
 			buildConfigurations = (
 				70C100000000000000000111,
 				70C100000000000000000112,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		70C100000000000000000201 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TokizoraShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		70C100000000000000000202 = {isa = PBXFileSystemSynchronizedRootGroup; path = TokizoraShare; sourceTree = "<group>"; };
+		70C100000000000000000203 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Share-Info.plist"; sourceTree = "<group>"; };
+		70C100000000000000000204 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		70C100000000000000000205 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (70C100000000000000000206, ); runOnlyForDeploymentPostprocessing = 0; };
+		70C100000000000000000206 = {isa = PBXBuildFile; productRef = 70C100000000000000000207; };
+		70C100000000000000000207 = {isa = XCSwiftPackageProductDependency; productName = TokizoraCoreKit; };
+		70C100000000000000000208 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		70C100000000000000000209 /* TokizoraShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 70C10000000000000000020A;
+			buildPhases = (70C100000000000000000204, 70C100000000000000000205, 70C100000000000000000208, );
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (70C100000000000000000202, 70C100000000000000000103, );
+			name = TokizoraShare;
+			packageProductDependencies = (70C100000000000000000207, );
+			productName = TokizoraShare;
+			productReference = 70C100000000000000000201;
+			productType = "com.apple.product-type.app-extension";
+		};
+		70C10000000000000000020D = {isa = PBXBuildFile; fileRef = 70C100000000000000000201; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		70C10000000000000000020E = {isa = PBXContainerItemProxy; containerPortal = 70C100000000000000000015; proxyType = 1; remoteGlobalIDString = 70C100000000000000000209; remoteInfo = TokizoraShare; };
+		70C10000000000000000020F = {isa = PBXTargetDependency; target = 70C100000000000000000209; targetProxy = 70C10000000000000000020E; };
+		70C10000000000000000020B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Tokizora.entitlements;
+				INFOPLIST_FILE = "Share-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Tokizora;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = app.hoshizora.tokizora.Share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		70C10000000000000000020C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Tokizora.entitlements;
+				INFOPLIST_FILE = "Share-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Tokizora;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = app.hoshizora.tokizora.Share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		70C10000000000000000020A = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				70C10000000000000000020B,
+				70C10000000000000000020C,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -162,3 +162,8 @@ struct ItemDraft: Identifiable {
         return nil
     }
 }
+
+extension CalendarItem {
+    /// The id a travel plan is kept under: a series has one plan.
+    var travelKey: String { recurrenceMasterId ?? id }
+}

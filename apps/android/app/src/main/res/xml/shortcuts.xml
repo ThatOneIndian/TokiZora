@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutId="add"
+        android:shortcutLongLabel="@string/shortcut_add_long"
+        android:shortcutShortLabel="@string/shortcut_add">
+        <intent
+            android:action="app.hoshizora.tokizora.QUICK_ADD"
+            android:targetClass="app.hoshizora.tokizora.MainActivity"
+            android:targetPackage="app.hoshizora.tokizora" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_today"
+        android:shortcutId="today"
+        android:shortcutShortLabel="@string/shortcut_today">
+        <intent
+            android:action="app.hoshizora.tokizora.SHOW_TODAY"
+            android:targetClass="app.hoshizora.tokizora.MainActivity"
+            android:targetPackage="app.hoshizora.tokizora" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_find"
+        android:shortcutId="find"
+        android:shortcutShortLabel="@string/shortcut_find">
+        <intent
+            android:action="app.hoshizora.tokizora.FIND_TIME"
+            android:targetClass="app.hoshizora.tokizora.MainActivity"
+            android:targetPackage="app.hoshizora.tokizora" />
+    </shortcut>
+</shortcuts>

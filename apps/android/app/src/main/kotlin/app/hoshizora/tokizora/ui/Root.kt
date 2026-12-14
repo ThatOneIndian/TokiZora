@@ -77,7 +77,10 @@ val LocalWeekStart = compositionLocalOf { WeekStart.Monday }
 /** What is open. Lives as long as the app, so turning the phone does not lose a half-written event. */
 class Screens {
     var tab by mutableStateOf(Tab.Day)
-    var quickAdd by mutableStateOf(false)
+    /** Quick Add while it is open, with the text it starts from; null when closed. */
+    var quickAdd by mutableStateOf<String?>(null)
+    /** Something to tell that no screen's own toast can show, such as "Finish what you are writing first." */
+    var note by mutableStateOf<String?>(null)
     /** What is being searched for, while the search is open. */
     var query by mutableStateOf<String?>(null)
     /** What Find a time is looking for, while it is open. */
@@ -116,7 +119,7 @@ class Screens {
 
     /** Back to the tabs, unless something is being written. True when it worked. */
     fun close(): Boolean {
-        if (quickAdd || isDraftChanged) return false
+        if (quickAdd != null || isDraftChanged) return false
         holiday = null
         query = null
         findTime = null
@@ -174,8 +177,9 @@ fun Root(store: CalendarStore, screens: Screens) {
             screens.offered?.let { OfferedFile(it, store, screens) }
             screens.holiday?.let { HolidayDialog(it, store, screens) }
             // A file another app handed over is asked about first.
-            if (screens.setup && screens.offered == null) SetupSheet(store, screens)
-            if (screens.quickAdd) QuickAddSheet(store) { screens.quickAdd = false }
+            if (screens.setup && screens.offered == null && screens.quickAdd == null) SetupSheet(store, screens)
+            screens.quickAdd?.let { QuickAddSheet(store, it) { screens.quickAdd = null } }
+            screens.note?.let { Notice(it, Modifier.align(Alignment.BottomCenter).padding(16.dp)) { screens.note = null } }
         }
       }
     }
@@ -212,7 +216,7 @@ private fun Tabs(store: CalendarStore, screens: Screens) {
                 Box(Modifier.weight(1f).padding(end = 12.dp)) { ToastBar(store) }
                 if (screens.tab != Tab.Settings) {
                     FloatingActionButton(
-                        onClick = { screens.quickAdd = true }, Modifier.testTag("quick-add"),
+                        onClick = { screens.quickAdd = "" }, Modifier.testTag("quick-add"),
                         containerColor = theme.gold, contentColor = theme.onGold,
                     ) { Icon(Icons.Default.Add, "Quick add") }
                 }
@@ -234,6 +238,22 @@ private fun androidx.compose.foundation.layout.RowScope.TabItem(
             selectedIconColor = theme.goldText, selectedTextColor = theme.goldText, indicatorColor = theme.gold.copy(alpha = 0.16f),
             unselectedIconColor = theme.textSecondary, unselectedTextColor = theme.textSecondary,
         ),
+    )
+}
+
+/** A line over whatever is open, gone after a few seconds. */
+@Composable
+private fun Notice(text: String, modifier: Modifier, gone: () -> Unit) {
+    val theme = LocalTheme.current
+    val shape = RoundedCornerShape(18.dp)
+    LaunchedEffect(text) {
+        delay(5_000)
+        gone()
+    }
+    Text(
+        text, modifier.background(theme.elevated, shape).border(1.dp, theme.border, shape).clickable(onClickLabel = "Dismiss", onClick = gone)
+            .semantics { liveRegion = LiveRegionMode.Polite }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 14.dp).testTag("notice"),
+        style = ui(14, 500, theme.textPrimary),
     )
 }
 

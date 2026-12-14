@@ -73,6 +73,7 @@ Rules in `SPEC.md`, "Later Features".
 - **2.2 Alert per calendar** (all apps), 2026-12-14.
 - **2.3 Countdowns** (all apps), 2026-12-14.
 - **2.4 Busy shading** (all apps), 2026-12-14.
+- **2.5 Phone shortcuts** (iPhone, Android), 2026-12-14.
 
 ---
 

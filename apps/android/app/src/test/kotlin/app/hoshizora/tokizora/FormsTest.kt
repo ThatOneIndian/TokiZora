@@ -15,6 +15,7 @@ import app.hoshizora.tokizora.core.withCountdown
 import app.hoshizora.tokizora.model.AlertChoices
 import app.hoshizora.tokizora.model.CountdownFace
 import app.hoshizora.tokizora.model.ItemDraft
+import app.hoshizora.tokizora.model.Shortcuts
 import java.time.LocalDate
 import app.hoshizora.tokizora.model.AppSettings
 import app.hoshizora.tokizora.model.CalendarStore
@@ -205,5 +206,24 @@ class FormsTest {
         assertEquals("Nothing to count down to", empty.title)
         // The days come from the date, not from the stored number.
         assertEquals("3", CountdownFace.of(Countdown(CalendarItem("x", title = "Kyoto"), today.plusDays(3).toString(), 99, ""), today).big)
+    }
+
+    @Test
+    fun sharedTextBecomesOneTidyLineOfAtMost300Characters() {
+        assertEquals("Dinner with Sam Friday 7pm", Shortcuts.quickAddText("  Dinner with Sam\nFriday 7pm \n"))
+        assertEquals("a b c", Shortcuts.quickAddText("a\r\n\r\n  b \n c"))
+        assertEquals("", Shortcuts.quickAddText("  \n "))
+        assertEquals("", Shortcuts.quickAddText(null, "Subject only"))
+        // A bare link comes after the subject; a link inside a sentence, or without a subject, stays as it is.
+        assertEquals("Concert tickets https://example.com/e/42", Shortcuts.quickAddText("https://example.com/e/42\n", "Concert tickets"))
+        assertEquals("https://example.com/e/42", Shortcuts.quickAddText("https://example.com/e/42", null))
+        assertEquals("https://example.com/e/42", Shortcuts.quickAddText("https://example.com/e/42", "  "))
+        assertEquals("See https://example.com/e/42", Shortcuts.quickAddText("See https://example.com/e/42", "Concert"))
+        val long = "x".repeat(400)
+        assertEquals(300, Shortcuts.quickAddText(long).length)
+        assertEquals(300, Shortcuts.quickAddText("https://example.com/" + "y".repeat(400), "Tickets").length)
+        assertTrue(Shortcuts.quickAddText("https://example.com/" + "y".repeat(400), "Tickets").startsWith("Tickets https://"))
+        // Cut where the text is, with no space left hanging.
+        assertEquals("a".repeat(299), Shortcuts.quickAddText("a".repeat(299) + " b"))
     }
 }

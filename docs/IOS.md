@@ -56,6 +56,8 @@
 
 **Busy days:** Month cells and the Month widget are tinted by ProjectedDay.busyLevel through Theme.busyShade (gold at 14% scaled by level/3); AppSettings.shadeBusyDays (default on) is set in Settings and handed to the widget as the optional WidgetData.shadeBusy (absent means on); ProjectedDay.busyWord in Shared/MonthWeeks.swift gives the spoken "busy" and "very busy".
 
+**Shortcuts, the control, sharing and ticking in the widget:** Shortcuts: Tokizora/Intents/Shortcuts.swift has AddEventIntent, ShowTodayIntent and RunningLateIntent (each opens the app; `IntentRouter` in Shared/QuickAddIntent.swift hands the request to RootView, which opens Quick Add filled in, shows today, or runs Running late with its Undo); TokizoraWidget has `QuickAddControl` (ControlWidget running OpenQuickAddIntent). TokizoraShare is a Share extension (text and links, `ShareView` in Shared) that reviews the words with Quick Add's live preview and, on Add to calendar, appends to `Shared/Outbox.swift` (outbox.json in the app group); a link goes into the notes. The app takes the outbox in at launch and when it comes forward (`CalendarStore.takeInOutbox`: new items as one undo step with a toast, ticks set done, entries removed only after saving, items never added twice). The agenda widget ticks tasks with `TickTaskIntent` through the same outbox and applies it to its own copy when it draws.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

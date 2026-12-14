@@ -196,6 +196,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **Alert per calendar (all apps).** A calendar can have its own notice (`subscription.alertLeadMin`). The event's choice wins, then the calendar's, then the app's.
 - **Countdowns (all apps).** `item.countdown` shows the days until it; trips have it unless it is turned off (`countdown.rs`, request `countdowns`). On phones also as a small widget that turns over at midnight, on iPhone on the lock screen too.
 - **Busy shading (all apps).** Days carry `busyMin` and `busyLevel` 0 to 3 (from 1, 3 and 6 busy hours, buffers included, quiet hours not). Month shades them in soft gold; a setting turns it off.
+- **Phone shortcuts (iPhone, Android).** iPhone: Siri and Shortcuts actions, a Control Center control, sharing text into Quick Add, ticking tasks in the widget. Android: a Quick Settings tile, shortcuts on the icon, sharing text. Quick Add opens filled in and nothing is added without a tap.
 
 ---
 

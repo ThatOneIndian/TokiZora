@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import TokizoraCoreKit
 import WidgetKit
@@ -8,6 +9,7 @@ struct TokizoraWidgets: WidgetBundle {
         AgendaWidget()
         MonthWidget()
         CountdownWidget()
+        QuickAddControl()
     }
 }
 
@@ -115,7 +117,7 @@ struct AgendaView: View {
                 switch row.content {
                 case let .note(text): Text(text).font(.ui(13)).foregroundStyle(theme.textSecondary).frame(height: 24)
                 case let .line(line):
-                    if family == .systemSmall { view(line) } else { Link(destination: link(line)) { view(line) } }
+                    if family == .systemSmall { view(line) } else { lineRow(line) }
                 }
             }
             Spacer(minLength: 0)
@@ -153,6 +155,19 @@ struct AgendaView: View {
         return rows
     }
 
+    /// A task has a tick button in front; it leaves the line to the outbox, and the next draw drops the task.
+    private func lineRow(_ line: Agenda.Line) -> some View {
+        HStack(spacing: 0) {
+            if let id = line.taskId {
+                Button(intent: TickTaskIntent(itemId: id)) {
+                    Image(systemName: "circle").font(.body).foregroundStyle(theme.goldText).frame(width: 44, height: 30).contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityLabel("Tick off \(line.title)")
+            }
+            Link(destination: link(line)) { view(line) }
+        }
+    }
+
     private func view(_ line: Agenda.Line) -> some View {
         HStack(spacing: 8) {
             line.color(theme).frame(width: 3, height: 20).clipShape(.capsule)
@@ -170,5 +185,16 @@ struct AgendaView: View {
     private func link(_ line: Agenda.Line) -> URL {
         let start = CivilTime.parseLocal("\(line.date)T\(CivilTime.hhmm(minute: line.startMin)):00", in: entry.zone) ?? entry.date
         return WidgetLink.event(line.id, start: start)
+    }
+}
+
+/// Opens Tokizora with Quick Add ready, from Control Center, the lock screen or the Action button.
+struct QuickAddControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "quick-add") {
+            ControlWidgetButton(action: OpenQuickAddIntent()) { Label("Quick add", systemImage: "plus") }
+        }
+        .displayName("Quick add")
+        .description("Opens Tokizora ready to type an event.")
     }
 }

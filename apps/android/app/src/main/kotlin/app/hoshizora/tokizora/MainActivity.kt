@@ -12,11 +12,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.IntentCompat
 import app.hoshizora.tokizora.core.DeviceContent
+import app.hoshizora.tokizora.core.FindTimeOptions
 import app.hoshizora.tokizora.core.HOLIDAY_PREFIX
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.model.AgendaWidget
 import app.hoshizora.tokizora.model.Alerts
 import app.hoshizora.tokizora.model.FirstRun
+import app.hoshizora.tokizora.model.Shortcuts
 import app.hoshizora.tokizora.model.BackupJob
 import app.hoshizora.tokizora.ui.Root
 import app.hoshizora.tokizora.ui.Tab
@@ -64,22 +66,48 @@ class MainActivity : ComponentActivity() {
         open(intent)
     }
 
+    /** Everything that comes in from outside, on a cold start and while the app runs. */
     private fun open(intent: Intent) {
-        val file = when (intent.action) {
-            Intent.ACTION_VIEW -> intent.data
-            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-            else -> null
+        val (store, screens) = app.store to app.screens
+        when (intent.action) {
+            Intent.ACTION_SEND -> {
+                val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                val file = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                if (intent.type?.startsWith("text/plain") == true && !text.isNullOrBlank()) {
+                    quickAdd(Shortcuts.quickAddText(text, intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()))
+                } else offer(file)
+            }
+            Intent.ACTION_VIEW -> offer(intent.data)
+            AgendaWidget.QUICK_ADD -> quickAdd("")
+            Shortcuts.SHOW_TODAY -> ifFree {
+                store.refreshToday()
+                store.selectedDay = store.today
+                screens.tab = Tab.Day
+            }
+            Shortcuts.FIND_TIME -> ifFree { screens.findTime = FindTimeOptions() }
+            AgendaWidget.OPEN_ITEM -> openItem(intent)
+            AgendaWidget.OPEN_DAY -> {
+                store.selectedDay = LocalDate.parse(intent.getStringExtra(AgendaWidget.OPEN_DAY) ?: return)
+                screens.tab = Tab.Day
+                screens.close()
+            }
+            else -> openAlert(intent)
         }
-        // Other apps' files only: a `file:` address could point at our own.
+    }
+
+    /** Other apps' files only: a `file:` address could point at our own. */
+    private fun offer(file: Uri?) {
         if (file != null) app.screens.offered = file.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT && it.authority != "$packageName.files" }
-        else if (intent.action == AgendaWidget.QUICK_ADD) app.screens.quickAdd = true
-        else if (intent.action == AgendaWidget.OPEN_ITEM) openItem(intent)
-        else if (intent.action == AgendaWidget.OPEN_DAY) {
-            app.store.selectedDay = LocalDate.parse(intent.getStringExtra(AgendaWidget.OPEN_DAY) ?: return)
-            app.screens.tab = Tab.Day
-            app.screens.close()
-        }
-        else openAlert(intent)
+    }
+
+    private fun quickAdd(text: String) {
+        // Quick Add already open has nothing to protect that its own field does not hold; a new text replaces it.
+        if (app.screens.quickAdd != null) app.screens.quickAdd = text else ifFree { app.screens.quickAdd = text }
+    }
+
+    /** Whatever is open is put away first, unless something is being written: that stays, and the user is told. */
+    private fun ifFree(then: () -> Unit) {
+        if (app.screens.close()) then() else app.screens.note = "Finish what you are writing first."
     }
 
     /** Opens what a tap on the Countdown widget names: a trip as its plan, anything else in its form. */

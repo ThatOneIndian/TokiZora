@@ -39,7 +39,25 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/calendar" />
             </intent-filter>
+            <!-- Text and links from other apps open Quick Add, filled in. Nothing is added before Add is pressed. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <service
+            android:name=".model.AddTile"
+            android:exported="true"
+            android:icon="@drawable/ic_star"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"
