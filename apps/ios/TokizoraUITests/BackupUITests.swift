@@ -19,12 +19,15 @@ final class BackupUITests: XCTestCase {
 
     /// Scrolls the form until `element` can be tapped (rows below the screen are not built yet).
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+        // A row behind the floating tab bar counts as hittable, but the tap goes to the bar.
+        let bar = app.tabBars.firstMatch
+        func isClear() -> Bool { element.exists && element.isHittable && (!bar.exists || !bar.isHittable || element.frame.maxY < bar.frame.minY) }
         var tries = 0
-        while !(element.exists && element.isHittable) && tries < 14 {
-            if tries < 6 { app.swipeUp() } else { app.swipeDown() }
+        while !isClear() && tries < 20 {
+            if tries < 10 { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) }
             tries += 1
         }
-        XCTAssertTrue(element.exists && element.isHittable, app.debugDescription)
+        XCTAssertTrue(isClear(), app.debugDescription)
     }
 
     private func card(_ app: XCUIApplication) -> XCUIElement {
