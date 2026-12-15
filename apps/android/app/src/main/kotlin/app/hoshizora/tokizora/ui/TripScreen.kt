@@ -35,6 +35,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +71,8 @@ fun TripScreen(id: String, store: CalendarStore, screens: Screens) {
         LaunchedEffect(id) { screens.trip = null } // Deleted from here.
         return
     }
+    var isAdding by rememberSaveable { mutableStateOf(false) }
+    if (isAdding) return AddToTrip(plan, store, screens) { isAdding = false }
     BackHandler { screens.trip = null }
     Scaffold(
         Modifier.fillMaxSize(), containerColor = theme.sky,
@@ -74,7 +80,10 @@ fun TripScreen(id: String, store: CalendarStore, screens: Screens) {
             TopAppBar(
                 { Text("Plan", style = ui(18, 600)) },
                 navigationIcon = { IconButton({ screens.trip = null }) { Icon(Icons.Default.Close, "Close") } },
-                actions = { TextButton({ screens.edit(plan.item, store) }, Modifier.testTag("trip-edit")) { Text("Edit", style = ui(16, 600, theme.goldText)) } },
+                actions = {
+                    ShareMenu(plan.item.id, store, screens)
+                    TextButton({ screens.edit(plan.item, store) }, Modifier.testTag("trip-edit")) { Text("Edit", style = ui(16, 600, theme.goldText)) }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = theme.sky),
             )
         },
@@ -89,7 +98,16 @@ fun TripScreen(id: String, store: CalendarStore, screens: Screens) {
                     }
                 }
             }
+            item {
+                TextButton({ isAdding = true }, Modifier.heightIn(min = 48.dp).testTag("trip-add-to"), contentPadding = PaddingValues()) {
+                    Text("Add to this trip", style = ui(16, 600, theme.goldText))
+                }
+            }
             for (day in plan.days) day(day, store, screens)
+            if (plan.outside.isNotEmpty()) {
+                item { Text("Before and after", Modifier.padding(top = 16.dp).semantics { heading() }, style = ui(15, 600, theme.textSecondary)) }
+                items(plan.outside) { Entry(it, outsideDate = it.until?.let(::dayText)) { screens.edit(it.item, store) } }
+            }
         }
     }
 }
@@ -114,14 +132,27 @@ private fun LazyListScope.day(day: TripPlan.Day, store: CalendarStore, screens: 
             }
         }
     }
+    if (day.stays.isNotEmpty()) item("stays-${day.date}") {
+        val theme = LocalTheme.current
+        Column(Modifier.fillMaxWidth().testTag("trip-stays")) {
+            for (stay in day.stays) Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { screens.edit(stay, store) }.spokenAs("Stay, ${stay.shownTitle}"),
+                Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.width(2.dp).height(18.dp).background(theme.teal))
+                Text(stay.shownTitle, style = ui(14, color = theme.textSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
     if (day.entries.isEmpty()) item { Text("Nothing planned yet", style = ui(14, color = LocalTheme.current.textTertiary)) }
     items(day.entries) { Entry(it) { screens.edit(it.item, store) } }
 }
 
 @Composable
-private fun Entry(entry: TripPlan.Entry, open: () -> Unit) {
+private fun Entry(entry: TripPlan.Entry, outsideDate: String? = null, open: () -> Unit) {
     val theme = LocalTheme.current
-    val time = (if (entry.startLabel == null) "All day" else "${entry.startLabel}–${entry.endLabel}") + entry.until?.let { ", until ${dayText(it)}" }.orEmpty()
+    val clock = entry.zoneLabel ?: if (entry.startLabel == null) "All day" else "${entry.startLabel}–${entry.endLabel}"
+    val time = if (outsideDate != null) "$outsideDate · $clock" else clock + entry.until?.let { ", until ${dayText(it)}" }.orEmpty()
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(14.dp)).background(theme.elevated)
             .clickable(onClick = open).testTag("trip-entry").padding(horizontal = 12.dp, vertical = 8.dp),
@@ -139,9 +170,9 @@ private fun Entry(entry: TripPlan.Entry, open: () -> Unit) {
 }
 
 /** Ten in the morning, ready to change. */
-private fun add(date: String, store: CalendarStore, screens: Screens) {
+internal fun add(date: String, store: CalendarStore, screens: Screens, tripId: String? = null) {
     val zone = store.settings.viewZone
     val start = LocalDate.parse(date).atTime(10, 0).atZone(zone).toInstant()
-    val item = CalendarItem(Engine.newId(), timeMode = TimeMode.FixedUtc(start.toString(), start.plusSeconds(3600).toString()))
+    val item = CalendarItem(Engine.newId(), tripId = tripId, timeMode = TimeMode.FixedUtc(start.toString(), start.plusSeconds(3600).toString()))
     screens.open(ItemDraft.of(item, isNew = true, zone = zone))
 }

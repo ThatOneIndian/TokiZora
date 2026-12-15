@@ -192,19 +192,20 @@ private fun TimedRow(timed: TimedItem, store: CalendarStore, screens: Screens) {
     ) {
         Row(
             Modifier.weight(1f).heightIn(min = 56.dp).clickable(enabled = !timed.busyOnly) { screens.edit(item, store) }
-                .spokenAs(listOfNotNull(title.removeSuffix(" ?"), "${timed.startLabel} to ${timed.endLabel}", place, "tentative".takeIf { item.isTentative }, "done".takeIf { item.isCompleted }).joinToString(", ")),
+                .spokenAs(listOfNotNull(title.removeSuffix(" ?"), timed.zoneLabel ?: "${timed.startLabel} to ${timed.endLabel}", place, "tentative".takeIf { item.isTentative }, "done".takeIf { item.isCompleted }).joinToString(", ")),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(Modifier.width(4.dp).fillMaxHeight().background(color))
             Column(Modifier.width((if (LocalHour12.current) 80.dp else 58.dp) * LocalDensity.current.fontScale.coerceAtLeast(1f)).padding(start = 10.dp)) {
                 Text(timed.startLabel, style = ui(13, 600, theme.textPrimary), maxLines = 1)
-                Text(timed.endLabel, style = ui(12, color = theme.textTertiary), maxLines = 1)
+                if (timed.zoneLabel == null) Text(timed.endLabel, style = ui(12, color = theme.textTertiary), maxLines = 1)
             }
             Column(Modifier.weight(1f).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
                 Text(
                     title, style = ui(15, 500, theme.textPrimary), maxLines = 2, overflow = TextOverflow.Ellipsis,
                     textDecoration = TextDecoration.LineThrough.takeIf { item.isCompleted },
                 )
+                timed.zoneLabel?.let { Text(it, style = ui(13, color = theme.textSecondary), maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 if (place != null) Text(place, style = ui(13, color = theme.textSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

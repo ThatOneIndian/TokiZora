@@ -640,7 +640,7 @@ private fun EventCard(timed: TimedItem, companion: ZoneId?, hour12: Boolean, isS
     val look = cardLook(theme.isDark, item.isTentative, isSoft && (item.repeats || timed.isRecurring))
     val place = item.location.takeIf { it.isNotEmpty() && !timed.busyOnly }
     val spoken = listOfNotNull(
-        title, "${timed.startLabel} to ${timed.endLabel}",
+        title, timed.zoneLabel ?: "${timed.startLabel} to ${timed.endLabel}",
         timed.travelWing?.let { "${it.durationMin} minutes travel before" },
         place, "tentative".takeIf { item.isTentative }, "overlaps another event".takeIf { timed.hasCoreConflict }, "done".takeIf { item.isCompleted },
     ).joinToString(", ")
@@ -688,6 +688,8 @@ private fun EventCard(timed: TimedItem, companion: ZoneId?, hour12: Boolean, isS
 }
 
 private fun times(timed: TimedItem, companion: ZoneId?, hour12: Boolean): String {
+    // A journey between zones says both clocks instead.
+    timed.zoneLabel?.let { return it }
     val own = "${timed.startLabel}–${timed.endLabel}"
     val fixed = timed.item.timeMode as? TimeMode.FixedUtc
     // Side by side there is only room for the event's own time.

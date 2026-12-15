@@ -843,6 +843,12 @@ function TokizoraBoundView({
           engine.selectDate(date);
         }}
         onAdd={(date) => handleEmptySlotClick(date, 10 * 60)}
+        onNew={(id, date) =>
+          setInspector({
+            item: { ...makeDraftItem('event', date, 10 * 60, engine.preferences.viewTz), tripId: id },
+            isNew: true,
+          })
+        }
         onEdit={handleSelectItem}
         onClose={closeTrip}
       />

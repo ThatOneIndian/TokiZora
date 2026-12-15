@@ -465,6 +465,60 @@ final class CalendarStore {
         return try? engine.tripPlan(id, tz: settings.viewZone.identifier)
     }
 
+    // MARK: Trips
+
+    /// Trips that are not over, and `current` even when it is.
+    func trips(including current: String? = nil) -> [CalendarItem] {
+        _ = revision
+        return ((try? engine.items()) ?? []).filter { item in
+            guard item.isTrip else { return false }
+            if item.id == current { return true }
+            if case let .allDay(_, end) = item.timeMode { return end >= today }
+            return false
+        }
+        .sorted { $0.title < $1.title }
+    }
+
+    /// Things that could be put on `trip`: dated from a year back on, not trips, not already on it.
+    func tripCandidates(for trip: String) -> [(day: String, item: CalendarItem)] {
+        _ = revision
+        let earliest = CivilTime.addDays(today, -365), zone = settings.viewZone
+        return ((try? engine.items()) ?? []).filter { $0.kind != .context && $0.tripId != trip && $0.recurrenceMasterId == nil && !$0.isShownOnly }
+            .compactMap { item -> (day: String, item: CalendarItem)? in
+                let day: String? = switch item.timeMode {
+                case let .fixedUtc(start, _): CivilTime.parseInstant(start).map { CivilTime.day($0, in: zone) }
+                case let .floatingLocal(start, _, _): String(start.prefix(10))
+                case let .allDay(start, _): start
+                case .unscheduled: nil
+                }
+                return day.flatMap { $0 >= earliest ? (day: $0, item: item) : nil }
+            }
+            .sorted { ($0.day, $0.item.title) < ($1.day, $1.item.title) }
+    }
+
+    @discardableResult
+    func addToTrip(_ item: CalendarItem, _ trip: String) -> Bool {
+        var next = item
+        next.tripId = trip
+        return save(next)
+    }
+
+    /// The trip as text, written to a file for the share sheet; `text` is what is copied.
+    func tripText(_ id: String, _ format: TripText.Format) -> TripText? { try? engine.tripText(id, tz: settings.viewZone.identifier, format: format) }
+
+    func tripFile(_ text: TripText) -> URL? {
+        let folder = URL.temporaryDirectory.appending(path: "export")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appending(path: text.fileName)
+            try Data(text.text.utf8).write(to: url, options: .completeFileProtection)
+            return url
+        } catch {
+            toast = Toast(text: "That couldn’t be exported.", isError: true)
+            return nil
+        }
+    }
+
     func findTime(_ options: FindTimeOptions) -> [OpenTime] {
         _ = revision
         return (try? engine.findTime(options, tz: settings.viewZone.identifier)) ?? []

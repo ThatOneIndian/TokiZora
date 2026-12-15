@@ -42,7 +42,10 @@ import app.hoshizora.tokizora.core.travelKey
 import java.io.IOException
 import app.hoshizora.tokizora.core.LightStop
 import app.hoshizora.tokizora.core.minuteOfDay
+import app.hoshizora.tokizora.core.TripText
+import app.hoshizora.tokizora.core.isTrip
 import app.hoshizora.tokizora.ui.SkyBackdrop
+import app.hoshizora.tokizora.ui.joinChoices
 import app.hoshizora.tokizora.ui.SkyMark
 import app.hoshizora.tokizora.ui.isDaylight
 import app.hoshizora.tokizora.ui.skyMarks
@@ -290,6 +293,16 @@ class CalendarStore(
 
     /** A form with a copy of an item, not saved yet. */
     fun duplicate(item: CalendarItem): ItemDraft? = query { ItemDraft.of(engine.duplicate(item), isNew = true, zone = settings.viewZone) }
+
+    /** The trips that are not over, and [current] whatever it is: what an item can be put on. */
+    fun openTrips(current: String?): List<CalendarItem> =
+        query { engine.items().filter { it.isTrip && (it.id == current || engine.tripPlan(it.id, settings.viewZone).isOver.not()) } }.orEmpty()
+
+    /** Everything that could be put on the trip [id] and matches [text]. */
+    fun joinable(id: String, text: String): List<CalendarItem> =
+        query { joinChoices(engine.items(), id, today, settings.viewZone, text) }.orEmpty()
+
+    fun tripText(id: String, isMarkdown: Boolean): TripText? = query { engine.tripText(id, settings.viewZone, isMarkdown) }
 
     /** A trip day by day, or null once it is gone. */
     fun tripPlan(id: String): TripPlan? = query { engine.tripPlan(id, settings.viewZone) }

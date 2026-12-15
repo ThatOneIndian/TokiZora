@@ -3,10 +3,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CalendarItem, TripEntry, TripPlan } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import { tripWait } from '../utils/countdown';
-import { formatDayHeaderParts } from '../utils/dates';
+import { TripAddPicker } from './TripAddPicker';
+import { TripShare } from './TripShare';
+import { dayLabel, describeEntryTime, describeOutsideTime } from '../utils/trips';
 import { webViewStyle } from '../utils/webStyle';
-import { ChipButton, Sheet } from './SheetKit';
 import { shownTitle } from '../utils/shownTitle';
+import { ChipButton, SectionLabel, Sheet } from './SheetKit';
 
 export interface TripSheetProps {
   /** The trip on show, or null. */
@@ -18,14 +20,12 @@ export interface TripSheetProps {
   onOpenItem: (item: CalendarItem) => void;
   onOpenDay: (date: string) => void;
   onAdd: (date: string) => void;
+  /** A new item that belongs to the trip, on the given day. */
+  onNew: (tripId: string, date: string) => void;
   onEdit: (item: CalendarItem) => void;
   onClose: () => void;
 }
 
-const dayLabel = (date: string): string => {
-  const { weekdayShort, dayNumber, monthShort } = formatDayHeaderParts(date);
-  return `${weekdayShort} ${dayNumber} ${monthShort}`;
-};
 const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** "5 days · Tomorrow · 1 day still open" */
@@ -45,11 +45,6 @@ export function describeTrip(trip: TripPlan): string {
   ].join(' · ');
 }
 
-export function describeEntryTime(entry: TripEntry): string {
-  const time = entry.startLabel ? `${entry.startLabel}–${entry.endLabel}` : 'All day';
-  return entry.until ? `${time}, until ${dayLabel(entry.until)}` : time;
-}
-
 export function TripSheet({
   tripId,
   layerColors,
@@ -58,6 +53,7 @@ export function TripSheet({
   onOpenItem,
   onOpenDay,
   onAdd,
+  onNew,
   onEdit,
   onClose,
 }: TripSheetProps): React.ReactElement {
@@ -86,6 +82,45 @@ export function TripSheet({
   const text = { fontFamily: typography.uiFont, color: tokens.textPrimary };
   const quiet = { fontFamily: typography.uiFont, color: tokens.textSecondary };
 
+  const entryRow = (entry: TripEntry, when: string): React.ReactElement => (
+    <Pressable
+      key={entry.item.id}
+      testID="trip-entry"
+      accessibilityRole="button"
+      accessibilityLabel={`${shownTitle(entry.item)}, ${when}`}
+      onPress={() => onOpenItem(entry.item)}
+      style={(state) => [
+        styles.entry,
+        webViewStyle({ cursor: 'pointer' }),
+        (state.pressed || (state as { hovered?: boolean }).hovered) && {
+          backgroundColor: tokens.surface,
+        },
+      ]}
+    >
+      <View
+        style={[
+          styles.bar,
+          {
+            backgroundColor:
+              entry.item.colorHex ?? layerColors[entry.item.calendarId] ?? tokens.blue,
+          },
+        ]}
+      />
+      <View style={styles.entryText}>
+        <Text
+          numberOfLines={2}
+          style={[styles.entryTitle, entry.item.isCompleted && styles.completed, text]}
+        >
+          {shownTitle(entry.item) || 'Untitled'}
+        </Text>
+        <Text numberOfLines={2} style={[styles.entryTime, typography.tabularNumsStyle, quiet]}>
+          {when}
+          {entry.item.location.trim() ? ` · ${entry.item.location.trim()}` : ''}
+        </Text>
+      </View>
+    </Pressable>
+  );
+
   return (
     <Sheet
       visible={trip !== null}
@@ -110,6 +145,8 @@ export function TripSheet({
           />
         </View>
       ) : null}
+      {trip ? <TripShare tripId={trip.item.id} /> : null}
+      {trip ? <TripAddPicker trip={trip} onNew={(date) => onNew(trip.item.id, date)} /> : null}
       {trip?.item.location.trim() || trip?.item.notes.trim() ? (
         <Text style={[styles.notes, quiet]}>
           {[trip.item.location.trim(), trip.item.notes.trim()].filter(Boolean).join('\n')}
@@ -140,51 +177,32 @@ export function TripSheet({
               onPress={() => onAdd(day.date)}
             />
           </View>
-          {day.entries.map((entry) => (
-            <Pressable
-              key={entry.item.id}
-              testID="trip-entry"
-              accessibilityRole="button"
-              accessibilityLabel={`${shownTitle(entry.item)}, ${describeEntryTime(entry)}`}
-              onPress={() => onOpenItem(entry.item)}
-              style={(state) => [
-                styles.entry,
-                webViewStyle({ cursor: 'pointer' }),
-                (state.pressed || (state as { hovered?: boolean }).hovered) && {
-                  backgroundColor: tokens.surface,
-                },
-              ]}
+          {day.stays?.map((stay) => (
+            <Text
+              key={stay.id}
+              testID="trip-stay"
+              accessibilityLabel={`Stay, ${shownTitle(stay)}`}
+              numberOfLines={1}
+              style={[styles.stay, quiet]}
             >
-              <View
-                style={[
-                  styles.bar,
-                  {
-                    backgroundColor:
-                      entry.item.colorHex ?? layerColors[entry.item.calendarId] ?? tokens.blue,
-                  },
-                ]}
-              />
-              <View style={styles.entryText}>
-                <Text
-                  numberOfLines={2}
-                  style={[styles.entryTitle, entry.item.isCompleted && styles.completed, text]}
-                >
-                  {shownTitle(entry.item) || 'Untitled'}
-                </Text>
-                <Text numberOfLines={2} style={[styles.entryTime, typography.tabularNumsStyle, quiet]}>
-                  {describeEntryTime(entry)}
-                  {entry.item.location.trim() ? ` · ${entry.item.location.trim()}` : ''}
-                </Text>
-              </View>
-            </Pressable>
+              {'Stay  '}
+              <Text style={{ color: tokens.textPrimary }}>{shownTitle(stay)}</Text>
+            </Text>
           ))}
-          {day.entries.length === 0 ? (
+          {day.entries.map((entry) => entryRow(entry, describeEntryTime(entry)))}
+          {day.entries.length === 0 && !day.stays?.length ? (
             <Text style={[styles.nothing, { fontFamily: typography.uiFont, color: tokens.textTertiary }]}>
               Nothing planned yet
             </Text>
           ) : null}
         </View>
       ))}
+      {trip?.outside?.length ? (
+        <View testID="trip-outside" style={[styles.day, { borderTopColor: tokens.border }]}>
+          <SectionLabel>Before and after</SectionLabel>
+          {trip.outside.map((entry) => entryRow(entry, describeOutsideTime(entry)))}
+        </View>
+      ) : null}
     </Sheet>
   );
 }
@@ -203,5 +221,6 @@ const styles = StyleSheet.create({
   entryTitle: { fontSize: 14, fontWeight: '600' },
   entryTime: { fontSize: 12 },
   completed: { textDecorationLine: 'line-through', opacity: 0.7 },
+  stay: { fontSize: 12.5, paddingHorizontal: 6, paddingVertical: 2 },
   nothing: { fontSize: 12.5, paddingHorizontal: 6, paddingVertical: 4 },
 });

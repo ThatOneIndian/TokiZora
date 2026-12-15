@@ -74,6 +74,7 @@ import app.hoshizora.tokizora.core.withMovable
 import app.hoshizora.tokizora.core.ItemTemplate
 import app.hoshizora.tokizora.core.durationText
 import app.hoshizora.tokizora.core.isOutside
+import app.hoshizora.tokizora.core.city
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.core.travelKey
 import android.app.NotificationManager
@@ -120,6 +121,14 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
             else -> askScope = scopes
         }
     }
+    var zonePage by remember { mutableStateOf<Int?>(null) }
+    zonePage?.let { which ->
+        ZonePicker(if (which == 0) "Leaves in" else "Arrives in", "Zone on screen (${store.settings.viewZone.city})", draft.item.zones.getOrNull(which), { zonePage = null }) { id ->
+            edit { i -> i.copy(zones = i.zones.toMutableList().also { it[which] = id ?: store.settings.viewZone.id }) }
+            zonePage = null
+        }
+        return
+    }
     BackHandler { leave() }
 
     Scaffold(
@@ -149,6 +158,7 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
                 if (item.kind == ItemKind.Task) Switching("Done", item.isCompleted) { edit { i -> i.copy(isCompleted = it) } }
             }
             TimeCard(draft, store, ::change)
+            TripCard(item, store, { change -> edit(change) }) { zonePage = it }
             if (draft.mode == When.Fixed || draft.mode == When.Floating) {
                 val isAuto = store.travel.settings.enabled && draft.travel != null
                 BufferCard(item.buffers, isAuto) { edit { i -> i.copy(buffers = it) } }

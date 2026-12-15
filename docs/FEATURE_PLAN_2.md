@@ -77,7 +77,7 @@
 
 ## Phase 3: Travel, Life Logging & Macro Planning
 
-### 10. Trip Mode Containers
+### 10. Trip Mode Containers — **done 2026-12-14**
 * **Goal:** Upgrade "trips as day plans" into a dedicated multi-day wrapper that handles lodging, cross-timezone transit, and offline sharing.
 * **Implementation:**
   * **Container Object:** Group linked events (flights, trains, hotels, activities) under a single Trip record with start/end dates and destination timezone(s).

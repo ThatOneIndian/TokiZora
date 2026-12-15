@@ -90,8 +90,8 @@ export const desktopShell = {
   /** Null where macOS cannot do it. */
   getOpenAtLogin: () => call<boolean | null>('tokizora_get_open_at_login'),
   setOpenAtLogin: (on: boolean) => call<boolean | null>('tokizora_set_open_at_login', { on }),
-  /** Writes the file to the Downloads folder; resolves with the name it got. */
-  saveIcs: ({ fileName, text }: IcsExport) => call<string>('tokizora_save_ics', { fileName, text }),
+  /** Writes an `.ics`, `.txt` or `.md` file to the Downloads folder; resolves with the name it got. */
+  saveIcs: ({ fileName, text }: Pick<IcsExport, 'fileName' | 'text'>) => call<string>('tokizora_save_ics', { fileName, text }),
   backupStatus: () => call<BackupStatus>('tokizora_backup_status'),
   /** A copy in `backups/` and in the chosen folder. */
   backupNow: () => call<BackupStatus>('tokizora_backup_now'),

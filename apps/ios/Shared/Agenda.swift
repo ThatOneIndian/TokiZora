@@ -35,7 +35,7 @@ struct Agenda {
             let timed = day.timedItems.filter { !$0.item.isCompleted && !$0.busyOnly && (!isToday || $0.endMin > minute) }
             for event in timed.sorted(by: { $0.startMin < $1.startMin }) {
                 if isToday { endings.insert(event.endMin) }
-                lines.append(Line(id: event.occurrenceId, date: day.date, startMin: event.startMin, time: event.startLabel, title: event.item.markedTitle,
+                lines.append(Line(id: event.occurrenceId, date: day.date, startMin: event.startMin, time: event.zoneLabel ?? event.startLabel, title: event.item.markedTitle,
                                   taskId: event.item.canTick ? event.item.id : nil) { $0.accent(for: event) })
             }
         }
@@ -114,7 +114,7 @@ enum AgendaList {
             var rows = day.contextRibbons.map { row($0, id: "\(day.date)-\($0.id)", time: "All day", isTrip: true) }
             rows += day.allDayItems.filter { seen.insert($0.id).inserted }.map { row($0, id: $0.id, time: "All day", isTrip: false) }
             for timed in day.timedItems.sorted(by: { $0.startMin < $1.startMin }) where seen.insert(timed.occurrenceId).inserted {
-                var made = row(timed.item, id: timed.occurrenceId, time: timed.startLabel, isTrip: false)
+                var made = row(timed.item, id: timed.occurrenceId, time: timed.zoneLabel ?? timed.startLabel, isTrip: false)
                 if timed.busyOnly { made.title = "Busy" }
                 made.color = { $0.accent(for: timed) }
                 rows.append(made)

@@ -512,6 +512,7 @@ struct EventCard: View {
     private var title: String { timed.busyOnly ? "Busy" : timed.item.markedTitle }
 
     private var times: String {
+        if let label = timed.zoneLabel { return label }
         let own = "\(timed.startLabel)–\(timed.endLabel)"
         // Side by side there is only room for the event's own time.
         guard timed.columnCount == 1, let companion, case let .fixedUtc(start, _) = timed.item.timeMode, let date = CivilTime.parseInstant(start) else { return own }

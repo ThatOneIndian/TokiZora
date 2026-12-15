@@ -490,7 +490,7 @@ pub fn tokizora_set_open_at_login(on: bool) -> Result<Option<bool>, IpcError> {
 }
 
 /// Writes exported text to the Downloads folder and returns the name used. The page picks neither
-/// the folder nor the extension, and nothing is overwritten.
+/// the folder nor an extension beyond `.ics`, `.txt` and `.md`, and nothing is overwritten.
 #[tauri::command]
 pub fn tokizora_save_ics(app: AppHandle, file_name: String, text: String) -> Result<String, IpcError> {
     let folder = app
@@ -503,15 +503,16 @@ pub fn tokizora_save_ics(app: AppHandle, file_name: String, text: String) -> Res
 fn save_ics(folder: &std::path::Path, file_name: &str, text: &str) -> Result<String, IpcError> {
     use std::io::Write;
 
+    let extension = [".txt", ".md"].into_iter().find(|e| file_name.ends_with(e)).unwrap_or(".ics");
     let stem: String = file_name
-        .trim_end_matches(".ics")
+        .trim_end_matches(extension)
         .chars()
         .filter(|c| c.is_alphanumeric() || matches!(c, '-' | ' '))
         .take(80)
         .collect();
     let stem = if stem.trim().is_empty() { "Tokizora" } else { stem.trim() };
     for n in 1..1000 {
-        let name = if n == 1 { format!("{stem}.ics") } else { format!("{stem} {n}.ics") };
+        let name = if n == 1 { format!("{stem}{extension}") } else { format!("{stem} {n}{extension}") };
         let file = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -537,12 +538,15 @@ mod tests {
     fn exports_stay_in_the_folder_and_never_overwrite() {
         let folder = std::env::temp_dir().join(format!("tokizora-ics-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let names: Vec<_> = ["Trip.ics", "Trip.ics", "../../Trip.sh", "/.ics"]
+        let names: Vec<_> = ["Trip.ics", "Trip.ics", "../../Trip.sh", "/.ics", "Japan.txt", "Japan.md", "Japan.txt"]
             .iter()
             .enumerate()
             .map(|(i, name)| save_ics(&folder, name, &i.to_string()).unwrap())
             .collect();
-        assert_eq!(names, ["Trip.ics", "Trip 2.ics", "Tripsh.ics", "Tokizora.ics"]);
+        assert_eq!(
+            names,
+            ["Trip.ics", "Trip 2.ics", "Tripsh.ics", "Tokizora.ics", "Japan.txt", "Japan.md", "Japan 2.txt"]
+        );
         assert_eq!(std::fs::read_to_string(folder.join("Trip.ics")).unwrap(), "0");
         std::fs::remove_dir_all(&folder).unwrap();
     }

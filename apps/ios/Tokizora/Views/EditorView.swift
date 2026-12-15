@@ -82,6 +82,7 @@ struct EditorView: View {
                 Picker("Calendar", selection: $draft.item.calendarId) { ForEach(calendars) { Text($0.displayName).tag($0.id) } }
                     .accessibilityIdentifier("editor-calendar")
             }
+            TripFields(draft: $draft)
             if draft.item.kind == .task { Toggle("Done", isOn: $draft.item.isCompleted).tint(theme.gold) }
         } footer: {
             if let message = failure { FormNote(message, isError: true) }

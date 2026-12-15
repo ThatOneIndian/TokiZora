@@ -66,6 +66,7 @@ import { SaveAsTemplate } from './SaveAsTemplate';
 import { TentativeRow } from './TentativeRow';
 import { FlexibleToggle } from './FlexibleToggle';
 import { BucketChips } from './BucketChips';
+import { TripRows } from './TripRows';
 import { SheetToastDock } from './SheetToast';
 
 export interface ItemInspectorProps {
@@ -1259,6 +1260,14 @@ export function ItemInspector({
                 onChange={(isFlexible) => setDraft((prev) => (prev ? { ...prev, isFlexible } : prev))}
               />
             ) : null}
+
+            <TripRows
+              item={draft}
+              readOnly={readOnly}
+              viewTz={viewTz}
+              secondaryTimeZones={secondaryTimeZones}
+              onChange={(patch) => setDraft((prev) => (prev ? { ...prev, ...patch } : prev))}
+            />
 
             {!readOnly && (draft.timeMode.kind === 'fixedUtc' || draft.timeMode.kind === 'floatingLocal') ? (
               <ItemAlertSection

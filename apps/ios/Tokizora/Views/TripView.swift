@@ -10,6 +10,8 @@ struct TripView: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var draft: ItemDraft?
+    @State private var isAdding = false
+    @State private var sharing: SharedFile?
 
     var body: some View {
         let plan = store.tripPlan(id)
@@ -17,17 +19,28 @@ struct TripView: View {
             List {
                 if let plan {
                     header(plan)
+                    Button("Add to this trip") { isAdding = true }
+                        .font(.ui(15, .semibold)).foregroundStyle(theme.goldText).frame(minHeight: 44)
+                        .listRowBackground(Color.clear).listRowSeparator(.hidden).accessibilityIdentifier("trip-add-to")
                     ForEach(plan.days) { day($0) }
+                    if !plan.outside.isEmpty { outside(plan.outside) }
                 }
             }
             .listStyle(.plain).scrollContentBackground(.hidden).background(theme.sky)
             .navigationTitle("Plan").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
-                if let plan { ToolbarItem(placement: .primaryAction) { Button("Edit") { draft = store.draft(plan.item) }.accessibilityIdentifier("trip-edit") } }
+                if let plan {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        shareMenu
+                        Button("Edit") { draft = store.draft(plan.item) }.accessibilityIdentifier("trip-edit")
+                    }
+                }
             }
         }
         .sheet(item: $draft) { EditorView(draft: $0).themed(theme) }
+        .sheet(isPresented: $isAdding) { TripAddView(id: id).themed(theme) }
+        .sheet(item: $sharing) { ShareSheet(url: $0.url) }
         .onChange(of: plan == nil, initial: true) { if plan == nil { dismiss() } } // Deleted from here.
     }
 
@@ -47,6 +60,14 @@ struct TripView: View {
 
     private func day(_ day: TripPlan.Day) -> some View {
         Section {
+            // Where the night is spent: one thin line each.
+            ForEach(day.stays) { stay in
+                Button { draft = store.draft(stay) } label: {
+                    Text("Stay · \(stay.shownTitle)").font(.ui(13, relativeTo: .caption)).foregroundStyle(theme.textSecondary).lineLimit(1)
+                        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("trip-stay")
+            }
             ForEach(day.entries) { entry in
                 Button { draft = store.draft(entry.item) } label: { row(entry) }
                     .buttonStyle(.plain).accessibilityIdentifier("trip-entry")
@@ -75,12 +96,36 @@ struct TripView: View {
         .listRowBackground(Color.clear).listRowSeparatorTint(theme.border)
     }
 
-    private func row(_ entry: TripPlan.Entry) -> some View {
+    /// Put on the trip but dated before or after its days.
+    private func outside(_ entries: [TripPlan.Entry]) -> some View {
+        Section {
+            ForEach(entries) { entry in
+                Button { draft = store.draft(entry.item) } label: { row(entry, dated: true) }
+                    .buttonStyle(.plain).accessibilityIdentifier("trip-outside")
+            }
+        } header: { Text("Before and after").font(.ui(15, .semibold)).foregroundStyle(theme.textPrimary).textCase(nil) }
+        .listRowBackground(Color.clear).listRowSeparatorTint(theme.border)
+    }
+
+    private var shareMenu: some View {
+        Menu("Share") {
+            Button("Copy as text") { if let text = store.tripText(id, .text) { UIPasteboard.general.string = text.text; store.toast = CalendarStore.Toast(text: "Copied.") } }
+            Button("Save as text…") { save(.text) }
+            Button("Save as Markdown…") { save(.markdown) }
+        }
+        .frame(minWidth: 44, minHeight: 44).accessibilityIdentifier("trip-share")
+    }
+
+    private func save(_ format: TripText.Format) {
+        sharing = store.tripText(id, format).flatMap(store.tripFile).map(SharedFile.init)
+    }
+
+    private func row(_ entry: TripPlan.Entry, dated: Bool = false) -> some View {
         HStack(spacing: 12) {
             theme.accent(for: entry.item).frame(width: 4).clipShape(.capsule)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.item.shownTitle).font(.ui(16, .semibold)).foregroundStyle(theme.textPrimary).strikethrough(entry.item.isCompleted)
-                Text(detail(entry)).font(.ui(13, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textSecondary)
+                Text((dated ? entry.until.map { CivilTime.title($0, "EEE d MMM") + " · " } ?? "" : "") + detail(entry, dated: dated)).font(.ui(13, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textSecondary)
             }
             .lineLimit(2)
             Spacer(minLength: 0)
@@ -88,10 +133,10 @@ struct TripView: View {
         .padding(.vertical, 4).contentShape(.rect)
     }
 
-    private func detail(_ entry: TripPlan.Entry) -> String {
+    private func detail(_ entry: TripPlan.Entry, dated: Bool) -> String {
         var time = "All day"
-        if let start = entry.startLabel, let end = entry.endLabel { time = "\(start)–\(end)" }
-        if let until = entry.until { time += ", until \(CivilTime.title(until, "EEE d MMM"))" }
+        if let label = entry.zoneLabel { time = label } else if let start = entry.startLabel, let end = entry.endLabel { time = "\(start)–\(end)" }
+        if !dated, let until = entry.until { time += ", until \(CivilTime.title(until, "EEE d MMM"))" }
         return [time, entry.item.location].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 

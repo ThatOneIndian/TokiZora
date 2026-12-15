@@ -87,7 +87,7 @@ private fun report(store: CalendarStore, outcome: BackupOutcome, isQuiet: Boolea
     }
 }
 
-private fun write(context: Context, uri: Uri, text: String): Boolean = try {
+internal fun write(context: Context, uri: Uri, text: String): Boolean = try {
     // "wt" also shortens a longer file that is being replaced.
     val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()
     out.use { it.write(text.toByteArray()) }

@@ -262,7 +262,7 @@ export function EventCard({
       <Pressable
         {...({ dataSet: { eventCard: projected.occurrenceId } } as object)}
         accessibilityRole="button"
-        accessibilityLabel={`${busyOnly ? 'Busy' : shownTitle(item)} ${startLabel} to ${endLabel}${readOnly ? ', read-only' : ''}${tentativeSpoken(item)}`}
+        accessibilityLabel={`${busyOnly ? 'Busy' : shownTitle(item)} ${projected.zoneLabel ?? `${startLabel} to ${endLabel}`}${readOnly ? ', read-only' : ''}${tentativeSpoken(item)}`}
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}
         onPress={() => onPress(item)}
@@ -329,6 +329,7 @@ export function EventCard({
                 style={[
                   styles.timeLabel,
                   isCompact && styles.timeLabelCompact,
+                  projected.zoneLabel !== undefined && styles.zoneLabel,
                   typography.tabularNumsStyle,
                   {
                     fontFamily: typography.uiFont,
@@ -336,12 +337,13 @@ export function EventCard({
                   },
                 ]}
               >
-                {formatClockRange(projected.startMin, projected.endMin)}
+                {projected.zoneLabel ?? formatClockRange(projected.startMin, projected.endMin)}
               </Text>
             )}
 
             {!isFloating &&
               !isCompact &&
+              projected.zoneLabel === undefined &&
               secondaryTimeZones.length > 0 &&
               (() => {
                 const secLabel = formatFixedUtcStartShortInTimezone(
@@ -677,6 +679,7 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     lineHeight: 13,
   },
+  zoneLabel: { flexShrink: 1 },
   localBadge: {
     paddingHorizontal: 4,
     paddingVertical: 1,
