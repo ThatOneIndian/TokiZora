@@ -68,7 +68,7 @@
 
 **Apple Maps travel times:** Travel settings has Use Apple Maps (`AppSettings.useAppleMaps`, off by default; off is today's demo estimates). On, `CalendarStore.lookUpTravel` takes the engine's `planTravelRequests`, asks `TravelLookup` (Model/AppleMaps.swift: at most three at once, a pause after `loadingThrottled`, failures remembered by fingerprint for ten minutes, cycling and unknown starts not asked) which uses a `TravelEstimator` (`MapKitEstimator` with MKLocalSearch and MKDirections.calculateETA arriving by `arriveByUtc`, provider `apple_mapkit`) and stores the answers with `applyTravel`; older demo ("mock") estimates are asked for again. The "demo estimate" wording shows only when an estimate's provider is "mock". `TravelLookup.standard` uses `FakeTravelEstimator` under XCTest and `-uiTesting`, so no test reaches Apple.
 
-**Golden and blue hour:** SkyLine opens SkyCard (SkyViews.swift); AppSettings.showSkyBands draws SkyBandMarks.marks as thin bars at the gutter edge of DayColumn; CalendarStore.setGoldenAboveHorizon writes EnginePreferences.goldenAboveHorizon and the sky cache is keyed by city and that flag; CalendarStore.sendLocale sends the device zone and refreshLocale resends it when the zone changes.
+**Golden and blue hour:** SkyLine opens SkyCard (SkyViews.swift); AppSettings.showSkyBands draws SkyBandMarks.marks as thin bars at the gutter edge of DayColumn; CalendarStore.setGoldenAboveHorizon writes EnginePreferences.goldenAboveHorizon and the sky cache is keyed by city and that flag; CalendarStore.sendLocale sends the device zone and refreshLocale resends it when the zone changes. DayTimeline draws the band marks from the sky city's day and the days either side, clipped by `SkyBandMarks.marks` to the day shown in the view zone.
 
 **Dynamic sky:** Appearance has a fourth case, dynamic (AppSettings.swift); CalendarStore.light/isDaylight read skyLight and refreshToday updates it; DayTimeline.shade draws the hourly background; Theme.readable(on:) keeps labels at 4.5:1.
 
@@ -82,7 +82,7 @@
 
 **After it is done, and years:** The repeat picker gains "Days after it is done…" for tasks (ItemDraft.repeatChoice, repeatAfterDays, never with rrule) with a day stepper; yearly items get "Counts from" (startYear); CalendarStore.toggleDone adds "Next: 27 Dec" to the toast, read from the new item in affectedIds. CalendarStore.taskBuckets and setBucket are the base for the To do sections.
 
-**This week and this month:** To do is sectioned This week / This month / Later (folded at first) / Someday from taskBuckets, plus a folded "Done earlier" for finished ones that left their period; each section folds, This week, This month and Someday have a + that creates the task there; each row has Move to… in its context menu and as accessibility actions (CalendarStore.setBucket); Schedule is as before (TodoView.swift).
+**This week and this month:** To do is sectioned This week / This month / Later (folded at first) / Someday from taskBuckets, plus a folded "Done earlier" for finished ones that left their period; each section folds, This week, This month and Someday have a + that creates the task there; each row has Move to… in its context menu and as accessibility actions (CalendarStore.setBucket); Schedule is as before (TodoView.swift). In TodoView a row's Schedule button sits under the title at accessibility text sizes and never wraps.
 
 **Alarm-style alerts:** The form (and the template editor) has "Ring like an alarm" (isUrgent) under Alert; Alerts.swift sends an urgent alert as time-sensitive with the ringtone, in its own "urgent" category with Snooze 5 min, Dismiss and Running 15 min late; it is sent again each minute up to 5 times (ids "<key>~again1…5") within the 64-notification limit; any answer cancels the repeats, and a sync (app opened, event changed) drops the repeats of alerts that already fired. Snooze schedules "snooze-<key>" in 5 min, which sync leaves alone. Tokizora.entitlements gains com.apple.developer.usernotifications.time-sensitive. No critical alerts, no AlarmKit.
 
@@ -98,15 +98,9 @@
 
 **Trash:** Calendars has a Trash page (TrashView.swift): "Kept for 30 days", each line with title, kind, deletion date and days left; Restore, Delete for good and Empty trash (the last two ask first, no undo). CalendarStore.trash, restoreFromTrash and purgeTrash wrap the engine; purgeTrash() runs once in load(). The toast after any deletion says "Moved to Trash" with Undo.
 
-**Insights:** AppSettings.insightsOn gates InsightsView.swift (CalendarStore.insights), reached from Settings and the more menu; weeks follow the week start; month bars drop their labels at the largest text.
+**Insights:** AppSettings.insightsOn gates InsightsView.swift (CalendarStore.insights), reached from Settings and the more menu; weeks follow the week start; month bars drop their labels at the largest text. InsightsView names each calendar through `Layer.displayName`, so the main calendar reads "Personal" as on the Calendars page.
 
 **Copies shown once:** The core merges the same event across calendars; CopiesViews.swift draws CopiesStrip on EventCard and CopiesNote in the form; the Calendars page switch Show every copy calls CalendarStore.setShowEveryCopy.
-
-**Insights:** InsightsView names each calendar through `Layer.displayName`, so the main calendar reads "Personal" as on the Calendars page.
-
-**This week and this month:** In TodoView a row's Schedule button sits under the title at accessibility text sizes and never wraps.
-
-**Golden and blue hour:** DayTimeline draws the band marks from the sky city's day and the days either side, clipped by `SkyBandMarks.marks` to the day shown in the view zone.
 
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
