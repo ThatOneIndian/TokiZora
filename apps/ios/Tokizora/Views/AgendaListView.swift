@@ -16,6 +16,7 @@ struct AgendaListView: View {
     @State private var reach = -0...30
     @State private var hasLookedBack = false
     @State private var topId: String?
+    @State private var notes: [String: [DayNote]] = [:]
 
     private static let batch = 30
     private static let limit = 400
@@ -48,6 +49,7 @@ struct AgendaListView: View {
     private func rebuild() {
         let days = store.range(from: day(reach.lowerBound), to: day(reach.upperBound))?.days ?? []
         blocks = AgendaList.blocks(days: days, today: store.today)
+        notes = Dictionary(uniqueKeysWithValues: days.filter { !$0.dayNotes.isEmpty }.map { ($0.date, $0.dayNotes) })
     }
 
     private func loadLater() { if reach.upperBound < Self.limit { reach = reach.lowerBound...reach.upperBound + Self.batch } }
@@ -86,7 +88,15 @@ struct AgendaListView: View {
         case let .day(date, rows):
             VStack(alignment: .leading, spacing: 0) {
                 heading(date)
-                if rows.isEmpty { quiet("Nothing planned") }
+                ForEach(notes[date] ?? []) { note in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: "pencil").font(.ui(12, relativeTo: .caption)).accessibilityHidden(true)
+                        Text(note.text).lineLimit(3)
+                    }
+                    .font(.ui(13, relativeTo: .caption)).foregroundStyle(theme.textSecondary).padding(.horizontal, 16).padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine).accessibilityLabel("Note: \(note.text)")
+                }
+                if rows.isEmpty, notes[date] == nil { quiet("Nothing planned") }
                 ForEach(rows) { row($0, date: date) }
             }
         case let .quiet(from, to):

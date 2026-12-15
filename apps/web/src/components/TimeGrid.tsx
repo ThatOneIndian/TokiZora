@@ -42,6 +42,7 @@ import { isRepeating } from '../utils/soften';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 import { AllDayCell } from './AllDayCell';
 import { ContextRibbon } from './ContextRibbon';
+import { DayNoteButton, DayNotesRow } from './DayNotes';
 import { DaySky } from './DaySky';
 import { EventCard } from './EventCard';
 import { SkyBandMarks } from './SkyBandMarks';
@@ -163,6 +164,7 @@ export function TimeGrid({
   /** On a phone the date moves aside for the sun's times. */
   const dateAside = projectedRange.days.length === 1 && !!enginePreferences.skyCity && windowWidth < 600;
   const [dragPreview, setDragPreview] = useState<DragPreviewState | null>(null);
+  const [noteDate, setNoteDate] = useState<string | null>(null);
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
   const containerWidth = containerSize.width;
 
@@ -468,6 +470,7 @@ export function TimeGrid({
                           : parts.dayNumber}
                       </Text>
                     </View>
+                    <DayNoteButton date={day.date} onPress={() => setNoteDate(day.date)} />
                   </View>
                   {companionDateText && (
                     <Text
@@ -568,6 +571,8 @@ export function TimeGrid({
             </View>
           </View>
         )}
+
+        <DayNotesRow days={days} gutterWidth={totalGutterWidth} adding={noteDate} onAdded={() => setNoteDate(null)} />
       </View>
 
       {/* Scrollable Time Canvas */}

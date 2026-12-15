@@ -212,6 +212,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **This week and this month (all apps).** Unscheduled items can be meant for a week or month (`bucket`, command `setBucket`, request `taskBuckets`). What was not done moves on to the current one.
 - **Alarm-style alerts (all apps).** `isUrgent` rings until it is snoozed or dismissed, for five minutes at most; how loud depends on what each system allows (see the platform guides).
 - **Trips with stays and journeys (all apps).** Items are put on a trip with `tripId`. A stay (`tripRole: lodging`) is at the top of each of its days and takes no hours; a journey (`transit`, two `zones`) shows `10:30 PST → 15:20 JST (+1)`. `tripText` writes the plan as text or Markdown, without notes.
+- **Day notes (all apps).** Short lines about a day (`day_notes.rs`, commands `upsertDayNote`, `deleteDayNote`) that take no time and no room among the all-day items.
 
 ---
 

@@ -32,3 +32,27 @@ final class TripTests: XCTestCase {
         XCTAssertTrue(store.tripText("trip", .markdown)?.fileName.hasSuffix(".md") == true)
     }
 }
+
+@MainActor
+final class DayNoteTests: XCTestCase {
+    func testNotesAreSavedTrimmedLimitedAndDeletedWhenEmptied() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = CalendarStore(settings: AppSettings(defaults: UserDefaults(suiteName: UUID().uuidString)!), file: SnapshotFile(url: folder.appending(path: "t.json")), locale: { DeviceLocale() })
+        let day = store.today
+        func notes() -> [DayNote] { store.day(day, hourHeight: 64, seamHeight: 36)?.dayNotes ?? [] }
+
+        store.saveNote(nil, on: day, text: "   ")
+        XCTAssertTrue(notes().isEmpty, "empty text makes no note")
+        store.saveNote(nil, on: day, text: " Rain " + String(repeating: "x", count: 300))
+        XCTAssertEqual(notes().count, 1)
+        XCTAssertEqual(notes()[0].text.count, CalendarStore.noteLimit)
+        XCTAssertTrue(notes()[0].text.hasPrefix("Rain x"))
+        store.saveNote(notes()[0], on: day, text: "")
+        XCTAssertTrue(notes().isEmpty)
+        XCTAssertEqual(noteCount(1), "1 note")
+        XCTAssertEqual(noteCount(2), "2 notes")
+        XCTAssertNil(noteCount(0))
+    }
+}

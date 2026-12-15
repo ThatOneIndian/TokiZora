@@ -57,6 +57,7 @@ struct CalendarView: View {
             .accessibilityLabel("Search").accessibilityIdentifier("search")
             Menu {
                 Button("Find a time", systemImage: "calendar.badge.clock", action: openFindTime)
+                if store.settings.calendarMode == .day { Button("Add a note", systemImage: "pencil") { store.editingNote = "new" }.accessibilityIdentifier("add-note") }
                 Button("Undo", systemImage: "arrow.uturn.backward") { store.undo() }.disabled(!store.canUndo)
                 Button("Redo", systemImage: "arrow.uturn.forward") { store.redo() }.disabled(!store.canRedo)
                 if !store.settings.quietHoursCollapsed {

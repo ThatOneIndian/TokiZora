@@ -92,6 +92,7 @@ Rules in `SPEC.md`, "Later Features".
 - **8 This week and this month** (all apps), 2026-12-14.
 - **9 Alarm-style alerts** (all apps), 2026-12-14.
 - **10 Trips with stays and journeys** (all apps), 2026-12-14.
+- **11 Day notes** (all apps), 2026-12-14.
 
 ---
 

@@ -19,6 +19,7 @@ import { resolveCardAccent, softTint } from '../utils/layerStyle';
 import { planGridWidth } from '../utils/gridWidth';
 import { shouldCollapseTopBar } from '../utils/sheetLayout';
 import { isRepeating, softEdge, softFill } from '../utils/soften';
+import { noteWords } from '../utils/dayNotes';
 import { isBuiltInItem } from '../utils/builtInItems';
 import { tentativeSpoken } from '../utils/tentative';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
@@ -270,7 +271,7 @@ export function MonthGrid({
                   const shade = shadeBusy ? busyShade(day.busyLevel, tokens.goldSoft) : undefined;
                   const moon = sky?.byDate[day.date];
                   const phase = principalPhaseName(moon);
-                  const spoken = [busyWords(day.busyLevel), phase].filter(Boolean).map((word) => `, ${word}`).join('');
+                  const spoken = [busyWords(day.busyLevel), phase, noteWords(day.dayNotes?.length ?? 0)].filter(Boolean).map((word) => `, ${word}`).join('');
                   const pills = buildCellPills(day, tokens, layerColors);
                   const visiblePills = pills.slice(0, MAX_VISIBLE_PILLS);
                   const overflowCount = Math.max(

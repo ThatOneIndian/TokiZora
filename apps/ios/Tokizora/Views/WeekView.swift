@@ -25,7 +25,7 @@ struct WeekView: View {
         VStack(spacing: 0) {
             if let quiet = projected.first?.quietHours {
                 let scale = GridScale(quiet: quiet, hour: hour)
-                headings(days)
+                headings(projected)
                 allDay(projected)
                 ScrollView {
                     ZStack(alignment: .topLeading) {
@@ -78,14 +78,18 @@ struct WeekView: View {
 
     // MARK: Top
 
-    private func headings(_ days: [String]) -> some View {
+    private func headings(_ projected: [ProjectedDay]) -> some View {
         HStack(spacing: 0) {
             Color.clear.frame(width: gutter, height: 1)
-            ForEach(days, id: \.self) { day in
+            ForEach(projected) { projectedDay in
+                let day = projectedDay.date, notes = projectedDay.dayNotes.count
                 let isToday = day == store.today
                 Button { openDay(day) } label: {
                     VStack(spacing: 2) {
-                        Text(CivilTime.title(day, "EEE")).font(.ui(12, .medium, relativeTo: .caption)).foregroundStyle(isToday ? theme.goldText : theme.textTertiary)
+                        HStack(spacing: 3) {
+                            Text(CivilTime.title(day, "EEE")).font(.ui(12, .medium, relativeTo: .caption)).foregroundStyle(isToday ? theme.goldText : theme.textTertiary)
+                            if notes > 0 { Image(systemName: "pencil").font(.system(size: 9)).foregroundStyle(theme.textTertiary) }
+                        }
                         Text(CivilTime.title(day, "d")).font(.ui(17, isToday ? .semibold : .regular)).monospacedDigit()
                             .foregroundStyle(isToday ? theme.goldText : theme.textPrimary)
                             .lineLimit(1).fixedSize().frame(minWidth: 34, minHeight: 34)
@@ -94,14 +98,14 @@ struct WeekView: View {
                     .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(CivilTime.title(day, "EEEE, MMMM d") + (isToday ? ", today" : "")).accessibilityHint("Shows this day")
+                .accessibilityLabel(CivilTime.title(day, "EEEE, MMMM d") + (isToday ? ", today" : "") + (noteCount(notes).map { ", \($0)" } ?? "")).accessibilityHint("Shows this day")
                 .accessibilityIdentifier("week-day-\(day)")
             }
         }
         .padding(.top, 4)
         .accessibilityElement(children: .contain)
-        .accessibilityAction(named: "Later days") { page(days.count) }
-        .accessibilityAction(named: "Earlier days") { page(-days.count) }
+        .accessibilityAction(named: "Later days") { page(projected.count) }
+        .accessibilityAction(named: "Earlier days") { page(-projected.count) }
     }
 
     /// Trips and all-day items of each day, above the hours. Two each, then one "+2 more" for the whole band.

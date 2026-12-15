@@ -111,6 +111,8 @@ class Screens(private val start: () -> Tab = { Tab.Day }) {
     var offered by mutableStateOf<Uri?>(null)
     /** The first-run setup sheet is open. */
     var setup by mutableStateOf(false)
+    /** Day: an empty note field is open under the all-day area. */
+    var addNote by mutableStateOf(false)
     /** A holiday, open in its small read-only view. */
     var holiday by mutableStateOf<CalendarItem?>(null)
     /** An event of the phone's own calendar, about to open in that app. */

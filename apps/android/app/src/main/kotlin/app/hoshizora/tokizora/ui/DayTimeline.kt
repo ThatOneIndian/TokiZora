@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -251,8 +252,9 @@ fun DayTimeline(day: LocalDate, store: CalendarStore, screens: Screens) {
         scroll.scrollTo(with(density) { scale.y(minute).dp.roundToPx() })
         isPlaced = true
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         Banners(projected, store.today, store.settings.viewZone) { screens.show(it, store) }
+        DayNoteStrip(projected, store, screens)
         Timeline(listOf(projected), metrics, store, screens, scroll, Modifier.weight(1f))
     }
 }

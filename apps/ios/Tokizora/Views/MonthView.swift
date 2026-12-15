@@ -121,6 +121,6 @@ struct MonthView: View {
             .contentShape(.rect).opacity(isOutside ? 0.45 : 1)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(([CivilTime.title(day.date, "EEEE, MMMM d")] + [busy, phase?.moon.name].compactMap { $0 } + [spoken.isEmpty ? "nothing planned" : spoken.joined(separator: ", ")]).joined(separator: ", "))
+        .accessibilityLabel(([CivilTime.title(day.date, "EEEE, MMMM d")] + [busy, phase?.moon.name, noteCount(day.dayNotes.count)].compactMap { $0 } + [spoken.isEmpty ? "nothing planned" : spoken.joined(separator: ", ")]).joined(separator: ", "))
     }
 }

@@ -134,7 +134,7 @@ private fun DayCell(day: ProjectedDay, date: LocalDate, isToday: Boolean, visibl
     Column(
         modifier.padding(horizontal = 1.dp).clip(RoundedCornerShape(6.dp)).background(if (isShaded) theme.busyShade(day.busyLevel) else Color.Transparent)
             .clickable { openDay(date) }.clearAndSetSemantics {
-            contentDescription = (listOf(date.text("EEEE, MMMM d")) + listOfNotNull(Theme.busyWord(day.busyLevel), principalMoon(sky)) + titles.ifEmpty { listOf("nothing planned") }).joinToString(", ")
+            contentDescription = (listOf(date.text("EEEE, MMMM d")) + listOfNotNull(Theme.busyWord(day.busyLevel), principalMoon(sky), noteCount(day.dayNotes.size)) + titles.ifEmpty { listOf("nothing planned") }).joinToString(", ")
             testTag = "month-day"
             role = Role.Button
             onClick { openDay(date); true }

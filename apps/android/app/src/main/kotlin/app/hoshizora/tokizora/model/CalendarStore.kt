@@ -8,6 +8,7 @@ import app.hoshizora.tokizora.core.Backup
 import app.hoshizora.tokizora.core.BackupSummary
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.DeviceContent
+import app.hoshizora.tokizora.core.DayNote
 import app.hoshizora.tokizora.core.DeviceLocale
 import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.EnginePreferences
@@ -45,6 +46,7 @@ import app.hoshizora.tokizora.core.minuteOfDay
 import app.hoshizora.tokizora.core.TripText
 import app.hoshizora.tokizora.core.isTrip
 import app.hoshizora.tokizora.ui.SkyBackdrop
+import app.hoshizora.tokizora.ui.cleanNote
 import app.hoshizora.tokizora.ui.joinChoices
 import app.hoshizora.tokizora.ui.SkyMark
 import app.hoshizora.tokizora.ui.isDaylight
@@ -650,6 +652,15 @@ class CalendarStore(
 
     fun setShown(layer: Layer, isShown: Boolean) = change { it.subscribe(layer.id, layer.subscription.copy(showOnHome = isShown)) }
     fun removeCalendar(layer: Layer) = change { it.removeLayer(layer.id) }
+
+    /** A day's note: a blank text deletes it (or adds nothing). The toast's Undo takes it back. */
+    fun saveNote(date: LocalDate, raw: String, id: String? = null): Boolean {
+        val text = cleanNote(raw)
+        if (text.isEmpty()) return id == null || deleteNote(id)
+        return change { it.saveDayNote(DayNote(id ?: Engine.newId("note"), date.toString(), text)) }
+    }
+
+    fun deleteNote(id: String) = change { it.deleteDayNote(id) }
 
     fun undo() = change(ToastAction.Redo) { it.undo() }
     fun redo() = change { it.redo() }

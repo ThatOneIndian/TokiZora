@@ -116,6 +116,7 @@ struct DayTimeline: View {
             let scale = GridScale(quiet: projected.quietHours, hour: hour)
             VStack(spacing: 0) {
                 banners(projected)
+                DayNotesStrip(date: day, notes: projected.dayNotes)
                 ScrollView {
                     ZStack(alignment: .topLeading) {
                         DayColumn(day: day, projected: projected, scale: scale, gutter: gutter, bands: bands, shade: shade, openDraft: openDraft) { isPicking = $0 }

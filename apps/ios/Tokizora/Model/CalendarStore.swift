@@ -465,6 +465,24 @@ final class CalendarStore {
         return try? engine.tripPlan(id, tz: settings.viewZone.identifier)
     }
 
+    // MARK: Day notes
+
+    /// The note being written: its id, or `"new"` for one on the selected day. Only one at a time.
+    var editingNote: String?
+    static let noteLimit = 200
+
+    /// Saves what was typed: nothing new for empty text, and an emptied note is deleted.
+    func saveNote(_ note: DayNote?, on date: String, text: String) {
+        let text = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.noteLimit))
+        editingNote = nil
+        if text.isEmpty {
+            if let note { change { try $0.removeNote(note.id) } }
+        } else if text != note?.text {
+            let next = DayNote(id: note?.id ?? Engine.newId(), date: note?.date ?? date, text: text)
+            change { try $0.saveNote(next) }
+        }
+    }
+
     // MARK: Trips
 
     /// Trips that are not over, and `current` even when it is.

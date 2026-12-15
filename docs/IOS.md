@@ -88,6 +88,8 @@
 
 **Trips:** The trip plan (TripView.swift, TripAddView.swift) shows stays, zoneLabel, Before and after, Add to this trip and a Share menu from tripText; the item form's Trip rows live in TripFields.swift; CalendarStore.trips/tripCandidates/addToTrip/tripText back them.
 
+**Day notes:** Day notes (DayNotesStrip.swift, CalendarStore.saveNote/editingNote) show in Day under the all-day banners, in Agenda under the heading, as a pencil in Week and in Month's spoken label; a day with only a note is not folded into the quiet line.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

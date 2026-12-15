@@ -16,7 +16,8 @@ sealed interface FeedRow {
     class Quiet(override val from: LocalDate, override val to: LocalDate) : FeedRow
 }
 
-val ProjectedDay.isEmpty: Boolean get() = contextRibbons.isEmpty() && allDayItems.isEmpty() && timedItems.isEmpty()
+/** A note counts: a day with only a note shows in the agenda. */
+val ProjectedDay.isEmpty: Boolean get() = contextRibbons.isEmpty() && allDayItems.isEmpty() && timedItems.isEmpty() && dayNotes.isEmpty()
 
 /**
  * The days the agenda has loaded: one run of whole days, grown a chunk at a time in either direction.

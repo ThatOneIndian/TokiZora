@@ -146,10 +146,13 @@ private fun Names(days: List<ProjectedDay>, metrics: GridMetrics, store: Calenda
             val (isToday, isSelected) = (date == store.today) to (date == store.selectedDay)
             Column(
                 Modifier.weight(1f).heightIn(min = 48.dp).clickable { open(date) }
-                    .spokenAs(date.text("EEEE, MMMM d") + (if (isToday) ", today" else "") + (Theme.busyWord(day.busyLevel)?.let { ", $it" } ?: "")),
+                    .spokenAs(date.text("EEEE, MMMM d") + (if (isToday) ", today" else "") + (Theme.busyWord(day.busyLevel)?.let { ", $it" } ?: "") + (noteCount(day.dayNotes.size)?.let { ", $it" } ?: "")),
                 Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally,
             ) {
-                Text(date.text("EEE"), style = ui(12, 500, if (isToday) theme.goldText else theme.textTertiary), maxLines = 1)
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(date.text("EEE"), style = ui(12, 500, if (isToday) theme.goldText else theme.textTertiary), maxLines = 1)
+                    if (day.dayNotes.isNotEmpty()) NoteMark()
+                }
                 Box(
                     Modifier.size(34.dp).background(if (isSelected) theme.gold.copy(alpha = 0.16f) else Color.Transparent, CircleShape)
                         .border(1.5.dp, if (isToday) theme.gold else Color.Transparent, CircleShape),

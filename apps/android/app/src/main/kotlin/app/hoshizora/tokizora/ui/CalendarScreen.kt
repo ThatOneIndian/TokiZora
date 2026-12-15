@@ -185,6 +185,7 @@ private fun MoreMenu(store: CalendarStore, screens: Screens) {
         IconButton({ isOpen = true }) { Icon(Icons.Default.MoreVert, "More", tint = theme.textSecondary) }
         DropdownMenu(isOpen, { isOpen = false }, containerColor = theme.elevated) {
             DropdownMenuItem({ Text("Find a time") }, close { screens.findTime = FindTimeOptions() })
+            if (screens.tab == Tab.Day) DropdownMenuItem({ Text("Add a note") }, close { screens.addNote = true }, Modifier.testTag("add-note"))
             DropdownMenuItem({ Text("Undo") }, close { store.undo() }, enabled = store.canUndo)
             DropdownMenuItem({ Text("Redo") }, close { store.redo() }, enabled = store.canRedo)
             if (!store.settings.quietHoursCollapsed) {

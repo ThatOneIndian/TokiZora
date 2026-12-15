@@ -85,7 +85,7 @@
   * **Split-Timezone Transit Blocks:** Render flights/trains with departure time in origin timezone and arrival time in destination timezone cleanly on the card without distorting the timeline.
   * **Offline Export:** Generate a clean, shareable plain-text or Markdown itinerary for travel companions who don't use TokiZora.
 
-### 11. Lightweight "Day Notes" / Non-Appointment Pins
+### 11. Lightweight "Day Notes" / Non-Appointment Pins — **done 2026-12-14**
 * **Goal:** Let users log brief life milestones (*"car battery replaced"*, *"started new meds"*, *"caught a cold"*) without creating fake all-day events.
 * **Implementation:**
   * Store Day Notes as lightweight date-keyed entries separate from timed/all-day events.

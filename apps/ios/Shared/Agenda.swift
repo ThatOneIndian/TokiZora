@@ -119,7 +119,7 @@ enum AgendaList {
                 made.color = { $0.accent(for: timed) }
                 rows.append(made)
             }
-            if !rows.isEmpty || day.date == today {
+            if !rows.isEmpty || !day.dayNotes.isEmpty || day.date == today {
                 blocks.append(.day(date: day.date, rows: rows))
             } else if case let .quiet(from, _)? = blocks.last {
                 blocks[blocks.count - 1] = .quiet(from: from, to: day.date)

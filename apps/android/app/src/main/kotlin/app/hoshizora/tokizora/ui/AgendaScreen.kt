@@ -155,6 +155,7 @@ private fun AgendaDay(day: ProjectedDay, isToday: Boolean, store: CalendarStore,
             (if (isToday) "Today · " else "") + date.text("EEEE, MMMM d"), Modifier.padding(start = 4.dp, bottom = 2.dp).semantics { heading() },
             style = ui(15, 600, if (isToday) theme.goldText else theme.textSecondary),
         )
+        AgendaNotes(day.dayNotes) { store.selectedDay = date; screens.tab = Tab.Day }
         if (day.isEmpty) Text("Nothing planned", Modifier.padding(start = 4.dp, top = 2.dp, bottom = 8.dp), style = ui(14, color = theme.textTertiary))
         for (trip in day.contextRibbons) AllDayRow(trip, isTrip = true, trip.awayText(store.today, store.settings.viewZone)) { screens.show(trip, store) }
         for (item in day.allDayItems) AllDayRow(item, isTrip = false) { screens.show(item, store) }
