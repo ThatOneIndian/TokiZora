@@ -34,8 +34,9 @@ gh api repos/ThatOneIndian/TokiZora/actions/artifacts/<artifact_id>/zip > artifa
 
 Things to know:
 
-- The simulator name in `npm run test:ios` defaults to `iPhone 17 Pro`; CI sets `IOS_SIMULATOR` to
-  whatever iPhone the image has, so a new Xcode image does not break it.
+- The simulator name in `npm run test:ios` defaults to `iPhone 17 Pro`; CI uses it when the image
+  has it, else the newest `iPhone NN Pro` (never an odd shape such as a foldable, where the app has
+  no tab bar and the UI tests fail).
 - The runners and their simulators are on UTC, so a test that only passes in the Mac's time zone
   fails there. Pin the zone inside the test rather than changing CI.
 - When GitHub moves to a new Xcode image, change `runs-on: xcode-27`. The project's

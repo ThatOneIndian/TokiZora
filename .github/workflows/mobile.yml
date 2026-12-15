@@ -119,10 +119,15 @@ jobs:
       - run: npm run build:ios-core
       - name: Pick an iPhone simulator
         run: |
-          # The newest iPhone the image has; test:ios defaults to one that may not be installed.
-          name="$(xcrun simctl list devices available -j \
-            | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | .name
-                      | select(startswith("iPhone"))] | last')"
+          # The phone the tests are written for (test:ios's default), else the newest plain
+          # "iPhone NN Pro". Not just any iPhone: odd shapes such as a foldable lay the app out
+          # differently (no tab bar) and the UI tests fail.
+          names="$(xcrun simctl list devices available -j \
+            | jq -r '.devices | to_entries[] | select(.key | test("iOS")) | .value[] | .name')"
+          echo "$names" | sort -u
+          name="iPhone 17 Pro"
+          echo "$names" | grep -qx "$name" \
+            || name="$(echo "$names" | grep -E '^iPhone [0-9]+ Pro$' | sort -V | tail -1)"
           echo "Using $name"
           echo "IOS_SIMULATOR=$name" >> "$GITHUB_ENV"
           # Booting first keeps the UI test runner from timing out while the simulator starts.
