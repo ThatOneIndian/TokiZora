@@ -73,6 +73,8 @@ jobs:
         with:
           name: android-release-${{ github.run_number }}
           path: apps/android/app/build/outputs/bundle/release/app-release.aab
+          # The repository is public: any signed-in GitHub user can download run artifacts.
+          retention-days: 1
       - name: Check for the Play service account
         id: play
         env:
