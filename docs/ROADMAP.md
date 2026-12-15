@@ -117,7 +117,7 @@ New features are planned in [`FEATURE_PLAN.md`](./FEATURE_PLAN.md); this list ho
 5. **NLP grammar extensions:** the list is done; what is left is other languages.
 6. **Zero-flash paint:** inline pre-paint theme script. (Offline use and own fonts are done.)
 7. **Keyboard use:** add modal focus traps and arrow-key card navigation.
-8. **CI:** add the desktop Rust workspace, Playwright and, on macOS, `test:ios`. (The core, the WASM engine and the web app are checked on every push.)
+8. **CI:** on macOS, `test:ios`. (The core, the WASM engine, the web app, the desktop Rust workspace and the browser tests run on every push.)
 9. **Travel follow-ups:** per-occurrence estimates and staleness for repeating events (one estimate covers the whole series today), mark an estimate stale when the event loses its location, decide whether hidden calendars can be an Auto origin, a compact travel label at 375px, and `radio` semantics for chip groups.
 
 ---
