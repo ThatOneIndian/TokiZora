@@ -35,7 +35,6 @@ import type {
   TravelState,
   TokizoraWasmError,
 } from '../wasm/tokizora_wasm';
-import { createDemoSeed } from '../data/seed';
 import { readDeviceLocale } from '../utils/deviceLocale';
 import type { AskMethod, AskRequest, EngineAnswers } from './ask';
 import type { AsyncCoreBridgeTransport, ReplacedBackup } from './CoreBridgeTransport';
@@ -58,7 +57,7 @@ export interface TauriCoreTransportOptions {
   invokeFn?: TauriInvokeFn;
   /** Override Tauri's `listen` (used by unit tests). */
   listenFn?: TauriListenFn;
-  /** Default seed factory used when `resetDemoData()` is called without items. */
+  /** Items `resetCalendar()` uses when called without any (tests); none otherwise. */
   seedItems?: CalendarItem[];
   /** What this web view says about weeks and the clock; the Mac host asks macOS itself. */
   readLocale?: () => DeviceLocale;
@@ -491,8 +490,8 @@ export class TauriCoreTransport implements AsyncCoreBridgeTransport {
     });
   }
 
-  resetDemoData(seedItems?: CalendarItem[]): Promise<CalendarItem[]> {
-    const initialItems = seedItems ?? this.defaultSeedItems ?? createDemoSeed();
+  resetCalendar(items?: CalendarItem[]): Promise<CalendarItem[]> {
+    const initialItems = items ?? this.defaultSeedItems ?? [];
     return this.call<CalendarItem[]>('tokizora_reset_engine', {
       initialItems,
     });

@@ -453,8 +453,8 @@ export class CoreBridge {
     return this.active().updatePreferences(patch);
   }
 
-  resetDemoData(seedItems?: CalendarItem[]): CalendarItem[] {
-    return this.active().resetDemoData(seedItems);
+  resetCalendar(items?: CalendarItem[]): CalendarItem[] {
+    return this.active().resetCalendar(items);
   }
 
   dispose(): void {

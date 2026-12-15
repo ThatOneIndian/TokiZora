@@ -651,7 +651,6 @@ function TokizoraBoundView({
         onRedo={engine.redo}
         onToggleTbdDrawer={engine.toggleTbdDrawer}
         onToggleTheme={engine.toggleTheme}
-        onResetDemo={engine.resetDemoData}
         onOpenImport={openImportPicker}
         onOpenCalendars={() => setCalendarsOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}

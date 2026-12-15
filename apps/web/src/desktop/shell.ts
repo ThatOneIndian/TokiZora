@@ -102,7 +102,7 @@ export const desktopShell = {
   listBackups: () => call<BackupCopy[]>('tokizora_backup_list'),
   /** One daily copy by name; the host never takes a path from the page. */
   readBackup: (name: string) => call<string>('tokizora_backup_read', { name }),
-  /** True for a database nothing was ever saved to: the only time the demo calendar is seeded. */
+  /** True for a database nothing was ever saved to: the only time first-run setup shows. */
   isNewDatabase: () => call<boolean>('tokizora_is_new_database'),
   takeOpenedFiles: () => call<OpenedFile[]>('tokizora_take_opened_files'),
   notifyEngineChanged: () => emitTo('main', ENGINE_CHANGED_EVENT),

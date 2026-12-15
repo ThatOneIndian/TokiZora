@@ -1,4 +1,4 @@
-import { DEFAULT_SECONDARY_TZS, DEFAULT_VIEW_TZ } from '../data/seed';
+import { deviceDefaultTimeZone, FALLBACK_TZ } from '../data/defaults';
 import type { ThemeMode } from '../theme/tokens';
 
 export type ViewMode = 'day' | 'week' | 'month' | 'year';
@@ -97,8 +97,8 @@ export const MAX_SECONDARY_TIMEZONES = 3;
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   theme: 'yozora',
-  viewTz: DEFAULT_VIEW_TZ,
-  secondaryTimeZones: [...DEFAULT_SECONDARY_TZS],
+  viewTz: deviceDefaultTimeZone(),
+  secondaryTimeZones: [],
   viewMode: 'week',
   quietHoursCollapsed: true,
   tbdDrawerOpen: true,
@@ -217,7 +217,7 @@ export function resolveValidTimeZone(candidate: unknown, fallback: string): stri
     }
   }
   const trimmedFallback = fallback.trim();
-  return isValidTimeZone(trimmedFallback) ? trimmedFallback : DEFAULT_VIEW_TZ;
+  return isValidTimeZone(trimmedFallback) ? trimmedFallback : FALLBACK_TZ;
 }
 
 export function sanitizeSecondaryTimeZones(
@@ -252,7 +252,7 @@ export function sanitizePreferences(
   raw: unknown,
   base: UserPreferences,
 ): UserPreferences {
-  const safeBaseTz = resolveValidTimeZone(base.viewTz, DEFAULT_VIEW_TZ);
+  const safeBaseTz = resolveValidTimeZone(base.viewTz, FALLBACK_TZ);
   const safeBaseSecondary = sanitizeSecondaryTimeZones(
     base.secondaryTimeZones,
     [],
@@ -390,7 +390,7 @@ export function resolveInitialPreferences(
   if (!isSupportedTz(preferences.viewTz)) {
     const fallbackViewTz = isSupportedTz(basePreferences.viewTz)
       ? basePreferences.viewTz
-      : DEFAULT_VIEW_TZ;
+      : FALLBACK_TZ;
     preferences = {
       ...preferences,
       viewTz: fallbackViewTz,

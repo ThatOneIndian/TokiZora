@@ -11,7 +11,7 @@ import {
   type CoreBridgeTransport,
   type SyncCoreBridgeTransport,
 } from '../bridge';
-import { createDemoSeed, DEFAULT_VIEW_TZ } from '../data/seed';
+import { createDemoSeed, DEMO_TZ } from './fixtures/demoSeed';
 import { ASAZORA_TOKENS, YOZORA_TOKENS } from '../theme/tokens';
 import { resolveThemeAccent, resolveThemeAccentText } from '../utils/accent';
 import {
@@ -75,7 +75,7 @@ describe('CoreBridgeTransport', () => {
       'getVersion', 'projectDay', 'projectRange', 'projectMonth', 'syncDeviceLocale', 'listHolidayCalendars', 'listItems', 'listUnscheduled', 'getItem',
       'listLayers', 'getEnginePreferences', 'getTravelState', 'planTravelRequests', 'applyTravelEstimates', 'parseQuickAdd', 'applyCommand', 'bulkShiftRemaining', 'importIcs', 'undo', 'redo', 'flushDueSync',
       'pendingSyncOperations', 'canUndo', 'canRedo', 'pendingSyncCount', 'nextSyncDeadlineMs',
-      'exportSnapshot', 'exportSnapshotJson', 'reloadFromSnapshot', 'resetDemoData', 'getPreferences',
+      'exportSnapshot', 'exportSnapshotJson', 'reloadFromSnapshot', 'resetCalendar', 'getPreferences',
       'updatePreferences', 'dispose', 'searchItems', 'adjustTime', 'exportIcs', 'findTime', 'tripPlan', 'duplicateItem',
       'exportBackup', 'inspectBackup', 'restoreBackup', 'replacedBackup', 'ask',
     ];
@@ -93,7 +93,7 @@ describe('CoreBridgeTransport', () => {
     const parsed = await asyncTransport.parseQuickAdd(
       'Dentist Thu 2pm 1h +25m drive floating',
       '2026-12-07T09:00:00',
-      DEFAULT_VIEW_TZ,
+      DEMO_TZ,
     );
     const before = (await asyncTransport.listItems()).length;
     const result = await asyncTransport.applyCommand(
@@ -119,7 +119,7 @@ describe('CoreBridgeTransport', () => {
   it('adapter turns synchronous throws into rejections and accepts real async transports', async () => {
     const sync = await createTransport();
     const asyncTransport = toAsyncTransport(sync);
-    await expect(asyncTransport.projectDay('not-a-date', DEFAULT_VIEW_TZ)).rejects.toBeDefined();
+    await expect(asyncTransport.projectDay('not-a-date', DEMO_TZ)).rejects.toBeDefined();
 
     // A transport that is natively async (as a Tauri IPC transport would be) is lifted unchanged.
     const delayed: CoreBridgeTransport = new Proxy(sync as unknown as CoreBridgeTransport, {
@@ -156,7 +156,7 @@ describe('CoreBridgeTransport', () => {
     });
     const bridge = CoreBridge.fromTransport(spy);
     bridge.getVersion();
-    bridge.projectRange('2026-12-07', '2026-12-13', DEFAULT_VIEW_TZ);
+    bridge.projectRange('2026-12-07', '2026-12-13', DEMO_TZ);
     bridge.canUndo();
     bridge.updatePreferences({ theme: 'asazora' });
     expect(bridge.getPreferences().theme).toBe('asazora');
@@ -180,7 +180,7 @@ describe('CoreBridgeTransport', () => {
     const storage = createMemoryStorage();
     const first = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: createDemoSeed(ANCHOR_DATE) });
     first.updatePreferences({ viewMode: 'month', theme: 'asazora' });
-    first.bulkShiftRemaining('2026-12-07', 0, 30, DEFAULT_VIEW_TZ, 5_000);
+    first.bulkShiftRemaining('2026-12-07', 0, 30, DEMO_TZ, 5_000);
     const shifted = first.exportSnapshotJson();
     first.dispose();
 
@@ -263,7 +263,7 @@ describe('Toast auto-dismiss timing', () => {
       storage: createMemoryStorage(),
       seedItems: createDemoSeed(ANCHOR_DATE),
     });
-    const parsed = bridge.parseQuickAdd('Tea 3pm tomorrow', '2026-12-07T09:00:00', DEFAULT_VIEW_TZ);
+    const parsed = bridge.parseQuickAdd('Tea 3pm tomorrow', '2026-12-07T09:00:00', DEMO_TZ);
     bridge.applyCommand({ kind: 'createItem', item: parsed.draft }, 1_000);
     const undone = bridge.undo(2_000);
     expect(undone).not.toBeNull();

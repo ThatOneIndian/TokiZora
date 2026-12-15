@@ -10,7 +10,7 @@ import {
   toAsyncTransport,
   type StorageAdapter,
 } from '../bridge';
-import { createDemoSeed, DEFAULT_VIEW_TZ } from '../data/seed';
+import { createDemoSeed, DEMO_TZ } from './fixtures/demoSeed';
 import { ASAZORA_TOKENS, YOZORA_TOKENS, type ThemeTokens } from '../theme/tokens';
 import { resolveThemeAccent, resolveThemeAccentText } from '../utils/accent';
 import {
@@ -210,7 +210,7 @@ describe('toast expiry edge cases', () => {
     const bridge = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage: createMemoryStorage(), seedItems: createDemoSeed(ANCHOR) });
     const now = 10_000_000;
     const results = [
-      bridge.bulkShiftRemaining(ANCHOR, 0, 15, DEFAULT_VIEW_TZ, now),
+      bridge.bulkShiftRemaining(ANCHOR, 0, 15, DEMO_TZ, now),
       bridge.undo(now + 1),
       bridge.redo(now + 2),
     ];
@@ -246,7 +246,7 @@ describe('CoreBridge error propagation (real WASM)', () => {
       return 'no-throw';
     };
     expect(catchKind(() => bridge.projectDay('2026-12-07', 'Mars/Olympus'))).toBe('invalidTimeZone');
-    expect(catchKind(() => bridge.projectDay('garbage', DEFAULT_VIEW_TZ))).toBe('invalidDate');
+    expect(catchKind(() => bridge.projectDay('garbage', DEMO_TZ))).toBe('invalidDate');
     expect(catchKind(() => bridge.applyCommand({ kind: 'deleteItem', itemId: 'nope' }))).toBe('itemNotFound');
   });
 
@@ -254,7 +254,7 @@ describe('CoreBridge error propagation (real WASM)', () => {
     const t = await mk();
     const a = toAsyncTransport(t);
     await expect(a.projectDay('2026-12-07', 'Mars/Olympus')).rejects.toMatchObject({ kind: 'invalidTimeZone' });
-    await expect(a.projectRange('2026-12-07', 'x', DEFAULT_VIEW_TZ)).rejects.toHaveProperty('kind');
+    await expect(a.projectRange('2026-12-07', 'x', DEMO_TZ)).rejects.toHaveProperty('kind');
     await expect(a.applyCommand({ kind: 'deleteItem', itemId: 'nope' })).rejects.toMatchObject({ kind: 'itemNotFound' });
     // A failed command must not corrupt history or sync state.
     expect(await a.canUndo()).toBe(false);
@@ -267,7 +267,7 @@ describe('CoreBridge error propagation (real WASM)', () => {
     const a = toAsyncTransport(t);
     const before = (await a.listItems()).length;
     const parsed = await Promise.all(
-      Array.from({ length: 10 }, (_, i) => a.parseQuickAdd(`Task ${i} Thu 2pm 1h`, '2026-12-07T09:00:00', DEFAULT_VIEW_TZ)),
+      Array.from({ length: 10 }, (_, i) => a.parseQuickAdd(`Task ${i} Thu 2pm 1h`, '2026-12-07T09:00:00', DEMO_TZ)),
     );
     const results = await Promise.allSettled(
       parsed.map((p, i) => a.applyCommand({ kind: 'createItem', item: p.draft }, 1_000 + i)),
@@ -291,7 +291,7 @@ describe('CoreBridge error propagation (real WASM)', () => {
       () => bridge.listItems(),
       () => bridge.exportSnapshotJson(),
       () => bridge.updatePreferences({ theme: 'asazora' }),
-      () => bridge.resetDemoData(),
+      () => bridge.resetCalendar(),
       () => bridge.undo(),
       () => bridge.flushDueSync(),
     ]) {
@@ -349,7 +349,7 @@ describe('preferences sanitisation against corrupt storage (real path)', () => {
       { viewTz: 123 },
       { theme: 'neon' },
       { viewMode: 'month' },
-      { secondaryTimeZones: ['Asia/Tokyo', 'Asia/Tokyo', DEFAULT_VIEW_TZ, 'x/y', 'Europe/Paris', 'America/New_York', 'Asia/Kolkata'] },
+      { secondaryTimeZones: ['Asia/Tokyo', 'Asia/Tokyo', DEMO_TZ, 'x/y', 'Europe/Paris', 'America/New_York', 'Asia/Kolkata'] },
       { quietHoursCollapsed: 'no' },
       { secondaryTimeZones: null },
       { unknownField: 1 },
@@ -387,9 +387,9 @@ describe('snapshot persistence round trip after history operations (real path)',
   it('restores identical items after undo/redo/bulk shift; history itself is not required to survive', async () => {
     const storage = createMemoryStorage();
     const a = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage, seedItems: createDemoSeed(ANCHOR) });
-    const parsed = a.parseQuickAdd('Standup Tue 9am 30m', '2026-12-07T09:00:00', DEFAULT_VIEW_TZ);
+    const parsed = a.parseQuickAdd('Standup Tue 9am 30m', '2026-12-07T09:00:00', DEMO_TZ);
     a.applyCommand({ kind: 'createItem', item: parsed.draft }, 1_000);
-    a.bulkShiftRemaining(ANCHOR, 0, 45, DEFAULT_VIEW_TZ, 2_000);
+    a.bulkShiftRemaining(ANCHOR, 0, 45, DEMO_TZ, 2_000);
     a.undo(3_000); // undo shift
     a.redo(3_500); // redo shift
     a.undo(4_000);
@@ -405,7 +405,7 @@ describe('snapshot persistence round trip after history operations (real path)',
     expect(b.listItems()).toEqual(expectedItems);
     expect(b.exportSnapshotJson()).toBe(expectedJson);
     // The engine is fully usable after hydration.
-    const r = b.bulkShiftRemaining(ANCHOR, 0, -45, DEFAULT_VIEW_TZ, 6_000);
+    const r = b.bulkShiftRemaining(ANCHOR, 0, -45, DEMO_TZ, 6_000);
     expect(r.canUndo).toBe(true);
     b.dispose();
   });
@@ -444,7 +444,7 @@ describe('snapshot persistence round trip after history operations (real path)',
         expect(b.listItems(), raw).toEqual([]);
         expect(storage.getItem(recovery.backupKey!), raw).toBe(raw);
       }
-      expect(() => b.projectRange(ANCHOR, '2026-12-13', DEFAULT_VIEW_TZ), raw).not.toThrow();
+      expect(() => b.projectRange(ANCHOR, '2026-12-13', DEMO_TZ), raw).not.toThrow();
       b.dispose();
     }
   });
@@ -456,7 +456,7 @@ describe('snapshot persistence round trip after history operations (real path)',
       removeItem() { throw new Error('denied'); },
     };
     const b = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage: hostile, seedItems: createDemoSeed(ANCHOR) });
-    const parsed = b.parseQuickAdd('Walk Wed 6pm', '2026-12-07T09:00:00', DEFAULT_VIEW_TZ);
+    const parsed = b.parseQuickAdd('Walk Wed 6pm', '2026-12-07T09:00:00', DEMO_TZ);
     expect(() => b.applyCommand({ kind: 'createItem', item: parsed.draft }, 1)).not.toThrow();
     expect(() => b.updatePreferences({ theme: 'asazora' })).not.toThrow();
     expect(b.getPreferences().theme).toBe('asazora');

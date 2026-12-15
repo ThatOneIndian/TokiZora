@@ -194,7 +194,7 @@ describe('labels in both clock styles (real WASM)', () => {
     expect(label()).toBe('13:30');
 
     // The engines made afterwards start with it.
-    transport.resetDemoData(items);
+    transport.resetCalendar(items);
     expect(label()).toBe('13:30');
     const backup = transport.exportBackup(TZ, NOW);
     current = SUNDAY_12H();

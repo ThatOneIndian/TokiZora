@@ -1,9 +1,10 @@
 import { expect, type Page } from '@playwright/test';
+import { createDemoSeed } from '../src/__tests__/fixtures/demoSeed';
 
 export const SNAPSHOT_KEY = 'tokizora.v1.snapshot';
 export const PREFERENCES_KEY = 'tokizora.v1.preferences';
 export const BACKUP_PREFIX = 'tokizora.v1.snapshot.backup.';
-/** Fixed "now" so the demo seed (anchored to today) and injected events line up. */
+/** Fixed "now" so the demo calendar (anchored to today) and injected events line up. */
 export const NOW = new Date('2026-12-08T17:00:00Z');
 export const TODAY = '2026-12-08';
 
@@ -29,9 +30,15 @@ export function sharedLayer(id: string, name: string, myRole: string): Json {
   };
 }
 
+/** A busy sample calendar around `TODAY`, saved as the app saves it. */
+export function demoSnapshot(): Json {
+  return { version: 1, items: createDemoSeed(TODAY) };
+}
+
 /**
  * Seeds localStorage once per test (not on later reloads), then opens the app with a fixed
- * clock. `snapshot: null` means "first run": nothing saved.
+ * clock. With no `snapshot` the app opens on the demo calendar, except with `setup` (a first run);
+ * `snapshot: null` means "first run": nothing saved.
  */
 export async function openApp(
   page: Page,
@@ -46,11 +53,13 @@ export async function openApp(
   await page.clock.setFixedTime(NOW);
   const seed = {
     snapshot:
-      opts.snapshot === undefined || opts.snapshot === null
+      opts.snapshot === null || (opts.snapshot === undefined && opts.setup)
         ? null
-        : typeof opts.snapshot === 'string'
-          ? opts.snapshot
-          : JSON.stringify(opts.snapshot),
+        : opts.snapshot === undefined
+          ? JSON.stringify(demoSnapshot())
+          : typeof opts.snapshot === 'string'
+            ? opts.snapshot
+            : JSON.stringify(opts.snapshot),
     preferences: JSON.stringify({ viewTz: 'UTC', secondaryTimeZones: [], viewMode: 'week', ...opts.preferences }),
     keys: { snap: SNAPSHOT_KEY, prefs: PREFERENCES_KEY },
     extra: { ...(opts.setup ? {} : { 'tokizora.v1.setupSeen': '1' }), ...(opts.storage ?? {}) },

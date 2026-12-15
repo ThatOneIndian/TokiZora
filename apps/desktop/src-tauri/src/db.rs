@@ -20,7 +20,15 @@ const MIGRATION_0004: &str = include_str!("../migrations/0004_item_alerts.sql");
 const MIGRATION_0005: &str = include_str!("../migrations/0005_item_extra.sql");
 pub const CURRENT_SCHEMA_VERSION: i64 = 5;
 pub const MAX_SECONDARY_TIMEZONES: usize = 3;
-pub const DEFAULT_VIEW_TZ: &str = "America/Los_Angeles";
+/// Used when the Mac does not say where it is.
+pub const FALLBACK_VIEW_TZ: &str = "UTC";
+
+/// A new calendar opens in the Mac's own zone.
+pub fn default_view_tz() -> String {
+    crate::locale::time_zone()
+        .filter(|tz| jiff::tz::TimeZone::get(tz).is_ok())
+        .unwrap_or_else(|| FALLBACK_VIEW_TZ.to_string())
+}
 
 /// Bridge-level desktop user preferences, mirroring `apps/web/src/bridge/preferences.ts`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,8 +50,8 @@ impl Default for UserPreferences {
     fn default() -> Self {
         Self {
             theme: "yozora".to_string(),
-            view_tz: DEFAULT_VIEW_TZ.to_string(),
-            secondary_time_zones: vec!["Asia/Tokyo".to_string()],
+            view_tz: default_view_tz(),
+            secondary_time_zones: Vec::new(),
             view_mode: "week".to_string(),
             quiet_hours_collapsed: true,
             tbd_drawer_open: true,
@@ -614,8 +622,8 @@ fn replace_all_tx(tx: &Transaction<'_>, engine: &TokizoraEngine, now_ms: i64) ->
     Ok(())
 }
 
-/// True for a database nothing was ever saved to: the page seeds the demo only then, so an emptied
-/// or restored calendar is never filled again. Databases from before `seeded` existed count as used
+/// True for a database nothing was ever saved to: the page offers first-run setup only then, so an emptied
+/// or restored calendar never sees it again. Databases from before `seeded` existed count as used
 /// as soon as they hold anything.
 pub fn is_new_database(conn: &Connection) -> Result<bool, IpcError> {
     let used: bool = conn.query_row(

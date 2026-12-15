@@ -259,8 +259,18 @@ fn preferences_persist_sanitize_and_swap_primary_with_secondary() {
 
     let defaults = state.get_preferences_inner().expect("defaults");
     assert_eq!(defaults.theme, "yozora");
-    assert_eq!(defaults.view_tz, "America/Los_Angeles");
-    assert_eq!(defaults.secondary_time_zones, vec!["Asia/Tokyo"]);
+    assert_eq!(defaults.view_tz, db::default_view_tz());
+    assert!(defaults.secondary_time_zones.is_empty());
+
+    let start = state
+        .update_preferences_inner(UserPreferencesPatch {
+            view_tz: Some("America/Los_Angeles".into()),
+            secondary_time_zones: Some(vec!["Asia/Tokyo".into()]),
+            ..Default::default()
+        })
+        .expect("start");
+    assert_eq!(start.view_tz, "America/Los_Angeles");
+    assert_eq!(start.secondary_time_zones, vec!["Asia/Tokyo"]);
 
     // Switching viewTz to Asia/Tokyo auto-swaps America/Los_Angeles into secondary
     let swapped = state

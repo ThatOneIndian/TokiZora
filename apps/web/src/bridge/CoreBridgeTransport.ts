@@ -223,7 +223,8 @@ export interface CoreBridgeTransportShape<
   updatePreferences(
     patch: Partial<UserPreferences>,
   ): TransportResult<Mode, UserPreferences>;
-  resetDemoData(seedItems?: CalendarItem[]): TransportResult<Mode, CalendarItem[]>;
+  /** Replaces every item (none by default), as one step that cannot be undone. */
+  resetCalendar(items?: CalendarItem[]): TransportResult<Mode, CalendarItem[]>;
   dispose(): TransportResult<Mode, void>;
 }
 
@@ -275,7 +276,7 @@ export const CORE_BRIDGE_TRANSPORT_METHODS = [
   'exportSnapshot',
   'exportSnapshotJson',
   'reloadFromSnapshot',
-  'resetDemoData',
+  'resetCalendar',
   'getPreferences',
   'updatePreferences',
   'dispose',

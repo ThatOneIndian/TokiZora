@@ -65,7 +65,7 @@ import {
   TravelRunner,
   type TravelRunnerState,
 } from '../travel';
-import { createDemoSeed, getAnchorDateString } from '../data/seed';
+import { getAnchorDateString } from '../data/defaults';
 import {
   addDays,
   buildTimeModeForSlot,
@@ -304,7 +304,6 @@ export interface UseTokizoraEngineResult {
     input: string,
     entryTz?: string,
   ) => ParsedQuickAdd | null | Promise<ParsedQuickAdd | null>;
-  resetDemoData: () => void;
   dismissToast: () => void;
 }
 
@@ -476,10 +475,10 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
         transport = tauriTransport;
         createdTransport = tauriTransport;
 
-        // First-launch desktop seed (DESKTOP.md §5.3): only for a database nothing was ever saved
-        // to, so an emptied or restored calendar is never filled with the demo again.
+        // First launch (DESKTOP.md §5.3): a database nothing was ever saved to starts empty and is
+        // marked as used, so first-run setup shows once.
         if (await desktopShell.isNewDatabase()) {
-          await tauriTransport.resetDemoData(createDemoSeed());
+          await tauriTransport.resetCalendar([]);
           firstRun = true;
         }
 
@@ -1392,22 +1391,6 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [preferences.viewTz],
   );
 
-  const resetDemoData = useCallback(() => {
-    const transport = transportRef.current;
-    if (!transport) {
-      return;
-    }
-    void transport
-      .resetDemoData()
-      .then(() => {
-        setAnchorDate(getAnchorDateString());
-        setActiveToast(null);
-        setImportReport(null);
-        setRevision((r) => r + 1);
-      })
-      .catch((err: unknown) => showError(err));
-  }, [showError]);
-
   const dismissToast = useCallback(() => {
     setActiveToast(null);
   }, []);
@@ -1828,7 +1811,6 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     undo,
     redo,
     parseQuickAdd,
-    resetDemoData,
     dismissToast,
   };
 }

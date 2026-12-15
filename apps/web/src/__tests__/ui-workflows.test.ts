@@ -8,7 +8,7 @@ import {
   type QuietHoursConfig,
   type QuietHoursSummary,
 } from '../bridge';
-import { createDemoSeed, DEFAULT_VIEW_TZ } from '../data/seed';
+import { createDemoSeed, DEMO_TZ } from './fixtures/demoSeed';
 import {
   buildTimeModeForSlot,
   convertItemTimeMode,
@@ -188,7 +188,7 @@ describe('Real-WASM UI workflows via CoreBridge', () => {
         12 * 60,
         60,
         'fixedUtc',
-        DEFAULT_VIEW_TZ,
+        DEMO_TZ,
       ),
       buffers: { prepMin: 0, travelMin: 0, recoveryMin: 0 },
       rrule: null,
@@ -202,7 +202,7 @@ describe('Real-WASM UI workflows via CoreBridge', () => {
     };
 
     bridge.applyCommand({ kind: 'createItem', item: newItem }, 1000);
-    const day = bridge.projectDay(ANCHOR_DATE, DEFAULT_VIEW_TZ, DEFAULT_QH_CONFIG);
+    const day = bridge.projectDay(ANCHOR_DATE, DEMO_TZ, DEFAULT_QH_CONFIG);
     const projected = day.timedItems.find((t) => t.item.id === newItem.id);
 
     expect(projected).toBeDefined();
@@ -227,7 +227,7 @@ describe('Real-WASM UI workflows via CoreBridge', () => {
       timeMode: convertItemTimeMode(
         original.timeMode,
         'floatingLocal',
-        DEFAULT_VIEW_TZ,
+        DEMO_TZ,
       ),
       buffers: { prepMin: 15, travelMin: 20, recoveryMin: 0 },
       checklist: [
@@ -268,13 +268,13 @@ describe('Real-WASM UI workflows via CoreBridge', () => {
     };
     bridge.applyCommand({ kind: 'updateItem', item: nudged }, 3000);
 
-    let day = bridge.projectDay(ANCHOR_DATE, DEFAULT_VIEW_TZ, DEFAULT_QH_CONFIG);
+    let day = bridge.projectDay(ANCHOR_DATE, DEMO_TZ, DEFAULT_QH_CONFIG);
     let projected = day.timedItems.find((t) => t.item.id === 'seed-tokyo-dinner');
     expect(projected?.startLabel).toBe('18:45');
     expect(projected?.endLabel).toBe('20:15');
 
     bridge.undo(3500);
-    day = bridge.projectDay(ANCHOR_DATE, DEFAULT_VIEW_TZ, DEFAULT_QH_CONFIG);
+    day = bridge.projectDay(ANCHOR_DATE, DEMO_TZ, DEFAULT_QH_CONFIG);
     projected = day.timedItems.find((t) => t.item.id === 'seed-tokyo-dinner');
     expect(projected?.startLabel).toBe('19:00');
     expect(projected?.endLabel).toBe('20:30');
@@ -292,7 +292,7 @@ describe('Real-WASM UI workflows via CoreBridge', () => {
       17 * 60,
       60,
       'floatingLocal',
-      DEFAULT_VIEW_TZ,
+      DEMO_TZ,
     );
     bridge.applyCommand(
       { kind: 'scheduleItem', itemId: 'seed-tbd-sam', timeMode: slotMode },
@@ -304,7 +304,7 @@ describe('Real-WASM UI workflows via CoreBridge', () => {
     );
     const dayAfter = bridge.projectDay(
       ANCHOR_DATE,
-      DEFAULT_VIEW_TZ,
+      DEMO_TZ,
       DEFAULT_QH_CONFIG,
     );
     const scheduled = dayAfter.timedItems.find(
@@ -326,7 +326,7 @@ describe('Real-WASM UI workflows via CoreBridge', () => {
     const parsed = bridge.parseQuickAdd(
       'Dentist Thu 2pm 1h +25m drive floating',
       '2026-12-07T09:00:00',
-      DEFAULT_VIEW_TZ,
+      DEMO_TZ,
     );
     expect(parsed.draft.title).toBe('Dentist');
     expect(parsed.tokens.length).toBeGreaterThanOrEqual(4);
@@ -334,7 +334,7 @@ describe('Real-WASM UI workflows via CoreBridge', () => {
     bridge.applyCommand({ kind: 'createItem', item: parsed.draft }, 5000);
     const thursday = bridge.projectDay(
       '2026-12-10',
-      DEFAULT_VIEW_TZ,
+      DEMO_TZ,
       DEFAULT_QH_CONFIG,
     );
     const created = thursday.timedItems.find(
@@ -353,7 +353,7 @@ describe('Real-WASM UI workflows via CoreBridge', () => {
       ANCHOR_DATE,
       13 * 60,
       30,
-      DEFAULT_VIEW_TZ,
+      DEMO_TZ,
       10_000,
     );
     expect(res.affectedIds.length).toBeGreaterThanOrEqual(2);
@@ -374,7 +374,7 @@ describe('Real-WASM UI workflows via CoreBridge', () => {
     const bridge = await createTestBridge();
     bridges.push(bridge);
 
-    const month = bridge.projectMonth('2026-12', DEFAULT_VIEW_TZ, DEFAULT_QH_CONFIG);
+    const month = bridge.projectMonth('2026-12', DEMO_TZ, DEFAULT_QH_CONFIG);
 
     expect(month.days).toHaveLength(35);
     let totalTimed = 0;
