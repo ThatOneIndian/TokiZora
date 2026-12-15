@@ -103,8 +103,9 @@ final class TravelAndDeviceTests: XCTestCase {
             event.location = "Main St"
             event.timeZone = eventZone
             event.isAllDay = allDay
-            event.startDate = CivilTime.parseLocal(start, in: zone)
-            event.endDate = CivilTime.parseLocal(end, in: zone)
+            // EventKit moves all-day events to the phone's own days, whatever zone the test runs in.
+            event.startDate = CivilTime.parseLocal(start, in: allDay ? .current : zone)
+            event.endDate = CivilTime.parseLocal(end, in: allDay ? .current : zone)
             return DeviceCalendars.item(event, zone: zone)
         }
         let fixed = event("2026-12-12T09:00:00", "2026-12-12T10:00:00", zone: zone)

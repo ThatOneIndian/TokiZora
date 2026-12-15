@@ -125,6 +125,9 @@ jobs:
                       | select(startswith("iPhone"))] | last')"
           echo "Using $name"
           echo "IOS_SIMULATOR=$name" >> "$GITHUB_ENV"
+          # Booting first keeps the UI test runner from timing out while the simulator starts.
+          xcrun simctl boot "$name"
+          xcrun simctl bootstatus "$name" -b
       - run: npm run test:ios
       - uses: actions/upload-artifact@v7
         if: always()
