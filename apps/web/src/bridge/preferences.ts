@@ -4,10 +4,11 @@ import type { ThemeMode } from '../theme/tokens';
 export type ViewMode = 'day' | 'week' | 'month';
 
 /** The yes/no choices about how views look, kept together so a new one needs only a line in the table below. */
-export type ViewSwitch = 'busyShading';
+export type ViewSwitch = 'busyShading' | 'goldenHours';
 
 export const VIEW_SWITCH_DEFAULTS: Record<ViewSwitch, boolean> = {
   busyShading: true,
+  goldenHours: false,
 };
 
 /** A switch as the user has it: set by them, else its default. */

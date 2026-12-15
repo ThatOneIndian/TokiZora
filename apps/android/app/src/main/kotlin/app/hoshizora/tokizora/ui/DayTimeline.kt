@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.ItemKind
+import app.hoshizora.tokizora.core.LightBand
 import app.hoshizora.tokizora.core.LayoutSpan
 import app.hoshizora.tokizora.core.ProjectedDay
 import app.hoshizora.tokizora.core.QuietHours
@@ -313,7 +314,9 @@ private fun DayColumn(
 
     BoxWithConstraints(modifier) {
         val width = maxWidth - edge
-        HourLines(scale, scroll, pick) { minutes -> screens.open(newEvent(day, minutes, store.settings.viewZone)) }
+        val zone = store.settings.viewZone
+        val marks = remember(store.revision, store.settings.showSkyBands, store.skyCity, day, zone) { store.skyMarksOn(day) }
+        HourLines(scale, scroll, marks, pick) { minutes -> screens.open(newEvent(day, minutes, store.settings.viewZone)) }
         for (timed in projected.timedItems) {
             if (!scale.folds(timed)) {
                 val drag = Modifier.dragEvent(timed, scale, scroll, { landing = it }, ::drop)
@@ -459,7 +462,7 @@ private fun HourGutter(scale: GridScale, metrics: GridMetrics, now: Int?, modifi
 }
 
 @Composable
-private fun HourLines(scale: GridScale, scroll: ScrollState, pick: (IntRange?) -> Unit, add: (IntRange) -> Unit) {
+private fun HourLines(scale: GridScale, scroll: ScrollState, marks: List<SkyMark>, pick: (IntRange?) -> Unit, add: (IntRange) -> Unit) {
     val theme = LocalTheme.current
     val current by rememberUpdatedState(scale)
     val choose by rememberUpdatedState(add)
@@ -494,6 +497,17 @@ private fun HourLines(scale: GridScale, scroll: ScrollState, pick: (IntRange?) -
         for (h in 0..24) {
             if (scale.hides(h)) continue
             drawRect(theme.gridLine, Offset(0f, (TOP + scale.y(h * 60).dp).toPx()), Size(size.width, 1.dp.toPx()))
+        }
+        // Silent for a screen reader: the Sky card reads the same bands.
+        for (mark in marks) {
+            val color = when (mark.kind) {
+                LightBand.Kind.Golden -> theme.gold
+                LightBand.Kind.Blue -> theme.blue
+                LightBand.Kind.Astronomical -> theme.textTertiary.copy(alpha = 0.5f)
+            }
+            for ((from, to) in scale.unfolded(mark.from, mark.to)) {
+                drawRect(color, Offset(0f, (TOP + scale.y(from).dp).toPx()), Size(2.5.dp.toPx(), ((scale.y(to) - scale.y(from)).dp).toPx()))
+            }
         }
     }
 }

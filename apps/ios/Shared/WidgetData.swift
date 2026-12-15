@@ -20,7 +20,7 @@ struct WidgetData: Codable {
     /// phone's clock and week start itself, so it stays right when the app has not run since a change.
     func engine(locale: DeviceLocale = .current) throws -> Engine {
         let engine = try Engine(snapshot: snapshot)
-        try engine.setDeviceLocale(hour12: locale.hour12, weekStart: locale.weekStart)
+        try engine.setDeviceLocale(hour12: locale.hour12, weekStart: locale.weekStart, timeZone: TimeZone.current.identifier)
         if let device { try engine.setDevice(device) }
         Outbox.standard?.apply(to: engine)
         return engine

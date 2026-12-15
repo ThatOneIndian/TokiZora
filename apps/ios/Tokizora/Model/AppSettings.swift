@@ -18,6 +18,8 @@ final class AppSettings {
     var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
     /// Which of Day, Week, Month and Agenda the Calendar tab shows.
     var calendarMode: CalendarMode { didSet { defaults.set(calendarMode.rawValue, forKey: "calendarMode") } }
+    /// Thin golden, blue and twilight marks at the edge of the day's hour gutter.
+    var showSkyBands: Bool { didSet { defaults.set(showSkyBands, forKey: "showSkyBands") } }
     var quietHoursCollapsed: Bool { didSet { defaults.set(quietHoursCollapsed, forKey: "quietHoursCollapsed") } }
     /// Month cells (and the widget) tinted by how full the day is.
     var shadeBusyDays: Bool { didSet { defaults.set(shadeBusyDays, forKey: "shadeBusyDays") } }
@@ -45,6 +47,7 @@ final class AppSettings {
         self.defaults = defaults
         appearance = defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .yozora
         calendarMode = defaults.string(forKey: "calendarMode").flatMap(CalendarMode.init) ?? .day
+        showSkyBands = defaults.bool(forKey: "showSkyBands")
         quietHoursCollapsed = defaults.object(forKey: "quietHoursCollapsed") as? Bool ?? true
         shadeBusyDays = defaults.object(forKey: "shadeBusyDays") as? Bool ?? true
         fixedZone = defaults.string(forKey: "fixedZone")

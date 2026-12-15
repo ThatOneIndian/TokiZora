@@ -80,6 +80,10 @@ Rules in `SPEC.md`, "Later Features".
 - **2.9 Moon and sun** (all apps), 2026-12-14.
 - **2.10 Travel times by Apple Maps** (iPhone), 2026-12-14.
 
+### Second Feature List (`FEATURE_PLAN_2.md`)
+Rules in `SPEC.md`, "Later Features".
+- **1 Golden hour, blue hour, twilight** (all apps), 2026-12-14.
+
 ---
 
 ## 2. Recommended Next (Prioritized Backlog)

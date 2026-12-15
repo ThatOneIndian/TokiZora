@@ -31,6 +31,8 @@ class AppSettings(private val storage: SettingsStorage) {
     var appearance by stored({ name -> Appearance.entries.find { it.name == name } ?: Appearance.Yozora }, { it.name })
     /** A faint gold wash behind busy days in Month and the month widget. */
     var shadeBusyDays by stored({ it != "false" }, { it.toString() })
+    /** Thin marks for golden hour, blue hour and twilight at the edge of the hour gutter. */
+    var showSkyBands by stored({ it == "true" }, { it.toString() })
     /** Which of Day, Week, Month and Agenda the calendar opens in. */
     var calendarView by stored({ name -> Tab.entries.find { it.name == name && it.isCalendar } ?: Tab.Day }, { it.name })
     var quietHoursCollapsed by stored({ it != "false" }, { it.toString() })

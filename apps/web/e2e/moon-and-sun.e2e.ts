@@ -16,10 +16,10 @@ async function chooseCity(page: Page, search: string, id: string): Promise<void>
 
 test('A chosen city draws the moon and the sun in the Day header, and Off takes them away', async ({ page }) => {
   await openApp(page, { preferences: { viewMode: 'day', tbdDrawerOpen: false } });
-  await expect(page.getByRole('img', { name: /% lit/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /% lit/ })).toHaveCount(0);
 
   await chooseCity(page, 'tókyo', 'tokyo');
-  const sky = page.getByRole('img', { name: /^[A-Za-z ]+, \d+% lit\. Sunrise \d+:\d\d, sunset \d+:\d\d\.$/ });
+  const sky = page.getByRole('button', { name: /^[A-Za-z ]+, \d+% lit\. Sunrise \d+:\d\d, sunset \d+:\d\d\., more about the sky$/ });
   await expect(sky).toBeVisible();
   await expect(sky).toContainText('↑');
   await expect(sky).toContainText('↓');
@@ -59,7 +59,7 @@ test.describe('with AM and PM', () => {
   test('the times still sit beside the date', async ({ page }) => {
     await openApp(page, { preferences: { viewMode: 'day', tbdDrawerOpen: false } });
     await chooseCity(page, 'tokyo', 'tokyo');
-    const sky = page.getByRole('img', { name: /sunset \d+:\d\d\sPM\.$/ });
+    const sky = page.getByRole('button', { name: /sunset \d+:\d\d\sPM\., more about the sky$/ });
     const date = await page.getByRole('button', { name: 'Select 2026-12-08' }).getByText('8', { exact: true }).boundingBox();
     const line = (await sky.boundingBox())!;
     expect(line.x).toBeGreaterThan(date!.x + date!.width);

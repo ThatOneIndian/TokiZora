@@ -3,6 +3,12 @@ package app.hoshizora.tokizora.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -85,8 +91,10 @@ fun SkyLine(store: CalendarStore) {
     val city = store.skyCity ?: return
     val day = store.sky(store.selectedDay, store.selectedDay)[store.selectedDay] ?: return
     val theme = LocalTheme.current
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    if (isOpen) SkyCard(city, day) { isOpen = false }
     Row(
-        Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 6.dp).spokenAs(skySpoken(day)).testTag("sky-line"),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "Open the sky card") { isOpen = true }.padding(end = 16.dp).spokenAs(skySpoken(day)).testTag("sky-line"),
         Arrangement.spacedBy(6.dp, Alignment.End), Alignment.CenterVertically,
     ) {
         MoonDisc(day.moon, city.lat >= 0, 14.dp)

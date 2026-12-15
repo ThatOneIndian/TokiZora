@@ -6,6 +6,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -62,5 +64,31 @@ class SkyUiTest {
         rule.waitUntil(5_000) { store.preferences.skyCity == null }
         rule.onNodeWithTag("sky-line").assertDoesNotExist()
         assertNull(store.skyCity)
+    }
+
+    @Test
+    fun theSkyLineOpensACardWithTheBandsAndSettingsGainTheirSwitches() {
+        val file = File(rule.activity.cacheDir, "sky-card.json").also { it.delete() }
+        val values = mutableMapOf<String, String?>()
+        val storage = object : SettingsStorage {
+            override fun get(key: String) = values[key]
+            override fun set(key: String, value: String?) { values[key] = value }
+        }
+        val store = CalendarStore(AppSettings(storage), SnapshotFile(file))
+        store.setSkyCity("tokyo")
+        rule.setContent { Root(store, Screens()) }
+
+        rule.onNodeWithTag("sky-line").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("sky-card").assertIsDisplayed()
+        rule.onNodeWithText("Tokyo").assertExists()
+        rule.onAllNodesWithText("Golden hour", substring = true).assertCountEquals(2)
+        rule.onNodeWithTag("sky-close").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("sky-card").assertDoesNotExist()
+
+        rule.onNodeWithTag("tab-settings").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("sky-bands").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals("true", values["showSkyBands"])
+        rule.onNodeWithTag("golden-horizon").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(5_000) { store.preferences.goldenAboveHorizon }
     }
 }

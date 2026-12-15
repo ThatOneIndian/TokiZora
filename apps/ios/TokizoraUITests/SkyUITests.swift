@@ -20,11 +20,20 @@ final class SkyUITests: XCTestCase {
         search.typeText("Tokyo")
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'sky-city-' AND label CONTAINS 'Tokyo'")).firstMatch.tap()
 
+        let bands = app.switches["sky-bands"].firstMatch
+        XCTAssertTrue(bands.waitForExistence(timeout: 5))
+        if !bands.isHittable { app.swipeUp() }
+        bands.switches.firstMatch.tap()
         app.tabBars.buttons["Calendar"].tap()
         let line = app.descendants(matching: .any)["sky-line"].firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: 5))
         XCTAssertTrue(line.label.contains("lit. Sunrise"), line.label)
         shot("sky-day-\(suffix)")
+        line.tap()
+        XCTAssertTrue(app.navigationBars["Sky"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Sunrise"].exists)
+        shot("sky-card-\(suffix)")
+        app.buttons["Close"].tap()
         app.buttons["view-month"].tap()
         shot("sky-month-\(suffix)")
     }

@@ -42,6 +42,12 @@ fun ViewCard(store: CalendarStore, openSky: () -> Unit) = Card("Calendar") {
     Note("A faint wash behind days with a lot planned, in Month and the month widget.")
     ValueRow("Moon and sun", store.skyCity?.name ?: "Off", openSky)
     Note("The moon and when the sun rises and sets, under the day.")
+    if (store.skyCity != null) {
+        Switching("Show golden and blue hour", settings.showSkyBands, Modifier.testTag("sky-bands")) { settings.showSkyBands = it }
+        Note("Thin marks beside the hours: gold, blue and the dimmer twilight. Only while the city keeps your clock.")
+        Switching("Golden hour ends at the horizon", store.preferences.goldenAboveHorizon, Modifier.testTag("golden-horizon")) { store.setGoldenAboveHorizon(it) }
+        Note("Counts golden hour from the horizon up, not from a little below it.")
+    }
 }
 
 /** Off, or one city to work the moon and sun out for. */

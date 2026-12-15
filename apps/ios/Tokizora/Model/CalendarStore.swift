@@ -130,12 +130,18 @@ final class CalendarStore {
         }
     }
 
-    private func sendLocale() { try? engine.setDeviceLocale(hour12: locale.hour12, weekStart: locale.weekStart) }
+    /// The zone the engine was last told the phone is in, for counting "days after it is done" from the right day.
+    @ObservationIgnored private(set) var sentZone = ""
+
+    private func sendLocale() {
+        sentZone = settings.deviceZone.identifier
+        try? engine.setDeviceLocale(hour12: locale.hour12, weekStart: locale.weekStart, timeZone: sentZone)
+    }
 
     /// Follows a change of the phone's 24-Hour Time switch or first weekday, made while the app is open.
     func refreshLocale() {
         let next = readLocale()
-        guard next != locale else { return }
+        guard next != locale || settings.deviceZone.identifier != sentZone else { return }
         locale = next
         sendLocale()
         revision += 1
@@ -213,11 +219,22 @@ final class CalendarStore {
     /// for the weeks around it, so a month of cells costs one question.
     func sky(_ date: String) -> SkyDay? {
         guard let city = preferences.skyCity else { return nil }
-        if skyCache.city != city { skyCache = (city, [:]) }
+        let key = "\(city)|\(preferences.goldenAboveHorizon)"
+        if skyCache.city != key { skyCache = (key, [:]) }
         if skyCache.days[date] == nil {
             for day in (try? engine.sky(CivilTime.addDays(date, -15), CivilTime.addDays(date, 45))) ?? [] { skyCache.days[day.date] = day }
         }
         return skyCache.days[date]
+    }
+
+    @discardableResult
+    func setGoldenAboveHorizon(_ isOn: Bool) -> Bool {
+        var next = preferences
+        next.goldenAboveHorizon = isOn
+        guard next != preferences else { return true }
+        guard change({ try $0.setPreferences(next) }) else { return false }
+        toast = nil
+        return true
     }
 
     /// `nil` shows no moon or sun.

@@ -3,7 +3,8 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { useAnswer, useEngine } from '../hooks/engineContext';
 import { useTheme } from '../theme/ThemeContext';
 import { matchCities } from '../utils/moon';
-import { ChipButton, SectionLabel } from './SheetKit';
+import { ChipButton, SectionLabel, Toggle } from './SheetKit';
+import { ViewSwitchRow } from './ViewSwitchRow';
 
 /** About a screen of cities. */
 const SHOWN = 12;
@@ -70,6 +71,25 @@ export function SkySection(): React.ReactElement {
             </View>
           </View>
         ) : null}
+        {enginePreferences.skyCity ? (
+          <>
+            <ViewSwitchRow name="goldenHours" title="Show golden and blue hour" hint="Thin marks beside the hours of the day." />
+            <View style={styles.row}>
+              <View style={styles.switchText}>
+                <Text style={[styles.value, text]}>Golden hour ends at the horizon</Text>
+                <Text style={[styles.meta, { fontFamily: typography.uiFont, color: tokens.textSecondary }]}>
+                  It then starts when the sun is above the horizon, not a little below it.
+                </Text>
+              </View>
+              <Toggle
+                testID="switch-goldenAboveHorizon"
+                label="Golden hour ends at the horizon"
+                value={enginePreferences.goldenAboveHorizon ?? false}
+                onChange={(on) => void setEnginePreferences({ goldenAboveHorizon: on })}
+              />
+            </View>
+          </>
+        ) : null}
         <Text style={[styles.meta, { fontFamily: typography.uiFont, color: tokens.textTertiary }]}>
           Worked out on this device. Nothing is looked up online.
         </Text>
@@ -83,6 +103,7 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   value: { fontSize: 14, fontWeight: '600', flex: 1 },
+  switchText: { flex: 1, minWidth: 0, gap: 4 },
   picker: { gap: 8 },
   search: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, minHeight: 44, fontSize: 14 },
   list: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

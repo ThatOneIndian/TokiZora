@@ -38,4 +38,15 @@ final class SkyTests: XCTestCase {
         XCTAssertTrue(spoken.contains("% lit. Sunrise "), spoken)
         XCTAssertTrue(spoken.hasSuffix("."), spoken)
     }
+
+    func testBandsLandOnTheirDayInTheViewZone() {
+        func band(_ kind: SkyDay.Band.Kind, _ start: String, _ end: String) -> SkyDay.Band {
+            let json = #"{"kind":"\#(kind.rawValue)","name":"x","isMorning":true,"startUtc":"\#(start)","endUtc":"\#(end)","startLabel":"","endLabel":""}"#
+            return try! JSONDecoder().decode(SkyDay.Band.self, from: Data(json.utf8))
+        }
+        let tokyo = TimeZone(identifier: "Asia/Tokyo")!
+        let bands = [band(.golden, "2026-12-21T21:30:00Z", "2026-12-21T22:10:00Z"), band(.blue, "2026-12-22T14:00:00Z", "2026-12-22T15:30:00Z"), band(.astronomical, "2026-12-20T01:00:00Z", "2026-12-20T02:00:00Z")]
+        // 06:30-07:10 on the 22nd in Tokyo; 23:00 to 00:30 across midnight; the third is on another day.
+        XCTAssertEqual(SkyBandMarks.marks(bands, on: "2026-12-22", zone: tokyo), [.init(kind: .golden, from: 390, to: 430), .init(kind: .blue, from: 1380, to: 1440)])
+    }
 }

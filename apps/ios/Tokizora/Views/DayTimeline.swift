@@ -118,7 +118,7 @@ struct DayTimeline: View {
                 banners(projected)
                 ScrollView {
                     ZStack(alignment: .topLeading) {
-                        DayColumn(day: day, projected: projected, scale: scale, gutter: gutter, openDraft: openDraft) { isPicking = $0 }
+                        DayColumn(day: day, projected: projected, scale: scale, gutter: gutter, bands: bands, openDraft: openDraft) { isPicking = $0 }
                         if projected.quietHours.collapsed {
                             SeamButton(quiet: projected.quietHours, hidden: projected.quietHours.hiddenItemCount, scale: scale, seam: seam).padding(.leading, gutter).padding(.trailing, 12)
                         }
@@ -133,6 +133,11 @@ struct DayTimeline: View {
         } else {
             ContentUnavailableView("This day can’t be shown", systemImage: "calendar.badge.exclamationmark")
         }
+    }
+
+    /// Golden, blue and twilight light of the day, when the setting asks for it.
+    private var bands: [SkyBandMarks.Mark] {
+        store.settings.showSkyBands ? SkyBandMarks.marks(store.sky(day)?.bands ?? [], on: day, zone: store.settings.viewZone) : []
     }
 
     private func firstOffset(_ projected: ProjectedDay, _ scale: GridScale) -> Double {
@@ -232,6 +237,8 @@ struct DayColumn: View {
     let scale: GridScale
     var gutter = 0.0
     var trailing = 12.0
+    /// Thin marks at the gutter's edge.
+    var bands: [SkyBandMarks.Mark] = []
     let openDraft: (ItemDraft) -> Void
     /// Told when a time is being chosen with a held finger.
     var onPicking: (Bool) -> Void = { _ in }
@@ -271,7 +278,13 @@ struct DayColumn: View {
     private var grid: some View {
         let locale = store.locale
         let gutter = gutter
+        let bands = bands
         return Canvas { context, size in
+            for band in bands {
+                let color: Color = switch band.kind { case .golden: theme.gold; case .blue: theme.blue; case .astronomical: theme.textTertiary.opacity(0.5) }
+                let (top, bottom) = (scale.y(band.from) + Self.overhang, scale.y(band.to) + Self.overhang)
+                context.fill(Path(roundedRect: CGRect(x: gutter - 5, y: top, width: 3, height: max(bottom - top, 2)), cornerRadius: 1.5), with: .color(color))
+            }
             for h in 0...24 where !hidden(h) {
                 let y = scale.y(h * 60) + Self.overhang
                 context.fill(Path(CGRect(x: gutter, y: y, width: size.width - gutter, height: 1)), with: .color(theme.gridLine))

@@ -6,7 +6,7 @@
 
 ## Phase 1: Sky, Atmosphere & Visual Clarity
 
-### 1. Golden Hour, Blue Hour & Astronomical Twilight
+### 1. Golden Hour, Blue Hour & Astronomical Twilight — **done 2026-12-14**
 * **Goal:** Extend the planned moon phases and sunrise/sunset times with full solar elevation math to turn the calendar into a practical planning layer for outdoor outings, runs, and photography.
 * **Implementation:**
   * Compute solar depression/elevation angles locally using the user's latitude/longitude (NOAA/Jean Meeus solar position equations—no external API required):

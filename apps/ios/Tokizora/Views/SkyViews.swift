@@ -41,27 +41,99 @@ extension SkyDay {
     }
 }
 
-/// The day's moon and sun in one quiet line under the week strip.
+/// The day's moon and sun in one quiet line under the week strip; a tap opens the Sky card.
 struct SkyLine: View {
     let day: String
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
+    @State private var isCardOpen = false
 
     var body: some View {
         if let sky = store.sky(day) {
-            HStack(spacing: 8) {
-                MoonView(moon: sky.moon, isSouthern: store.skyIsSouthern, size: 18)
-                if let rise = sky.sunriseLabel, let set = sky.sunsetLabel {
-                    Text("\(rise) ↑ \(set) ↓")
-                } else if let polar = sky.polar {
-                    Text(polar)
+            Button { isCardOpen = true } label: {
+                HStack(spacing: 8) {
+                    MoonView(moon: sky.moon, isSouthern: store.skyIsSouthern, size: 18)
+                    if let rise = sky.sunriseLabel, let set = sky.sunsetLabel {
+                        Text("\(rise) ↑ \(set) ↓")
+                    } else if let polar = sky.polar {
+                        Text(polar)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                .font(.ui(13, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textSecondary)
+                .padding(.horizontal, 16).frame(minHeight: 44).contentShape(.rect)
             }
-            .font(.ui(13, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textSecondary)
-            .padding(.horizontal, 16).frame(minHeight: 30)
+            .buttonStyle(.plain)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .accessibilityElement(children: .ignore).accessibilityLabel(sky.spoken).accessibilityIdentifier("sky-line")
+            .accessibilityLabel(sky.spoken).accessibilityHint("Opens the sky for this day").accessibilityIdentifier("sky-line")
+            .sheet(isPresented: $isCardOpen) { SkyCard(day: day).themed(theme) }
+        }
+    }
+}
+
+/// Sunrise, sunset, the moon and the golden, blue and twilight bands of one day.
+struct SkyCard: View {
+    let day: String
+    @Environment(CalendarStore.self) private var store
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let sky = store.sky(day) {
+                    Section {
+                        if let rise = sky.sunriseLabel, let set = sky.sunsetLabel {
+                            row("Sunrise", rise)
+                            row("Sunset", set)
+                        } else if let polar = sky.polar {
+                            row("Sun", polar)
+                        }
+                        HStack(spacing: 10) {
+                            MoonView(moon: sky.moon, isSouthern: store.skyIsSouthern, size: 24)
+                            Text(sky.moon.name).font(.ui(16))
+                            Spacer()
+                            Text("\(Int((sky.moon.lit * 100).rounded()))% lit").font(.ui(15)).monospacedDigit().foregroundStyle(theme.textSecondary)
+                        }
+                        .frame(minHeight: 44).accessibilityElement(children: .combine).listRowBackground(theme.elevated)
+                    } header: { FormNote(CivilTime.title(day, "EEEE, MMMM d") + (store.skyCity.map { " · \($0.name)" } ?? "")) }
+                    if !sky.bands.isEmpty {
+                        Section {
+                            ForEach(sky.bands, id: \.self) { row($0.name, "\($0.startLabel)–\($0.endLabel)") }
+                        } header: { FormNote("Light") }
+                    }
+                }
+            }
+            .listRowBackground(theme.elevated)
+            .font(.ui(16)).foregroundStyle(theme.textPrimary).scrollContentBackground(.hidden).background(theme.sky)
+            .navigationTitle("Sky").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func row(_ name: String, _ value: String) -> some View {
+        HStack { Text(name); Spacer(); Text(value).monospacedDigit().foregroundStyle(theme.textSecondary) }
+            .frame(minHeight: 44).accessibilityElement(children: .combine).listRowBackground(theme.elevated)
+    }
+}
+
+/// Where the bands of a day fall on its grid, in minutes of the day in the view zone.
+enum SkyBandMarks {
+    struct Mark: Equatable {
+        var kind: SkyDay.Band.Kind
+        var from: Int
+        var to: Int
+    }
+
+    /// The part of each band that lies on `day`; the others are dropped.
+    static func marks(_ bands: [SkyDay.Band], on day: String, zone: TimeZone) -> [Mark] {
+        bands.compactMap { band in
+            guard let start = CivilTime.parseInstant(band.startUtc), let end = CivilTime.parseInstant(band.endUtc) else { return nil }
+            let first = CivilTime.day(start, in: zone) == day ? CivilTime.minuteOfDay(start, in: zone) : 0
+            let last = CivilTime.day(end, in: zone) == day ? CivilTime.minuteOfDay(end, in: zone) : 1440
+            guard CivilTime.day(start, in: zone) <= day, CivilTime.day(end, in: zone) >= day, first < last else { return nil }
+            return Mark(kind: band.kind, from: first, to: last)
         }
     }
 }
@@ -69,8 +141,10 @@ struct SkyLine: View {
 /// Settings: "Moon and sun", off or a city.
 struct SkySettingsSection: View {
     @Environment(CalendarStore.self) private var store
+    @Environment(\.theme) private var theme
 
     var body: some View {
+        @Bindable var settings = store.settings
         Section {
             NavigationLink {
                 CityPicker()
@@ -78,6 +152,10 @@ struct SkySettingsSection: View {
                 LabeledContent("Moon and sun", value: store.skyCity?.name ?? "Off")
             }
             .accessibilityIdentifier("sky-setting")
+            if store.skyCity != nil {
+                Toggle("Show golden and blue hour", isOn: $settings.showSkyBands).tint(theme.gold).accessibilityIdentifier("sky-bands")
+                Toggle("Golden hour ends at the horizon", isOn: Binding(get: { store.preferences.goldenAboveHorizon }, set: { store.setGoldenAboveHorizon($0) })).tint(theme.gold)
+            }
         } footer: { FormNote("Shows the moon, and sunrise and sunset, for the city you choose. It is worked out on this iPhone.") }
     }
 }

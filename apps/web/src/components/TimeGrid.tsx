@@ -41,6 +41,7 @@ import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
 import { DaySky } from './DaySky';
 import { EventCard } from './EventCard';
+import { SkyBandMarks } from './SkyBandMarks';
 
 export interface TimeGridProps {
   projectedRange: ProjectedRange;
@@ -787,6 +788,12 @@ export function TimeGrid({
                 </View>
               );
             })}
+            <SkyBandMarks
+              date={days.find((d) => d.date === todayDateStr)?.date ?? referenceDateStr}
+              viewTz={projectedRange.viewTz}
+              quietHours={quietHours}
+              pxPerHour={pxPerHour}
+            />
           </View>
 
           {/* Day Columns */}

@@ -68,6 +68,8 @@
 
 **Apple Maps travel times:** Travel settings has Use Apple Maps (`AppSettings.useAppleMaps`, off by default; off is today's demo estimates). On, `CalendarStore.lookUpTravel` takes the engine's `planTravelRequests`, asks `TravelLookup` (Model/AppleMaps.swift: at most three at once, a pause after `loadingThrottled`, failures remembered by fingerprint for ten minutes, cycling and unknown starts not asked) which uses a `TravelEstimator` (`MapKitEstimator` with MKLocalSearch and MKDirections.calculateETA arriving by `arriveByUtc`, provider `apple_mapkit`) and stores the answers with `applyTravel`; older demo ("mock") estimates are asked for again. The "demo estimate" wording shows only when an estimate's provider is "mock". `TravelLookup.standard` uses `FakeTravelEstimator` under XCTest and `-uiTesting`, so no test reaches Apple.
 
+**Golden and blue hour:** SkyLine opens SkyCard (SkyViews.swift); AppSettings.showSkyBands draws SkyBandMarks.marks as thin bars at the gutter edge of DayColumn; CalendarStore.setGoldenAboveHorizon writes EnginePreferences.goldenAboveHorizon and the sky cache is keyed by city and that flag; CalendarStore.sendLocale sends the device zone and refreshLocale resends it when the zone changes.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

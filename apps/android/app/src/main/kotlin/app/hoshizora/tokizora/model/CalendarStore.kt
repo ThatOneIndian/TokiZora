@@ -36,9 +36,12 @@ import app.hoshizora.tokizora.core.isOutside
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.core.travelKey
 import java.io.IOException
+import app.hoshizora.tokizora.ui.SkyMark
+import app.hoshizora.tokizora.ui.skyMarks
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 
 /** App state: the engine, what is on screen, and saving. All engine calls from screens go through here. */
 class CalendarStore(
@@ -350,6 +353,17 @@ class CalendarStore(
     /** `null` turns the moon and sun off. The row itself shows what happened, so no toast. */
     fun setSkyCity(id: String?) {
         if (change { engine -> engine.editPreferences { it.copy(skyCity = id) } }) toast = null
+    }
+
+    fun setGoldenAboveHorizon(isOn: Boolean) {
+        if (change { engine -> engine.editPreferences { it.copy(goldenAboveHorizon = isOn) } }) toast = null
+    }
+
+    /** The bands of light for the timeline of [date]: none unless asked for, without a city or when the city's clock is not the one on screen. */
+    fun skyMarksOn(date: LocalDate): List<SkyMark> {
+        val city = skyCity?.takeIf { settings.showSkyBands } ?: return emptyList()
+        val zone = runCatching { ZoneId.of(city.tz) }.getOrNull() ?: return emptyList()
+        return sky(date, date)[date]?.let { skyMarks(it, date, settings.viewZone, zone) }.orEmpty()
     }
 
     /** `null` follows the phone. The switch itself shows what happened, so no toast. */
