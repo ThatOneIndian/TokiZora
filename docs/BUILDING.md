@@ -20,7 +20,9 @@ job takes about 70 minutes, most of it UI tests. The repository is public, so ma
 From a cloud session:
 
 ```bash
-# Push the branch, then find the run for its head commit
+# Push the branch. Without a pull request, start the run by hand:
+gh api -X POST repos/ThatOneIndian/TokiZora/actions/workflows/mobile.yml/dispatches -f ref=<branch>
+# Find the run for its head commit
 gh api "repos/ThatOneIndian/TokiZora/actions/runs?branch=<branch>&per_page=5" \
   --jq '.workflow_runs[] | [.id, .name, .status, .conclusion, .head_sha[:7]] | @tsv'
 # Jobs and the step that failed
