@@ -1,9 +1,9 @@
 import SwiftUI
 import TokizoraCoreKit
 
-/// Finds items by title, place, checklist or notes.
+/// Finds items by title, place, checklist or notes, and says when something last happened ("dentist").
 struct SearchView: View {
-    let open: (SearchHit) -> Void
+    let open: (LifeLog.Hit) -> Void
 
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
@@ -12,16 +12,17 @@ struct SearchView: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        let hits = store.search(query)
+        let log = store.lifeLog(query)
+        let isEmpty = log.last.isEmpty && log.upcoming.isEmpty && log.open.isEmpty
         NavigationStack {
             List {
-                section("Coming up", hits.filter { $0.date != nil && !$0.isPast })
-                section("No date", hits.filter { $0.date == nil })
-                section("Earlier", hits.filter(\.isPast))
+                section("Last time", log.last, large: true)
+                section("Coming up", log.upcoming)
+                section("Open", log.open)
             }
             .listStyle(.plain).scrollContentBackground(.hidden).background(theme.sky)
             .overlay {
-                if hits.isEmpty, !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                if isEmpty, !query.trimmingCharacters(in: .whitespaces).isEmpty {
                     Text("Nothing found for “\(query)”").font(.editorial(.title2)).foregroundStyle(theme.textSecondary)
                         .multilineTextAlignment(.center).padding(24)
                 }
@@ -42,14 +43,15 @@ struct SearchView: View {
         .onAppear { isFocused = true }
     }
 
-    @ViewBuilder private func section(_ title: String, _ hits: [SearchHit]) -> some View {
+    /// `large`: the first hit gets the big line ("4 months ago").
+    @ViewBuilder private func section(_ title: String, _ hits: [LifeLog.Hit], large: Bool = false) -> some View {
         if !hits.isEmpty {
             Section {
-                ForEach(hits) { hit in
+                ForEach(Array(hits.enumerated()), id: \.offset) { index, hit in
                     Button {
                         open(hit)
                         dismiss()
-                    } label: { row(hit) }
+                    } label: { if large && index == 0 { first(hit) } else { row(hit) } }
                         .buttonStyle(.plain).accessibilityIdentifier("search-hit")
                         .listRowBackground(Color.clear).listRowSeparatorTint(theme.border)
                 }
@@ -59,35 +61,46 @@ struct SearchView: View {
         }
     }
 
-    private func row(_ hit: SearchHit) -> some View {
+    private func mark(_ hit: LifeLog.Hit) -> some View {
+        Group {
+            if let item = hit.item { theme.accent(for: item).frame(width: 4).clipShape(.capsule) }
+            else { Image(systemName: "pencil").font(.ui(13, relativeTo: .caption)).foregroundStyle(theme.textTertiary).frame(width: 4).accessibilityLabel("note") }
+        }
+    }
+
+    private func repeats(_ hit: LifeLog.Hit) -> some View {
+        Group { if hit.isRepeating { Image(systemName: "repeat").font(.caption).foregroundStyle(theme.textTertiary).accessibilityLabel("repeats") } }
+    }
+
+    /// "4 months ago" large, "Aug 12" beside it, the title under.
+    private func first(_ hit: LifeLog.Hit) -> some View {
         HStack(spacing: 12) {
-            theme.accent(for: hit.item).frame(width: 4).clipShape(.capsule)
+            mark(hit)
             VStack(alignment: .leading, spacing: 2) {
-                Text(hit.item.shownTitle).font(.ui(16, .semibold)).foregroundStyle(theme.textPrimary).strikethrough(hit.item.isCompleted)
-                Text(detail(hit)).font(.ui(13, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textSecondary)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(hit.when).font(.ui(22, .semibold)).foregroundStyle(theme.goldText)
+                    Text(hit.dateLabel).font(.ui(15)).monospacedDigit().foregroundStyle(theme.textSecondary)
+                }
+                Text(hit.title).font(.ui(16, .semibold)).foregroundStyle(theme.textPrimary).lineLimit(2)
+            }
+            Spacer(minLength: 0)
+            repeats(hit)
+        }
+        .padding(.vertical, 8).contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ hit: LifeLog.Hit) -> some View {
+        HStack(spacing: 12) {
+            mark(hit)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hit.title).font(.ui(16, .semibold)).foregroundStyle(theme.textPrimary).strikethrough(hit.item?.isCompleted ?? false)
+                Text("\(hit.when) · \(hit.dateLabel)").font(.ui(13, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textSecondary)
             }
             .lineLimit(2)
             Spacer(minLength: 0)
-            if hit.isRepeating { Image(systemName: "repeat").font(.caption).foregroundStyle(theme.textTertiary).accessibilityLabel("repeats") }
+            repeats(hit)
         }
         .padding(.vertical, 4).contentShape(.rect)
-    }
-
-    private func detail(_ hit: SearchHit) -> String {
-        var parts: [String] = []
-        if let day = hit.date {
-            let isThisYear = day.prefix(4) == store.today.prefix(4)
-            parts.append(CivilTime.title(day, isThisYear ? "EEE d MMM" : "EEE d MMM yyyy"))
-            let zone = store.settings.viewZone
-            switch hit.item.timeMode {
-            case let .fixedUtc(start, end):
-                parts.append([start, end].compactMap(CivilTime.parseInstant).map { store.locale.clock($0, in: zone) }.joined(separator: "–"))
-            case let .floatingLocal(start, end, _):
-                parts.append([start, end].compactMap { CivilTime.parseLocal($0, in: CivilTime.utc) }.map { store.locale.clock($0, in: CivilTime.utc) }.joined(separator: "–"))
-            default: parts.append("All day")
-            }
-        }
-        if !hit.item.location.isEmpty { parts.append(hit.item.location) }
-        return parts.joined(separator: " · ")
     }
 }

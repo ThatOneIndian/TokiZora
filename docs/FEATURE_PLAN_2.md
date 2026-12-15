@@ -92,7 +92,7 @@
   * Display as a compact, subtle note indicator or collapsible strip on the day view so the **all-day drawer** stays uncluttered.
   * Index Day Notes in search so they power **Reverse Search** (Feature #12).
 
-### 12. "When Did I Last...?" Reverse Search
+### 12. "When Did I Last...?" Reverse Search — **done 2026-12-14**
 * **Goal:** Turn calendar history into a practical, instant life log.
 * **Implementation:**
   * When searching, split results into **Most Recent Past** (pinned at the top) and **Upcoming**.

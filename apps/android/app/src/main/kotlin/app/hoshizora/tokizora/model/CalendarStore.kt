@@ -25,7 +25,7 @@ import app.hoshizora.tokizora.core.ParsedQuickAdd
 import app.hoshizora.tokizora.core.ProjectedDay
 import app.hoshizora.tokizora.core.ProjectedRange
 import app.hoshizora.tokizora.core.RunLate
-import app.hoshizora.tokizora.core.SearchHit
+import app.hoshizora.tokizora.core.LifeLog
 import app.hoshizora.tokizora.core.SkyCity
 import app.hoshizora.tokizora.core.SkyDay
 import app.hoshizora.tokizora.core.SeriesScope
@@ -254,8 +254,9 @@ class CalendarStore(
     fun draft(item: CalendarItem): ItemDraft =
         ItemDraft.of(series(item)?.let { item.copy(rrule = it.rrule) } ?: item, isNew = false, zone = settings.viewZone, travel = travel.plans[item.travelKey])
 
-    fun search(query: String): List<SearchHit> =
-        if (query.isBlank()) emptyList() else query { engine.search(query, settings.viewZone) }.orEmpty()
+    /** The last time, the next ones and what is open for the words; nothing for blank ones. */
+    fun searchLog(query: String): LifeLog =
+        if (query.isBlank()) LifeLog() else query { engine.searchLog(query, settings.viewZone) } ?: LifeLog()
 
     /** The item as it would be after a drag, for `save`. */
     fun adjusted(item: CalendarItem, minutes: Int, lengthDeltaMin: Int): CalendarItem? =

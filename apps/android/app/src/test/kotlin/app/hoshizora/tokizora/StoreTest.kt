@@ -110,8 +110,9 @@ class StoreTest {
         assertEquals(3, shown().size)
         store.undo()
         assertEquals(4, shown().size)
-        assertEquals(listOf(true, true), store.search("stand").map { it.isRepeating })
-        assertTrue(store.search(" ").isEmpty())
+        val log = store.searchLog("stand")
+        assertTrue((log.last + log.upcoming).isNotEmpty() && (log.last + log.upcoming).all { it.isRepeating })
+        assertTrue(store.searchLog(" ").let { it.last.isEmpty() && it.upcoming.isEmpty() && it.open.isEmpty() })
     }
 
     @Test
@@ -152,7 +153,7 @@ class StoreTest {
         assertEquals(null, store.nameProblem("Japan Trip", trip))
 
         assertTrue(store.save(task("Pack")))
-        val item = store.search("Pack").first().item
+        val item = store.searchLog("Pack").let { it.last + it.upcoming + it.open }.first().item!!
         val draft = store.draft(item)
         assertEquals(listOf("Personal", "Japan Trip"), store.choices(draft).map { it.displayName })
         assertTrue(store.save(draft.copy(item = draft.item.copy(calendarId = trip.id)).build()))

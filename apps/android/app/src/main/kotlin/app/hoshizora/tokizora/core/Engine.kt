@@ -82,12 +82,6 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
         put("referenceLocal", now.wire())
     }
 
-    /** Upcoming first, then undated, then past. */
-    fun search(query: String, zone: ZoneId): List<SearchHit> = call("searchItems") {
-        put("viewTz", zone.id)
-        put("query", query)
-    }
-
     /** Open times for a new event, soonest first. */
     fun findTime(options: FindTimeOptions, zone: ZoneId): List<OpenTime> = call("findTime") {
         put("viewTz", zone.id)

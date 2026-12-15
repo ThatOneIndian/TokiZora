@@ -25,7 +25,6 @@ import {
   type FindTimeOptions,
   type TripPlan,
   type OpenTime,
-  type SearchHit,
   type SeriesScope,
   type StartupRecovery,
   type ThemeChoice,
@@ -275,7 +274,6 @@ export interface UseTokizoraEngineResult {
   ) => Promise<EngineMutationResult | null>;
   deleteFollowing: (occurrence: CalendarItem) => Promise<EngineMutationResult | null>;
   adjustItem: (item: CalendarItem, by: TimeAdjustment) => Promise<CalendarItem | null>;
-  searchItems: (query: string) => Promise<SearchHit[]>;
   findTime: (options: FindTimeOptions) => Promise<OpenTime[]>;
   /** A trip day by day; null once it is gone. */
   tripPlan: (id: string) => Promise<TripPlan | null>;
@@ -1147,15 +1145,6 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [guarded, preferences.viewTz],
   );
 
-  const searchItems = useCallback(
-    async (query: string): Promise<SearchHit[]> =>
-      (await guarded(
-        async () =>
-          (await transportRef.current?.searchItems(query, preferences.viewTz, Date.now())) ?? [],
-      )) ?? [],
-    [guarded, preferences.viewTz],
-  );
-
   const findTime = useCallback(
     async (options: FindTimeOptions): Promise<OpenTime[]> =>
       (await guarded(
@@ -1825,7 +1814,6 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     editSeries,
     deleteFollowing,
     adjustItem,
-    searchItems,
     findTime,
     tripPlan,
     duplicateItem,

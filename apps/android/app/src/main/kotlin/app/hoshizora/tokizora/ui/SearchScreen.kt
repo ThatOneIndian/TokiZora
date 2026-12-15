@@ -19,16 +19,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,32 +55,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.hoshizora.tokizora.core.SearchHit
-import app.hoshizora.tokizora.core.TimeMode
-import app.hoshizora.tokizora.core.clock
-import app.hoshizora.tokizora.core.local
-import app.hoshizora.tokizora.core.shownTitle
-import app.hoshizora.tokizora.core.text
-import app.hoshizora.tokizora.core.toInstant
+import app.hoshizora.tokizora.core.LogHit
+import app.hoshizora.tokizora.core.LifeLog
 import app.hoshizora.tokizora.model.CalendarStore
 import java.time.LocalDate
-import java.time.LocalDateTime
 
-/** Finds items by title, place, checklist or notes. */
+/** Finds what the words are about: the last time, what is coming up and what is still open. */
 @Composable
 fun SearchScreen(query: String, store: CalendarStore, screens: Screens) {
     val theme = LocalTheme.current
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val hits = store.search(query)
+    val log = store.searchLog(query)
     fun close() { screens.query = null }
-    fun open(hit: SearchHit) {
+    fun open(hit: LogHit) {
         hit.date?.let {
             store.selectedDay = LocalDate.parse(it)
             screens.tab = Tab.Day
         }
         close()
-        screens.edit(hit.item, store)
+        // A note has no screen of its own: its day is the place.
+        hit.item?.let { screens.edit(it, store) }
     }
     BackHandler(onBack = ::close)
     Scaffold(
@@ -94,61 +91,61 @@ fun SearchScreen(query: String, store: CalendarStore, screens: Screens) {
         Column(Modifier.padding(padding).fillMaxSize()) {
             Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().background(theme.elevated, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp)) {
                 Field(
-                    query, "Titles, places and notes", Modifier.focusRequester(focus).testTag("search-field"), size = 17,
+                    query, "Search, or ask “dentist” for the last time", Modifier.focusRequester(focus).testTag("search-field"), size = 17,
                     options = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions { keyboard?.hide() },
                 ) { screens.query = it }
             }
-            if (hits.isEmpty() && query.isNotBlank()) {
+            if (query.isNotBlank() && log.isNothing) {
                 Text("Nothing found for “$query”", Modifier.padding(32.dp).fillMaxWidth(), style = editorial(24, theme.textSecondary), textAlign = TextAlign.Center)
             }
             LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                section("Coming up", hits.filter { it.date != null && !it.isPast }, store, ::open)
-                section("No date", hits.filter { it.date == null }, store, ::open)
-                section("Earlier", hits.filter { it.isPast }, store, ::open)
+                section("Last time", log.last, isFirstLarge = true, ::open)
+                section("Coming up", log.upcoming, isFirstLarge = false, ::open)
+                section("Open", log.open, isFirstLarge = false, ::open)
             }
         }
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
-private fun LazyListScope.section(title: String, hits: List<SearchHit>, store: CalendarStore, open: (SearchHit) -> Unit) {
+/** Nothing in any of the three lists. */
+internal val LifeLog.isNothing: Boolean get() = last.isEmpty() && upcoming.isEmpty() && open.isEmpty()
+
+private fun LazyListScope.section(title: String, hits: List<LogHit>, isFirstLarge: Boolean, open: (LogHit) -> Unit) {
     if (hits.isEmpty()) return
     item { Text(title, Modifier.padding(top = 8.dp).semantics { heading() }, style = ui(13, 600, LocalTheme.current.textTertiary)) }
-    items(hits) { Hit(it, store) { open(it) } }
+    itemsIndexed(hits) { i, hit -> Hit(hit, isLarge = isFirstLarge && i == 0) { open(hit) } }
 }
 
 @Composable
-private fun Hit(hit: SearchHit, store: CalendarStore, open: () -> Unit) {
+private fun Hit(hit: LogHit, isLarge: Boolean, open: () -> Unit) {
     val theme = LocalTheme.current
+    val color = hit.item?.let { theme.accent(it) } ?: theme.textTertiary
+    val isDone = hit.item?.isCompleted == true
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(14.dp)).background(theme.elevated)
             .clickable(onClick = open).testTag("search-hit").padding(horizontal = 12.dp, vertical = 8.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Spacer(Modifier.width(4.dp).fillMaxHeight().background(theme.accent(hit.item), CircleShape))
+        Spacer(Modifier.width(4.dp).fillMaxHeight().background(color, CircleShape))
         Column(Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                if (hit.note != null) Icon(Icons.Default.Edit, "Note", Modifier.size(14.dp), tint = theme.textTertiary)
+                if (isLarge) {
+                    Text(hit.whenText, Modifier.weight(1f, fill = false), style = ui(24, 600, theme.goldText), maxLines = 2)
+                    Text(hit.dateLabel, style = ui(14, color = theme.textSecondary), maxLines = 1)
+                } else {
+                    Text(
+                        listOfNotNull(hit.whenText, hit.dateLabel, "Repeats".takeIf { hit.isRepeating }).joinToString(" · "),
+                        style = ui(13, color = theme.textSecondary), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             Text(
-                hit.item.shownTitle, style = ui(16, 600, theme.textPrimary), maxLines = 2, overflow = TextOverflow.Ellipsis,
-                textDecoration = TextDecoration.LineThrough.takeIf { hit.item.isCompleted },
+                hit.title, style = ui(16, 600, theme.textPrimary), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                textDecoration = TextDecoration.LineThrough.takeIf { isDone },
             )
-            val detail = detail(hit, store)
-            if (detail.isNotEmpty()) Text(detail, style = ui(13, color = theme.textSecondary), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (isLarge && hit.isRepeating) Text("Repeats", style = ui(13, color = theme.textSecondary))
         }
     }
-}
-
-private fun detail(hit: SearchHit, store: CalendarStore): String {
-    val day = hit.date?.let(LocalDate::parse)
-    val zone = store.settings.viewZone
-    val h12 = store.hour12
-    val time = when (val time = hit.item.timeMode) {
-        is TimeMode.FixedUtc -> "${time.startUtc.toInstant().local(zone).clock(h12)}–${time.endUtc.toInstant().local(zone).clock(h12)}"
-        is TimeMode.FloatingLocal -> "${LocalDateTime.parse(time.startLocal).clock(h12)}–${LocalDateTime.parse(time.endLocal).clock(h12)}"
-        is TimeMode.AllDay -> "All day"
-        TimeMode.Unscheduled -> null
-    }
-    return listOfNotNull(
-        day?.text(if (day.year == store.today.year) "EEE, MMM d" else "EEE, MMM d, yyyy"), time,
-        "Repeats".takeIf { hit.isRepeating }, hit.item.location.takeIf { it.isNotEmpty() },
-    ).joinToString(" · ")
 }

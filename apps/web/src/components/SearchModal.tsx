@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { SearchHit } from '../bridge';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import type { LifeLog, LogHit } from '../bridge';
+import { useEngine } from '../hooks/engineContext';
 import { useModalLayer } from '../hooks/useModalLayer';
 import { useTheme } from '../theme/ThemeContext';
-import { formatDayHeaderParts } from '../utils/dates';
-import { extractEditableDates } from '../utils/inspector';
+import { hitSpoken, logSections } from '../utils/searchLog';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { Backdrop, LayerModal } from './LayerModal';
 import { SectionLabel } from './SheetKit';
@@ -12,47 +12,18 @@ import { shownTitle } from '../utils/shownTitle';
 
 export interface SearchModalProps {
   visible: boolean;
-  viewTz: string;
-  todayDateStr: string;
   layerColors: Record<string, string>;
-  search: (query: string) => Promise<SearchHit[]>;
-  onOpen: (hit: SearchHit) => void;
+  onOpen: (hit: LogHit) => void;
   onClose: () => void;
 }
 
-/** "Tue 15 Dec · 09:00–10:00", with the year when it is not this one. */
-export function describeHitTime(hit: SearchHit, viewTz: string, todayDateStr: string): string {
-  if (!hit.date) {
-    return 'No date';
-  }
-  const { weekdayShort, dayNumber, monthShort } = formatDayHeaderParts(hit.date);
-  const year = hit.date.slice(0, 4);
-  const day = `${weekdayShort} ${dayNumber} ${monthShort}${year === todayDateStr.slice(0, 4) ? '' : ` ${year}`}`;
-  const { scheduleKind, startTimeStr, endTimeStr } = extractEditableDates(
-    hit.item.timeMode,
-    viewTz,
-    hit.date,
-  );
-  return `${day} · ${scheduleKind === 'allDay' ? 'All day' : `${startTimeStr}–${endTimeStr}`}`;
-}
-
-function sectionOf(hit: SearchHit): string {
-  return !hit.date ? 'No date' : hit.isPast ? 'Earlier' : 'Coming up';
-}
-
-export function SearchModal({
-  visible,
-  viewTz,
-  todayDateStr,
-  layerColors,
-  search,
-  onOpen,
-  onClose,
-}: SearchModalProps): React.ReactElement {
+export function SearchModal({ visible, layerColors, onOpen, onClose }: SearchModalProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
+  const { ask, preferences } = useEngine();
+  const { width } = useWindowDimensions();
   const layer = useModalLayer(visible);
   const [query, setQuery] = useState('');
-  const [found, setFound] = useState<{ query: string; hits: SearchHit[] }>({ query: '', hits: [] });
+  const [found, setFound] = useState<{ query: string; log: LifeLog | null }>({ query: '', log: null });
   const inputRef = useRef<TextInput | null>(null);
 
   useEffect(() => {
@@ -67,25 +38,27 @@ export function SearchModal({
   const wanted = query.trim();
   useEffect(() => {
     if (!wanted) {
-      setFound({ query: '', hits: [] });
+      setFound({ query: '', log: null });
       return undefined;
     }
     let stale = false;
-    void search(wanted).then((hits) => {
+    void ask({ method: 'searchLog', query: wanted, viewTz: preferences.viewTz }).then((log) => {
       if (!stale) {
-        setFound({ query: wanted, hits });
+        setFound({ query: wanted, log });
       }
     });
     return () => {
       stale = true;
     };
-  }, [search, wanted]);
+  }, [ask, preferences.viewTz, wanted]);
 
+  const sections = logSections(found.log);
+  const first = sections[0]?.hits[0];
   if (!visible) {
     return <></>;
   }
 
-  const open = (hit: SearchHit | undefined): void => {
+  const open = (hit: LogHit | undefined): void => {
     if (hit) {
       onClose();
       onOpen(hit);
@@ -116,7 +89,7 @@ export function SearchModal({
             testID="search-input"
             value={query}
             onChangeText={setQuery}
-            onSubmitEditing={() => found.query === wanted && open(found.hits[0])}
+            onSubmitEditing={() => found.query === wanted && open(first)}
             placeholder="Search titles, places and notes"
             placeholderTextColor={tokens.textTertiary}
             accessibilityLabel="Search"
@@ -132,65 +105,75 @@ export function SearchModal({
             ]}
           />
           <ScrollView style={styles.results} keyboardShouldPersistTaps="handled">
-            {found.hits.map((hit, i) => (
-              <React.Fragment key={hit.item.id}>
-                {(i === 0 || sectionOf(found.hits[i - 1]) !== sectionOf(hit)) && (
-                  <View style={styles.section}>
-                    <SectionLabel>{sectionOf(hit)}</SectionLabel>
-                  </View>
-                )}
-                <Pressable
-                  testID="search-hit"
-                  accessibilityRole="button"
-                  accessibilityLabel={`${shownTitle(hit.item)}, ${describeHitTime(hit, viewTz, todayDateStr)}`}
-                  onPress={() => open(hit)}
-                  style={(state) => [
-                    styles.hit,
-                    webViewStyle({ cursor: 'pointer' }),
-                    (state.pressed ||
-                      (state as { hovered?: boolean }).hovered ||
-                      (state as { focused?: boolean }).focused) && {
-                      backgroundColor: tokens.surface,
-                    },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.bar,
-                      {
-                        backgroundColor:
-                          hit.item.colorHex ?? layerColors[hit.item.calendarId] ?? tokens.blue,
-                      },
-                    ]}
-                  />
-                  <View style={styles.hitText}>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.hitTitle,
-                        hit.item.isCompleted && styles.completed,
-                        { fontFamily: typography.uiFont, color: tokens.textPrimary },
+            {sections.map((section) => (
+              <React.Fragment key={section.key}>
+                <View style={styles.section}>
+                  <SectionLabel>{section.title}</SectionLabel>
+                </View>
+                {section.hits.map((hit, i) => {
+                  const lead = section.key === 'last' && i === 0;
+                  const title = hit.item?.displayTitle ?? hit.title;
+                  const color = hit.item ? (hit.item.colorHex ?? layerColors[hit.item.calendarId] ?? tokens.blue) : tokens.gold;
+                  const when = [hit.when, hit.dateLabel].filter(Boolean).join(' · ');
+                  return (
+                    <Pressable
+                      key={`${section.key}-${hit.item?.id ?? hit.note?.id}-${hit.date ?? i}`}
+                      testID="search-hit"
+                      accessibilityRole="button"
+                      accessibilityLabel={hitSpoken(hit)}
+                      onPress={() => open(hit)}
+                      style={(state) => [
+                        styles.hit,
+                        webViewStyle({ cursor: 'pointer' }),
+                        (state.pressed ||
+                          (state as { hovered?: boolean }).hovered ||
+                          (state as { focused?: boolean }).focused) && {
+                          backgroundColor: tokens.surface,
+                        },
                       ]}
                     >
-                      {shownTitle(hit.item)}
-                    </Text>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.hitTime,
-                        typography.tabularNumsStyle,
-                        { fontFamily: typography.uiFont, color: tokens.textSecondary },
-                      ]}
-                    >
-                      {describeHitTime(hit, viewTz, todayDateStr)}
-                      {hit.isRepeating ? ' · ↻' : ''}
-                      {hit.item.location.trim() ? ` · ${hit.item.location.trim()}` : ''}
-                    </Text>
-                  </View>
-                </Pressable>
+                      <View style={[styles.bar, { backgroundColor: color }]} />
+                      <View style={styles.hitText}>
+                        {lead ? (
+                          <Text
+                            testID="search-lead"
+                            style={[styles.lead, { fontFamily: typography.uiFont, color: tokens.goldText }]}
+                          >
+                            {hit.when}
+                            <Text style={[styles.leadDate, typography.tabularNumsStyle, { color: tokens.textSecondary }]}>
+                              {`  ${hit.dateLabel}`}
+                            </Text>
+                          </Text>
+                        ) : null}
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.hitTitle,
+                            hit.item?.isCompleted && styles.completed,
+                            { fontFamily: typography.uiFont, color: tokens.textPrimary },
+                          ]}
+                        >
+                          {title}
+                        </Text>
+                        {!lead && (when || hit.isRepeating) ? (
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.hitTime,
+                              typography.tabularNumsStyle,
+                              { fontFamily: typography.uiFont, color: tokens.textSecondary },
+                            ]}
+                          >
+                            {[when, hit.isRepeating && width >= 600 ? 'Repeats' : ''].filter(Boolean).join(' · ')}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </Pressable>
+                  );
+                })}
               </React.Fragment>
             ))}
-            {wanted && found.query === wanted && found.hits.length === 0 && (
+            {wanted && found.query === wanted && sections.length === 0 && (
               <Text
                 style={[
                   styles.empty,
@@ -261,6 +244,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
+  lead: { fontSize: 20, fontWeight: '700', lineHeight: 26 },
+  leadDate: { fontSize: 13, fontWeight: '500' },
   hitTime: {
     fontSize: 12,
   },

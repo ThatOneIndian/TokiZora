@@ -800,15 +800,16 @@ function TokizoraBoundView({
 
       <SearchModal
         visible={searchOpen}
-        viewTz={engine.preferences.viewTz}
-        todayDateStr={engine.todayDateStr}
         layerColors={layerColors}
-        search={engine.searchItems}
         onOpen={(hit) => {
           if (hit.date) {
             engine.selectDate(hit.date);
           }
-          handleSelectItem(hit.item);
+          if (hit.item) {
+            handleSelectItem(hit.item);
+          } else {
+            engine.setViewMode('day');
+          }
         }}
         onClose={() => setSearchOpen(false)}
       />

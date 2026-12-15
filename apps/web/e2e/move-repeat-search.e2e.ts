@@ -125,7 +125,7 @@ test('search finds by place, opens the item on its day, and says when nothing ma
   await input.fill('zzz');
   await expect(page.getByText('Nothing found for “zzz”')).toBeVisible();
   await input.fill('kyoto');
-  await expect(page.getByTestId('search-hit')).toHaveText(/Dinner.*Wed 3 Feb 2027 · 18:00–19:00 · Kyoto Station/);
+  await expect(page.getByTestId('search-hit')).toHaveText(/Dinner.*Feb 3, 2027/);
   await input.press('Enter');
   await expect(page.getByTestId('search-panel')).toHaveCount(0);
   await expect(page.getByText('Inspect & Edit')).toBeVisible();

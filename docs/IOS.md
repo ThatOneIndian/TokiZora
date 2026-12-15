@@ -90,6 +90,8 @@
 
 **Day notes:** Day notes (DayNotesStrip.swift, CalendarStore.saveNote/editingNote) show in Day under the all-day banners, in Agenda under the heading, as a pencil in Week and in Month's spoken label; a day with only a note is not folded into the quiet line.
 
+**When did I last:** SearchView (SearchView.swift, CalendarStore.lifeLog) shows Last time, Coming up and Open from searchLog; the first past hit is large; opening a note goes to its day in Day view.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

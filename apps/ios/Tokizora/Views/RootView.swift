@@ -59,7 +59,7 @@ struct RootView: View {
         .sheet(isPresented: $searchOpen, onDismiss: openFound) {
             SearchView { hit in
                 if let day = hit.date { showDay(day) }
-                found = store.draft(hit.item)
+                found = hit.item.map { store.draft($0) } // A note only goes to its day.
             }
             .themed(theme)
         }

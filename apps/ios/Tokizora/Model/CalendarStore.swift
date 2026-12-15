@@ -459,6 +459,13 @@ final class CalendarStore {
         return (try? engine.search(query, tz: settings.viewZone.identifier)) ?? []
     }
 
+    /// The last times something happened, what is coming up and what is open; empty for an empty query.
+    func lifeLog(_ query: String) -> LifeLog {
+        _ = revision
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return LifeLog() }
+        return (try? engine.lifeLog(query, tz: settings.viewZone.identifier)) ?? LifeLog()
+    }
+
     /// A trip day by day, or nil once it is gone.
     func tripPlan(_ id: String) -> TripPlan? {
         _ = revision
