@@ -154,9 +154,11 @@ struct DayTimeline: View {
             .frame(height: total).padding(.top, -10).frame(height: total, alignment: .top)
     }
 
-    /// Golden, blue and twilight light of the day, when the setting asks for it.
+    /// Golden, blue and twilight light of the day, when the setting asks for it. The city's days either side
+    /// count too: in a view zone far from the city, their light falls on this day.
     private var bands: [SkyBandMarks.Mark] {
-        store.settings.showSkyBands ? SkyBandMarks.marks(store.sky(day)?.bands ?? [], on: day, zone: store.settings.viewZone) : []
+        guard store.settings.showSkyBands else { return [] }
+        return SkyBandMarks.marks([-1, 0, 1].flatMap { store.sky(CivilTime.addDays(day, $0))?.bands ?? [] }, on: day, zone: store.settings.viewZone)
     }
 
     private func firstOffset(_ projected: ProjectedDay, _ scale: GridScale) -> Double {

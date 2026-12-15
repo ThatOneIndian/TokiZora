@@ -106,6 +106,8 @@
 
 **This week and this month:** In TodoView a row's Schedule button sits under the title at accessibility text sizes and never wraps.
 
+**Golden and blue hour:** DayTimeline draws the band marks from the sky city's day and the days either side, clipped by `SkyBandMarks.marks` to the day shown in the view zone.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test
