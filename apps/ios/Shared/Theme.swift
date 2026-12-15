@@ -29,8 +29,14 @@ struct Theme: Equatable {
         teal: Color(hex: 0x1E8F85), tealText: Color(hex: 0x116A64), rose: Color(hex: 0xC7537F), roseText: Color(hex: 0xA33A64),
         coral: Color(hex: 0xD94B54), coralText: Color(hex: 0xAE2F38))
 
-    /// `name` is the setting's: yozora, asazora or system.
+    /// `name` is the setting's: yozora, asazora or system. Dynamic sky reaches the widgets as yozora or asazora.
     static func named(_ name: String, isNight: Bool) -> Theme { name == "asazora" || (name == "system" && !isNight) ? .asazora : .yozora }
+
+    /// The first of the three text colours, quietest first, that reads on `background`; else the one that reads best.
+    func readable(on background: Color, quietest: Color? = nil) -> Color {
+        let options = [quietest ?? textTertiary, textSecondary, textPrimary]
+        return options.first { $0.contrast(with: background) >= 4.5 } ?? options.max { $0.contrast(with: background) < $1.contrast(with: background) }!
+    }
 
     func with(layerColors: [String: String]) -> Theme {
         var copy = self
@@ -70,6 +76,28 @@ struct Theme: Equatable {
 }
 
 extension Color {
+    private var parts: [Double] {
+        var (r, g, b, a) = (CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0))
+        UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return [r, g, b, a]
+    }
+
+    /// WCAG contrast ratio between two opaque colours.
+    func contrast(with other: Color) -> Double {
+        func luminance(_ c: [Double]) -> Double {
+            let l = c.prefix(3).map { $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+            return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]
+        }
+        let (x, y) = (luminance(parts), luminance(other.parts))
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    /// `amount` of the way from this colour to `other`.
+    func mixed(with other: Color, _ amount: Double) -> Color {
+        let (a, b) = (parts, other.parts)
+        return Color(.sRGB, red: a[0] + (b[0] - a[0]) * amount, green: a[1] + (b[1] - a[1]) * amount, blue: a[2] + (b[2] - a[2]) * amount)
+    }
+
     init(hex: Int) {
         self.init(.sRGB, red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }

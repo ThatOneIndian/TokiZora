@@ -28,6 +28,7 @@ import {
   minuteToGridY,
 } from '../utils/dates';
 import { useGridDrag } from '../hooks/useGridDrag';
+import { useSkyGround } from '../hooks/useSkyGround';
 import {
   canResize,
   dragLabel,
@@ -154,7 +155,7 @@ export function TimeGrid({
   onAdjustItem,
 }: TimeGridProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
-  const { enginePreferences } = useEngine();
+  const { enginePreferences, preferences } = useEngine();
   const { width: windowWidth } = useWindowDimensions();
   /** On a phone the date moves aside for the sun's times. */
   const dateAside = projectedRange.days.length === 1 && !!enginePreferences.skyCity && windowWidth < 600;
@@ -210,6 +211,8 @@ export function TimeGrid({
   const gutterColWidth = gutterTimeZones.length > 1 ? 58 : 64;
   const totalGutterWidth = gutterColWidth * gutterTimeZones.length;
   const referenceDateStr = days[0]?.date ?? todayDateStr;
+  /** One sky for the whole grid: today's when it is shown, else the first day's. */
+  const skyDate = days.find((d) => d.date === todayDateStr)?.date ?? referenceDateStr;
   // Narrow viewports: keep readable day columns and scroll horizontally instead of
   // squashing seven columns into unreadable slivers.
   const { minContentWidth, needsHorizontalScroll } = planGridWidth(
@@ -217,6 +220,9 @@ export function TimeGrid({
     totalGutterWidth,
     days.length,
   );
+
+  const sky = useSkyGround(skyDate, quietHours, pxPerHour);
+  const dynamicSky = preferences.theme === 'dynamic';
 
   const seamTopPx = minuteToGridY(quietHours.startMin, quietHours, pxPerHour);
   const nowTopPx = minuteToGridY(nowMinuteOfDay, quietHours, pxPerHour);
@@ -789,7 +795,7 @@ export function TimeGrid({
               );
             })}
             <SkyBandMarks
-              date={days.find((d) => d.date === todayDateStr)?.date ?? referenceDateStr}
+              date={skyDate}
               viewTz={projectedRange.viewTz}
               quietHours={quietHours}
               pxPerHour={pxPerHour}
@@ -810,9 +816,11 @@ export function TimeGrid({
                   {
                     top: seamTopPx,
                     height: quietHours.seamPx,
-                    backgroundColor: isDark
-                      ? 'rgba(11, 12, 26, 0.85)'
-                      : 'rgba(239, 237, 230, 0.9)',
+                    backgroundColor: dynamicSky
+                      ? tokens.surface
+                      : isDark
+                        ? 'rgba(11, 12, 26, 0.85)'
+                        : 'rgba(239, 237, 230, 0.9)',
                     borderBottomColor: tokens.borderHover,
                   },
                   pressed && { opacity: 0.8 },
@@ -850,6 +858,11 @@ export function TimeGrid({
                 createDrag.value?.dateStr === day.date ? createDrag.value : null;
               const landing =
                 eventDrag.value?.dateStr === day.date ? eventDrag.value : null;
+              const columnTint = isToday
+                ? isDark
+                  ? 'rgba(232, 200, 122, 0.025)'
+                  : 'rgba(181, 139, 46, 0.035)'
+                : 'transparent';
 
               return (
                 <div
@@ -900,11 +913,8 @@ export function TimeGrid({
                       colIdx < days.length - 1
                         ? `1px solid ${tokens.border}`
                         : 'none',
-                    backgroundColor: isToday
-                      ? isDark
-                        ? 'rgba(232, 200, 122, 0.025)'
-                        : 'rgba(181, 139, 46, 0.035)'
-                      : 'transparent',
+                    backgroundColor: columnTint,
+                    backgroundImage: sky ? `linear-gradient(${columnTint}, ${columnTint}), ${sky.gradient}` : undefined,
                   }}
                 >
                   {/* Hourly Hairlines & Clickable Slots */}
@@ -934,7 +944,7 @@ export function TimeGrid({
                           {
                             top: topPx,
                             height: slotHeight,
-                            borderTopColor: tokens.gridLine,
+                            borderTopColor: sky ? sky.line(hour * 60) : tokens.gridLine,
                           },
                         ]}
                       >
@@ -942,7 +952,7 @@ export function TimeGrid({
                           pointerEvents="none"
                           style={[
                             styles.halfHourLine,
-                            { borderTopColor: tokens.gridHalfLine },
+                            { borderTopColor: sky ? sky.line(hour * 60 + 30, true) : tokens.gridHalfLine },
                           ]}
                         />
                       </Pressable>
@@ -963,7 +973,7 @@ export function TimeGrid({
                             pxPerHour,
                           ),
                           height: pxPerHour,
-                          backgroundColor: tokens.goldSoft,
+                          backgroundColor: dynamicSky ? tokens.elevated : tokens.goldSoft,
                           borderColor: tokens.gold,
                         },
                       ]}
@@ -987,6 +997,7 @@ export function TimeGrid({
                       projected={projected}
                       secondaryTimeZones={activeSecondaries}
                       isSelected={selectedItemId === projected.item.id}
+                      grounded={dynamicSky}
                       onPress={onSelectItem}
                       onNudge={onNudgeItem}
                       onToggleComplete={onToggleComplete}

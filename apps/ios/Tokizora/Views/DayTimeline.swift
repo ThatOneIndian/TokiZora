@@ -118,12 +118,13 @@ struct DayTimeline: View {
                 banners(projected)
                 ScrollView {
                     ZStack(alignment: .topLeading) {
-                        DayColumn(day: day, projected: projected, scale: scale, gutter: gutter, bands: bands, openDraft: openDraft) { isPicking = $0 }
+                        DayColumn(day: day, projected: projected, scale: scale, gutter: gutter, bands: bands, shade: shade, openDraft: openDraft) { isPicking = $0 }
                         if projected.quietHours.collapsed {
                             SeamButton(quiet: projected.quietHours, hidden: projected.quietHours.hiddenItemCount, scale: scale, seam: seam).padding(.leading, gutter).padding(.trailing, 12)
                         }
                     }
                     .frame(height: projected.quietHours.totalGridPx, alignment: .top)
+                    .background(alignment: .top) { if let shade { skyBackground(shade, scale, projected.quietHours.totalGridPx) } }
                     .padding(.top, 10).padding(.bottom, 24)
                 }
                 .scrollPosition($position)
@@ -133,6 +134,23 @@ struct DayTimeline: View {
         } else {
             ContentUnavailableView("This day can’t be shown", systemImage: "calendar.badge.exclamationmark")
         }
+    }
+
+    /// With Dynamic sky, the canvas colour of each hour: the theme's own, drawn a little way toward the other
+    /// one as the light changes. Never more than a third of the way, so text on it keeps its contrast.
+    private var shade: ((Int) -> Color)? {
+        guard store.settings.appearance == .dynamic else { return nil }
+        let stops = store.light(day)
+        let (own, other) = theme.isDark ? (Theme.yozora, Theme.asazora) : (Theme.asazora, Theme.yozora)
+        return { minute in
+            let light = CalendarStore.light(at: minute, in: stops)
+            return own.sky.mixed(with: other.sky, 0.3 * (theme.isDark ? light : 1 - light))
+        }
+    }
+
+    private func skyBackground(_ shade: @escaping (Int) -> Color, _ scale: GridScale, _ total: Double) -> some View {
+        LinearGradient(stops: (0...24).map { .init(color: shade($0 * 60), location: min(max(scale.y($0 * 60) / total, 0), 1)) }, startPoint: .top, endPoint: .bottom)
+            .frame(height: total).padding(.top, -10).frame(height: total, alignment: .top)
     }
 
     /// Golden, blue and twilight light of the day, when the setting asks for it.
@@ -239,6 +257,8 @@ struct DayColumn: View {
     var trailing = 12.0
     /// Thin marks at the gutter's edge.
     var bands: [SkyBandMarks.Mark] = []
+    /// The canvas colour at a minute, with Dynamic sky; hour labels pick the quietest ink that reads on it.
+    var shade: ((Int) -> Color)?
     let openDraft: (ItemDraft) -> Void
     /// Told when a time is being chosen with a held finger.
     var onPicking: (Bool) -> Void = { _ in }
@@ -278,7 +298,7 @@ struct DayColumn: View {
     private var grid: some View {
         let locale = store.locale
         let gutter = gutter
-        let bands = bands
+        let (bands, shade) = (bands, shade)
         return Canvas { context, size in
             for band in bands {
                 let color: Color = switch band.kind { case .golden: theme.gold; case .blue: theme.blue; case .astronomical: theme.textTertiary.opacity(0.5) }
@@ -289,7 +309,7 @@ struct DayColumn: View {
                 let y = scale.y(h * 60) + Self.overhang
                 context.fill(Path(CGRect(x: gutter, y: y, width: size.width - gutter, height: 1)), with: .color(theme.gridLine))
                 if h < 24, gutter > 0 {
-                    let label = Text(locale.gutter(hour: h)).font(.ui(12, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textTertiary)
+                    let label = Text(locale.gutter(hour: h)).font(.ui(12, relativeTo: .caption)).monospacedDigit().foregroundStyle(shade.map { theme.readable(on: $0(h * 60)) } ?? theme.textTertiary)
                     context.draw(label, at: CGPoint(x: gutter - 10, y: y), anchor: .trailing)
                 }
             }

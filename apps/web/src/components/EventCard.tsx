@@ -19,6 +19,8 @@ export interface EventCardProps {
   projected: ProjectedTimedItem;
   secondaryTimeZones?: string[];
   isSelected?: boolean;
+  /** Gives the card and its wings an opaque ground, for a column that is not a plain colour. */
+  grounded?: boolean;
   onPress: (item: CalendarItem) => void;
   onNudge: (projected: ProjectedTimedItem, deltaMin: number) => void;
   onToggleComplete: (projected: ProjectedTimedItem) => void;
@@ -36,6 +38,7 @@ interface WingBlockProps {
   label: string;
   borderColor: string;
   textColor: string;
+  ground?: string;
   position: 'top' | 'middle' | 'bottom';
   /** Small trailing caption, e.g. `✦ auto` for auto-estimated travel. */
   caption?: string;
@@ -49,6 +52,7 @@ function WingBlock({
   label,
   borderColor,
   textColor,
+  ground,
   position,
   caption,
   captionColor,
@@ -77,6 +81,7 @@ function WingBlock({
           top: span.topOffset,
           height: span.heightPx,
           borderColor,
+          backgroundColor: ground,
         },
       ]}
     >
@@ -118,6 +123,7 @@ export function EventCard({
   projected,
   secondaryTimeZones = [],
   isSelected = false,
+  grounded = false,
   onPress,
   onNudge,
   onToggleComplete,
@@ -156,6 +162,7 @@ export function EventCard({
   const widthPct = `${100 / safeCols}%` as const;
 
   const { color: accent } = resolveCardAccent(projected, tokens);
+  const ground = grounded ? tokens.surface : undefined;
   const showControls = (hovered || isSelected) && !readOnly;
   const { layout, titleLines } = eventCardDensity(renderedCoreHeight);
   const isCompact = layout !== 'full';
@@ -216,6 +223,7 @@ export function EventCard({
           borderColor={hasBufferConflict ? tokens.coral : tokens.goldSoft}
           textColor={hasBufferConflict ? tokens.coralText : tokens.goldText}
           position="top"
+          ground={ground}
         />
       )}
 
@@ -227,6 +235,7 @@ export function EventCard({
           borderColor={hasBufferConflict ? tokens.coral : tokens.tealSoft}
           textColor={hasBufferConflict ? tokens.coralText : tokens.tealText}
           position={prepSpan ? 'middle' : 'top'}
+          ground={ground}
           caption={projected.travelAuto ? '✦ auto' : undefined}
           captionColor={hasBufferConflict ? tokens.coralText : tokens.goldText}
           captionTestID="travel-auto-badge"
@@ -256,7 +265,7 @@ export function EventCard({
           {
             top: coreTopOffset,
             height: renderedCoreHeight,
-            backgroundColor: tokens.glass,
+            backgroundColor: grounded ? tokens.elevated : tokens.glass,
             borderColor: coreBorderColor,
             borderLeftColor: accent,
             opacity: isDragged ? 0.35 : item.isCompleted ? 0.62 : 1,
@@ -516,6 +525,7 @@ export function EventCard({
           borderColor={hasBufferConflict ? tokens.coral : tokens.blueSoft}
           textColor={hasBufferConflict ? tokens.coralText : tokens.blueText}
           position="bottom"
+          ground={ground}
         />
       )}
     </View>

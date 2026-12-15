@@ -11,6 +11,7 @@ import {
 } from '../bridge';
 import { TemplateChips, chipsOnArrowDown, focusAtEnd } from '../components/TemplateChips';
 import { ThemeProvider, useTheme } from '../theme/ThemeContext';
+import { useDrawnTheme } from '../hooks/useDrawnTheme';
 import { createItemId, getNowInTimeZone } from '../utils/dates';
 import { describeEngineError } from '../utils/engineErrors';
 import { resolveCardAccent } from '../utils/layerStyle';
@@ -103,8 +104,14 @@ export function DesktopPanel(): React.ReactElement {
     [transport, prefs.viewTz, refresh],
   );
 
+  const askLight = useCallback(
+    (date: string) => transport.ask({ method: 'skyLight', date, viewTz: prefs.viewTz }, Date.now()).catch(() => null),
+    [transport, prefs.viewTz],
+  );
+  const theme = useDrawnTheme(prefs.theme, prefs.viewTz, null, true, askLight);
+
   return (
-    <ThemeProvider mode={prefs.theme} onToggle={noop} onSetMode={noop}>
+    <ThemeProvider mode={theme} onToggle={noop} onSetMode={noop}>
       <PanelBody
         key={session}
         day={day}

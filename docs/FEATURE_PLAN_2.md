@@ -15,7 +15,7 @@
     * **Astronomical Twilight:** Sun between $-12^\circ$ and $-18^\circ$.
   * Surface as subtle timeline markers, an expandable "Sky" pill in the day header, or an optional overlay layer.
 
-### 2. Dynamic Sky Timeline
+### 2. Dynamic Sky Timeline — **done 2026-12-14**
 * **Goal:** Replace a purely static theme toggle with an optional live-shifting day timeline that reflects real local solar position.
 * **Implementation:**
   * Interpolate the timeline background gradient and/or "now" indicator subtly between the existing **Asazora** (morning/day) and **Yozora** (night) palettes across dawn, midday, sunset, and night.

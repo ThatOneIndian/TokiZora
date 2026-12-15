@@ -335,6 +335,18 @@ fn view_switches_merge_by_key_keep_only_booleans_and_survive_a_restart() {
 }
 
 #[test]
+fn the_dynamic_sky_theme_is_kept_and_unknown_names_are_not() {
+    let mut conn = db::open_in_memory().expect("db");
+    let set = |conn: &mut rusqlite::Connection, name: &str| {
+        db::update_preferences(conn, UserPreferencesPatch { theme: Some(name.into()), ..Default::default() }).unwrap().theme
+    };
+    assert_eq!(set(&mut conn, "dynamic"), "dynamic");
+    assert_eq!(db::get_preferences(&conn).unwrap().theme, "dynamic");
+    assert_eq!(set(&mut conn, "sepia"), "dynamic");
+    assert_eq!(set(&mut conn, "asazora"), "asazora");
+}
+
+#[test]
 fn contract_parity_sequence_matches_direct_tokizora_core() {
     let conn = db::open_in_memory().expect("in-memory db");
     let desktop = DesktopState::from_connection_default(conn).expect("desktop");

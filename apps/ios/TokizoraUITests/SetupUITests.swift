@@ -27,6 +27,7 @@ final class SetupUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["You can change all of this later in Settings."].exists)
         shot("setup-yozora")
 
+        app.buttons["setup-theme"].tap()
         app.buttons["Asazora"].tap()
         let week = app.descendants(matching: .any)["setup-week-start"].firstMatch
         week.tap()
@@ -39,8 +40,8 @@ final class SetupUITests: XCTestCase {
 
         XCTAssertTrue(weekdays(app).hasPrefix("Sunday, Monday"))
         app.tabBars.buttons["Settings"].tap()
-        XCTAssertTrue(app.buttons["Asazora"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Asazora"].isSelected)
+        XCTAssertTrue(app.buttons["theme"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["theme"].label.contains("Asazora") || (app.buttons["theme"].value as? String ?? "").contains("Asazora"))
         shot("setup-applied-asazora")
 
         // The same storage again: the sheet is gone for good, and the choices are still there.
@@ -54,14 +55,15 @@ final class SetupUITests: XCTestCase {
     func testSkipAppliesNothingAndTheSheetNeverReturns() {
         let app = launch(wipe: true)
         XCTAssertTrue(sheet(app).waitForExistence(timeout: 10))
+        app.buttons["setup-theme"].tap()
         app.buttons["Asazora"].tap()
         app.switches["setup-holidays-jp"].firstMatch.tap()
         app.buttons["setup-skip"].tap()
         XCTAssertTrue(sheet(app).waitForNonExistence(timeout: 5))
         XCTAssertTrue(weekdays(app).hasPrefix("Monday, Tuesday"))
         app.tabBars.buttons["Settings"].tap()
-        XCTAssertTrue(app.buttons["Yozora"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Yozora"].isSelected)
+        XCTAssertTrue(app.buttons["theme"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["theme"].label.contains("Yozora") || (app.buttons["theme"].value as? String ?? "").contains("Yozora"))
         app.terminate()
         let second = launch()
         XCTAssertTrue(second.tabBars.buttons["Calendar"].waitForExistence(timeout: 10))
@@ -71,14 +73,15 @@ final class SetupUITests: XCTestCase {
     func testSwipingItAwayIsSkip() {
         let app = launch(wipe: true)
         XCTAssertTrue(sheet(app).waitForExistence(timeout: 10))
+        app.buttons["setup-theme"].tap()
         app.buttons["Asazora"].tap()
         // A drag that starts on the title, as a thumb would, and runs to the bottom of the screen.
         app.staticTexts["setup-title"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)), withVelocity: .fast, thenHoldForDuration: 0)
         XCTAssertTrue(sheet(app).waitForNonExistence(timeout: 5))
         app.tabBars.buttons["Settings"].tap()
-        XCTAssertTrue(app.buttons["Yozora"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Yozora"].isSelected)
+        XCTAssertTrue(app.buttons["theme"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["theme"].label.contains("Yozora") || (app.buttons["theme"].value as? String ?? "").contains("Yozora"))
         app.terminate()
         XCTAssertFalse(sheet(launch()).waitForExistence(timeout: 3))
     }

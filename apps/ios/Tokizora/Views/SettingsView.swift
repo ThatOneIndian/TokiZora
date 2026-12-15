@@ -16,8 +16,8 @@ struct SettingsView: View {
                         Picker("Theme", selection: $settings.appearance) {
                             ForEach(AppSettings.Appearance.allCases) { Text($0.label).tag($0) }
                         }
-                        .pickerStyle(.segmented)
-                    } header: { FormNote("Theme") } footer: { FormNote("Yozora is the night sky, Asazora is daylight.") }
+                        .pickerStyle(.menu).accessibilityIdentifier("theme")
+                    } header: { FormNote("Theme") } footer: { FormNote("Yozora is the night sky, Asazora is daylight. Dynamic sky follows the light where you are: Asazora by day, Yozora by night.") }
                     Section {
                         Toggle("Event alerts", isOn: $settings.alertsOn).tint(theme.gold)
                             .accessibilityIdentifier("alerts-toggle")

@@ -117,6 +117,7 @@ export {
   type TravelRequest,
   type TravelRequestReason,
   type TravelSettings,
+  type ThemeChoice,
   type TravelState,
   type UserPreferences,
   type ViewMode,

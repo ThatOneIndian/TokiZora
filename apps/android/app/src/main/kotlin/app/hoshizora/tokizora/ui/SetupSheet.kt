@@ -87,15 +87,7 @@ fun SetupSheet(store: CalendarStore, screens: Screens) {
                 Note("You can change all of this later in Settings.")
             }
             Card("Theme") {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Appearance.entries.forEachIndexed { i, option ->
-                        SegmentedButton(
-                            settings.appearance == option, { settings.appearance = option }, SegmentedButtonDefaults.itemShape(i, Appearance.entries.size),
-                            Modifier.testTag("setup-theme-${option.name}"), icon = { },
-                            colors = SegmentedButtonDefaults.colors(activeBorderColor = theme.gold, inactiveContainerColor = theme.elevated),
-                        ) { CappedText(1f) { Text(option.label, style = ui(14, 500), maxLines = 1) } }
-                    }
-                }
+                AppearanceChoice(settings, "setup-theme")
             }
             Card {
                 val options = listOf<Pair<String?, String>>(null to "As on this device (${store.locale.weekStart.label})") + WeekStart.entries.map { it.name to it.label }

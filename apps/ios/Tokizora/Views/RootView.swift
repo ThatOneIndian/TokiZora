@@ -40,6 +40,7 @@ struct RootView: View {
         case .yozora: .yozora
         case .asazora: .asazora
         case .system: systemScheme == .dark ? .yozora : .asazora
+        case .dynamic: store.isDaylight ? .asazora : .yozora
         }
         return base.with(layerColors: store.layerColors)
     }
@@ -85,12 +86,13 @@ struct RootView: View {
         .sheet(item: $draft) { EditorView(draft: $0).themed(theme) }
         .environment(\.theme, theme)
         .onOpenURL { open($0) }
-        .onChange(of: [store.settings.appearance.rawValue, store.settings.fixedZone, String(store.settings.shadeBusyDays)], initial: true) { store.updateWidget() }
+        .onChange(of: [store.settings.appearance.rawValue, store.settings.fixedZone, String(store.settings.shadeBusyDays), String(store.isDaylight)], initial: true) { store.updateWidget() }
         .alert("Add this calendar?", isPresented: Binding(get: { offered != nil && !setupOpen }, set: { if !$0 { offered = nil } }), presenting: offered) { url in
             Button("Add") { if store.importFile(url) { tab = .calendar } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Everything in “\($0.lastPathComponent)” is copied into Tokizora. You can undo it.") }
         .preferredColorScheme(store.settings.appearance == .system ? nil : theme.isDark ? .dark : .light)
+        .onChange(of: store.settings.appearance, initial: true) { store.refreshToday() }
         .onChange(of: scenePhase) {
             if scenePhase == .active { refresh() }
             if scenePhase != .inactive { Task { await backups.check(store) } }

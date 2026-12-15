@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { EnginePreferences, RecurrenceTzMode, WeekStart } from '../bridge';
+import type { EnginePreferences, RecurrenceTzMode, ThemeChoice, WeekStart } from '../bridge';
 import type { BackupController, TravelController } from '../hooks/useTokizoraEngine';
 import { DEMO_PROVIDER_LINE, TRAVEL_MODES } from '../travel';
 import { TravelAddressField } from './TravelAddressField';
@@ -19,15 +19,21 @@ export interface SettingsSheetProps {
   deviceWeekStart?: WeekStart;
   pendingSyncCount: number;
   viewTz: string;
-  isDark: boolean;
+  theme: ThemeChoice;
   /** Personal auto-travel settings; omitted in tests that do not exercise travel. */
   travel?: Pick<TravelController, 'settings' | 'setSettings'>;
   /** Backup and restore; omitted in tests that do not exercise them. */
   backup?: BackupController;
   onSetEnginePreferences: (patch: Partial<EnginePreferences>) => void;
-  onToggleTheme: () => void;
+  onSetTheme: (theme: ThemeChoice) => void;
   onClose: () => void;
 }
+
+export const THEMES: { value: ThemeChoice; label: string }[] = [
+  { value: 'yozora', label: 'Yozora · night' },
+  { value: 'asazora', label: 'Asazora · day' },
+  { value: 'dynamic', label: 'Dynamic sky' },
+];
 
 export const WEEK_STARTS: { value: WeekStart | null; label: string }[] = [
   { value: null, label: 'As on this device' },
@@ -57,11 +63,11 @@ export function SettingsSheet({
   deviceWeekStart = 'monday',
   pendingSyncCount,
   viewTz,
-  isDark,
+  theme,
   travel,
   backup,
   onSetEnginePreferences,
-  onToggleTheme,
+  onSetTheme,
   onClose,
 }: SettingsSheetProps): React.ReactElement {
   const { tokens, typography } = useTheme();
@@ -305,24 +311,20 @@ export function SettingsSheet({
             { backgroundColor: tokens.glass, borderColor: tokens.border },
           ]}
         >
-          <View style={styles.row}>
-            <View style={styles.rowText}>
-              <Text
-                style={[
-                  styles.rowTitle,
-                  { fontFamily: typography.uiFont, color: tokens.textPrimary },
-                ]}
-              >
-                {isDark ? 'Yozora (night)' : 'Asazora (daylight)'}
-              </Text>
-              <Text style={body}>Switch between the night and daylight themes.</Text>
+          <View style={styles.rowText}>
+            <View style={styles.chipRow} accessibilityRole="radiogroup" accessibilityLabel="Theme">
+              {THEMES.map((t) => (
+                <ChipButton
+                  key={t.value}
+                  testID={`theme-${t.value}`}
+                  label={t.label}
+                  active={theme === t.value}
+                  tone={theme === t.value ? 'gold' : 'neutral'}
+                  onPress={() => onSetTheme(t.value)}
+                />
+              ))}
             </View>
-            <Toggle
-              testID="toggle-theme"
-              label="Use daylight theme Asazora"
-              value={!isDark}
-              onChange={onToggleTheme}
-            />
+            <Text style={body}>Dynamic sky: Asazora by day, Yozora by night, with the sky behind your day.</Text>
           </View>
           <ViewSwitchRow
             name="busyShading"

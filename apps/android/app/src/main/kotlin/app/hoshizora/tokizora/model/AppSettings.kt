@@ -10,7 +10,7 @@ import java.time.ZoneId
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
-enum class Appearance(val label: String) { Yozora("Yozora"), Asazora("Asazora"), System("Match phone") }
+enum class Appearance(val label: String) { Yozora("Yozora"), Asazora("Asazora"), System("Match phone"), DynamicSky("Dynamic sky") }
 
 /** Where settings are kept; text only, so tests can use a map. */
 interface SettingsStorage {

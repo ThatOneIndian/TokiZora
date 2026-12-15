@@ -155,6 +155,7 @@ fun CalendarStore.theme(): Theme = when (settings.appearance) {
     Appearance.Yozora -> Theme.Yozora
     Appearance.Asazora -> Theme.Asazora
     Appearance.System -> if (isSystemInDarkTheme()) Theme.Yozora else Theme.Asazora
+    Appearance.DynamicSky -> if (isDaylightNow()) Theme.Asazora else Theme.Yozora
 }.copy(layerColors = layerColors)
 
 @Composable

@@ -139,6 +139,7 @@ final class BackupUITests: XCTestCase {
         reveal(app.buttons["backup-choose-folder"], in: app)
         shot("backup-yozora")
         app.swipeDown(); app.swipeDown(); app.swipeDown()
+        app.buttons["theme"].tap()
         app.buttons["Asazora"].tap()
         reveal(app.buttons["backup-choose-folder"], in: app)
         shot("backup-asazora")

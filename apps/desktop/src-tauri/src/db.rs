@@ -902,7 +902,7 @@ pub fn get_preferences(conn: &Connection) -> Result<UserPreferences, IpcError> {
     };
 
     if let Some(theme) = read_str("theme")? {
-        if theme == "yozora" || theme == "asazora" {
+        if matches!(theme.as_str(), "yozora" | "asazora" | "dynamic") {
             prefs.theme = theme;
         }
     }
@@ -954,7 +954,7 @@ pub fn update_preferences(
     let mut next = current.clone();
 
     if let Some(theme) = patch.theme {
-        if theme == "yozora" || theme == "asazora" {
+        if matches!(theme.as_str(), "yozora" | "asazora" | "dynamic") {
             next.theme = theme;
         }
     }

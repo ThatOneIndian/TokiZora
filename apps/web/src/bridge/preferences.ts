@@ -3,6 +3,9 @@ import type { ThemeMode } from '../theme/tokens';
 
 export type ViewMode = 'day' | 'week' | 'month';
 
+/** What the user picked: a fixed theme, or the one that follows the light of the day. */
+export type ThemeChoice = ThemeMode | 'dynamic';
+
 /** The yes/no choices about how views look, kept together so a new one needs only a line in the table below. */
 export type ViewSwitch = 'busyShading' | 'goldenHours';
 
@@ -31,7 +34,7 @@ export function sanitizeSwitches(candidate: unknown): Partial<Record<ViewSwitch,
 }
 
 export interface UserPreferences {
-  theme: ThemeMode;
+  theme: ThemeChoice;
   viewTz: string;
   secondaryTimeZones: string[];
   viewMode: ViewMode;
@@ -262,8 +265,8 @@ export function sanitizePreferences(
   }
 
   const candidate = raw as Record<string, unknown>;
-  const theme: ThemeMode =
-    candidate.theme === 'yozora' || candidate.theme === 'asazora'
+  const theme: ThemeChoice =
+    candidate.theme === 'yozora' || candidate.theme === 'asazora' || candidate.theme === 'dynamic'
       ? candidate.theme
       : base.theme;
   const viewMode: ViewMode =

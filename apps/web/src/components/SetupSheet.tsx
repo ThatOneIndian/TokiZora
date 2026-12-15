@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { EnginePreferences, HolidayCalendar, HolidayCountry, WeekStart } from '../bridge';
+import type { EnginePreferences, HolidayCalendar, HolidayCountry, ThemeChoice, WeekStart } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
-import type { ThemeMode } from '../theme/tokens';
 import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
-import { WEEK_STARTS, WEEK_START_NAMES } from './SettingsSheet';
+import { THEMES, WEEK_STARTS, WEEK_START_NAMES } from './SettingsSheet';
 
 export interface SetupChoices {
-  theme: ThemeMode;
+  theme: ThemeChoice;
   weekStart: WeekStart | null;
   holidays: HolidayCountry[];
   alerts: boolean;
@@ -16,22 +15,17 @@ export interface SetupChoices {
 export interface SetupSheetProps {
   visible: boolean;
   /** The theme when the sheet opens: Skip goes back to it. */
-  theme: ThemeMode;
+  theme: ThemeChoice;
   enginePreferences: EnginePreferences;
   deviceWeekStart: WeekStart;
   holidayCalendars: HolidayCalendar[];
   /** The Mac app offers event alerts too. */
   offerAlerts: boolean;
   /** The theme is shown at once, so the choice can be seen before it is kept. */
-  onPreviewTheme: (theme: ThemeMode) => void;
+  onPreviewTheme: (theme: ThemeChoice) => void;
   onDone: (choices: SetupChoices) => void;
   onSkip: () => void;
 }
-
-const THEMES: { value: ThemeMode; label: string }[] = [
-  { value: 'yozora', label: 'Yozora · night' },
-  { value: 'asazora', label: 'Asazora · day' },
-];
 
 /** What changes with these choices; nothing is stored until Done. */
 export function setupPatch(choices: SetupChoices): Partial<EnginePreferences> {
@@ -51,8 +45,8 @@ export function SetupSheet({
   onSkip,
 }: SetupSheetProps): React.ReactElement {
   const { tokens, typography } = useTheme();
-  const [original] = useState<ThemeMode>(theme);
-  const [chosenTheme, setChosenTheme] = useState<ThemeMode>(theme);
+  const [original] = useState<ThemeChoice>(theme);
+  const [chosenTheme, setChosenTheme] = useState<ThemeChoice>(theme);
   const [weekStart, setWeekStart] = useState<WeekStart | null>(enginePreferences.weekStart ?? null);
   const [holidays, setHolidays] = useState<HolidayCountry[]>(
     holidayCalendars.filter((c) => c.isOn).map((c) => c.country),

@@ -38,6 +38,9 @@ data class Theme(
     /** Colours of the calendars that have one, by calendar id. */
     val layerColors: Map<String, String> = emptyMap(),
 ) {
+    /** How much of its colour a card is washed with, over the theme's surface. */
+    val cardWash get() = if (isDark) 0.20f else 0.14f
+
     /** Text and icons on a gold button. */
     val onGold get() = if (isDark) sky else Color.White
 

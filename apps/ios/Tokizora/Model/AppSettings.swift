@@ -4,13 +4,14 @@ import Observation
 @MainActor @Observable
 final class AppSettings {
     enum Appearance: String, CaseIterable, Identifiable {
-        case yozora, asazora, system
+        case yozora, asazora, system, dynamic
         var id: Self { self }
         var label: String {
             switch self {
             case .yozora: "Yozora"
             case .asazora: "Asazora"
             case .system: "Match iPhone"
+            case .dynamic: "Dynamic sky"
             }
         }
     }

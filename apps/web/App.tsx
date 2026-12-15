@@ -130,7 +130,7 @@ function TokizoraShellWithSyncedTheme(): React.ReactElement {
   return (
     <EngineContext.Provider value={engine}>
       <ThemeProvider
-        mode={engine.preferences.theme}
+        mode={engine.drawnTheme}
         onToggle={engine.toggleTheme}
         onSetMode={engine.setThemeMode}
       >
@@ -932,11 +932,11 @@ function TokizoraBoundView({
         deviceWeekStart={engine.deviceLocale.weekStart}
         pendingSyncCount={engine.pendingSyncCount}
         viewTz={engine.preferences.viewTz}
-        isDark={isDark}
+        theme={engine.preferences.theme}
         travel={engine.travel}
         backup={backup}
         onSetEnginePreferences={(patch) => void engine.setEnginePreferences(patch)}
-        onToggleTheme={engine.toggleTheme}
+        onSetTheme={engine.setThemeMode}
         onClose={() => setSettingsOpen(false)}
       />
 

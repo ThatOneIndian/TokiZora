@@ -25,6 +25,7 @@ import app.hoshizora.tokizora.core.minuteOfDay
 import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.ui.Theme
+import app.hoshizora.tokizora.ui.isDaylight
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -120,6 +121,7 @@ class AgendaWidget : HomeWidget() {
                 Appearance.Yozora -> Theme.Yozora
                 Appearance.Asazora -> Theme.Asazora
                 Appearance.System -> if (isNight) Theme.Yozora else Theme.Asazora
+                Appearance.DynamicSky -> if (isDaylight(runCatching { engine.skyLight(today, zone) }.getOrDefault(emptyList()), now.minuteOfDay)) Theme.Asazora else Theme.Yozora
             }.copy(layerColors = engine.layerColors())
             val hour12 = DeviceLocales.read(app).hour12
             for (id in agendas) widgets.updateAppWidget(id, views(app, agenda, today, zone, theme, rows(app, widgets.getAppWidgetOptions(id)), hour12))

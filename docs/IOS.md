@@ -70,6 +70,8 @@
 
 **Golden and blue hour:** SkyLine opens SkyCard (SkyViews.swift); AppSettings.showSkyBands draws SkyBandMarks.marks as thin bars at the gutter edge of DayColumn; CalendarStore.setGoldenAboveHorizon writes EnginePreferences.goldenAboveHorizon and the sky cache is keyed by city and that flag; CalendarStore.sendLocale sends the device zone and refreshLocale resends it when the zone changes.
 
+**Dynamic sky:** Appearance has a fourth case, dynamic (AppSettings.swift); CalendarStore.light/isDaylight read skyLight and refreshToday updates it; DayTimeline.shade draws the hourly background; Theme.readable(on:) keeps labels at 4.5:1.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

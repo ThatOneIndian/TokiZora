@@ -48,6 +48,7 @@ final class CalendarStore {
     private var engine = Engine() { didSet { sendLocale() } }
     private var device = DeviceContent()
     @ObservationIgnored private var skyCache: (city: String, days: [String: SkyDay]) = ("", [:])
+    @ObservationIgnored private var lightCache: (key: String, stops: [LightStop])?
     @ObservationIgnored private var cityList: [SkyCity]?
     @ObservationIgnored private var countdownCache: (revision: Int, today: String, list: [Countdown])?
     /// What the Share extension and the widget left; nil where there is no app group.
@@ -154,6 +155,7 @@ final class CalendarStore {
     /// Called when the app becomes active and every minute: follows midnight and zone changes.
     func refreshToday(now: Date = .now) {
         load()
+        updateDaylight(now: now)
         refreshTravel()
         let next = CivilTime.day(now, in: settings.viewZone)
         guard next != today else { return }
@@ -235,6 +237,31 @@ final class CalendarStore {
         guard change({ try $0.setPreferences(next) }) else { return false }
         toast = nil
         return true
+    }
+
+    /// Daylight every quarter hour of a day in the view zone, 0 at night to 1 in full day; a day from six to six without a city.
+    func light(_ day: String) -> [LightStop] {
+        let key = "\(day)|\(settings.viewZone.identifier)|\(preferences.skyCity ?? "")"
+        if lightCache?.key != key { lightCache = (key, (try? engine.skyLight(day, tz: settings.viewZone.identifier)) ?? []) }
+        return lightCache?.stops ?? []
+    }
+
+    /// The light at a minute of the day, between the quarter hours.
+    static func light(at minute: Int, in stops: [LightStop]) -> Double {
+        guard let next = stops.firstIndex(where: { $0.min >= minute }) else { return stops.last?.light ?? 0 }
+        guard next > 0, stops[next].min != minute else { return stops[next].light }
+        let (a, b) = (stops[next - 1], stops[next])
+        return a.light + (b.light - a.light) * Double(minute - a.min) / Double(b.min - a.min)
+    }
+
+    /// Day, by the sky: the flip is where the light passes one half. Checked when the clock ticks.
+    private(set) var isDaylight = true
+
+    private func updateDaylight(now: Date) {
+        guard settings.appearance == .dynamic else { return }
+        let zone = settings.viewZone
+        let next = Self.light(at: CivilTime.minuteOfDay(now, in: zone), in: light(CivilTime.day(now, in: zone))) >= 0.5
+        if next != isDaylight { isDaylight = next }
     }
 
     /// `nil` shows no moon or sun.
@@ -701,7 +728,7 @@ final class CalendarStore {
     /// Gives the home-screen widget the calendar as it is now. Test calendars stay out of it.
     func updateWidget() {
         guard isReady, file.url == SnapshotFile.standard.url, let snapshot = try? engine.snapshot() else { return }
-        WidgetData(snapshot: snapshot, appearance: settings.appearance.rawValue, fixedZone: settings.fixedZone, device: device, shadeBusy: settings.shadeBusyDays).publish()
+        WidgetData(snapshot: snapshot, appearance: settings.appearance == .dynamic ? (isDaylight ? "asazora" : "yozora") : settings.appearance.rawValue, fixedZone: settings.fixedZone, device: device, shadeBusy: settings.shadeBusyDays).publish()
     }
 
     static func message(for error: Error) -> String {

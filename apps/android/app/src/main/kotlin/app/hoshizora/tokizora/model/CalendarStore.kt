@@ -36,7 +36,11 @@ import app.hoshizora.tokizora.core.isOutside
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.core.travelKey
 import java.io.IOException
+import app.hoshizora.tokizora.core.LightStop
+import app.hoshizora.tokizora.core.minuteOfDay
+import app.hoshizora.tokizora.ui.SkyBackdrop
 import app.hoshizora.tokizora.ui.SkyMark
+import app.hoshizora.tokizora.ui.isDaylight
 import app.hoshizora.tokizora.ui.skyMarks
 import java.time.Instant
 import java.time.LocalDate
@@ -81,6 +85,7 @@ class CalendarStore(
     /** Read by every query so screens refresh after a change. */
     var layerColors by mutableStateOf(emptyMap<String, String>())
         private set
+    private var tick by mutableIntStateOf(0)
     var revision by mutableIntStateOf(0)
         private set
 
@@ -166,6 +171,7 @@ class CalendarStore(
         }
         refreshLocale()
         refreshTravel()
+        tick++
     }
 
     /** An engine that takes over (loaded, or swapped in by a restore) first hears what the phone says and shows. */
@@ -365,6 +371,25 @@ class CalendarStore(
         val zone = runCatching { ZoneId.of(city.tz) }.getOrNull() ?: return emptyList()
         return sky(date, date)[date]?.let { skyMarks(it, date, settings.viewZone, zone) }.orEmpty()
     }
+
+    private var light: Pair<Triple<LocalDate, ZoneId, String?>, List<LightStop>>? = null
+
+    /** How light it is through [date] in the zone on screen, every quarter hour. Read again only for another day, zone or city. */
+    fun skyLight(date: LocalDate): List<LightStop> {
+        val key = Triple(date, settings.viewZone, preferences.skyCity)
+        light?.takeIf { it.first == key }?.let { return it.second }
+        return (query { engine.skyLight(date, settings.viewZone) }.orEmpty()).also { light = key to it }
+    }
+
+    /** Whether the sun is up enough for Asazora; looked at again on every half-minute refresh. */
+    fun isDaylightNow(): Boolean {
+        tick
+        val now = Instant.now().local(settings.viewZone)
+        return isDaylight(skyLight(now.toLocalDate()), now.minuteOfDay)
+    }
+
+    /** The light of [date] for a timeline to be drawn on, only with Dynamic sky. */
+    fun skyBackdrop(date: LocalDate): SkyBackdrop? = if (settings.appearance == Appearance.DynamicSky) SkyBackdrop(skyLight(date)) else null
 
     /** `null` follows the phone. The switch itself shows what happened, so no toast. */
     fun setWeekStart(start: WeekStart?) {

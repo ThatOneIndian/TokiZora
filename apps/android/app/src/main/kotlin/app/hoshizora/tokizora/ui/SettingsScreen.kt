@@ -109,15 +109,8 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
             Text("Settings", Modifier.semantics { heading() }, style = editorial(30, theme.textPrimary))
         }
         Card("Theme") {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Appearance.entries.forEachIndexed { i, option ->
-                    SegmentedButton(
-                        settings.appearance == option, { settings.appearance = option }, SegmentedButtonDefaults.itemShape(i, Appearance.entries.size),
-                        icon = { }, colors = SegmentedButtonDefaults.colors(activeBorderColor = theme.gold, inactiveContainerColor = theme.elevated),
-                    ) { CappedText(1f) { Text(option.label, style = ui(14, 500), maxLines = 1) } }
-                }
-            }
-            Note("Yozora is the night sky, Asazora is daylight.")
+            AppearanceChoice(settings)
+            Note("Yozora is the night sky, Asazora is daylight. Dynamic sky follows the sun.")
         }
         AlertsCard(store)
         TravelCard(store)

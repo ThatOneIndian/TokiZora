@@ -71,6 +71,7 @@ import {
   createMemoryStorage,
   type StartupRecovery,
   type StorageAdapter,
+  type ThemeChoice,
   type UserPreferences,
   type ViewMode,
   type ViewSwitch,
@@ -156,7 +157,7 @@ export {
   createMemoryStorage,
   initWasm,
 };
-export type { InitWasmOptions, StorageAdapter, UserPreferences, ViewMode, ViewSwitch };
+export type { InitWasmOptions, StorageAdapter, ThemeChoice, UserPreferences, ViewMode, ViewSwitch };
 
 export interface CoreBridgeOptions {
   wasmUrl?: string;

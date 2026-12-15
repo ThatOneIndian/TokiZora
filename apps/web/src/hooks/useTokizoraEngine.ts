@@ -28,6 +28,7 @@ import {
   type SearchHit,
   type SeriesScope,
   type StartupRecovery,
+  type ThemeChoice,
   type ThemeMode,
   type TimeAdjustment,
   type TravelMode,
@@ -51,6 +52,7 @@ import { runIcsImport, type IcsFileLike, type ImportReport } from '../utils/icsI
 import { setClock } from '../utils/clock';
 import { claimFirstRun, hasNoSavedCalendar } from '../utils/firstRun';
 import { sameLocale } from '../utils/deviceLocale';
+import { useDrawnTheme } from './useDrawnTheme';
 import { stampOriginTz } from '../utils/recurrenceTz';
 import {
   friendlyUndoLabel,
@@ -248,8 +250,11 @@ export interface UseTokizoraEngineResult {
   setSecondaryTimeZones: (tzs: string[]) => void;
   toggleSecondaryTimeZone: (tz: string) => void;
   swapPrimaryWithSecondary: (tz: string) => void;
+  /** The theme that is drawn: the chosen one, or what "Dynamic sky" shows now. */
+  drawnTheme: ThemeMode;
+  /** Switches between the two fixed themes, from "Dynamic sky" to the opposite of what is shown. */
   toggleTheme: () => void;
-  setThemeMode: (mode: ThemeMode) => void;
+  setThemeMode: (mode: ThemeChoice) => void;
   /** True once, on a calendar that has just been made: the setup sheet is open. */
   setupPending: boolean;
   /** Leaves setup (Done or Skip). A patch is stored as the starting point, with nothing to undo. */
@@ -949,15 +954,9 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   );
 
   const setThemeMode = useCallback(
-    (theme: ThemeMode) => updatePrefs({ theme }),
+    (theme: ThemeChoice) => updatePrefs({ theme }),
     [updatePrefs],
   );
-
-  const toggleTheme = useCallback(() => {
-    updatePrefs({
-      theme: preferences.theme === 'yozora' ? 'asazora' : 'yozora',
-    });
-  }, [preferences.theme, updatePrefs]);
 
   const finishSetup = useCallback(
     async (patch: Partial<EnginePreferences>): Promise<void> => {
@@ -1621,6 +1620,16 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [guarded],
   );
 
+  const askLight = useCallback(
+    (date: string) => ask({ method: 'skyLight', date, viewTz: preferences.viewTz }),
+    [ask, preferences.viewTz],
+  );
+  const drawnTheme = useDrawnTheme(preferences.theme, preferences.viewTz, enginePreferences.skyCity ?? null, !loading, askLight);
+
+  const toggleTheme = useCallback(() => {
+    updatePrefs({ theme: drawnTheme === 'yozora' ? 'asazora' : 'yozora' });
+  }, [drawnTheme, updatePrefs]);
+
   const patchLayerSubscription = useCallback(
     async (
       layerId: string,
@@ -1782,6 +1791,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     setSecondaryTimeZones,
     toggleSecondaryTimeZone,
     swapPrimaryWithSecondary,
+    drawnTheme,
     toggleTheme,
     setThemeMode,
     setupPending,

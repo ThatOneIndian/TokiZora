@@ -73,7 +73,7 @@ struct SetupView: View {
                             Picker("Theme", selection: binding(\.appearance, current)) {
                                 ForEach(AppSettings.Appearance.allCases) { Text($0.label).tag($0) }
                             }
-                            .pickerStyle(.segmented).accessibilityIdentifier("setup-theme")
+                            .pickerStyle(.menu).accessibilityIdentifier("setup-theme")
                         }
                     }
                     row {

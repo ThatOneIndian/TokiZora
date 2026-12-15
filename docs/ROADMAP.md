@@ -83,6 +83,7 @@ Rules in `SPEC.md`, "Later Features".
 ### Second Feature List (`FEATURE_PLAN_2.md`)
 Rules in `SPEC.md`, "Later Features".
 - **1 Golden hour, blue hour, twilight** (all apps), 2026-12-14.
+- **2 Dynamic sky** (all apps), 2026-12-14.
 
 ---
 
