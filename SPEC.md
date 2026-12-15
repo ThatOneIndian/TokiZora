@@ -217,6 +217,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **Year view (all apps).** Twelve months shaded by busyness, with bars for trips and longer plans, holidays and titled dates (`year.rs`, request `projectYear`).
 - **Duplicate to another day (all apps).** `duplicateTo` copies an item to a date, at its own time of day or a given one.
 - **Trash (all apps).** Deleted items, series, single days of a series, calendars and day notes are kept for 30 days (`trash.rs`, requests `listTrash`, `purgeTrash`, command `restoreFromTrash`). Restoring can be undone; emptying cannot.
+- **Insights (all apps).** A page that is off at first: planned time per day and per calendar, travel and finished tasks for a week or month, beside the one before (`insights.rs`). Worked out on the device.
 
 ---
 

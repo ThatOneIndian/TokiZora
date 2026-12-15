@@ -45,6 +45,8 @@ export interface TopBarProps {
   onOpenImport: () => void;
   onOpenCalendars: () => void;
   onOpenSettings: () => void;
+  /** Given only while the Insights switch is on. */
+  onOpenInsights?: () => void;
   importing?: boolean;
   /** Sits in the free space of the first row. */
   countdown?: React.ReactNode;
@@ -86,6 +88,7 @@ export function TopBar({
   onOpenImport,
   onOpenCalendars,
   onOpenSettings,
+  onOpenInsights,
   importing = false,
   countdown,
 }: TopBarProps): React.ReactElement {
@@ -229,6 +232,23 @@ export function TopBar({
             Calendars
           </Text>
         </Pressable>
+
+        {onOpenInsights ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open insights"
+            onPress={() => runSecondary(onOpenInsights)}
+            style={({ pressed }) => [
+              styles.pillButton,
+              compact && styles.buttonCompact,
+              webViewStyle({ cursor: 'pointer' }),
+              { backgroundColor: tokens.surface, borderColor: tokens.border },
+              pressed && { opacity: 0.8 },
+            ]}
+          >
+            <Text style={[styles.pillLabel, { fontFamily: typography.uiFont, color: tokens.textPrimary }]}>Insights</Text>
+          </Pressable>
+        ) : null}
 
         {/* Settings */}
         <Pressable

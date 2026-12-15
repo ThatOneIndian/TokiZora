@@ -18,6 +18,7 @@ struct CalendarView: View {
 
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
+    @State private var insightsOpen = false
 
     var body: some View {
         @Bindable var settings = store.settings
@@ -58,6 +59,7 @@ struct CalendarView: View {
             .accessibilityLabel("Search").accessibilityIdentifier("search")
             Menu {
                 Button("Find a time", systemImage: "calendar.badge.clock", action: openFindTime)
+                if store.settings.insightsOn { Button("Insights", systemImage: "chart.bar") { insightsOpen = true }.accessibilityIdentifier("open-insights") }
                 if store.settings.calendarMode == .day { Button("Add a note", systemImage: "pencil") { store.editingNote = "new" }.accessibilityIdentifier("add-note") }
                 Button("Undo", systemImage: "arrow.uturn.backward") { store.undo() }.disabled(!store.canUndo)
                 Button("Redo", systemImage: "arrow.uturn.forward") { store.redo() }.disabled(!store.canRedo)
@@ -78,6 +80,7 @@ struct CalendarView: View {
                 Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(theme.textSecondary).frame(width: 44, height: 44)
             }
             .accessibilityLabel("More").accessibilityIdentifier("more")
+            .sheet(isPresented: $insightsOpen) { NavigationStack { InsightsView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { insightsOpen = false } } } }.themed(theme) }
         }
         .padding(.horizontal, 16)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

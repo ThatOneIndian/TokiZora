@@ -115,6 +115,8 @@ class Screens(private val start: () -> Tab = { Tab.Day }) {
     var addNote by mutableStateOf(false)
     /** Year: the calendars shown, kept while the app is open; null when all are on. */
     var yearCalendars by mutableStateOf<Set<String>?>(null)
+    /** Insights is open. */
+    var insights by mutableStateOf(false)
     /** A holiday, open in its small read-only view. */
     var holiday by mutableStateOf<CalendarItem?>(null)
     /** An event of the phone's own calendar, about to open in that app. */
@@ -195,10 +197,11 @@ fun Root(store: CalendarStore, screens: Screens) {
       CompositionLocalProvider(LocalHour12 provides store.hour12, LocalWeekStart provides store.weekStart) {
         Box(Modifier.fillMaxSize().background(LocalTheme.current.sky)) {
             // Kept in place under the editor (scroll positions), but hidden from screen readers.
-            Box(if (screens.draft != null || screens.query != null || screens.findTime != null || screens.trip != null) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(store, screens) }
+            Box(if (screens.draft != null || screens.query != null || screens.findTime != null || screens.trip != null || screens.insights) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(store, screens) }
             screens.query?.let { SearchScreen(it, store, screens) }
             screens.findTime?.let { FindTimeScreen(it, store, screens) }
             screens.trip?.let { TripScreen(it, store, screens) }
+            if (screens.insights) InsightsScreen(store) { screens.insights = false }
             // A copy made from the form starts as a form of its own.
             screens.draft?.let { key(it.item.id) { EditorScreen(it, store, screens) } }
             screens.offered?.let { OfferedFile(it, store, screens) }
@@ -255,7 +258,7 @@ private fun Tabs(store: CalendarStore, screens: Screens) {
                 saved.SaveableStateProvider(if (screens.tab.isCalendar) Tab.Day else screens.tab) {
                     when (screens.tab) {
                         Tab.Todo -> TodoScreen(store, screens)
-                        Tab.Settings -> SettingsScreen(store)
+                        Tab.Settings -> SettingsScreen(store, screens)
                         else -> CalendarScreen(store, screens)
                     }
                 }

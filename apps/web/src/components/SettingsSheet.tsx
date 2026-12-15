@@ -335,6 +335,7 @@ export function SettingsSheet({
             hint="Busier days in the month view get a soft golden tint."
           />
           <ViewSwitchRow name="softenRepeating" title="Soften repeating events" hint="One-off plans stand out more." />
+          <ViewSwitchRow name="insights" title="Insights" hint="A quiet look at where the time went." />
         </View>
       </View>
     </Sheet>

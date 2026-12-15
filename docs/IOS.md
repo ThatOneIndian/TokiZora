@@ -98,6 +98,8 @@
 
 **Trash:** Calendars has a Trash page (TrashView.swift): "Kept for 30 days", each line with title, kind, deletion date and days left; Restore, Delete for good and Empty trash (the last two ask first, no undo). CalendarStore.trash, restoreFromTrash and purgeTrash wrap the engine; purgeTrash() runs once in load(). The toast after any deletion says "Moved to Trash" with Undo.
 
+**Insights:** AppSettings.insightsOn gates InsightsView.swift (CalendarStore.insights), reached from Settings and the more menu; weeks follow the week start; month bars drop their labels at the largest text.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

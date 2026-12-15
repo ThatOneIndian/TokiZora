@@ -35,6 +35,7 @@ import app.hoshizora.tokizora.core.TravelSettings
 import app.hoshizora.tokizora.core.TravelState
 import app.hoshizora.tokizora.core.TrashLine
 import app.hoshizora.tokizora.core.TripPlan
+import app.hoshizora.tokizora.core.Insights
 import app.hoshizora.tokizora.core.WeekStart
 import app.hoshizora.tokizora.core.firstDay
 import app.hoshizora.tokizora.core.YearPlan
@@ -95,6 +96,9 @@ class CalendarStore(
 
     /** Read by every query so screens refresh after a change. */
     var layerColors by mutableStateOf(emptyMap<String, String>())
+        private set
+    /** Every calendar's name as Calendars shows it, by id. */
+    var calendarNames by mutableStateOf(emptyMap<String, String>())
         private set
     private var tick by mutableIntStateOf(0)
     var revision by mutableIntStateOf(0)
@@ -228,6 +232,8 @@ class CalendarStore(
 
     /** The chosen city, if any. */
     val skyCity: SkyCity? get() = preferences.skyCity?.let { id -> cities.firstOrNull { it.id == id } }
+
+    fun insights(start: LocalDate, end: LocalDate): Insights? = query { engine.insights(start, end, settings.viewZone) }
 
     /** A year at a glance; `calendars` null means all of them. */
     fun year(year: Int, calendars: Set<String>?): YearPlan? = query { engine.year(year, settings.viewZone, calendars?.toList()) }
@@ -470,6 +476,7 @@ class CalendarStore(
     private fun didChange() {
         revision++
         layerColors = engine.layerColors()
+        calendarNames = query { engine.layers() }.orEmpty().associate { it.id to it.displayName }
         travel = query { engine.travel() } ?: TravelState()
         preferences = query { engine.preferences() } ?: EnginePreferences()
         holidayCalendars = query { engine.holidayCalendars() }.orEmpty()

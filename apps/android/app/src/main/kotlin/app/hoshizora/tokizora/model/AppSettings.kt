@@ -30,6 +30,8 @@ class PreferencesStorage(private val prefs: SharedPreferences) : SettingsStorage
 class AppSettings(private val storage: SettingsStorage) {
     var appearance by stored({ name -> Appearance.entries.find { it.name == name } ?: Appearance.Yozora }, { it.name })
     /** A faint gold wash behind busy days in Month and the month widget. */
+    /** Adds the Insights page: how the time went, this week or month. */
+    var insightsOn by stored({ it == "true" }, { it.toString() })
     var shadeBusyDays by stored({ it != "false" }, { it.toString() })
     /** Thin marks for golden hour, blue hour and twilight at the edge of the hour gutter. */
     var showSkyBands by stored({ it == "true" }, { it.toString() })

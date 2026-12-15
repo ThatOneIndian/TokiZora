@@ -483,6 +483,11 @@ final class CalendarStore {
         return try? engine.tripPlan(id, tz: settings.viewZone.identifier)
     }
 
+    func insights(_ start: String, _ end: String) -> Insights? {
+        _ = revision
+        return try? engine.insights(start, end, tz: settings.viewZone.identifier)
+    }
+
     // MARK: Year
 
     /// Calendars left out of the Year view, kept while the app is open; nil shows all.

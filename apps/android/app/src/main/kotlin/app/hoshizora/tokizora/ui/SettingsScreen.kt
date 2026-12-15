@@ -74,7 +74,7 @@ import uniffi.tokizora_uniffi.coreVersion
 private enum class Page { MainZone, SecondZone, Calendars, Templates, Trash, Sky }
 
 @Composable
-fun SettingsScreen(store: CalendarStore) {
+fun SettingsScreen(store: CalendarStore, screens: Screens) {
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     val settings = store.settings
     val context = LocalContext.current
@@ -96,12 +96,12 @@ fun SettingsScreen(store: CalendarStore) {
         Page.Templates -> TemplatesScreen(store) { page = null }
         Page.Trash -> TrashScreen(store) { page = null }
         Page.Sky -> SkyCityPicker(store) { page = null }
-        null -> SettingsList(store) { page = it }
+        null -> SettingsList(store, screens) { page = it }
     }
 }
 
 @Composable
-private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
+private fun SettingsList(store: CalendarStore, screens: Screens, open: (Page) -> Unit) {
     val context = LocalContext.current
     val theme = LocalTheme.current
     val settings = store.settings
@@ -126,6 +126,11 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
         Card {
             Switching("Fold quiet hours", settings.quietHoursCollapsed) { settings.quietHoursCollapsed = it }
             Note("Shows ${clockOfMinute(0, store.hour12)}–${clockOfMinute(6 * 60, store.hour12)} as one slim line.")
+        }
+        Card {
+            Switching("Insights", settings.insightsOn, Modifier.testTag("insights-toggle")) { settings.insightsOn = it }
+            if (settings.insightsOn) ValueRow("Open insights", "") { screens.insights = true }
+            Note("A page that adds up where the time went, by week or month. It never scores you.")
         }
         Card {
             ValueRow("Calendars and files", "") { open(Page.Calendars) }

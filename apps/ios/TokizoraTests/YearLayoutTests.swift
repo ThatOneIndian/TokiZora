@@ -36,3 +36,12 @@ final class YearLayoutTests: XCTestCase {
         XCTAssertEqual(result.more, 2)
     }
 }
+
+final class InsightsRangeTests: XCTestCase {
+    func testWeekFollowsTheWeekStartAndMonthIsWhole() {
+        XCTAssertEqual(InsightsView.range(of: "2026-12-16", month: false, weekStart: .monday).start, "2026-12-14")
+        XCTAssertEqual(InsightsView.range(of: "2026-12-16", month: false, weekStart: .sunday).end, "2026-12-19")
+        let month = InsightsView.range(of: "2026-02-10", month: true, weekStart: .monday)
+        XCTAssertEqual([month.start, month.end], ["2026-02-01", "2026-02-28"])
+    }
+}

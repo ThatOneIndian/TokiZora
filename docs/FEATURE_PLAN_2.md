@@ -123,7 +123,7 @@
   * Provide a **Trash** view where users can restore individual items or entire recurring series, or empty trash manually.
   * Run a lightweight local cleanup job on app launch to permanently purge items older than 30 days.
 
-### 16. Local Time-Spent Insights *(Optional View)*
+### 16. Local Time-Spent Insights *(Optional View)* — **done 2026-12-14**
 * **Goal:** Offer lightweight time-allocation awareness without requiring a separate time-tracking app or adding pressure to the main calendar.
 * **Implementation:**
   * Keep tucked away in an opt-in **Insights** tab (hidden if disabled in settings).

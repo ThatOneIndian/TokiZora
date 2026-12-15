@@ -22,6 +22,7 @@ import { ItemInspector } from './src/components/ItemInspector';
 import type { InspectorTravel } from './src/components/TravelInspectorSection';
 import { QuickAddModal } from './src/components/QuickAddModal';
 import { MonthGrid } from './src/components/MonthGrid';
+import { InsightsSheet } from './src/components/InsightsSheet';
 import { YearGrid } from './src/components/YearGrid';
 import { FindTimeSheet } from './src/components/FindTimeSheet';
 import { SearchModal } from './src/components/SearchModal';
@@ -339,6 +340,7 @@ function TokizoraBoundView({
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [findTimeOpen, setFindTimeOpen] = useState(false);
+  const [insightsOpen, setInsightsOpen] = useState(false);
   const openSearch = useCallback(() => setSearchOpen(true), []);
   useKeyboardShortcuts({
     onToggleQuickAdd: handleToggleQuickAdd,
@@ -512,6 +514,7 @@ function TokizoraBoundView({
     calendarsOpen ||
     inspector !== null ||
     findTimeOpen ||
+    insightsOpen ||
     tripId !== null ||
     engine.importReport !== null;
   const reminder = useBackupReminder({
@@ -652,6 +655,7 @@ function TokizoraBoundView({
         onOpenImport={openImportPicker}
         onOpenCalendars={() => setCalendarsOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenInsights={switchOn(engine.preferences, 'insights') ? () => setInsightsOpen(true) : undefined}
         importing={engine.importing}
         countdown={<CountdownLine variant="bar" viewMode={engine.preferences.viewMode} onOpen={handleSelectOnCalendar} />}
       />
@@ -967,6 +971,8 @@ function TokizoraBoundView({
         onSetTheme={engine.setThemeMode}
         onClose={() => setSettingsOpen(false)}
       />
+
+      <InsightsSheet visible={insightsOpen} onClose={() => setInsightsOpen(false)} />
 
       <IcsDropOverlay visible={dragging} />
     </View>

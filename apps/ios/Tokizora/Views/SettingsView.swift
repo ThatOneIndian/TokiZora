@@ -69,6 +69,10 @@ struct SettingsView: View {
                         Toggle("Soften repeating events", isOn: $settings.softenRepeating).tint(theme.gold).accessibilityIdentifier("soften-repeating")
                     } footer: { FormNote("The month tints the fuller days a little more. Soften draws repeating events paler.") }
                     Section {
+                        Toggle("Insights", isOn: $settings.insightsOn).tint(theme.gold).accessibilityIdentifier("insights-toggle")
+                        if settings.insightsOn { NavigationLink("Open insights") { InsightsView() }.accessibilityIdentifier("insights-open") }
+                    } footer: { FormNote("A calm look at where your time went, by week or month. No goals and no scores.") }
+                    Section {
                         NavigationLink("Calendars and files") { CalendarsView() }.accessibilityIdentifier("calendars")
                     } footer: { FormNote("Make calendars, show the ones on your iPhone, and import or export .ics files.") }
                     BackupSection()

@@ -97,6 +97,7 @@ Rules in `SPEC.md`, "Later Features".
 - **13 Year view** (all apps), 2026-12-14.
 - **14 Duplicate to another day** (all apps), 2026-12-14.
 - **15 Trash** (all apps), 2026-12-14.
+- **16 Insights** (all apps), 2026-12-14.
 
 ---
 

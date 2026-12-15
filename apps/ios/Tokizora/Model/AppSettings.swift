@@ -21,6 +21,8 @@ final class AppSettings {
     var calendarMode: CalendarMode { didSet { defaults.set(calendarMode.rawValue, forKey: "calendarMode") } }
     /// Thin golden, blue and twilight marks at the edge of the day's hour gutter.
     var showSkyBands: Bool { didSet { defaults.set(showSkyBands, forKey: "showSkyBands") } }
+    /// The Insights page: where the time went, reached from Settings and the more menu.
+    var insightsOn: Bool { didSet { defaults.set(insightsOn, forKey: "insightsOn") } }
     /// Repeating events drawn with a paler fill and a lighter edge; looks only.
     var softenRepeating: Bool { didSet { defaults.set(softenRepeating, forKey: "softenRepeating") } }
     var quietHoursCollapsed: Bool { didSet { defaults.set(quietHoursCollapsed, forKey: "quietHoursCollapsed") } }
@@ -52,6 +54,7 @@ final class AppSettings {
         calendarMode = defaults.string(forKey: "calendarMode").flatMap(CalendarMode.init) ?? .day
         showSkyBands = defaults.bool(forKey: "showSkyBands")
         softenRepeating = defaults.bool(forKey: "softenRepeating")
+        insightsOn = defaults.bool(forKey: "insightsOn")
         quietHoursCollapsed = defaults.object(forKey: "quietHoursCollapsed") as? Bool ?? true
         shadeBusyDays = defaults.object(forKey: "shadeBusyDays") as? Bool ?? true
         fixedZone = defaults.string(forKey: "fixedZone")
