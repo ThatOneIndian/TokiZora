@@ -45,6 +45,7 @@ import { ContextRibbon } from './ContextRibbon';
 import { DaySky } from './DaySky';
 import { EventCard } from './EventCard';
 import { SkyBandMarks } from './SkyBandMarks';
+import { shownTitle } from '../utils/shownTitle';
 
 export interface TimeGridProps {
   projectedRange: ProjectedRange;
@@ -986,7 +987,7 @@ export function TimeGrid({
                       topPx={minuteToGridY(landing.startMin, quietHours, pxPerHour)}
                       bottomPx={minuteToGridY(Math.min(landing.endMin, 1440), quietHours, pxPerHour)}
                       label={dragLabel(landing)}
-                      title={landing.projected.item.title}
+                      title={shownTitle(landing.projected.item)}
                     />
                   )}
 

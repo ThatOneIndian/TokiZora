@@ -98,10 +98,10 @@ fun Field(
 
 /** A row that shows its value and opens a menu of the others. */
 @Composable
-fun <T> Choice(label: String, options: List<Pair<T, String>>, selected: T, pick: (T) -> Unit) {
+fun <T> Choice(label: String, options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, pick: (T) -> Unit) {
     val theme = LocalTheme.current
     var isOpen by remember { mutableStateOf(false) }
-    Box {
+    Box(modifier) {
         ValueRow(label, options.firstOrNull { it.first == selected }?.second.orEmpty()) { isOpen = true }
         Box(Modifier.align(Alignment.BottomEnd)) {
             DropdownMenu(isOpen, { isOpen = false }, containerColor = theme.surface) {

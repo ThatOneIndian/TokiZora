@@ -6,6 +6,7 @@ import { tripWait } from '../utils/countdown';
 import { formatDayHeaderParts } from '../utils/dates';
 import { webViewStyle } from '../utils/webStyle';
 import { ChipButton, Sheet } from './SheetKit';
+import { shownTitle } from '../utils/shownTitle';
 
 export interface TripSheetProps {
   /** The trip on show, or null. */
@@ -88,7 +89,7 @@ export function TripSheet({
   return (
     <Sheet
       visible={trip !== null}
-      title={trip?.item.title || 'Trip'}
+      title={(trip && shownTitle(trip.item)) || 'Trip'}
       subtitle={trip ? describeTrip(trip) : undefined}
       onClose={onClose}
       testID="trip-sheet"
@@ -103,7 +104,7 @@ export function TripSheet({
           <ChipButton
             testID="trip-edit"
             label="Edit dates"
-            accessibilityLabel={`Edit ${trip.item.title}`}
+            accessibilityLabel={`Edit ${shownTitle(trip.item)}`}
             tone="neutral"
             onPress={() => onEdit(trip.item)}
           />
@@ -144,7 +145,7 @@ export function TripSheet({
               key={entry.item.id}
               testID="trip-entry"
               accessibilityRole="button"
-              accessibilityLabel={`${entry.item.title}, ${describeEntryTime(entry)}`}
+              accessibilityLabel={`${shownTitle(entry.item)}, ${describeEntryTime(entry)}`}
               onPress={() => onOpenItem(entry.item)}
               style={(state) => [
                 styles.entry,
@@ -168,7 +169,7 @@ export function TripSheet({
                   numberOfLines={2}
                   style={[styles.entryTitle, entry.item.isCompleted && styles.completed, text]}
                 >
-                  {entry.item.title || 'Untitled'}
+                  {shownTitle(entry.item) || 'Untitled'}
                 </Text>
                 <Text numberOfLines={2} style={[styles.entryTime, typography.tabularNumsStyle, quiet]}>
                   {describeEntryTime(entry)}

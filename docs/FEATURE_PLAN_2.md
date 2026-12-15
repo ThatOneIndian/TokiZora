@@ -54,7 +54,7 @@
   * Provide a one-tap **"+15m"** or **"+30m"** ripple action from the Running Late control.
   * Push subsequent `flexible` blocks forward in sequence, automatically stopping when a `hard` appointment (or its existing pre-event travel/buffer block) is reached, and surface a brief summary of what shifted.
 
-### 7. "After Completion" Repeats & Annual Counters
+### 7. "After Completion" Repeats & Annual Counters — **done 2026-12-14**
 * **Goal:** Support real-world maintenance tasks and milestone tracking without manual math.
 * **Implementation:**
   * **After-Completion Recurrence:** Add a recurrence mode (`from_completion`) alongside fixed schedules—e.g., *"14 days after I mark this done"*—which generates the next instance only upon completion.

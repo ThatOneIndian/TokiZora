@@ -28,3 +28,37 @@ export function scopesForEdit(base: CalendarItem, item: CalendarItem): SeriesSco
   }
   return ['one', 'following', 'all'];
 }
+
+export function isYearly(rrule: string | null | undefined): boolean {
+  return /FREQ=YEARLY/i.test(rrule ?? '');
+}
+
+export const AFTER_DONE_DEFAULT = 14;
+export const AFTER_DONE_MAX = 3650;
+
+/** A repeat choice of the form: it drops what it excludes (days after done, the counted year). */
+export function chooseRepeat(item: CalendarItem, rrule: string | null): CalendarItem {
+  return {
+    ...item,
+    rrule,
+    repeatAfterDays: undefined,
+    startYear: isYearly(rrule) ? item.startYear : undefined,
+  };
+}
+
+/** "Days after it is done…": no days of its own, nothing counted. */
+export function chooseRepeatAfterDone(item: CalendarItem, days: number | null | undefined): CalendarItem {
+  return { ...item, rrule: null, repeatAfterDays: days ?? AFTER_DONE_DEFAULT, startYear: undefined };
+}
+
+/** The year typed in "Counts from": four digits and not after the item's own year, else nothing. */
+export function countedYear(text: string, ownYear: number): number | undefined {
+  const year = /^\d{4}$/.test(text.trim()) ? Number(text) : NaN;
+  return year >= 1 && year <= ownYear ? year : undefined;
+}
+
+/** The days typed in "days after it is done", held to what the core accepts. */
+export function afterDoneDays(text: string): number | null {
+  const days = Number(text);
+  return /^\d+$/.test(text.trim()) && days >= 1 ? Math.min(days, AFTER_DONE_MAX) : null;
+}

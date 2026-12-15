@@ -9,6 +9,7 @@ import { computeContextRibbonSpans } from '../utils/ribbonLayout';
 import { tentativeSpoken, tentativeSurface } from '../utils/tentative';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 import { TentativeMark } from './TentativeMark';
+import { shownTitle } from '../utils/shownTitle';
 
 export interface ContextRibbonProps {
   days: ProjectedDay[];
@@ -56,7 +57,7 @@ export function ContextRibbon({
         const widthPct = `${(span.spanCount / totalCols) * 100}%` as const;
 
         const wait = counting?.find((entry) => entry.item.id === span.item.id)?.days;
-        const label = `Context: ${span.item.title}${wait === undefined ? '' : `, ${countdownWords(wait)}`}${tentativeSpoken(span.item)}`;
+        const label = `Context: ${shownTitle(span.item)}${wait === undefined ? '' : `, ${countdownWords(wait)}`}${tentativeSpoken(span.item)}`;
         return (
           <View
             key={span.key}
@@ -103,7 +104,7 @@ export function ContextRibbon({
                     },
                   ]}
                 >
-                  {span.item.title}
+                  {shownTitle(span.item)}
                 </Text>
                 <TentativeMark item={span.item} fontSize={compact ? 11 : 12} lineHeight={compact ? 14 : 16} />
                 {!compact && span.item.location.trim().length > 0 && (

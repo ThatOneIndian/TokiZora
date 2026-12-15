@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.hoshizora.tokizora.core.Buffers
@@ -201,16 +202,41 @@ private fun TimeCard(draft: ItemDraft, change: (ItemDraft) -> Unit) = Card {
         }
     }
     Note(draft.mode.explanation)
-    if (draft.mode == When.Unscheduled) return@Card
+    if (draft.mode == When.Unscheduled) return@Card RepeatRows(draft, change)
     val hasClock = draft.mode != When.AllDay
     Moment("Starts", draft.start, hasClock) { change(draft.withStart(it)) }
     Moment("Ends", draft.end, hasClock) { change(draft.copy(end = it)) }
-    if (!draft.isOccurrence || draft.original.rrule != null) {
-        val rule = draft.item.rrule
-        val custom = if (Repeat.entries.none { it.rule == rule }) listOf(rule to "Custom") else emptyList()
-        Choice("Repeats", Repeat.entries.map { it.rule to it.label } + custom, rule) { change(draft.copy(item = draft.item.copy(rrule = it))) }
+    RepeatRows(draft, change)
+}
+
+/** The days it comes back on, or some days after it is done, and for a yearly item the year it counts from. */
+@Composable
+private fun RepeatRows(draft: ItemDraft, change: (ItemDraft) -> Unit) {
+    val isUndated = draft.mode == When.Unscheduled
+    if (isUndated && !draft.canRepeatAfter) return
+    if (!isUndated && draft.isOccurrence && draft.original.rrule == null) return
+    val rule = draft.item.rrule
+    val rules = if (isUndated) listOf(Repeat.Never) else Repeat.entries
+    val custom = if (isUndated || Repeat.entries.any { it.rule == rule }) emptyList() else listOf(rule to "Custom")
+    val days = if (draft.canRepeatAfter) listOf(AFTER_DONE to "Days after it is done…") else emptyList()
+    Choice("Repeats", rules.map { it.rule to it.label } + custom + days, if (draft.repeatsAfterDone) AFTER_DONE else rule, Modifier.testTag("editor-repeat")) {
+        change(if (it == AFTER_DONE) draft.repeatAfter(true) else draft.repeatAfter(false).let { next -> next.copy(item = next.item.copy(rrule = it)) })
+    }
+    if (draft.repeatsAfterDone) {
+        Field(draft.afterDaysText, "Days", Modifier.testTag("editor-after-days"), options = KeyboardOptions(keyboardType = KeyboardType.Number)) { text ->
+            change(draft.copy(afterDaysText = text.filter(Char::isDigit).take(3)))
+        }
+        Note("The next one appears when you tick this off.")
+    }
+    if (draft.isYearly) {
+        Field(draft.startYearText, "Counts from", Modifier.testTag("editor-start-year"), options = KeyboardOptions(keyboardType = KeyboardType.Number)) { text ->
+            change(draft.copy(startYearText = text.filter(Char::isDigit).take(4)))
+        }
+        Note("Adds the number to the title: 25th Birthday.")
     }
 }
+
+private const val AFTER_DONE = "after-done"
 
 /** A date and, unless all day, a clock time; each opens its own picker. */
 @Composable

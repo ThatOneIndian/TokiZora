@@ -5,6 +5,7 @@ import { useAnswer, useEngine } from '../hooks/engineContext';
 import { useTheme } from '../theme/ThemeContext';
 import { countdownWords } from '../utils/countdown';
 import { webTextStyle, webViewStyle } from '../utils/webStyle';
+import { shownTitle } from '../utils/shownTitle';
 
 /** From this width the line sits in the TopBar; below it, Day view gets a slim row of its own. */
 export const COUNTDOWN_BAR_MIN_WIDTH = 1000;
@@ -28,7 +29,7 @@ function Entries({ variant, onOpen }: Pick<CountdownLineProps, 'variant' | 'onOp
         <Pressable
           key={entry.item.id}
           accessibilityRole="button"
-          accessibilityLabel={`${entry.item.title || 'Untitled'}, ${countdownWords(entry.days)}`}
+          accessibilityLabel={`${shownTitle(entry.item) || 'Untitled'}, ${countdownWords(entry.days)}`}
           onPress={() => onOpen(entry.item)}
           style={({ pressed }) => [styles.entry, webViewStyle({ cursor: 'pointer' }), pressed && { opacity: 0.7 }]}
         >
@@ -41,7 +42,7 @@ function Entries({ variant, onOpen }: Pick<CountdownLineProps, 'variant' | 'onOp
               { fontFamily: typography.uiFont, color: tokens.textPrimary },
             ]}
           >
-            {entry.item.title || 'Untitled'}
+            {shownTitle(entry.item) || 'Untitled'}
           </Text>
           <Text
             style={[

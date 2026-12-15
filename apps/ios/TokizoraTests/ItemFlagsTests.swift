@@ -30,3 +30,45 @@ final class FlexibleTests: XCTestCase {
         XCTAssertNil(task.item.isFlexible)
     }
 }
+
+@MainActor final class RepeatAfterDoneTests: XCTestCase {
+    func testTheDaysAndTheRuleNeverGoTogether() {
+        var draft = ItemDraft(item: CalendarItem(id: "x", kind: .task, title: "x"), isNew: true, viewZone: .gmt)
+        draft.repeatChoice = "FREQ=YEARLY"
+        draft.item.startYear = 1990
+        draft.repeatChoice = ItemDraft.afterDone
+        XCTAssertEqual([draft.item.repeatAfterDays, draft.item.startYear], [7, nil])
+        XCTAssertNil(draft.item.rrule)
+        XCTAssertEqual(draft.repeatChoice, ItemDraft.afterDone)
+        draft.repeatChoice = "FREQ=WEEKLY"
+        XCTAssertNil(draft.item.repeatAfterDays)
+        XCTAssertEqual(draft.item.rrule, "FREQ=WEEKLY")
+    }
+
+    func testTickingItOffSaysWhenItComesBack() throws {
+        let store = CalendarStore(settings: AppSettings(defaults: UserDefaults(suiteName: UUID().uuidString)!),
+                                  file: SnapshotFile(url: URL.temporaryDirectory.appending(path: "\(UUID()).json")), locale: { DeviceLocale() })
+        store.settings.fixedZone = "UTC"
+        var item = CalendarItem(id: "water", kind: .task, title: "Water the fern", timeMode: .fixedUtc(startUtc: "2026-12-11T18:00:00Z", endUtc: "2026-12-11T18:15:00Z"))
+        item.repeatAfterDays = 14
+        XCTAssertTrue(store.save(item))
+        XCTAssertTrue(store.toggleDone(item))
+        XCTAssertTrue(store.toast?.text.hasSuffix("Next: 28 Dec") == true || store.toast?.text.contains("Next: ") == true, store.toast?.text ?? "")
+    }
+}
+
+@MainActor final class TaskBucketTests: XCTestCase {
+    func testMovingATaskChangesItsSection() {
+        let store = CalendarStore(settings: AppSettings(defaults: UserDefaults(suiteName: UUID().uuidString)!),
+                                  file: SnapshotFile(url: URL.temporaryDirectory.appending(path: "\(UUID()).json")), locale: { DeviceLocale() })
+        let task = CalendarItem(id: "rent", kind: .task, title: "Pay rent")
+        XCTAssertTrue(store.save(task))
+        XCTAssertEqual(store.taskBuckets.someday.map(\.id), ["rent"])
+        XCTAssertTrue(store.setBucket(task, .week))
+        XCTAssertEqual(store.taskBuckets.thisWeek.map(\.id), ["rent"])
+        XCTAssertTrue(store.setBucket(task, .month))
+        XCTAssertEqual(store.taskBuckets.thisMonth.map(\.id), ["rent"])
+        XCTAssertTrue(store.setBucket(task, nil))
+        XCTAssertEqual(store.taskBuckets.someday.map(\.id), ["rent"])
+    }
+}

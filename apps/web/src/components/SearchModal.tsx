@@ -8,6 +8,7 @@ import { extractEditableDates } from '../utils/inspector';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { Backdrop, LayerModal } from './LayerModal';
 import { SectionLabel } from './SheetKit';
+import { shownTitle } from '../utils/shownTitle';
 
 export interface SearchModalProps {
   visible: boolean;
@@ -141,7 +142,7 @@ export function SearchModal({
                 <Pressable
                   testID="search-hit"
                   accessibilityRole="button"
-                  accessibilityLabel={`${hit.item.title}, ${describeHitTime(hit, viewTz, todayDateStr)}`}
+                  accessibilityLabel={`${shownTitle(hit.item)}, ${describeHitTime(hit, viewTz, todayDateStr)}`}
                   onPress={() => open(hit)}
                   style={(state) => [
                     styles.hit,
@@ -171,7 +172,7 @@ export function SearchModal({
                         { fontFamily: typography.uiFont, color: tokens.textPrimary },
                       ]}
                     >
-                      {hit.item.title}
+                      {shownTitle(hit.item)}
                     </Text>
                     <Text
                       numberOfLines={1}

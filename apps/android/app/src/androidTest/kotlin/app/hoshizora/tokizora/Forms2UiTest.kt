@@ -13,9 +13,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.hoshizora.tokizora.core.CalendarItem
+import app.hoshizora.tokizora.core.ItemKind
 import app.hoshizora.tokizora.core.TimeMode
 import app.hoshizora.tokizora.model.AppSettings
 import app.hoshizora.tokizora.model.CalendarStore
@@ -27,6 +29,7 @@ import app.hoshizora.tokizora.ui.Screens
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -107,5 +110,28 @@ class Forms2UiTest {
         rule.onNodeWithText("Move everything…").performClick()
         rule.onNodeWithText("Move by 60 min").assertIsDisplayed()
         rule.onNodeWithText("Fixed plans move too.").assertIsDisplayed()
+    }
+
+    @Test
+    fun aTaskCanRepeatDaysAfterItIsDoneAndAYearlyItemCountsFromAYear() {
+        val store = store("after-done")
+        val screens = Screens()
+        rule.setContent { Root(store, screens) }
+
+        rule.runOnIdle { screens.open(ItemDraft.of(CalendarItem("w", kind = ItemKind.Task, title = "Water"), isNew = true, zone = store.settings.viewZone)) }
+        rule.onNodeWithTag("editor-repeat").performScrollTo().performClick()
+        rule.onNodeWithText("Days after it is done…").performClick()
+        rule.onNodeWithTag("editor-after-days").performScrollTo().performTextReplacement("10")
+        rule.onNodeWithTag("editor-save").performClick()
+        rule.waitUntil(5_000) { store.stored("w")?.repeatAfterDays == 10 }
+        assertNull(store.stored("w")!!.rrule)
+
+        val day = LocalDate.now(store.settings.viewZone)
+        val birthday = CalendarItem("b", title = "Birthday", rrule = "FREQ=YEARLY", timeMode = TimeMode.AllDay(day.toString(), day.toString()))
+        rule.runOnIdle { screens.open(ItemDraft.of(birthday, isNew = true, zone = store.settings.viewZone)) }
+        rule.onNodeWithTag("editor-start-year").performScrollTo().performTextReplacement("2000")
+        rule.onNodeWithText("Adds the number to the title", substring = true).assertIsDisplayed()
+        rule.onNodeWithTag("editor-save").performClick()
+        rule.waitUntil(5_000) { store.stored("b")?.startYear == 2000 }
     }
 }

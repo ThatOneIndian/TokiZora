@@ -281,6 +281,26 @@ export const CORE_BRIDGE_TRANSPORT_METHODS = [
   'dispose',
 ] as const satisfies ReadonlyArray<keyof CoreBridgeTransport>;
 
+/** Methods that take items on their way to the engine. */
+const TAKES_ITEMS = new Set<string>(['applyCommand', 'duplicateItem', 'ask']);
+
+/**
+ * What the engine only adds on the way out (the title as shown, the other calendars' copies) is never sent back.
+ * Fields set to `undefined` are left out as well: the WASM engine refuses them for a plain yes or no.
+ */
+export function withoutShownParts<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map(withoutShownParts) as T;
+  }
+  if (value && typeof value === 'object') {
+    const kept = Object.entries(value).filter(
+      ([key, part]) => part !== undefined && key !== 'displayTitle' && key !== 'copies',
+    );
+    return Object.fromEntries(kept.map(([key, part]) => [key, withoutShownParts(part)])) as T;
+  }
+  return value;
+}
+
 /** Lifts any transport (sync or async) to the all-Promise form; sync throws become rejections. */
 export function toAsyncTransport(
   transport: CoreBridgeTransport,
@@ -290,7 +310,7 @@ export function toAsyncTransport(
     lifted[method] = (...args: unknown[]) =>
       new Promise((resolve) => {
         const fn = transport[method] as (...a: unknown[]) => unknown;
-        resolve(fn.apply(transport, args));
+        resolve(fn.apply(transport, TAKES_ITEMS.has(method) ? withoutShownParts(args) : args));
       });
   }
   return lifted as unknown as AsyncCoreBridgeTransport;

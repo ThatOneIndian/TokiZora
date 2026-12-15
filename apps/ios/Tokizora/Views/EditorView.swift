@@ -110,10 +110,28 @@ struct EditorView: View {
         }
     }
 
-    private var repeatPicker: some View {
-        Picker("Repeats", selection: Binding(get: { draft.item.rrule ?? "" }, set: { draft.item.rrule = $0.isEmpty ? nil : $0 })) {
+    @ViewBuilder private var repeatPicker: some View {
+        Picker("Repeats", selection: $draft.repeatChoice) {
             ForEach(ItemDraft.Repeat.allCases) { Text($0.label).tag($0.rawValue) }
+            if draft.item.kind == .task { Text("Days after it is done…").tag(ItemDraft.afterDone) }
             if let rule = draft.item.rrule, ItemDraft.Repeat(rawValue: rule) == nil { Text("Custom").tag(rule) }
+        }
+        .accessibilityIdentifier("editor-repeat")
+        if let days = draft.item.repeatAfterDays {
+            Stepper(value: Binding(get: { days }, set: { draft.item.repeatAfterDays = $0 }), in: 1...365) {
+                Text("Again \(days) \(days == 1 ? "day" : "days") after it is done").monospacedDigit()
+            }
+            .accessibilityIdentifier("editor-repeat-days")
+        }
+        if draft.repeatsYearly {
+            Toggle("Counts from a year", isOn: Binding(get: { draft.item.startYear != nil }, set: { draft.item.startYear = $0 ? Calendar.current.component(.year, from: draft.start) : nil }))
+                .tint(theme.gold).accessibilityIdentifier("editor-counts-from")
+            if let year = draft.item.startYear {
+                Stepper(value: Binding(get: { year }, set: { draft.item.startYear = $0 }), in: 1900...2200) {
+                    Text("Counts from \(String(year))").monospacedDigit()
+                }
+                .accessibilityIdentifier("editor-counts-from-year")
+            }
         }
     }
 

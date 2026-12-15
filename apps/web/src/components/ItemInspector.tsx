@@ -49,7 +49,8 @@ import {
   stampOriginTz,
   withFluidTimezone,
 } from '../utils/recurrenceTz';
-import { REPEAT_OPTIONS } from '../utils/seriesEdit';
+import { REPEAT_OPTIONS, chooseRepeat, isYearly, chooseRepeatAfterDone } from '../utils/seriesEdit';
+import { CountsFromField, RepeatAfterField } from './RepeatExtras';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { Backdrop, LayerModal } from './LayerModal';
 import { ChipButton, Toggle } from './SheetKit';
@@ -345,7 +346,9 @@ export function ItemInspector({
   };
 
   const handleKindChange = (nextKind: ItemKind): void => {
-    setDraft((prev) => (prev ? { ...prev, kind: nextKind } : prev));
+    setDraft((prev) =>
+      prev ? { ...prev, kind: nextKind, ...(nextKind === 'task' ? {} : { repeatAfterDays: undefined }) } : prev,
+    );
     if (nextKind === 'tbdDraft') {
       setScheduleKind('unscheduled');
     } else if (nextKind === 'context' && scheduleKind === 'unscheduled') {
@@ -384,6 +387,8 @@ export function ItemInspector({
 
   const canRepeat =
     scheduleKind !== 'unscheduled' && (!draft.recurrenceMasterId || seriesMaster !== null);
+  const canRepeatAfterDone = draft.kind === 'task' && !draft.recurrenceMasterId;
+  const repeatsAfterDone = draft.repeatAfterDays != null;
   const ownRule = initialItem?.rrule ?? null;
   const repeatOptions = REPEAT_OPTIONS.some((opt) => opt.rrule === ownRule)
     ? REPEAT_OPTIONS
@@ -1041,7 +1046,7 @@ export function ItemInspector({
               )}
             </View>
 
-            {canRepeat ? (
+            {canRepeat || canRepeatAfterDone ? (
               <View style={styles.fieldGroup} testID="inspector-repeats">
                 <Text
                   style={[
@@ -1052,19 +1057,40 @@ export function ItemInspector({
                   REPEATS
                 </Text>
                 <View style={styles.segmentRow}>
-                  {repeatOptions.map((opt) => (
+                  {(canRepeat ? repeatOptions : repeatOptions.slice(0, 1)).map((opt) => (
                     <ChipButton
                       key={opt.label}
                       label={opt.label}
                       tone="neutral"
-                      active={opt.rrule === (draft.rrule ?? null)}
+                      active={!repeatsAfterDone && opt.rrule === (draft.rrule ?? null)}
                       accessibilityLabel={`Repeats: ${opt.label}`}
-                      onPress={() =>
-                        setDraft((prev) => (prev ? { ...prev, rrule: opt.rrule } : prev))
-                      }
+                      onPress={() => setDraft((prev) => (prev ? chooseRepeat(prev, opt.rrule) : prev))}
                     />
                   ))}
+                  {canRepeatAfterDone ? (
+                    <ChipButton
+                      testID="repeat-after-done"
+                      label="Days after it is done…"
+                      tone="neutral"
+                      active={repeatsAfterDone}
+                      accessibilityLabel="Repeats: some days after it is done"
+                      onPress={() => setDraft((prev) => (prev ? chooseRepeatAfterDone(prev, prev.repeatAfterDays) : prev))}
+                    />
+                  ) : null}
                 </View>
+                {repeatsAfterDone && draft.repeatAfterDays != null ? (
+                  <RepeatAfterField
+                    value={draft.repeatAfterDays}
+                    onChange={(repeatAfterDays) => setDraft((prev) => (prev ? { ...prev, repeatAfterDays } : prev))}
+                  />
+                ) : null}
+                {isYearly(draft.rrule) ? (
+                  <CountsFromField
+                    value={draft.startYear}
+                    ownYear={Number(dateStr.slice(0, 4))}
+                    onChange={(startYear) => setDraft((prev) => (prev ? { ...prev, startYear } : prev))}
+                  />
+                ) : null}
               </View>
             ) : null}
 

@@ -9,6 +9,7 @@ import { isRepeating, softEdge, softFill } from '../utils/soften';
 import { isShownTentative, tentativeSpoken, tentativeSurface } from '../utils/tentative';
 import { webViewStyle } from '../utils/webStyle';
 import { TentativeMark } from './TentativeMark';
+import { shownTitle } from '../utils/shownTitle';
 
 export interface AllDayCellProps {
   date: string;
@@ -47,7 +48,7 @@ export function AllDayCell({ date, items, layerColors, onSelectItem }: AllDayCel
         <Pressable
           key={item.id}
           accessibilityRole="button"
-          accessibilityLabel={`${item.title}${holidayLocalName(item) ? ` ${holidayLocalName(item)}` : ''}, all day${isBuiltInItem(item) ? ', read-only' : ''}${tentativeSpoken(item)}`}
+          accessibilityLabel={`${shownTitle(item)}${holidayLocalName(item) ? ` ${holidayLocalName(item)}` : ''}, all day${isBuiltInItem(item) ? ', read-only' : ''}${tentativeSpoken(item)}`}
           onPress={() => onSelectItem(item)}
           style={[
             styles.pill,
@@ -62,7 +63,7 @@ export function AllDayCell({ date, items, layerColors, onSelectItem }: AllDayCel
           ]}
         >
           <Text numberOfLines={1} style={[styles.text, { fontFamily: typography.uiFont, color: tokens.textPrimary }]}>
-            {item.title}
+            {shownTitle(item)}
           </Text>
           <TentativeMark item={item} fontSize={11} lineHeight={14} />
           {holidayLocalName(item) ? (

@@ -747,7 +747,7 @@ describe('Adversarial QA: Web Flexbox, EventCard Wings, Typography & Context Rib
       'utf8',
     );
     expect(rollingSrc).toContain('pill.timeLabel');
-    expect(rollingSrc).toContain('pill.item.title');
+    expect(rollingSrc).toContain('shownTitle(pill.item)');
   });
 });
 

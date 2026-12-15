@@ -46,10 +46,25 @@ data class ItemDraft(
     /** Automatic travel time, null while the item has its own minutes. */
     val travel: TravelPlan? = null,
     private val originalTravel: TravelPlan? = travel,
+    /** What is typed in the number fields; kept as text so that a half-typed number is not lost. */
+    val afterDaysText: String = item.repeatAfterDays?.toString().orEmpty(),
+    val startYearText: String = item.startYear?.toString().orEmpty(),
 ) {
     val isOccurrence get() = item.recurrenceMasterId != null
 
     val isTravelAsOpened get() = travel == originalTravel
+
+    /** Comes back some days after it is done: tasks, with or without a date. */
+    val canRepeatAfter get() = item.kind == ItemKind.Task || item.kind == ItemKind.TbdDraft || item.repeatAfterDays != null
+
+    val repeatsAfterDone get() = item.repeatAfterDays != null
+
+    val isYearly get() = item.rrule?.split(';')?.contains("FREQ=YEARLY") == true
+
+    /** "Days after it is done" on; stored by [build] from the text. */
+    fun repeatAfter(isOn: Boolean): ItemDraft =
+        if (isOn) copy(item = item.copy(rrule = null, repeatAfterDays = item.repeatAfterDays ?: DEFAULT_AFTER_DAYS), afterDaysText = afterDaysText.ifBlank { DEFAULT_AFTER_DAYS.toString() })
+        else copy(item = item.copy(repeatAfterDays = null))
 
     /** Nothing to count down to when there is no date, or it comes every day. */
     val canCountDown get() = mode != When.Unscheduled && !isEveryDay(item.rrule)
@@ -99,6 +114,9 @@ data class ItemDraft(
         }
         val rrule = item.rrule.takeIf { mode != When.Unscheduled }
         return item.copy(
+            repeatAfterDays = item.repeatAfterDays?.let { afterDaysText.toIntOrNull()?.takeIf { days -> days in AFTER_DAYS } ?: it },
+            // The year only counts for something that comes back every year.
+            startYear = startYearText.toIntOrNull()?.takeIf { rrule?.contains("FREQ=YEARLY") == true && it in startYears },
             title = item.title.trim(),
             location = item.location.trim(),
             timeMode = time,
@@ -117,13 +135,21 @@ data class ItemDraft(
     val problem: String?
         get() = when {
             item.title.isBlank() -> "Add a title to save."
+            repeatsAfterDone && afterDaysText.toIntOrNull() !in AFTER_DAYS -> "Days must be from ${AFTER_DAYS.first} to ${AFTER_DAYS.last}."
+            isYearly && startYearText.isNotEmpty() && startYearText.toIntOrNull() !in startYears -> "Counts from needs a year from ${startYears.first} to ${startYears.last}."
             mode == When.AllDay && end.toLocalDate() < start.toLocalDate() -> END_FIRST
             mode == When.Floating && end < start -> END_FIRST
             mode == When.Fixed && (build().timeMode as TimeMode.FixedUtc).let { it.endUtc.toInstant() < it.startUtc.toInstant() } -> END_FIRST
             else -> null
         }
 
+    /** From 1800 to this year, in the zone of the form. */
+    private val startYears get() = FIRST_START_YEAR..LocalDate.now(viewZone).year
+
     companion object {
+        val AFTER_DAYS = 1..365
+        const val DEFAULT_AFTER_DAYS = 7
+        private const val FIRST_START_YEAR = 1800
         private const val END_FIRST = "The end is before the start."
 
         /** `FREQ=DAILY` with no gaps or other limits. */

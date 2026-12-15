@@ -17,6 +17,7 @@ import { softEdge, softFill } from '../utils/soften';
 import { tentativeSpoken, tentativeSurface } from '../utils/tentative';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 import { TentativeMark } from './TentativeMark';
+import { shownTitle } from '../utils/shownTitle';
 
 export interface EventCardProps {
   projected: ProjectedTimedItem;
@@ -204,7 +205,7 @@ export function EventCard({
           { fontFamily: typography.uiFont, color: tokens.textPrimary },
         ]}
       >
-        {busyOnly ? 'Busy' : item.title}
+        {busyOnly ? 'Busy' : shownTitle(item)}
       </Text>
       <TentativeMark item={item} fontSize={isCompact ? 11.5 : 13} lineHeight={isCompact ? 14 : 16} />
     </View>
@@ -261,7 +262,7 @@ export function EventCard({
       <Pressable
         {...({ dataSet: { eventCard: projected.occurrenceId } } as object)}
         accessibilityRole="button"
-        accessibilityLabel={`${busyOnly ? 'Busy' : item.title} ${startLabel} to ${endLabel}${readOnly ? ', read-only' : ''}${tentativeSpoken(item)}`}
+        accessibilityLabel={`${busyOnly ? 'Busy' : shownTitle(item)} ${startLabel} to ${endLabel}${readOnly ? ', read-only' : ''}${tentativeSpoken(item)}`}
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}
         onPress={() => onPress(item)}

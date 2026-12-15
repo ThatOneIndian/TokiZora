@@ -1,5 +1,6 @@
 import type { CalendarItem, ProjectedDay, ProjectedTimedItem } from '../bridge';
 import { formatDuration, parseDateParts } from '../utils/dates';
+import { shownTitle } from '../utils/shownTitle';
 
 export type AgendaPhase = 'past' | 'now' | 'next' | 'later';
 
@@ -29,7 +30,7 @@ export function panelDate(dateStr: string): string {
 }
 
 export function itemTitle(item: CalendarItem): string {
-  return item.title.trim() || 'Untitled';
+  return shownTitle(item).trim() || 'Untitled';
 }
 
 export function buildAgenda(day: ProjectedDay, nowMin: number): Agenda {

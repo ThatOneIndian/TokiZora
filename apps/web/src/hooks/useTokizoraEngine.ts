@@ -48,6 +48,7 @@ import { describeEngineError } from '../utils/engineErrors';
 import { desktopShell } from '../desktop/shell';
 import { downloadFile, downloadIcs } from '../utils/icsExport';
 import { describeBackup } from '../utils/backupText';
+import { doneNote, followOnOf } from '../utils/doneNote';
 import { runIcsImport, type IcsFileLike, type ImportReport } from '../utils/icsImport';
 import { setClock } from '../utils/clock';
 import { claimFirstRun, hasNoSavedCalendar } from '../utils/firstRun';
@@ -780,17 +781,36 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [preferences.viewTz, nowTick],
   );
 
+  const noteContextRef = useRef({ viewTz: preferences.viewTz, weekStart });
+  noteContextRef.current = { viewTz: preferences.viewTz, weekStart };
+
   const pushToastFromMutation = useCallback((res: EngineMutationResult, note?: string, detail?: string) => {
-    const now = Date.now();
-    setImportReport(null);
-    setActiveToast({
-      id: createItemId('toast'),
-      undoLabel: note ?? friendlyUndoLabel(res.undoLabel, layersRef.current),
-      detail,
-      affectedCount: res.affectedIds.length,
-      deadlineMs: res.pendingSyncDeadlineMs,
-      createdAtMs: now,
-    });
+    const show = (undoLabel: string): void => {
+      setImportReport(null);
+      setActiveToast({
+        id: createItemId('toast'),
+        undoLabel,
+        detail,
+        affectedCount: res.affectedIds.length,
+        deadlineMs: res.pendingSyncDeadlineMs,
+        createdAtMs: Date.now(),
+      });
+    };
+    const own = note ?? friendlyUndoLabel(res.undoLabel, layersRef.current);
+    const followOn = note === undefined ? followOnOf(res.affectedIds) : null;
+    const transport = transportRef.current;
+    if (!followOn || !transport) {
+      show(own);
+      return;
+    }
+    // Ticking off something that comes back some days later: the note says when.
+    void Promise.all([transport.getItem(followOn.prevId), transport.getItem(followOn.id)]).then(
+      ([done, next]) => {
+        const { viewTz, weekStart: first } = noteContextRef.current;
+        show(done && next ? doneNote(done, next, viewTz, first) : own);
+      },
+      () => show(own),
+    );
   }, []);
 
   const pushToastFromMutationRef = useRef<

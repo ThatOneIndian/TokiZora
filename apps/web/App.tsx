@@ -53,6 +53,7 @@ import { resolveSelectedItem } from './src/utils/occurrenceOps';
 import { withFluidTimezone } from './src/utils/recurrenceTz';
 import { scopesForEdit } from './src/utils/seriesEdit';
 import { webViewStyle } from './src/utils/webStyle';
+import { shownTitle } from './src/utils/shownTitle';
 
 interface InspectorSession {
   item: CalendarItem;
@@ -265,7 +266,7 @@ function TokizoraBoundView({
       } else if (scopes.length === 1 && scopes[0] === 'one') {
         apply('one');
       } else {
-        setScopeQuestion({ title: `Change “${base.title}”`, scopes, onChoose: apply });
+        setScopeQuestion({ title: `Change “${shownTitle(base)}”`, scopes, onChoose: apply });
       }
     },
     [engine, masterOf],
@@ -286,7 +287,7 @@ function TokizoraBoundView({
       };
       if (master) {
         setScopeQuestion({
-          title: `Delete “${item.title}”`,
+          title: `Delete “${shownTitle(item)}”`,
           scopes: ['one', 'following', 'all'],
           destructive: true,
           onChoose: remove,

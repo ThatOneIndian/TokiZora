@@ -25,6 +25,7 @@ import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
 import { MoonDisc } from './MoonDisc';
 import { TentativeMark } from './TentativeMark';
+import { shownTitle } from '../utils/shownTitle';
 
 export interface MonthGridProps {
   /** `YYYY-MM`; days of the months around it are dimmed. */
@@ -360,7 +361,7 @@ export function MonthGrid({
                           <Pressable
                             key={pill.key}
                             accessibilityRole="button"
-                            accessibilityLabel={`${pill.timeLabel} ${pill.busyOnly ? 'Busy' : pill.item.title}${pill.readOnly || isBuiltInItem(pill.item) ? ', read-only' : ''}${tentativeSpoken(pill.item)}`}
+                            accessibilityLabel={`${pill.timeLabel} ${pill.busyOnly ? 'Busy' : shownTitle(pill.item)}${pill.readOnly || isBuiltInItem(pill.item) ? ', read-only' : ''}${tentativeSpoken(pill.item)}`}
                             onPress={() => onSelectItem(pill.item)}
                             style={({ pressed }) => [
                               styles.eventPill,
@@ -398,7 +399,7 @@ export function MonthGrid({
                                 },
                               ]}
                             >
-                              {pill.busyOnly ? 'Busy' : pill.item.title || 'Untitled item'}
+                              {pill.busyOnly ? 'Busy' : shownTitle(pill.item) || 'Untitled item'}
                             </Text>
                             <TentativeMark item={pill.item} fontSize={11.5} lineHeight={14} />
                             {pill.readOnly && !pill.busyOnly && (

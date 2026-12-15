@@ -4,6 +4,7 @@ import type { CalendarItem, HolidayCalendar } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import { holidayLocalName } from '../utils/builtInItems';
 import { Sheet } from './SheetKit';
+import { shownTitle } from '../utils/shownTitle';
 
 export interface HolidaySheetProps {
   /** The holiday (or phone-calendar item) to show; null closes the card. */
@@ -23,7 +24,7 @@ export function HolidaySheet({ item, calendars, dateLabel, onClose }: HolidayShe
   return (
     <Sheet
       visible={item !== null}
-      title={item?.title ?? 'Holiday'}
+      title={item ? shownTitle(item) : 'Holiday'}
       subtitle="Read-only. Switch holidays off in Calendars."
       onClose={onClose}
       testID="holiday-sheet"

@@ -10,6 +10,7 @@ import {
 import type { CalendarItem } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
+import { shownTitle } from '../utils/shownTitle';
 
 export interface TbdDrawerProps {
   items: CalendarItem[];
@@ -76,7 +77,7 @@ export function TbdDrawer({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Unscheduled ${isDraft ? 'TBD draft' : 'task'}: ${item.title}`}
+          accessibilityLabel={`Unscheduled ${isDraft ? 'TBD draft' : 'task'}: ${shownTitle(item)}`}
           onPress={() => onSelectItem(item)}
           style={({ pressed }) => [
             styles.card,
@@ -164,7 +165,7 @@ export function TbdDrawer({
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Schedule ${item.title}`}
+              accessibilityLabel={`Schedule ${shownTitle(item)}`}
               onPress={(e) => handleStopProp(e, () => onScheduleItem(item))}
               style={({ pressed }) => [
                 styles.scheduleBtn,
@@ -195,7 +196,7 @@ export function TbdDrawer({
               { fontFamily: typography.uiFont, color: tokens.textPrimary },
             ]}
           >
-            {item.title}
+            {shownTitle(item)}
           </Text>
 
           {item.location.trim().length > 0 && (

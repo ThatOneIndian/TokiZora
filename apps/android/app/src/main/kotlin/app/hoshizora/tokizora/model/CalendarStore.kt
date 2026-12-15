@@ -33,8 +33,10 @@ import app.hoshizora.tokizora.core.TravelSettings
 import app.hoshizora.tokizora.core.TravelState
 import app.hoshizora.tokizora.core.TripPlan
 import app.hoshizora.tokizora.core.WeekStart
+import app.hoshizora.tokizora.core.firstDay
 import app.hoshizora.tokizora.core.isOutside
 import app.hoshizora.tokizora.core.local
+import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.core.travelKey
 import java.io.IOException
 import app.hoshizora.tokizora.core.LightStop
@@ -437,7 +439,17 @@ class CalendarStore(
     fun removeFollowing(item: CalendarItem) = !refuse(item) && change { it.removeFollowing(item, settings.viewZone) }
     fun remove(item: CalendarItem) = !refuse(item) && change { it.remove(item) }
     fun removeSeries(item: CalendarItem) = !refuse(item) && change { it.delete(item.recurrenceMasterId ?: item.id) }
-    fun toggleDone(item: CalendarItem) = save(item.copy(isCompleted = !item.isCompleted))
+    /** Ticking off something that comes back some days after says when ("Next: Dec 27"); one undo takes both back. */
+    fun toggleDone(item: CalendarItem): Boolean {
+        val known = if (!item.isCompleted && item.repeatAfterDays != null) query { engine.items() }?.map { it.id }?.toSet() else null
+        if (!save(item.copy(isCompleted = !item.isCompleted))) return false
+        val next = known?.let { ids -> query { engine.items() }?.firstOrNull { it.id !in ids } } ?: return true
+        nextDate(next)?.let { toast = Toast("Next: ${it.text("MMM d")}", ToastAction.Undo) }
+        return true
+    }
+
+    /** The day the next one waits for: its date, or for something without one the day its week or month starts from. */
+    private fun nextDate(item: CalendarItem): LocalDate? = item.firstDay(settings.viewZone) ?: item.bucket?.from?.let(LocalDate::parse)
 
     /** The old choice: everything still ahead today moves, flexible or not. */
     fun moveEverything(minutes: Int, now: Instant = Instant.now()) =

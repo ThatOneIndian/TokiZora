@@ -194,6 +194,16 @@ final class CalendarStore {
         return range(from: CivilTime.addDays(day, -1), to: CivilTime.addDays(day, 1))?.days.flatMap(\.allDayItems).first { $0.id == id && $0.isHoliday }
     }
 
+    /// The to-do list by when it is meant for.
+    var taskBuckets: TaskBuckets {
+        _ = revision
+        return (try? engine.taskBuckets(tz: settings.viewZone.identifier)) ?? TaskBuckets()
+    }
+
+    /// Moves a to-do to this week or this month, or to someday with `nil`.
+    @discardableResult
+    func setBucket(_ item: CalendarItem, _ span: Bucket.Span?) -> Bool { change { try $0.setBucket(item.id, span, tz: settings.viewZone.identifier) } }
+
     var unscheduled: [CalendarItem] {
         _ = revision
         return (try? engine.unscheduled()) ?? []
@@ -667,7 +677,24 @@ final class CalendarStore {
     func toggleDone(_ item: CalendarItem) -> Bool {
         var next = item
         next.isCompleted.toggle()
-        return save(next)
+        var ids: [String] = []
+        guard change({ let result = try $0.save(next); ids = result.affectedIds; return result }) else { return false }
+        // A task that comes back by itself says when.
+        if next.isCompleted, item.repeatAfterDays != nil,
+           let day = ids.filter({ $0 != item.id }).compactMap({ (try? engine.item($0)) ?? nil }).first.flatMap(startDay) {
+            toast?.text += ". Next: \(CivilTime.title(day, "d MMM"))"
+        }
+        return true
+    }
+
+    /// The day an item starts, as the calendar shows it.
+    private func startDay(_ item: CalendarItem) -> String? {
+        switch item.timeMode {
+        case let .fixedUtc(start, _): CivilTime.parseInstant(start).map { CivilTime.day($0, in: settings.viewZone) }
+        case let .floatingLocal(start, _, _): String(start.prefix(10))
+        case let .allDay(start, _): start
+        case .unscheduled: nil
+        }
     }
 
     @discardableResult

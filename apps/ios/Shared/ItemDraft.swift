@@ -103,6 +103,18 @@ struct ItemDraft: Identifiable {
         set { item.isFlexible = newValue == (item.kind == .task) ? nil : newValue }
     }
 
+    /// Tag of the repeat picker's "after it is done" choice; the rule and the days never go together.
+    static let afterDone = "after"
+    var repeatChoice: String {
+        get { item.repeatAfterDays != nil ? Self.afterDone : item.rrule ?? "" }
+        set {
+            item.repeatAfterDays = newValue == Self.afterDone ? item.repeatAfterDays ?? 7 : nil
+            item.rrule = newValue == Self.afterDone || newValue.isEmpty ? nil : newValue
+            if item.rrule?.hasPrefix("FREQ=YEARLY") != true { item.startYear = nil }
+        }
+    }
+    var repeatsYearly: Bool { item.rrule?.hasPrefix("FREQ=YEARLY") == true }
+
     /// A daily habit has no day to count down to, and neither does something without a date.
     var canCountDown: Bool { when != .unscheduled && item.rrule?.hasPrefix("FREQ=DAILY") != true }
 
