@@ -125,7 +125,7 @@ final class HolidayTests: XCTestCase {
         let days = try XCTUnwrap(store.month("2027-01")).days
         XCTAssertTrue(days.flatMap(\.timedItems).isEmpty)
         let noon = CivilTime.parseLocal("2027-01-01T08:00:00", in: store.settings.viewZone)!
-        XCTAssertEqual(store.runningLate(for: noon, by: 15), 0)
+        XCTAssertEqual(store.runLate(for: noon, by: 15)?.moved.count, 0)
         XCTAssertEqual(try XCTUnwrap(store.range(from: "2027-01-01", to: "2027-01-01")).days[0].allDayItems.count, 1)
     }
 

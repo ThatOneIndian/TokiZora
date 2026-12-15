@@ -47,7 +47,7 @@
 
 ## Phase 2: Flexible Time, Tasks & Alerts
 
-### 6. "Running Late" Cascade
+### 6. "Running Late" Cascade — **done 2026-12-14**
 * **Goal:** Expand the existing Running Late feature with a one-tap ripple that gracefully shifts flexible blocks without breaking hard commitments.
 * **Implementation:**
   * Add an `immovable` / `hard` vs. `flexible` flag to personal blocks and tasks (defaulting external invites/appointments to `hard`).

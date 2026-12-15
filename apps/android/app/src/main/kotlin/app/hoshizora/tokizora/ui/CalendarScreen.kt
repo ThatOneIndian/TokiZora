@@ -33,6 +33,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -168,6 +169,18 @@ private fun MoreMenu(store: CalendarStore, screens: Screens) {
     val theme = LocalTheme.current
     var isOpen by remember { mutableStateOf(false) }
     fun close(action: () -> Unit): () -> Unit = { isOpen = false; action() }
+    var isEverything by rememberSaveable { mutableStateOf(false) }
+    if (isEverything) AlertDialog(
+        { isEverything = false }, containerColor = theme.elevated,
+        title = { Text("Move everything left today", style = ui(20, 600)) },
+        text = { Text("Fixed plans move too.", style = ui(14, color = theme.textSecondary)) },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                for (minutes in listOf(15, 30, 60)) TextButton({ isEverything = false; store.moveEverything(minutes) }) { Text("Move by $minutes min", color = theme.goldText) }
+                TextButton({ isEverything = false }) { Text("Cancel") }
+            }
+        },
+    )
     Box {
         IconButton({ isOpen = true }) { Icon(Icons.Default.MoreVert, "More", tint = theme.textSecondary) }
         DropdownMenu(isOpen, { isOpen = false }, containerColor = theme.elevated) {
@@ -178,10 +191,11 @@ private fun MoreMenu(store: CalendarStore, screens: Screens) {
                 DropdownMenuItem({ Text("Fold quiet hours") }, close { store.settings.quietHoursCollapsed = true })
             }
             HorizontalDivider(color = theme.border)
-            Text("Running late? Move the rest of today", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = ui(13, color = theme.textSecondary))
-            for (minutes in listOf(15, 30, 60)) {
-                DropdownMenuItem({ Text("Move by $minutes min") }, close { store.runningLate(minutes) })
+            Text("Running late?", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = ui(13, color = theme.textSecondary))
+            for (minutes in listOf(15, 30)) {
+                DropdownMenuItem({ Text("Move by $minutes min") }, close { store.runLate(minutes) })
             }
+            DropdownMenuItem({ Text("Move everything…") }, close { isEverything = true })
         }
     }
 }

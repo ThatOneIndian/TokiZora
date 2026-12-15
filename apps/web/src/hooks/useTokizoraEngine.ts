@@ -235,7 +235,7 @@ export interface UseTokizoraEngineResult {
   /** Runs any command as one undo step; `note` replaces the words of its undo note. */
   run: (command: Command, note?: string) => Promise<EngineMutationResult | null>;
   /** Shows what a change did, with Undo, and reads everything again. */
-  showChange: (res: EngineMutationResult, note?: string) => void;
+  showChange: (res: EngineMutationResult, note?: string, detail?: string) => void;
   /** A short note without Undo ("Copied"). */
   showInfo: (title: string, detail?: string) => void;
   showError: (err: unknown) => void;
@@ -780,12 +780,13 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [preferences.viewTz, nowTick],
   );
 
-  const pushToastFromMutation = useCallback((res: EngineMutationResult, note?: string) => {
+  const pushToastFromMutation = useCallback((res: EngineMutationResult, note?: string, detail?: string) => {
     const now = Date.now();
     setImportReport(null);
     setActiveToast({
       id: createItemId('toast'),
       undoLabel: note ?? friendlyUndoLabel(res.undoLabel, layersRef.current),
+      detail,
       affectedCount: res.affectedIds.length,
       deadlineMs: res.pendingSyncDeadlineMs,
       createdAtMs: now,
@@ -1590,9 +1591,9 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
   );
 
   const showChange = useCallback(
-    (res: EngineMutationResult, note?: string): void => {
+    (res: EngineMutationResult, note?: string, detail?: string): void => {
       setRevision((r) => r + 1);
-      pushToastFromMutation(res, note);
+      pushToastFromMutation(res, note, detail);
     },
     [pushToastFromMutation],
   );

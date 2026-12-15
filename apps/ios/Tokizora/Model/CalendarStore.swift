@@ -679,20 +679,27 @@ final class CalendarStore {
         }
     }
 
-    /// "Running late" on an alert: moves that event and the rest of its day, in one undo step.
-    /// Returns how many moved, or nil when the calendar could not be changed.
-    func runningLate(for start: Date, by minutes: Int, now: Date = .now) -> Int? {
+    /// Running late from `now`: moves what can move, up to the next fixed plan. The toast says what happened.
+    @discardableResult
+    func runLate(by minutes: Int, now: Date = .now) -> RunLate? { runLate(from: now, by: minutes) }
+
+    /// The same from an alert: from that event, which may be answered after it began, or the evening before a midnight event.
+    @discardableResult
+    func runLate(for start: Date, by minutes: Int, now: Date = .now) -> RunLate? {
+        runLate(from: CivilTime.day(now, in: settings.viewZone) == CivilTime.day(start, in: settings.viewZone) ? min(now, start) : start, by: minutes)
+    }
+
+    private func runLate(from: Date, by minutes: Int) -> RunLate? {
         let zone = settings.viewZone
-        // The alert may be answered after the event began, or the evening before a midnight event.
-        let from = CivilTime.day(now, in: zone) == CivilTime.day(start, in: zone) ? min(now, start) : start
-        var moved = 0
-        let isDone = change {
-            let result = try $0.shiftRemaining(date: CivilTime.day(from, in: zone), afterMinute: CivilTime.minuteOfDay(from, in: zone),
-                                               deltaMin: minutes, tz: zone.identifier)
-            moved = result.affectedIds.count
-            return result
+        var run: RunLate?
+        let moved = change {
+            let result = try $0.runLate(date: CivilTime.day(from, in: zone), afterMinute: CivilTime.minuteOfDay(from, in: zone), deltaMin: minutes, tz: zone.identifier)
+            run = result
+            return result.result
         }
-        return isDone ? moved : nil
+        // Nothing to move is not a change, so it has no toast of its own.
+        if let run { toast = Toast(text: run.summary, action: moved ? .undo : nil) }
+        return run
     }
 
     func undo() { change(then: .redo) { try $0.undo() } }

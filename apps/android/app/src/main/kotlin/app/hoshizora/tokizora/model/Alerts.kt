@@ -20,6 +20,7 @@ import app.hoshizora.tokizora.MainActivity
 import app.hoshizora.tokizora.R
 import app.hoshizora.tokizora.TokizoraApp
 import app.hoshizora.tokizora.core.EventAlert
+import app.hoshizora.tokizora.core.RunLate
 import java.time.Instant
 import java.util.concurrent.Executors
 
@@ -106,16 +107,16 @@ object Alerts {
     fun body(alert: EventAlert): String =
         listOf(alert.leadText ?: if (alert.startMs - alert.fireAtMs > 60 * 60_000) "Coming up" else "Starting soon", alert.location).filter { it.isNotEmpty() }.joinToString(" · ")
 
-    fun lateText(moved: Int?, minutes: Int) =
-        if (moved == null || moved == 0) "Nothing was moved" else "Moved $moved ${if (moved == 1) "event" else "events"} $minutes min later"
+    /** What the follow-up says: the core's own summary, or that nothing could be done. */
+    fun lateText(late: RunLate?) = late?.summary ?: "That couldn’t be moved"
 
-    /** A button on an alert: moves the rest of the day, and the alert becomes a quiet "Moved 3 events". */
+    /** A button on an alert: moves what may move, and the alert becomes the core's summary ("Moved 2 events 15 min later"). */
     fun runningLate(app: TokizoraApp, intent: Intent) {
         val key = intent.getStringExtra(EXTRA_KEY) ?: return
         val minutes = intent.getIntExtra(EXTRA_LATE, 0)
-        val moved = app.store.runningLate(Instant.ofEpochMilli(intent.getLongExtra(EXTRA_START, 0)), minutes)
+        val late = app.store.runLate(minutes, Instant.ofEpochMilli(intent.getLongExtra(EXTRA_START, 0)))
         val open = Intent(app, MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val done = builder(app, lateText(moved, minutes), if (moved == null || moved == 0) "Open Tokizora to change your day." else "Open Tokizora to undo.")
+        val done = builder(app, lateText(late), if (late?.result == null) "Open Tokizora to change your day." else "Open Tokizora to undo.")
             .setContentIntent(PendingIntent.getActivity(app, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setSilent(true)
         post(app, key, done)

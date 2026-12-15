@@ -67,7 +67,9 @@ import app.hoshizora.tokizora.core.TravelOrigin
 import app.hoshizora.tokizora.core.TravelPlan
 import app.hoshizora.tokizora.core.clock
 import app.hoshizora.tokizora.core.countsDown
+import app.hoshizora.tokizora.core.isMovable
 import app.hoshizora.tokizora.core.withCountdown
+import app.hoshizora.tokizora.core.withMovable
 import app.hoshizora.tokizora.core.ItemTemplate
 import app.hoshizora.tokizora.core.durationText
 import app.hoshizora.tokizora.core.isOutside
@@ -162,6 +164,10 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
             if (draft.mode != When.Unscheduled) Card {
                 Switching("Tentative", item.isTentative, Modifier.testTag("editor-tentative")) { edit { i -> i.copy(isTentative = it) } }
                 Note("Holds its time, but may still change.")
+                if (draft.mode != When.AllDay) {
+                    Switching("Can move if I’m late", item.isMovable, Modifier.testTag("editor-movable")) { edit { i -> i.withMovable(it) } }
+                    Note("Running late may move it.")
+                }
                 if (draft.canCountDown) {
                     Switching("Count down the days", item.countsDown, Modifier.testTag("editor-countdown")) { edit { i -> i.withCountdown(it) } }
                     Note("Shows how many days are left, also in the Countdown widget.")

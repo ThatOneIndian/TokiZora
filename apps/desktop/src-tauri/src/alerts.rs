@@ -68,14 +68,20 @@ pub fn notify(app: &AppHandle, title: &str, body: &str) -> Result<(), IpcError> 
         .map_err(|e| IpcError::new("notificationFailed", e.to_string()))
 }
 
-pub const LATE_MINUTES: [i32; 2] = [15, 30];
+pub const LATE_MINUTES: [u16; 2] = [15, 30];
 
-pub fn late_text(moved: usize, minutes: i32) -> (String, &'static str) {
-    if moved == 0 {
-        return ("Nothing was moved".into(), "Open Tokizora to change your day.");
+/// The core's summary as a notification: its first sentence, then the rest, then how to undo it
+/// when something moved.
+pub fn late_text(summary: &str, moved: bool) -> (String, String) {
+    let (title, rest) = summary.split_once(". ").unwrap_or((summary, ""));
+    let mut body = rest.to_string();
+    if moved {
+        if !body.is_empty() {
+            body.push(' ');
+        }
+        body.push_str("Undo in Tokizora to put it back.");
     }
-    let events = if moved == 1 { "event" } else { "events" };
-    (format!("Moved {moved} {events} {minutes} min later"), "Undo in Tokizora to put it back.")
+    (title.trim_end_matches('.').to_string(), body)
 }
 
 /// An alert with a "Running late" button; clicking the alert itself opens its event. The call waits
@@ -101,7 +107,7 @@ fn show(app: &AppHandle, alert: Alert, view_tz: String) {
             Ok(NotificationResponse::ActionButton(label)) => {
                 let picked = LATE_MINUTES.into_iter().zip(&labels).find(|(_, l)| **l == label);
                 // The button itself, without a choice from its menu, means the shorter delay.
-                running_late(&app, &alert, picked.map_or(LATE_MINUTES[0], |(m, _)| m), &view_tz);
+                running_late(&app, picked.map_or(LATE_MINUTES[0], |(m, _)| m), &view_tz);
             }
             Ok(NotificationResponse::Click) => open(&app, &alert, &view_tz),
             Ok(_) => {}
@@ -118,20 +124,20 @@ fn show(app: &AppHandle, alert: Alert, _view_tz: String) {
 }
 
 #[cfg(target_os = "macos")]
-fn running_late(app: &AppHandle, alert: &Alert, minutes: i32, view_tz: &str) {
+fn running_late(app: &AppHandle, minutes: u16, view_tz: &str) {
     let Some(state) = app.try_state::<DesktopState>() else { return };
-    let (title, body) = match state.running_late_inner(alert.start_ms, minutes, view_tz, clock::now_ms()) {
-        Ok((moved, deadline)) => {
+    let (title, body) = match state.running_late_inner(minutes, view_tz, clock::now_ms()) {
+        Ok((late, deadline)) => {
             state.debounce.rearm(app, deadline);
             let _ = app.emit_to(shell::MAIN, shell::ENGINE_CHANGED_EVENT, ());
-            late_text(moved, minutes)
+            late_text(&late.summary, late.result.is_some())
         }
         Err(err) => {
             eprintln!("tokizora: running late failed: {err}");
-            late_text(0, minutes)
+            late_text("Nothing was moved. Open Tokizora to change your day.", false)
         }
     };
-    let _ = notify(app, &title, body);
+    let _ = notify(app, &title, &body);
 }
 
 #[cfg(target_os = "macos")]
@@ -201,6 +207,18 @@ mod tests {
     use super::*;
 
     const MIN: i64 = 60_000;
+
+    #[test]
+    fn late_text_says_the_summary_and_how_to_undo_only_when_something_moved() {
+        let (title, body) = late_text("Moved 2 plans 15 min later. Stopped before Dentist at 15:00.", true);
+        assert_eq!(title, "Moved 2 plans 15 min later");
+        assert_eq!(body, "Stopped before Dentist at 15:00. Undo in Tokizora to put it back.");
+        assert_eq!(late_text("Moved Run 30 min later.", true).1, "Undo in Tokizora to put it back.");
+        assert_eq!(
+            late_text("Nothing can move before Dentist at 15:00.", false),
+            ("Nothing can move before Dentist at 15:00".to_string(), String::new())
+        );
+    }
 
     #[test]
     fn tracker_fires_once_catches_up_after_sleep_and_rearms_when_moved() {

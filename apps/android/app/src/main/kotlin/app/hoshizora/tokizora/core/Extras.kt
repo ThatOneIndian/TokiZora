@@ -61,6 +61,12 @@ fun CalendarItem.awayText(today: LocalDate, zone: ZoneId): String? =
 /** Switches the countdown; what it would be anyway is stored as "not chosen". */
 fun CalendarItem.withCountdown(isOn: Boolean): CalendarItem = copy(countdown = isOn.takeIf { it != (kind == ItemKind.Context) })
 
+/** Whether Running late may move it: tasks may, events not, unless chosen. */
+val CalendarItem.isMovable: Boolean get() = isFlexible ?: (kind == ItemKind.Task)
+
+/** Switches it; what it would be anyway is stored as "not chosen". */
+fun CalendarItem.withMovable(isOn: Boolean): CalendarItem = copy(isFlexible = isOn.takeIf { it != (kind == ItemKind.Task) })
+
 @Serializable
 data class SkyCity(val id: String, val name: String, val country: String, val tz: String, val lat: Double, val lon: Double)
 

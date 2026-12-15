@@ -518,7 +518,7 @@ impl CalendarSnapshotJson for tokizora_core::TokizoraEngine {
 }
 
 #[test]
-fn running_late_moves_the_event_and_the_rest_of_its_day_only() {
+fn running_late_moves_what_can_move_from_now_and_undoes_in_one_step() {
     let state = DesktopState::from_connection_default(db::open_in_memory().unwrap()).unwrap();
     let mut ids = Vec::new();
     for (id, start, end) in [
@@ -529,6 +529,7 @@ fn running_late_moves_the_event_and_the_rest_of_its_day_only() {
     ] {
         let mut item = sample_synced_meeting();
         item.id = id.into();
+        item.is_flexible = Some(true);
         item.time_mode = TimeMode::FixedUtc { start_utc: start.into(), end_utc: end.into() };
         state.apply_command_inner(Command::CreateItem { item }, 1_000).unwrap();
         ids.push(id);
@@ -538,14 +539,23 @@ fn running_late_moves_the_event_and_the_rest_of_its_day_only() {
         TimeMode::FixedUtc { start_utc, .. } => start_utc[..16].to_string(),
         other => panic!("{other:?}"),
     };
-    let (moved, _) = state
-        .running_late_inner(ms("2026-12-14T18:00:00Z"), 15, "America/Los_Angeles", ms("2026-12-14T17:40:00Z"))
-        .unwrap();
-    assert_eq!(moved, 2);
+    let (late, _) = state.running_late_inner(15, "America/Los_Angeles", ms("2026-12-14T17:40:00Z")).unwrap();
+    assert_eq!(late.moved.len(), 2);
+    assert!(late.result.is_some());
     assert_eq!(
         ids.iter().map(|id| start_of(id)).collect::<Vec<_>>(),
         ["2026-12-14T16:00", "2026-12-14T18:15", "2026-12-14T21:15", "2026-12-15T18:00"]
     );
     state.undo_inner(ms("2026-12-14T17:41:00Z")).unwrap();
     assert_eq!(start_of("late"), "2026-12-14T18:00");
+    assert_eq!(start_of("after"), "2026-12-14T21:00");
+
+    // What was moved is saved like every change: a restart finds it where it went.
+    state.running_late_inner(30, "America/Los_Angeles", ms("2026-12-14T17:42:00Z")).unwrap();
+    let json = state.engine.read().unwrap().calendar_snapshot_json().unwrap();
+    let reopened = tokizora_core::TokizoraEngine::from_snapshot(serde_json::from_str(&json).unwrap());
+    assert!(matches!(
+        reopened.get_item("late").unwrap().time_mode,
+        TimeMode::FixedUtc { ref start_utc, .. } if start_utc.starts_with("2026-12-14T18:30")
+    ));
 }

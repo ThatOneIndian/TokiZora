@@ -190,6 +190,9 @@ struct EditorView: View {
                     if let hex = draft.item.colorHex, !Self.colors.contains(where: { $0.0 == hex }) { Text("Custom").tag(Optional(hex)) }
                 }
             }
+            if draft.when == .fixed || draft.when == .floating {
+                Toggle("Can move if I’m late", isOn: $draft.movesWhenLate).tint(theme.gold).accessibilityIdentifier("editor-flexible")
+            }
             Toggle("Tentative", isOn: $draft.item.isTentative).tint(theme.gold).accessibilityIdentifier("editor-tentative")
             if draft.canCountDown {
                 Toggle("Count down the days", isOn: $draft.countsDown).tint(theme.gold).accessibilityIdentifier("editor-countdown")

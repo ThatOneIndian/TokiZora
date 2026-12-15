@@ -125,9 +125,8 @@ export function UndoToast({
           >
             {isError
               ? (activeToast.detail ?? 'Nothing was changed.')
-              : hasCountdown
-                ? `Sync grace window · ${(remainingMs / 1000).toFixed(1)}s`
-                : (activeToast.detail ?? 'Local state updated')}
+              : (activeToast.detail ??
+                (hasCountdown ? `Sync grace window · ${(remainingMs / 1000).toFixed(1)}s` : 'Local state updated'))}
           </Text>
         </View>
       </View>

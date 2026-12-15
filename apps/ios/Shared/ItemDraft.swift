@@ -97,6 +97,12 @@ struct ItemDraft: Identifiable {
         set { item.countdown = newValue == (item.kind == .context) ? nil : newValue }
     }
 
+    /// Whether Running late may move it: its own choice, else tasks yes and events no. The default is written back as `nil`.
+    var movesWhenLate: Bool {
+        get { item.isFlexible ?? (item.kind == .task) }
+        set { item.isFlexible = newValue == (item.kind == .task) ? nil : newValue }
+    }
+
     /// A daily habit has no day to count down to, and neither does something without a date.
     var canCountDown: Bool { when != .unscheduled && item.rrule?.hasPrefix("FREQ=DAILY") != true }
 

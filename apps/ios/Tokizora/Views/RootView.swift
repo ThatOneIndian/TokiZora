@@ -164,7 +164,7 @@ struct RootView: View {
         }
         if let minutes = router.late {
             router.late = nil
-            store.runningLate(by: minutes)
+            store.runLate(by: minutes)
         }
     }
 

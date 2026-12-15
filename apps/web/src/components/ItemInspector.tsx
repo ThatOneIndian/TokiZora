@@ -62,6 +62,7 @@ import {
 } from './TravelInspectorSection';
 import { SaveAsTemplate } from './SaveAsTemplate';
 import { TentativeRow } from './TentativeRow';
+import { FlexibleToggle } from './FlexibleToggle';
 import { SheetToastDock } from './SheetToast';
 
 export interface ItemInspectorProps {
@@ -1211,6 +1212,14 @@ export function ItemInspector({
                 value={draft.isTentative === true}
                 readOnly={readOnly}
                 onChange={(isTentative) => setDraft((prev) => (prev ? { ...prev, isTentative } : prev))}
+              />
+            ) : null}
+
+            {showTimedFields ? (
+              <FlexibleToggle
+                item={draft}
+                disabled={readOnly}
+                onChange={(isFlexible) => setDraft((prev) => (prev ? { ...prev, isFlexible } : prev))}
               />
             ) : null}
 

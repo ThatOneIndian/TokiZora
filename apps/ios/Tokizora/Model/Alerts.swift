@@ -48,18 +48,13 @@ final class Alerts: NSObject {
     /// Moves the rest of the day from an alert, then says so, since the app itself isn't on screen.
     func runningLate(for start: Date, by minutes: Int) async {
         guard let store else { return }
-        let moved = store.runningLate(for: start, by: minutes)
+        let run = store.runLate(for: start, by: minutes)
         await sync(store)
         if UIApplication.shared.applicationState == .active { return } // The app shows its own message.
         let content = UNMutableNotificationContent()
-        content.title = Self.lateText(moved: moved, by: minutes)
-        content.body = moved == nil || moved == 0 ? "Open Tokizora to change your day." : "Open Tokizora to undo."
+        content.title = run?.summary ?? "That couldn’t be moved"
+        content.body = run?.result == nil ? "Open Tokizora to change your day." : "Open Tokizora to undo."
         try? await center.add(UNNotificationRequest(identifier: "moved", content: content, trigger: nil))
-    }
-
-    static func lateText(moved: Int?, by minutes: Int) -> String {
-        guard let moved, moved > 0 else { return "Nothing was moved" }
-        return "Moved \(moved) \(moved == 1 ? "event" : "events") \(minutes) min later"
     }
 
     /// Everything that changes what should be scheduled.

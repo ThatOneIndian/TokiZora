@@ -62,7 +62,12 @@ struct CalendarView: View {
                 if !store.settings.quietHoursCollapsed {
                     Button("Fold quiet hours", systemImage: "moon.stars") { store.settings.quietHoursCollapsed = true }
                 }
-                Section("Running late? Move the rest of today") {
+                Section("Running late?") {
+                    ForEach([15, 30], id: \.self) { minutes in
+                        Button("Running \(minutes) min late") { store.runLate(by: minutes) }
+                    }
+                }
+                Section("Move everything") {
                     ForEach([15, 30, 60], id: \.self) { minutes in
                         Button("Move by \(minutes) min") { store.runningLate(by: minutes) }
                     }

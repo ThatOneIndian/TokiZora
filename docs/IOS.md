@@ -78,6 +78,8 @@
 
 **Softer repeating events:** AppSettings.softenRepeating (Settings, next to Shade busy days) makes EventCard draw repeating items paler through CardSoftening (CardSoftening.swift); the L2.4 branch can fold it into its card look.
 
+**Running late:** The form has "Can move if I’m late" (ItemDraft.movesWhenLate, nil at the default: tasks yes, events no); the ⋯ menu in CalendarView offers Running 15/30 min late through CalendarStore.runLate (toast = summary, Undo when something moved) and then Move everything; Alerts.runningLate uses runLate and its banner shows the summary.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

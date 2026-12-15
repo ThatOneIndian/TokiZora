@@ -183,26 +183,55 @@ class StoreTest {
     }
 
     @Test
-    fun aLateAlertMovesItsEventAndTheRestOfThatDay() {
+    fun aLateAlertMovesWhatMayMoveAndSaysWhatStayed() {
         val store = store()
         store.settings.fixedZone = "UTC"
-        fun add(id: String, start: String, end: String) = assertTrue(store.save(CalendarItem(id, title = id, timeMode = TimeMode.FixedUtc(start, end))))
-        add("earlier", "2026-12-12T09:00:00Z", "2026-12-12T10:00:00Z")
-        add("call", "2026-12-12T13:00:00Z", "2026-12-12T14:00:00Z")
-        add("gym", "2026-12-12T18:00:00Z", "2026-12-12T19:00:00Z")
-        add("night", "2026-12-13T00:05:00Z", "2026-12-13T01:00:00Z")
+        fun add(id: String, start: String, end: String, flexible: Boolean?) =
+            assertTrue(store.save(CalendarItem(id, title = id, isFlexible = flexible, timeMode = TimeMode.FixedUtc(start, end))))
+        add("earlier", "2026-12-12T09:00:00Z", "2026-12-12T10:00:00Z", true)
+        add("call", "2026-12-12T13:00:00Z", "2026-12-12T14:00:00Z", true)
+        add("gym", "2026-12-12T18:00:00Z", "2026-12-12T19:00:00Z", true)
+        add("dinner", "2026-12-12T19:00:00Z", "2026-12-12T20:00:00Z", null)
+        add("night", "2026-12-13T00:05:00Z", "2026-12-13T01:00:00Z", true)
         val start = Instant.parse("2026-12-12T13:00:00Z")
-        // Answered five minutes after the call began: the call still moves.
-        assertEquals(2, store.runningLate(start, 15, now = start.plusSeconds(300)))
+        // Answered five minutes after the call began: the call still moves; the fixed dinner stays, and the gym
+        // that would run into it stays too.
+        val late = store.runLate(15, start, now = start.plusSeconds(300))!!
         fun startOf(id: String) = (store.stored(id)!!.timeMode as TimeMode.FixedUtc).startUtc
-        assertEquals(listOf("2026-12-12T09:00:00Z", "2026-12-12T13:15:00Z", "2026-12-12T18:15:00Z"), listOf("earlier", "call", "gym").map(::startOf))
+        assertEquals(listOf("call"), late.moved.map { it.title })
+        assertEquals("dinner", late.stoppedBy?.title)
+        assertEquals(listOf("2026-12-12T09:00:00Z", "2026-12-12T13:15:00Z", "2026-12-12T18:00:00Z", "2026-12-12T19:00:00Z"), listOf("earlier", "call", "gym", "dinner").map(::startOf))
+        assertEquals(late.summary, store.toast?.text)
+        assertEquals(CalendarStore.ToastAction.Undo, store.toast?.action)
+        assertEquals(late.summary, Alerts.lateText(late))
+        // One undo takes everything back.
         store.undo()
         assertEquals("2026-12-12T13:00:00Z", startOf("call"))
+        assertEquals("2026-12-12T18:00:00Z", startOf("gym"))
         // The evening before: only the next day moves.
-        assertEquals(1, store.runningLate(Instant.parse("2026-12-13T00:05:00Z"), 30, now = Instant.parse("2026-12-12T23:55:00Z")))
+        assertEquals(1, store.runLate(30, Instant.parse("2026-12-13T00:05:00Z"), now = Instant.parse("2026-12-12T23:55:00Z"))!!.moved.size)
         assertEquals("2026-12-13T00:35:00Z", startOf("night"))
-        assertEquals("Moved 2 events 15 min later", Alerts.lateText(2, 15))
-        assertEquals("Nothing was moved", Alerts.lateText(0, 15))
+    }
+
+    @Test
+    fun runningLateWithNothingThatMayMoveIsAPlainNote() {
+        val store = store()
+        store.settings.fixedZone = "UTC"
+        assertTrue(store.save(CalendarItem("call", title = "call", timeMode = TimeMode.FixedUtc("2026-12-12T13:00:00Z", "2026-12-12T14:00:00Z"))))
+        val late = store.runLate(15, Instant.parse("2026-12-12T12:00:00Z"))!!
+        assertTrue(late.moved.isEmpty())
+        assertEquals(late.summary, store.toast?.text)
+        assertNull(store.toast?.action)
+        assertEquals("2026-12-12T13:00:00Z", (store.stored("call")!!.timeMode as TimeMode.FixedUtc).startUtc)
+    }
+
+    @Test
+    fun movingEverythingStillMovesFixedPlans() {
+        val store = store()
+        store.settings.fixedZone = "UTC"
+        assertTrue(store.save(CalendarItem("call", title = "call", timeMode = TimeMode.FixedUtc("2026-12-12T13:00:00Z", "2026-12-12T14:00:00Z"))))
+        assertTrue(store.moveEverything(30, now = Instant.parse("2026-12-12T12:00:00Z")))
+        assertEquals("2026-12-12T13:30:00Z", (store.stored("call")!!.timeMode as TimeMode.FixedUtc).startUtc)
     }
 
     @Test

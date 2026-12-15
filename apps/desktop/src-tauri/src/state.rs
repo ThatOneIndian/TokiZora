@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use rusqlite::Connection;
+use tokizora_core::run_late::RunLate;
 use tokizora_core::{
     CalendarItem, Command, DeviceLocale, EngineMutationResult, EngineSnapshot, IcsImportSummary,
     ImportIcsOptions, PendingSyncOperation, TokizoraEngine, TravelApplyResult, TravelEstimate,
@@ -196,26 +197,31 @@ impl DesktopState {
         Ok((res, next_deadline))
     }
 
-    /// "Running late" on an alert: moves that event and the rest of its day, in one undo step.
-    /// Returns how many moved.
+    /// "Running late" on an alert: the core moves what can move for the rest of today, counted from
+    /// now in the view zone, as one undo step.
     pub fn running_late_inner(
         &self,
-        start_ms: i64,
-        minutes: i32,
+        delta_min: u16,
         view_tz: &str,
         now_ms: i64,
-    ) -> Result<(usize, Option<i64>), IpcError> {
-        let local = |ms: i64| {
-            let at = jiff::Timestamp::from_millisecond(ms).and_then(|t| t.in_tz(view_tz));
-            at.map(|z| z.datetime()).map_err(|e| IpcError::new("invalidTimestamp", e.to_string()))
-        };
-        let (start, now) = (local(start_ms)?, local(now_ms)?);
-        // The alert may be answered after the event began, or the evening before a midnight event.
-        let from = if now.date() == start.date() { now.min(start) } else { start };
-        let minute = from.hour() as u16 * 60 + from.minute() as u16;
-        let (res, deadline) =
-            self.bulk_shift_remaining_inner(&from.date().to_string(), minute, minutes, view_tz, now_ms)?;
-        Ok((res.affected_ids.len(), deadline))
+    ) -> Result<(RunLate, Option<i64>), IpcError> {
+        let now = jiff::Timestamp::from_millisecond(now_ms)
+            .and_then(|t| t.in_tz(view_tz))
+            .map(|z| z.datetime())
+            .map_err(|e| IpcError::new("invalidTimestamp", e.to_string()))?;
+        let minute = now.hour() as u16 * 60 + now.minute() as u16;
+        let mut engine = self.engine.write().map_err(IpcError::poisoned)?;
+        let before = engine.clone();
+        let late = engine.run_late(&now.date().to_string(), minute, delta_min, view_tz, false, now_ms)?;
+        if let Some(res) = &late.result {
+            let mut db = self.db.lock().map_err(IpcError::poisoned)?;
+            if let Err(err) = db::persist_mutation(&mut db, &engine, &res.affected_ids, now_ms) {
+                *engine = before;
+                return Err(err);
+            }
+        }
+        let next_deadline = engine.next_sync_deadline_ms();
+        Ok((late, next_deadline))
     }
 
     pub fn undo_inner(

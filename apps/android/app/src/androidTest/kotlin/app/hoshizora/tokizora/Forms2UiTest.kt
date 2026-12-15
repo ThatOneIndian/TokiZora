@@ -3,11 +3,14 @@ package app.hoshizora.tokizora
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -70,5 +73,39 @@ class Forms2UiTest {
         rule.openView("Day")
         rule.waitUntilAtLeastOneExists(hasContentDescription("Lunch", substring = true) and hasContentDescription("tentative", substring = true), 5_000)
         rule.onNode(hasContentDescription("Lunch", substring = true) and hasContentDescription("tentative", substring = true)).assertExists()
+    }
+
+    @Test
+    fun canMoveIfLateFollowsTheKindAndStoresOnlyAChoice() {
+        val store = store("movable")
+        val screens = Screens()
+        rule.setContent { Root(store, screens) }
+
+        rule.runOnIdle { screens.open(ItemDraft.of(timed("m", "Call", store.settings.viewZone), isNew = true, zone = store.settings.viewZone)) }
+        rule.onNodeWithTag("editor-movable").performScrollTo().assertIsOff()
+        rule.onNodeWithTag("editor-movable").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("editor-movable").assertIsOn()
+        rule.onNodeWithTag("editor-save").performClick()
+        rule.waitUntil(5_000) { store.stored("m")?.isFlexible == true }
+
+        // Off again is what an event does anyway: nothing is kept.
+        rule.runOnIdle { screens.open(store.draft(store.stored("m")!!)) }
+        rule.onNodeWithTag("editor-movable").performScrollTo().assertIsOn()
+        rule.onNodeWithTag("editor-movable").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("editor-save").performClick()
+        rule.waitUntil(5_000) { store.stored("m") != null && store.stored("m")?.isFlexible == null }
+    }
+
+    @Test
+    fun theMenuOffersFifteenAndThirtyFirstAndEverythingAsASecondChoice() {
+        val store = store("late-menu")
+        rule.setContent { Root(store, Screens()) }
+
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Move by 15 min").assertIsDisplayed()
+        rule.onNodeWithText("Move by 30 min").assertIsDisplayed()
+        rule.onNodeWithText("Move everything…").performClick()
+        rule.onNodeWithText("Move by 60 min").assertIsDisplayed()
+        rule.onNodeWithText("Fixed plans move too.").assertIsDisplayed()
     }
 }

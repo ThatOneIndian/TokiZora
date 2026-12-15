@@ -23,6 +23,7 @@ import app.hoshizora.tokizora.core.OpenTime
 import app.hoshizora.tokizora.core.ParsedQuickAdd
 import app.hoshizora.tokizora.core.ProjectedDay
 import app.hoshizora.tokizora.core.ProjectedRange
+import app.hoshizora.tokizora.core.RunLate
 import app.hoshizora.tokizora.core.SearchHit
 import app.hoshizora.tokizora.core.SkyCity
 import app.hoshizora.tokizora.core.SkyDay
@@ -438,21 +439,26 @@ class CalendarStore(
     fun removeSeries(item: CalendarItem) = !refuse(item) && change { it.delete(item.recurrenceMasterId ?: item.id) }
     fun toggleDone(item: CalendarItem) = save(item.copy(isCompleted = !item.isCompleted))
 
-    fun runningLate(minutes: Int, now: Instant = Instant.now()) =
+    /** The old choice: everything still ahead today moves, flexible or not. */
+    fun moveEverything(minutes: Int, now: Instant = Instant.now()) =
         change { it.shiftRemaining(now.local(settings.viewZone), minutes, settings.viewZone) }
 
     /**
-     * "Running late" on an alert: moves that event and the rest of its day, in one undo step.
-     * Returns how many moved, or null when the calendar could not be changed.
+     * Moves what may move, from [from] up to the next fixed plan, in one undo step. The toast is the core's
+     * summary (it says what stayed and why); with nothing moved it is a plain note. Null when it could not be done.
      */
-    fun runningLate(start: Instant, minutes: Int, now: Instant = Instant.now()): Int? {
+    fun runLate(minutes: Int, from: Instant = Instant.now()): RunLate? {
         val zone = settings.viewZone
-        // The alert may be answered after the event began, or the evening before a midnight event.
-        val from = if (now.local(zone).toLocalDate() == start.local(zone).toLocalDate()) minOf(now, start) else start
-        var moved = 0
-        val isDone = change { engine -> engine.shiftRemaining(from.local(zone), minutes, zone).also { moved = it.affectedIds.size } }
-        return moved.takeIf { isDone }
+        var late: RunLate? = null
+        val isDone = change { engine -> engine.runLate(from.local(zone), minutes, zone).also { late = it }.result }
+        val result = late ?: return null
+        toast = Toast(result.summary, ToastAction.Undo.takeIf { isDone })
+        return result
     }
+
+    /** From an alert: it may be answered after the event began, or the evening before a midnight event. */
+    fun runLate(minutes: Int, start: Instant, now: Instant = Instant.now()): RunLate? =
+        runLate(minutes, if (now.local(settings.viewZone).toLocalDate() == start.local(settings.viewZone).toLocalDate()) minOf(now, start) else start)
 
     fun importIcs(text: String): Boolean {
         var result: IcsImport? = null

@@ -159,7 +159,9 @@ final class StoreTests: XCTestCase {
         let store = store()
         store.settings.fixedZone = "UTC"
         func add(_ id: String, _ start: String, _ end: String) {
-            XCTAssertTrue(store.save(CalendarItem(id: id, title: id, timeMode: .fixedUtc(startUtc: start, endUtc: end))))
+            var item = CalendarItem(id: id, title: id, timeMode: .fixedUtc(startUtc: start, endUtc: end))
+            item.isFlexible = true
+            XCTAssertTrue(store.save(item))
         }
         add("earlier", "2026-12-12T09:00:00Z", "2026-12-12T10:00:00Z")
         add("call", "2026-12-12T13:00:00Z", "2026-12-12T14:00:00Z")
@@ -171,17 +173,17 @@ final class StoreTests: XCTestCase {
             return start
         }
         // Answered five minutes after the call began: the call still moves.
-        XCTAssertEqual(store.runningLate(for: at("2026-12-12T13:00:00Z"), by: 15, now: at("2026-12-12T13:05:00Z")), 2)
+        XCTAssertEqual(store.runLate(for: at("2026-12-12T13:00:00Z"), by: 15, now: at("2026-12-12T13:05:00Z"))?.moved.count, 2)
+        XCTAssertEqual(store.toast?.action, .undo)
+        XCTAssertTrue(store.toast?.text.hasPrefix("Moved 2") == true, store.toast?.text ?? "")
         XCTAssertEqual(["earlier", "call", "gym"].map(start), ["2026-12-12T09:00:00Z", "2026-12-12T13:15:00Z", "2026-12-12T18:15:00Z"])
         store.undo()
         XCTAssertEqual(start("call"), "2026-12-12T13:00:00Z")
         // The evening before: only the next day moves.
-        XCTAssertEqual(store.runningLate(for: at("2026-12-13T00:05:00Z"), by: 30, now: at("2026-12-12T23:55:00Z")), 1)
+        XCTAssertEqual(store.runLate(for: at("2026-12-13T00:05:00Z"), by: 30, now: at("2026-12-12T23:55:00Z"))?.moved.count, 1)
         XCTAssertEqual(start("night"), "2026-12-13T00:35:00Z")
         XCTAssertEqual(Alerts.lateMinutes("late-15"), 15)
         XCTAssertNil(Alerts.lateMinutes(UNNotificationDefaultActionIdentifier))
-        XCTAssertEqual(Alerts.lateText(moved: 1, by: 15), "Moved 1 event 15 min later")
-        XCTAssertEqual(Alerts.lateText(moved: 0, by: 15), "Nothing was moved")
     }
 
     func testATripOpensAsAPlanByDay() throws {

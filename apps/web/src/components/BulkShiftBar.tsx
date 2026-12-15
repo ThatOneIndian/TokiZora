@@ -1,8 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ActiveToast } from '../hooks/useTokizoraEngine';
 import { useTheme } from '../theme/ThemeContext';
 import { UndoToast } from './UndoToast';
+import { useEngine } from '../hooks/engineContext';
+import { getNowInTimeZone } from '../utils/dates';
+import { lateNote } from '../utils/runLate';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 
 export interface BulkShiftBarProps {
@@ -17,6 +20,7 @@ export interface BulkShiftBarProps {
   hideToast?: boolean;
 }
 
+const LATE_DELTAS = [15, 30] as const;
 const SHIFT_DELTAS = [15, 30, 60] as const;
 
 export function BulkShiftBar({
@@ -30,6 +34,33 @@ export function BulkShiftBar({
   hideToast = false,
 }: BulkShiftBarProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
+  const engine = useEngine();
+  const [moveAll, setMoveAll] = useState(false);
+  const today = getNowInTimeZone(engine.preferences.viewTz);
+  const range = engine.projectedRange;
+  const todayShown = !!range && range.startDate <= today.dateStr && today.dateStr <= range.endDate;
+  const late = todayShown && !moveAll;
+
+  const runLate = async (deltaMin: number): Promise<void> => {
+    const now = getNowInTimeZone(engine.preferences.viewTz);
+    const answer = await engine.ask({
+      method: 'runLate',
+      date: now.dateStr,
+      afterMinute: now.minuteOfDay,
+      deltaMin,
+      viewTz: engine.preferences.viewTz,
+    });
+    if (!answer) {
+      return;
+    }
+    const { title, detail } = lateNote(answer.summary);
+    if (answer.result) {
+      engine.showChange(answer.result, title, detail);
+    } else {
+      engine.showInfo(title, detail);
+    }
+  };
+
   const shadowCss = isDark
     ? '0 16px 40px rgba(0, 0, 0, 0.52)'
     : '0 12px 30px rgba(20, 22, 43, 0.14)';
@@ -78,12 +109,16 @@ export function BulkShiftBar({
         </View>
 
         <View style={styles.shiftButtons}>
-          {SHIFT_DELTAS.map((delta) => (
+          {(late ? LATE_DELTAS : SHIFT_DELTAS).map((delta) => (
             <Pressable
               key={delta}
               accessibilityRole="button"
-              accessibilityLabel={`Shift remaining today by plus ${delta} minutes`}
-              onPress={() => onBulkShift(delta)}
+              accessibilityLabel={
+                late
+                  ? `${delta} minutes late: move what can move`
+                  : `Shift remaining today by plus ${delta} minutes`
+              }
+              onPress={() => (late ? void runLate(delta) : onBulkShift(delta))}
               style={({ pressed }) => [
                 styles.shiftBtn,
                 webViewStyle({ cursor: 'pointer' }),
@@ -105,6 +140,20 @@ export function BulkShiftBar({
               </Text>
             </Pressable>
           ))}
+          {todayShown ? (
+            <Pressable
+              testID="late-everything"
+              accessibilityRole="button"
+              accessibilityLabel={moveAll ? 'Back to moving what can move' : 'Move everything instead'}
+              onPress={() => setMoveAll((prev) => !prev)}
+              hitSlop={8}
+              style={[styles.quietBtn, webViewStyle({ cursor: 'pointer' })]}
+            >
+              <Text style={[styles.quietText, { fontFamily: typography.uiFont, color: tokens.textSecondary }]}>
+                {moveAll ? 'Back' : 'Move everything'}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
     </View>
@@ -153,6 +202,14 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 999,
     borderWidth: 1,
+  },
+  quietBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 5,
+  },
+  quietText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   shiftBtnText: {
     fontSize: 12,
