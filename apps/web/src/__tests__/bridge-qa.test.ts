@@ -100,7 +100,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       const invalidFieldsStorage = createMemoryStorage({
         [PREFERENCES_STORAGE_KEY]: JSON.stringify({
           theme: 'neon',
-          viewMode: 'year',
+          viewMode: 'decade',
           viewTz: 'Invalid/Zone',
           quietHoursCollapsed: 'nope',
           tbdDrawerOpen: 42,

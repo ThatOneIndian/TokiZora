@@ -1,7 +1,7 @@
 import { DEFAULT_SECONDARY_TZS, DEFAULT_VIEW_TZ } from '../data/seed';
 import type { ThemeMode } from '../theme/tokens';
 
-export type ViewMode = 'day' | 'week' | 'month';
+export type ViewMode = 'day' | 'week' | 'month' | 'year';
 
 /** What the user picked: a fixed theme, or the one that follows the light of the day. */
 export type ThemeChoice = ThemeMode | 'dynamic';
@@ -273,7 +273,8 @@ export function sanitizePreferences(
   const viewMode: ViewMode =
     candidate.viewMode === 'day' ||
     candidate.viewMode === 'week' ||
-    candidate.viewMode === 'month'
+    candidate.viewMode === 'month' ||
+    candidate.viewMode === 'year'
       ? candidate.viewMode
       : candidate.viewMode === 'rolling4w' // Saved before Month replaced the 4-week view.
         ? 'month'

@@ -344,8 +344,8 @@ const EMPTY_VIEW_SNAPSHOT: EngineViewSnapshot = {
 };
 
 function stepPeriod(date: string, viewMode: ViewMode, direction: 1 | -1): string {
-  if (viewMode === 'month') {
-    return addMonths(date, direction);
+  if (viewMode === 'month' || viewMode === 'year') {
+    return addMonths(date, viewMode === 'year' ? 12 * direction : direction);
   }
   return addDays(date, viewMode === 'day' ? direction : 7 * direction);
 }
@@ -360,7 +360,7 @@ function buildQuietHoursConfig(collapsed: boolean): QuietHoursConfig {
   };
 }
 
-/** The days a view shows: the day, the week from its first day, or the month's whole weeks. */
+/** The days a view shows: the day, the week from its first day, or the month's whole weeks. The year view draws from `projectYear`. */
 function projectView(
   transport: AsyncCoreBridgeTransport,
   anchorDate: string,

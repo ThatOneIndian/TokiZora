@@ -347,6 +347,18 @@ fn the_dynamic_sky_theme_is_kept_and_unknown_names_are_not() {
 }
 
 #[test]
+fn the_year_view_is_kept_and_unknown_views_are_not() {
+    let mut conn = db::open_in_memory().expect("db");
+    let set = |conn: &mut rusqlite::Connection, name: &str| {
+        db::update_preferences(conn, UserPreferencesPatch { view_mode: Some(name.into()), ..Default::default() }).unwrap().view_mode
+    };
+    assert_eq!(set(&mut conn, "year"), "year");
+    assert_eq!(db::get_preferences(&conn).unwrap().view_mode, "year");
+    assert_eq!(set(&mut conn, "decade"), "year");
+    assert_eq!(set(&mut conn, "rolling4w"), "month");
+}
+
+#[test]
 fn contract_parity_sequence_matches_direct_tokizora_core() {
     let conn = db::open_in_memory().expect("in-memory db");
     let desktop = DesktopState::from_connection_default(conn).expect("desktop");

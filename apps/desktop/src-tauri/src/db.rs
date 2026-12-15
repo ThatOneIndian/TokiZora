@@ -881,6 +881,7 @@ fn known_view_mode(mode: &str) -> Option<&'static str> {
     match mode {
         "day" => Some("day"),
         "week" => Some("week"),
+        "year" => Some("year"),
         // "rolling4w" was saved before Month replaced the 4-week view.
         "month" | "rolling4w" => Some("month"),
         _ => None,

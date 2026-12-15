@@ -92,6 +92,8 @@
 
 **When did I last:** SearchView (SearchView.swift, CalendarStore.lifeLog) shows Last time, Coming up and Open from searchLog; the first past hit is large; opening a note goes to its day in Day view.
 
+**Year:** CalendarMode has year; YearView.swift draws projectYear (CalendarStore.year, yearFilter) and YearLayout.swift holds the pure week, bar-segment and mark rules.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

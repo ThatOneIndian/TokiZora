@@ -36,6 +36,7 @@ import app.hoshizora.tokizora.core.TravelState
 import app.hoshizora.tokizora.core.TripPlan
 import app.hoshizora.tokizora.core.WeekStart
 import app.hoshizora.tokizora.core.firstDay
+import app.hoshizora.tokizora.core.YearPlan
 import app.hoshizora.tokizora.core.isOutside
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.core.text
@@ -224,6 +225,9 @@ class CalendarStore(
 
     /** The chosen city, if any. */
     val skyCity: SkyCity? get() = preferences.skyCity?.let { id -> cities.firstOrNull { it.id == id } }
+
+    /** A year at a glance; `calendars` null means all of them. */
+    fun year(year: Int, calendars: Set<String>?): YearPlan? = query { engine.year(year, settings.viewZone, calendars?.toList()) }
 
     /** Sun and moon of each day from `start` to `end` in the chosen city: one read for a whole screen. Empty while none is chosen. */
     fun sky(start: LocalDate, end: LocalDate): Map<LocalDate, SkyDay> =

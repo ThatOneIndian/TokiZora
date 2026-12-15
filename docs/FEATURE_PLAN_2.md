@@ -99,7 +99,7 @@
   * Display relative time + exact date for past matches (e.g., searching `"dentist"` or `"oil change"` surfaces *"4 months ago — Aug 12"* immediately).
   * Search across events, completed tasks, and **Day Notes**.
 
-### 13. 12-Month / Macro Year View
+### 13. 12-Month / Macro Year View — **done 2026-12-14**
 * **Goal:** Support long-term planning without clicking month-by-month.
 * **Implementation:**
   * Provide a scrollable or grid 12-month overview showing multi-day bars for **Trip Mode containers**, holidays, and major deadlines.

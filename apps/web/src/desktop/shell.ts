@@ -25,6 +25,7 @@ export type MenuAction =
   | 'viewDay'
   | 'viewWeek'
   | 'viewMonth'
+  | 'viewYear'
   | 'today'
   | 'toggleDrawer'
   | 'toggleTheme';

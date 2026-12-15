@@ -214,6 +214,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **Trips with stays and journeys (all apps).** Items are put on a trip with `tripId`. A stay (`tripRole: lodging`) is at the top of each of its days and takes no hours; a journey (`transit`, two `zones`) shows `10:30 PST → 15:20 JST (+1)`. `tripText` writes the plan as text or Markdown, without notes.
 - **Day notes (all apps).** Short lines about a day (`day_notes.rs`, commands `upsertDayNote`, `deleteDayNote`) that take no time and no room among the all-day items.
 - **When did I last…? (all apps).** Search puts the last time first, "4 months ago · Aug 12", then what is coming up (`life_log.rs`, request `searchLog`). It covers events, finished tasks and day notes.
+- **Year view (all apps).** Twelve months shaded by busyness, with bars for trips and longer plans, holidays and titled dates (`year.rs`, request `projectYear`).
 
 ---
 

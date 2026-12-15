@@ -73,9 +73,9 @@ import kotlinx.coroutines.delay
 
 /** Where the app is: one of the four ways to see the calendar (the bar's Calendar), the to-do list, or Settings. */
 enum class Tab(val label: String) {
-    Day("Day"), Week("Week"), Month("Month"), Agenda("Agenda"), Todo("To do"), Settings("Settings");
+    Day("Day"), Week("Week"), Month("Month"), Agenda("Agenda"), Year("Year"), Todo("To do"), Settings("Settings");
 
-    val isCalendar get() = ordinal <= Agenda.ordinal
+    val isCalendar get() = ordinal <= Year.ordinal
 }
 
 /** The phone's clock: 12 hours with AM and PM, or 24. */
@@ -113,6 +113,8 @@ class Screens(private val start: () -> Tab = { Tab.Day }) {
     var setup by mutableStateOf(false)
     /** Day: an empty note field is open under the all-day area. */
     var addNote by mutableStateOf(false)
+    /** Year: the calendars shown, kept while the app is open; null when all are on. */
+    var yearCalendars by mutableStateOf<Set<String>?>(null)
     /** A holiday, open in its small read-only view. */
     var holiday by mutableStateOf<CalendarItem?>(null)
     /** An event of the phone's own calendar, about to open in that app. */

@@ -94,6 +94,7 @@ Rules in `SPEC.md`, "Later Features".
 - **10 Trips with stays and journeys** (all apps), 2026-12-14.
 - **11 Day notes** (all apps), 2026-12-14.
 - **12 When did I last…?** (all apps), 2026-12-14.
+- **13 Year view** (all apps), 2026-12-14.
 
 ---
 

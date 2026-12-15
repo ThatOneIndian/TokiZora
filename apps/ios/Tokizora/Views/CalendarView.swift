@@ -4,7 +4,7 @@ import UIKit
 
 /// The calendar's four ways of looking, chosen with the switch under the header and remembered.
 enum CalendarMode: String, CaseIterable, Identifiable {
-    case day, week, month, agenda
+    case day, week, month, agenda, year
     var id: Self { self }
     var label: String { rawValue.capitalized }
 }
@@ -29,6 +29,7 @@ struct CalendarView: View {
             case .week: WeekView(openDraft: openDraft, openTrip: openTrip, openDay: showDay)
             case .month: MonthView(openDay: showDay)
             case .agenda: AgendaListView(openDraft: openDraft, openTrip: openTrip, openDay: showDay)
+            case .year: YearView(openDay: showDay, openMonth: { store.selectedDay = $0; store.settings.calendarMode = .month })
             }
         }
     }
@@ -83,7 +84,7 @@ struct CalendarView: View {
     }
 }
 
-/// Day, Week, Month, Agenda: four short words in one row, each 44 points to touch. Room is left for a fifth.
+/// Day, Week, Month, Agenda, Year: five short words in one row, each 44 points to touch.
 private struct ViewSwitch: View {
     @Binding var mode: CalendarMode
     @Environment(\.theme) private var theme

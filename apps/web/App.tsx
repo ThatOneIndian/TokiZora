@@ -22,6 +22,7 @@ import { ItemInspector } from './src/components/ItemInspector';
 import type { InspectorTravel } from './src/components/TravelInspectorSection';
 import { QuickAddModal } from './src/components/QuickAddModal';
 import { MonthGrid } from './src/components/MonthGrid';
+import { YearGrid } from './src/components/YearGrid';
 import { FindTimeSheet } from './src/components/FindTimeSheet';
 import { SearchModal } from './src/components/SearchModal';
 import { SettingsSheet } from './src/components/SettingsSheet';
@@ -361,6 +362,7 @@ function TokizoraBoundView({
       viewDay: () => engine.setViewMode('day'),
       viewWeek: () => engine.setViewMode('week'),
       viewMonth: () => engine.setViewMode('month'),
+      viewYear: () => engine.setViewMode('year'),
       today: engine.goToday,
       toggleDrawer: engine.toggleTbdDrawer,
       toggleTheme: engine.toggleTheme,
@@ -669,7 +671,15 @@ function TokizoraBoundView({
       })}
 
       <View style={styles.workspace}>
-        {engine.preferences.viewMode === 'month' ? (
+        {engine.preferences.viewMode === 'year' ? (
+          <YearGrid
+            onZoomToDay={handleZoomToDay}
+            onOpenMonth={(month) => {
+              engine.selectDate(`${month}-01`);
+              engine.setViewMode('month');
+            }}
+          />
+        ) : engine.preferences.viewMode === 'month' ? (
           <MonthGrid
             month={engine.anchorDate.slice(0, 7)}
             projectedRange={engine.projectedRange}

@@ -472,6 +472,16 @@ final class CalendarStore {
         return try? engine.tripPlan(id, tz: settings.viewZone.identifier)
     }
 
+    // MARK: Year
+
+    /// Calendars left out of the Year view, kept while the app is open; nil shows all.
+    var yearFilter: Set<String>?
+
+    func year(_ year: Int) -> YearPlan? {
+        _ = revision
+        return try? engine.year(year, tz: settings.viewZone.identifier, calendarIds: yearFilter.map { Array($0) })
+    }
+
     // MARK: Day notes
 
     /// The note being written: its id, or `"new"` for one on the selected day. Only one at a time.

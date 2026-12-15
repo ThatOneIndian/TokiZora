@@ -65,7 +65,7 @@ import java.time.LocalDate
 @Composable
 fun isLowWindow() = LocalConfiguration.current.screenHeightDp < 480
 
-/** Day, Week, Month and Agenda under one title area. Which of them is open is `screens.tab`. */
+/** Day, Week, Month, Agenda and Year under one title area. Which of them is open is `screens.tab`. */
 @Composable
 fun CalendarScreen(store: CalendarStore, screens: Screens) {
     val isLow = isLowWindow()
@@ -73,28 +73,38 @@ fun CalendarScreen(store: CalendarStore, screens: Screens) {
     var monthOffset by rememberSaveable { mutableLongStateOf(0) }
     /** Counts the taps on Today, which Agenda answers by scrolling. */
     var todayTaps by remember { mutableIntStateOf(0) }
+    /** Years away from this one, in Year. */
+    var yearOffset by rememberSaveable { mutableLongStateOf(0) }
     var agenda by remember { mutableStateOf(AgendaPlace(store.today, true)) }
     val view = screens.tab
     val month = store.today.withDayOfMonth(1).plusMonths(monthOffset)
+    val year = store.today.year + yearOffset.toInt()
     val shown: LocalDate = when (view) {
         Tab.Month -> month
+        Tab.Year -> LocalDate.of(year, 1, 1)
         Tab.Agenda -> agenda.top
         else -> store.selectedDay
     }
     val isAway = when (view) {
         Tab.Month -> monthOffset != 0L
+        Tab.Year -> yearOffset != 0L
         Tab.Agenda -> !agenda.isAtToday
         else -> store.selectedDay != store.today
     }
     fun today() {
         monthOffset = 0
+        yearOffset = 0
         todayTaps++
         store.selectedDay = store.today
     }
     Column(Modifier.fillMaxSize()) {
         CappedText(1.35f) {
-            val months: ((Long) -> Unit)? = if (view == Tab.Month) { step -> monthOffset += step } else null
-            Header(store, screens, shown, isAway, ::today, months) {
+            val steps: Stepper? = when (view) {
+                Tab.Month -> Stepper("month") { monthOffset += it }
+                Tab.Year -> Stepper("year") { yearOffset += it }
+                else -> null
+            }
+            Header(store, screens, shown, isAway, ::today, steps) {
                 if (isLow) ViewSwitch(view, Modifier.weight(1.6f).padding(horizontal = 8.dp)) { screens.tab = it }
             }
             if (!isLow) ViewSwitch(view, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { screens.tab = it }
@@ -108,34 +118,46 @@ fun CalendarScreen(store: CalendarStore, screens: Screens) {
                     screens.tab = Tab.Day
                 }
                 Tab.Agenda -> AgendaScreen(store, screens, todayTaps) { agenda = it }
+                Tab.Year -> YearScreen(store, screens, year, todayTaps, { picked ->
+                    monthOffset = (picked.year * 12L + picked.monthValue) - (store.today.year * 12L + store.today.monthValue)
+                    screens.tab = Tab.Month
+                }) { day ->
+                    store.selectedDay = day
+                    screens.tab = Tab.Day
+                }
                 else -> DayScreen(store, screens)
             }
         }
     }
 }
 
+/** Arrows that move the title by `unit`s: "month" or "year". */
+class Stepper(val unit: String, val step: (Long) -> Unit)
+
 /** Where the agenda is, for the title and for Today. */
 data class AgendaPlace(val top: LocalDate, val isAtToday: Boolean)
 
 @Composable
 private fun Header(
-    store: CalendarStore, screens: Screens, shown: LocalDate, isAway: Boolean, today: () -> Unit, months: ((Long) -> Unit)?,
+    store: CalendarStore, screens: Screens, shown: LocalDate, isAway: Boolean, today: () -> Unit, steps: Stepper?,
     switch: @Composable () -> Unit,
 ) {
     val theme = LocalTheme.current
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         // The arrows take the room of the mark and the long month name. Cormorant has no kanji; the phone's serif does.
-        if (months == null) Text("時空", Modifier.padding(end = 10.dp).clearAndSetSemantics { }, style = TextStyle(theme.goldText, 21.sp, fontFamily = FontFamily.Serif))
+        if (steps == null) Text("時空", Modifier.padding(end = 10.dp).clearAndSetSemantics { }, style = TextStyle(theme.goldText, 21.sp, fontFamily = FontFamily.Serif))
         Text(
-            shown.text(if (months == null) "MMMM yyyy" else "MMM yyyy"), Modifier.weight(1f).semantics { heading(); contentDescription = shown.text("MMMM yyyy") }.testTag("calendar-title"),
+            if (steps?.unit == "year") shown.text("yyyy") else shown.text(if (steps == null) "MMMM yyyy" else "MMM yyyy"),
+            Modifier.weight(1f).semantics { heading(); contentDescription = if (steps?.unit == "year") shown.text("yyyy") else shown.text("MMMM yyyy") }.testTag("calendar-title"),
             style = editorial(30, theme.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         switch()
         if (isAway) TextButton(today) { Text("Today", style = ui(15, 600, theme.goldText)) }
-        if (months != null) {
-            IconButton({ months(-1) }) { Icon(Icons.AutoMirrored.Default.KeyboardArrowLeft, "Previous month", tint = theme.goldText) }
-            IconButton({ months(1) }) { Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, "Next month", tint = theme.goldText) }
+        if (steps != null) {
+            IconButton({ steps.step(-1) }) { Icon(Icons.AutoMirrored.Default.KeyboardArrowLeft, "Previous ${steps.unit}", tint = theme.goldText) }
+            IconButton({ steps.step(1) }) { Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, "Next ${steps.unit}", tint = theme.goldText) }
         }
+        if (screens.tab == Tab.Year) YearFilter(store, screens)
         IconButton({ screens.query = "" }, Modifier.testTag("search")) { Icon(Icons.Default.Search, "Search", tint = theme.textSecondary) }
         MoreMenu(store, screens)
     }

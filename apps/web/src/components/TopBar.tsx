@@ -54,6 +54,7 @@ const VIEW_MODES: { mode: ViewMode; label: string }[] = [
   { mode: 'day', label: 'Day' },
   { mode: 'week', label: 'Week' },
   { mode: 'month', label: 'Month' },
+  { mode: 'year', label: 'Year' },
 ];
 
 export function TopBar({
@@ -118,8 +119,47 @@ export function TopBar({
   };
   const runSecondary = compact ? closeAndRun : (fn: () => void): void => fn();
 
+  const resetDemo = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Reset demo data"
+      onPress={() => runSecondary(onResetDemo)}
+      style={({ pressed }) => [
+        styles.resetButton,
+        webViewStyle({ cursor: 'pointer' }),
+        { borderColor: tokens.border },
+        pressed && { opacity: 0.7 },
+      ]}
+    >
+      <Text
+        style={[
+          styles.resetLabel,
+          { fontFamily: typography.uiFont, color: tokens.textTertiary },
+        ]}
+      >
+        Reset Demo
+      </Text>
+    </Pressable>
+  );
+
   const secondaryActions = (
     <>
+        {compact && canRedo ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Redo"
+            onPress={() => runSecondary(onRedo)}
+            style={({ pressed }) => [
+              styles.pillButton,
+              styles.buttonCompact,
+              webViewStyle({ cursor: 'pointer' }),
+              { backgroundColor: tokens.surface, borderColor: tokens.border },
+              pressed && { opacity: 0.8 },
+            ]}
+          >
+            <Text style={[styles.pillLabel, { fontFamily: typography.uiFont, color: tokens.textPrimary }]}>↷ Redo</Text>
+          </Pressable>
+        ) : null}
         {/* Import .ics */}
         <Pressable
           accessibilityRole="button"
@@ -240,26 +280,7 @@ export function TopBar({
         </Pressable>
 
         {/* Reset Demo */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Reset demo data"
-          onPress={() => runSecondary(onResetDemo)}
-          style={({ pressed }) => [
-            styles.resetButton,
-            webViewStyle({ cursor: 'pointer' }),
-            { borderColor: tokens.border },
-            pressed && { opacity: 0.7 },
-          ]}
-        >
-          <Text
-            style={[
-              styles.resetLabel,
-              { fontFamily: typography.uiFont, color: tokens.textTertiary },
-            ]}
-          >
-            Reset Demo
-          </Text>
-        </Pressable>
+        {compact ? resetDemo : null}
     </>
   );
 
@@ -663,7 +684,11 @@ export function TopBar({
             },
           ]}
         >
-          {compact ? formatMonthYear(anchorDate).replace(/^(\w{3})\w*/, '$1') : formatMonthYear(anchorDate)}
+          {viewMode === 'year'
+            ? anchorDate.slice(0, 4)
+            : compact
+              ? formatMonthYear(anchorDate).replace(/^(\w{3})\w*/, '$1')
+              : formatMonthYear(anchorDate)}
         </Text>
 
         <View
@@ -734,6 +759,7 @@ export function TopBar({
       </View>
 
       {compact ? null : <View style={styles.countdownSlot}>{countdown}</View>}
+      {compact ? null : resetDemo}
 
       {/* Right: View mode, TZ selector, Quick Add, Undo/Redo, Sync pill, TBD, Theme, Reset */}
       <View style={[styles.rightCluster, compact && styles.clusterCompact]}>
@@ -882,25 +908,28 @@ export function TopBar({
               ↶
             </Text>
           </Pressable>
-          <View
-            style={[styles.miniDivider, { backgroundColor: tokens.border }]}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Redo"
-            disabled={!canRedo}
-            onPress={onRedo}
-            style={[
-              styles.iconButton,
-              compact && styles.iconButtonCompact,
-              webViewStyle({ cursor: canRedo ? 'pointer' : 'not-allowed' }),
-              !canRedo && { opacity: 0.35 },
-            ]}
-          >
-            <Text style={[styles.undoIcon, { color: tokens.textPrimary }]}>
-              ↷
-            </Text>
-          </Pressable>
+          {compact ? null : (
+            <>
+              <View
+                style={[styles.miniDivider, { backgroundColor: tokens.border }]}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Redo"
+                disabled={!canRedo}
+                onPress={onRedo}
+                style={[
+                  styles.iconButton,
+                  webViewStyle({ cursor: canRedo ? 'pointer' : 'not-allowed' }),
+                  !canRedo && { opacity: 0.35 },
+                ]}
+              >
+                <Text style={[styles.undoIcon, { color: tokens.textPrimary }]}>
+                  ↷
+                </Text>
+              </Pressable>
+            </>
+          )}
         </View>
 
         {compact ? null : syncStatus}
@@ -993,7 +1022,7 @@ const styles = StyleSheet.create({
   barCompact: { gap: 8, paddingHorizontal: 10, paddingVertical: 8 },
   clusterCompact: { width: '100%', justifyContent: 'space-between', gap: 3 },
   monthHeroCompact: { fontSize: 21 },
-  segmentBtnCompact: { paddingHorizontal: 6, paddingVertical: 6 },
+  segmentBtnCompact: { paddingHorizontal: 4, paddingVertical: 6 },
   buttonCompact: { paddingHorizontal: 8, gap: 4, minHeight: 34 },
   quickAddCompact: { minWidth: 34, paddingHorizontal: 6, minHeight: 34, justifyContent: 'center' },
   iconButtonCompact: { paddingHorizontal: 7, minHeight: 32 },

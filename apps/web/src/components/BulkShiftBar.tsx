@@ -84,8 +84,8 @@ export function BulkShiftBar({
         />
       )}
 
-      {/* Running Late Bulk Shift Bar */}
-      <View
+      {/* Running Late Bulk Shift Bar; a year has no day to shift. */}
+      {engine.preferences.viewMode === 'year' ? null : <View
         style={[
           styles.lateBar,
           glassBlurStyle(),
@@ -155,7 +155,7 @@ export function BulkShiftBar({
             </Pressable>
           ) : null}
         </View>
-      </View>
+      </View>}
     </View>
   );
 }
