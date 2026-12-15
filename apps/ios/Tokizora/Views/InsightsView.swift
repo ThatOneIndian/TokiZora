@@ -100,12 +100,15 @@ struct InsightsView: View {
         .accessibilityIdentifier("insights-bars")
     }
 
+    /// The core names the main calendar by its id when it was never saved; the app calls it Personal.
+    static func name(_ share: Insights.Share) -> String { Layer(id: share.calendarId, name: share.name).displayName }
+
     private func calendars(_ insights: Insights) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(insights.calendars) { share in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(share.name).font(.ui(16, .medium)).foregroundStyle(theme.textPrimary)
+                        Text(Self.name(share)).font(.ui(16, .medium)).foregroundStyle(theme.textPrimary)
                         Spacer(minLength: 8)
                         Text(share.label).font(.ui(14)).monospacedDigit().foregroundStyle(theme.textSecondary)
                     }
@@ -116,7 +119,7 @@ struct InsightsView: View {
                     }
                     .frame(height: 4)
                 }
-                .accessibilityElement(children: .ignore).accessibilityLabel("\(share.name), \(share.label)")
+                .accessibilityElement(children: .ignore).accessibilityLabel("\(Self.name(share)), \(share.label)")
             }
         }
     }
