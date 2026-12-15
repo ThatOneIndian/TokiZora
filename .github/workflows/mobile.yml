@@ -1,0 +1,127 @@
+name: Mobile
+
+# Builds and tests the iPhone and Android apps from a clean checkout, the same way as
+# scripts/build-ios.sh and scripts/build-android.sh do on a computer. Cloud sessions have no Xcode
+# or Android SDK, so this is how they build the phone apps: push a branch, then read the run.
+# See docs/BUILDING.md.
+
+on:
+  push:
+    paths:
+      - "crates/tokizora-core/**"
+      - "crates/tokizora-uniffi/**"
+      - "apps/ios/**"
+      - "apps/android/**"
+      - "scripts/build-ios.sh"
+      - "scripts/build-android.sh"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "package.json"
+      - ".github/workflows/mobile.yml"
+  pull_request:
+    paths:
+      - "crates/tokizora-core/**"
+      - "crates/tokizora-uniffi/**"
+      - "apps/ios/**"
+      - "apps/android/**"
+      - "scripts/build-ios.sh"
+      - "scripts/build-android.sh"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "package.json"
+      - ".github/workflows/mobile.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-linux-android,x86_64-linux-android
+          rustup default stable
+      - name: Install the SDK platform and NDK the app asks for
+        run: |
+          ndk="$(sed -n 's/^ *ndkVersion = "\(.*\)"/\1/p' apps/android/app/build.gradle.kts)"
+          sdk="$(sed -n 's/^ *compileSdk = \([0-9]*\)/\1/p' apps/android/app/build.gradle.kts)"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" "platforms;android-$sdk" > /dev/null
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: android-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: android-cargo-
+      - uses: gradle/actions/setup-gradle@v6
+      - run: npm run build:android-core
+      - run: npm run test:android
+      - name: Build the debug app
+        working-directory: apps/android
+        run: ./gradlew :app:assembleDebug
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android
+          path: |
+            apps/android/app/build/outputs/apk/debug/*.apk
+            apps/android/app/build/reports/
+          if-no-files-found: ignore
+
+  ios:
+    name: iPhone app
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Rust
+        run: |
+          command -v rustup || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install stable --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim
+          "$HOME/.cargo/bin/rustup" default stable
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ios-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ios-cargo-
+      - run: xcodebuild -version
+      - run: npm run build:ios-core
+      - name: Pick an iPhone simulator
+        run: |
+          # The newest iPhone the image has; test:ios defaults to one that may not be installed.
+          name="$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | .name
+                      | select(startswith("iPhone"))] | last')"
+          echo "Using $name"
+          echo "IOS_SIMULATOR=$name" >> "$GITHUB_ENV"
+      - run: npm run test:ios
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios
+          path: |
+            apps/ios/build/Build/Products/Debug-iphonesimulator/Tokizora.app
+            apps/ios/build/Logs/Test/*.xcresult
+          if-no-files-found: ignore

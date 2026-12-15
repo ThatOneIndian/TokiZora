@@ -1,0 +1,60 @@
+# Building the phone apps
+
+The iPhone app needs Xcode and the Android app needs the Android SDK and NDK. Cloud sessions have
+neither (and cannot download the Android SDK), so there are two ways to build them.
+
+## 1. GitHub Actions (any session, no Mac needed)
+
+`.github/workflows/mobile.yml` builds and tests both apps from a clean checkout:
+
+| Job | Runner | Runs | Uploads (artifact name) |
+| :--- | :--- | :--- | :--- |
+| Android app | `ubuntu-latest` | `npm run build:android-core`, `npm run test:android`, `./gradlew :app:assembleDebug` | `android`: debug APK and lint/test reports |
+| iPhone app | `xcode-27` | `npm run build:ios-core`, `npm run test:ios` on the newest iPhone simulator in the image | `ios`: simulator `Tokizora.app` and the `.xcresult` |
+
+It runs on every push and pull request that touches `crates/tokizora-core`, `crates/tokizora-uniffi`,
+`apps/ios`, `apps/android`, the two build scripts, `Cargo.*` or `package.json`, and by hand from the
+Actions tab (`workflow_dispatch`). The repository is public, so macOS minutes are free.
+
+From a cloud session:
+
+```bash
+# Push the branch, then find the run for its head commit
+gh api "repos/ThatOneIndian/TokiZora/actions/runs?branch=<branch>&per_page=5" \
+  --jq '.workflow_runs[] | [.id, .name, .status, .conclusion, .head_sha[:7]] | @tsv'
+# Jobs and the step that failed
+gh api repos/ThatOneIndian/TokiZora/actions/runs/<run_id>/jobs \
+  --jq '.jobs[] | [.name, .conclusion, ([.steps[] | select(.conclusion == "failure") | .name] | join(", "))] | @tsv'
+# The log of one job
+gh api repos/ThatOneIndian/TokiZora/actions/jobs/<job_id>/logs > job.log
+# Artifacts (zip download)
+gh api repos/ThatOneIndian/TokiZora/actions/runs/<run_id>/artifacts --jq '.artifacts[] | [.id, .name] | @tsv'
+gh api repos/ThatOneIndian/TokiZora/actions/artifacts/<artifact_id>/zip > artifact.zip
+```
+
+Things to know:
+
+- The simulator name in `npm run test:ios` defaults to `iPhone 17 Pro`; CI sets `IOS_SIMULATOR` to
+  whatever iPhone the image has, so a new Xcode image does not break it.
+- When GitHub moves to a new Xcode image, change `runs-on: xcode-27`. The project's
+  `LastUpgradeCheck` (in `project.pbxproj`) says which Xcode last opened it.
+- The NDK and SDK platform are read from `apps/android/app/build.gradle.kts` (`ndkVersion`,
+  `compileSdk`), so bumping them there is enough.
+- CI builds are unsigned debug builds: a simulator app and a debug APK. Release builds need the
+  Apple team and the Android upload key, which are not in CI.
+
+## 2. The owner's Mac
+
+The Mac's home folder shows rustup, Gradle, Android and CocoaPods set up (not yet checked by running
+them). A session that can
+run commands there (Remote Control) follows `docs/IOS.md` section 2 and `docs/ANDROID.md`
+"Build and test":
+
+```bash
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-linux-android x86_64-linux-android
+npm run build:ios-core && npm run test:ios
+npm run build:android-core && npm run test:android
+```
+
+Use the Mac for anything CI cannot do: running on an emulator with `npm run test:android:ui`,
+looking at the app, and signed release builds.
