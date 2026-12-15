@@ -23,6 +23,7 @@ import { isShownTentative } from '../utils/tentative';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { Backdrop, LayerModal } from './LayerModal';
 import { TemplateChips, chipsOnArrowDown, focusAtEnd } from './TemplateChips';
+import { bucketWords } from '../utils/taskBuckets';
 
 export interface QuickAddModalProps {
   visible: boolean;
@@ -405,7 +406,7 @@ export function QuickAddModal({
                       ]}
                     >
                       {draft.timeMode.kind === 'unscheduled'
-                        ? 'UNSCHEDULED'
+                        ? (bucketWords(draft.bucket)?.toUpperCase() ?? 'UNSCHEDULED')
                         : draft.timeMode.kind === 'allDay'
                           ? 'ALL DAY'
                           : isFloating

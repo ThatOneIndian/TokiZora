@@ -114,6 +114,8 @@ data class ItemDraft(
         }
         val rrule = item.rrule.takeIf { mode != When.Unscheduled }
         return item.copy(
+            // A week or month is for something without a date.
+            bucket = item.bucket.takeIf { mode == When.Unscheduled },
             repeatAfterDays = item.repeatAfterDays?.let { afterDaysText.toIntOrNull()?.takeIf { days -> days in AFTER_DAYS } ?: it },
             // The year only counts for something that comes back every year.
             startYear = startYearText.toIntOrNull()?.takeIf { rrule?.contains("FREQ=YEARLY") == true && it in startYears },

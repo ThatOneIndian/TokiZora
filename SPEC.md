@@ -209,6 +209,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **Soften repeating events (all apps).** A setting, off at first, that lowers the contrast of repeating items so that one-off plans stand out.
 - **Running late, gently (all apps).** `runLate` moves the day's flexible plans one after another and stops before the first that would run into a fixed plan or the getting ready for it (`run_late.rs`). Tasks can move unless told otherwise, events only when `isFlexible` is set. One undo step and one line that says what moved.
 - **After it is done, and counted years (all apps).** `repeatAfterDays` brings a task back some days after it was ticked off, with the same time of day or in the same kind of week or month; unticking takes it away again. `startYear` gives `displayTitle` such as "Mom's 60th Birthday".
+- **This week and this month (all apps).** Unscheduled items can be meant for a week or month (`bucket`, command `setBucket`, request `taskBuckets`). What was not done moves on to the current one.
 
 ---
 

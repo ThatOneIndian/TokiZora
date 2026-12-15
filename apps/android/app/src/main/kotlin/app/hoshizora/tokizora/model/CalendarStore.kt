@@ -28,6 +28,7 @@ import app.hoshizora.tokizora.core.SearchHit
 import app.hoshizora.tokizora.core.SkyCity
 import app.hoshizora.tokizora.core.SkyDay
 import app.hoshizora.tokizora.core.SeriesScope
+import app.hoshizora.tokizora.core.TaskBuckets
 import app.hoshizora.tokizora.core.TimedItem
 import app.hoshizora.tokizora.core.TravelSettings
 import app.hoshizora.tokizora.core.TravelState
@@ -222,6 +223,13 @@ class CalendarStore(
     /** Sun and moon of each day from `start` to `end` in the chosen city: one read for a whole screen. Empty while none is chosen. */
     fun sky(start: LocalDate, end: LocalDate): Map<LocalDate, SkyDay> =
         if (skyCity == null) emptyMap() else query { engine.sky(start, end) }.orEmpty().associateBy { LocalDate.parse(it.date) }
+
+    val taskBuckets: TaskBuckets get() = query { engine.taskBuckets(settings.viewZone) } ?: TaskBuckets()
+
+    /** Where something without a date waits, null for what has a date. */
+    fun sectionOf(id: String): TaskSection? = taskBuckets.sectionOf(id)
+
+    fun moveTo(item: CalendarItem, section: TaskSection) = !refuse(item) && change { it.setBucket(item.id, section.span, settings.viewZone) }
 
     val unscheduled: List<CalendarItem> get() = query { engine.unscheduled() }.orEmpty()
 

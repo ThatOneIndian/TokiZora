@@ -7,6 +7,8 @@ import app.hoshizora.tokizora.model.AppSettings
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.ItemDraft
 import app.hoshizora.tokizora.model.SnapshotFile
+import app.hoshizora.tokizora.model.TaskSection
+import app.hoshizora.tokizora.model.placed
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -139,5 +141,47 @@ class FormsTwoTest {
         assertNull(form.copy(startYearText = "${day.year}").problem)
         // Not yearly any more: the year is dropped.
         assertNull(form.copy(item = birthday.copy(rrule = "FREQ=WEEKLY"), startYearText = "1966").build().startYear)
+    }
+
+    @Test
+    fun taskSectionsSortWhatWaitsAndFoldedOnesAreRemembered() {
+        val store = store()
+        assertEquals(setOf("Later"), store.settings.foldedTodo)
+        store.settings.foldedTodo = emptySet()
+        assertEquals(emptySet<String>(), store.settings.foldedTodo)
+        assertTrue(store.save(CalendarItem("a", kind = ItemKind.Task, title = "A")))
+        assertTrue(store.save(CalendarItem("b", kind = ItemKind.Task, title = "B", bucket = TaskSection.ThisWeek.bucket(LocalDate.now(zone)))))
+        assertTrue(store.save(CalendarItem("c", kind = ItemKind.Task, title = "C", bucket = TaskSection.ThisMonth.bucket(LocalDate.now(zone)))))
+        assertTrue(store.save(CalendarItem("d", kind = ItemKind.Task, title = "D", bucket = TaskSection.ThisMonth.bucket(LocalDate.now(zone).plusMonths(2)))))
+        assertEquals(TaskSection.Someday, store.sectionOf("a"))
+        assertEquals(TaskSection.ThisWeek, store.sectionOf("b"))
+        assertEquals(TaskSection.ThisMonth, store.sectionOf("c"))
+        assertEquals(TaskSection.Later, store.sectionOf("d"))
+        assertTrue(store.moveTo(store.stored("a")!!, TaskSection.ThisWeek))
+        assertEquals(TaskSection.ThisWeek, store.sectionOf("a"))
+        assertTrue(store.moveTo(store.stored("a")!!, TaskSection.Someday))
+        assertEquals(TaskSection.Someday, store.sectionOf("a"))
+        assertFalse(TaskSection.Later.canChoose)
+    }
+
+    @Test
+    fun quickAddFromASectionPutsWhatHasNoDayThereAndLetsATypedDayWin() {
+        val store = store()
+        val today = LocalDate.now(zone)
+        fun made(text: String, section: TaskSection?) = placed(store.parse(text)!!, section, today)
+
+        val week = made("Call the bank", TaskSection.ThisWeek)
+        assertEquals(TimeMode.Unscheduled, week.timeMode)
+        assertEquals(TaskSection.ThisWeek, TaskSection.of(week.bucket))
+        assertEquals(ItemKind.Task, week.kind)
+        assertEquals(TaskSection.ThisMonth, TaskSection.of(made("Call the bank", TaskSection.ThisMonth).bucket))
+        val someday = made("Call the bank", TaskSection.Someday)
+        assertEquals(TimeMode.Unscheduled, someday.timeMode)
+        assertNull(someday.bucket)
+        // A typed day wins, and so does the core's own "this week".
+        assertTrue(made("Call the bank tomorrow 3pm", TaskSection.ThisWeek).timeMode is TimeMode.FixedUtc)
+        assertEquals(TaskSection.ThisMonth, TaskSection.of(made("Call the bank this month", TaskSection.ThisWeek).bucket))
+        // Without a section nothing changes.
+        assertTrue(made("Call the bank", null).timeMode is TimeMode.FixedUtc)
     }
 }

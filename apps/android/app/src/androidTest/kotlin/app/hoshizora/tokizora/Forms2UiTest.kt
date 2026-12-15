@@ -13,9 +13,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.hoshizora.tokizora.core.Bucket
+import app.hoshizora.tokizora.core.BucketSpan
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.ItemKind
 import app.hoshizora.tokizora.core.TimeMode
@@ -23,6 +26,7 @@ import app.hoshizora.tokizora.model.AppSettings
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.ItemDraft
 import app.hoshizora.tokizora.model.SettingsStorage
+import app.hoshizora.tokizora.model.TaskSection
 import app.hoshizora.tokizora.model.SnapshotFile
 import app.hoshizora.tokizora.ui.Root
 import app.hoshizora.tokizora.ui.Screens
@@ -133,5 +137,31 @@ class Forms2UiTest {
         rule.onNodeWithText("Adds the number to the title", substring = true).assertIsDisplayed()
         rule.onNodeWithTag("editor-save").performClick()
         rule.waitUntil(5_000) { store.stored("b")?.startYear == 2000 }
+    }
+
+    @Test
+    fun toDoHasSectionsThatFoldAndAPlusThatAddsToThem() {
+        val store = store("todo-sections")
+        val screens = Screens()
+        rule.setContent { Root(store, screens) }
+        val today = LocalDate.now(store.settings.viewZone)
+        rule.runOnIdle {
+            store.save(CalendarItem("w", kind = ItemKind.Task, title = "Call the bank", bucket = Bucket(BucketSpan.Week, today.toString())))
+            store.save(CalendarItem("l", kind = ItemKind.Task, title = "Plan the trip", bucket = Bucket(BucketSpan.Month, today.plusMonths(2).toString())))
+        }
+        rule.onNodeWithTag("tab-todo").performClick()
+        rule.onNodeWithText("Call the bank").assertIsDisplayed()
+        // Later is folded at first.
+        rule.onNodeWithText("Plan the trip").assertDoesNotExist()
+        rule.onNodeWithTag("todo-Later").performClick()
+        rule.onNodeWithText("Plan the trip").assertIsDisplayed()
+        rule.onNodeWithTag("todo-ThisWeek").performClick()
+        rule.onNodeWithText("Call the bank").assertDoesNotExist()
+
+        rule.onNodeWithTag("todo-add-ThisMonth").performClick()
+        rule.onNodeWithTag("quick-add-field").performTextInput("Renew passport")
+        rule.onNodeWithTag("quick-add-save").performClick()
+        rule.waitUntil(5_000) { store.sectionOf("Renew passport".let { store.taskBuckets.thisMonth.firstOrNull { i -> i.title == it }?.id.orEmpty() }) == TaskSection.ThisMonth }
+        rule.onNodeWithText("Renew passport").assertIsDisplayed()
     }
 }

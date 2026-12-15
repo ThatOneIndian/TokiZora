@@ -23,6 +23,7 @@ import {
   createItemId,
   diffDateDays,
   formatFixedUtcInTimezone,
+  getNowInTimeZone,
   getTimezoneOption,
 } from '../utils/dates';
 import {
@@ -64,6 +65,7 @@ import {
 import { SaveAsTemplate } from './SaveAsTemplate';
 import { TentativeRow } from './TentativeRow';
 import { FlexibleToggle } from './FlexibleToggle';
+import { BucketChips } from './BucketChips';
 import { SheetToastDock } from './SheetToast';
 
 export interface ItemInspectorProps {
@@ -1045,6 +1047,15 @@ export function ItemInspector({
                 </Text>
               )}
             </View>
+
+            {scheduleKind === 'unscheduled' ? (
+              <BucketChips
+                item={draft}
+                today={getNowInTimeZone(viewTz).dateStr}
+                disabled={readOnly}
+                onChange={(bucket) => setDraft((prev) => (prev ? { ...prev, bucket } : prev))}
+              />
+            ) : null}
 
             {canRepeat || canRepeatAfterDone ? (
               <View style={styles.fieldGroup} testID="inspector-repeats">

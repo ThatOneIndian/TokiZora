@@ -733,14 +733,17 @@ function TokizoraBoundView({
                 isNew: true,
               })
             }
-            onNewTask={() =>
+            onNewTask={(bucket) =>
               setInspector({
-                item: makeDraftItem(
-                  'task',
-                  engine.anchorDate,
-                  null,
-                  engine.preferences.viewTz,
-                ),
+                item: {
+                  ...makeDraftItem(
+                    'task',
+                    engine.anchorDate,
+                    null,
+                    engine.preferences.viewTz,
+                  ),
+                  bucket,
+                },
                 isNew: true,
               })
             }

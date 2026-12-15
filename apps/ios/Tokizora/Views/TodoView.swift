@@ -8,8 +8,13 @@ struct TodoView: View {
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
 
+    /// Which sections are folded; "Later" and the finished ones start folded.
+    @State private var folded: Set<String> = ["Later", "Done earlier"]
+
     var body: some View {
         let items = store.unscheduled
+        let buckets = store.taskBuckets
+        let shown = Set((buckets.thisWeek + buckets.thisMonth + buckets.later + buckets.someday).map(\.id))
         VStack(alignment: .leading, spacing: 0) {
             Text("To do").font(.editorial(.title)).foregroundStyle(theme.textPrimary).frame(minHeight: 44)
                 .padding(.horizontal, 16).accessibilityAddTraits(.isHeader)
@@ -22,25 +27,62 @@ struct TodoView: View {
                 .padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List {
-                    section("Plans to decide", items.filter { $0.kind != .task })
-                    section("Tasks", items.filter { $0.kind == .task })
+                    section("This week", buckets.thisWeek, canAdd: true, span: .week)
+                    section("This month", buckets.thisMonth, canAdd: true, span: .month)
+                    section("Later", buckets.later)
+                    section("Someday", buckets.someday, canAdd: true, span: nil)
+                    // Done ones from an earlier week or month leave the sections but stay findable.
+                    section("Done earlier", items.filter { !shown.contains($0.id) })
                 }
                 .listStyle(.insetGrouped).scrollContentBackground(.hidden)
             }
         }
     }
 
-    @ViewBuilder private func section(_ title: String, _ items: [CalendarItem]) -> some View {
-        if !items.isEmpty {
+    /// A section you can fold; `canAdd` puts a new to-do in it (Someday is a nil span).
+    @ViewBuilder private func section(_ title: String, _ items: [CalendarItem], canAdd: Bool = false, span: Bucket.Span? = nil) -> some View {
+        let isFolded = folded.contains(title)
+        if !items.isEmpty || canAdd {
             Section {
-                ForEach(items) { row($0) }.listRowBackground(theme.elevated)
+                if !isFolded { ForEach(items) { row($0, in: title) }.listRowBackground(theme.elevated) }
             } header: {
-                Text(title).font(.ui(13, .semibold)).foregroundStyle(theme.textTertiary).textCase(nil)
+                HStack(spacing: 0) {
+                    Button { if isFolded { folded.remove(title) } else { folded.insert(title) } } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).rotationEffect(.degrees(isFolded ? 0 : 90))
+                            Text(title).font(.ui(13, .semibold))
+                            Text("\(items.count)").font(.ui(13)).monospacedDigit()
+                        }
+                        .foregroundStyle(theme.textTertiary).frame(minHeight: 44).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).accessibilityValue(isFolded ? "Folded" : "Open")
+                    .accessibilityHint(isFolded ? "Shows the \(items.count) items" : "Hides the items")
+                    .accessibilityIdentifier("todo-fold-\(title)")
+                    Spacer()
+                    if canAdd {
+                        Button { openDraft(newTask(in: span)) } label: { Image(systemName: "plus").frame(width: 44, height: 44).contentShape(.rect) }
+                            .foregroundStyle(theme.goldText).accessibilityLabel("Add to \(title.lowercased())").accessibilityIdentifier("todo-add-\(title)")
+                    }
+                }
+                .textCase(nil)
             }
         }
     }
 
-    private func row(_ item: CalendarItem) -> some View {
+    private func newTask(in span: Bucket.Span?) -> ItemDraft {
+        var item = CalendarItem(id: Engine.newId(), kind: .task, title: "", timeMode: .unscheduled)
+        item.bucket = span.map { Bucket(span: $0, from: CivilTime.day(.now, in: store.settings.viewZone)) }
+        return ItemDraft(item: item, isNew: true, viewZone: store.settings.viewZone)
+    }
+
+    private func row(_ item: CalendarItem, in section: String) -> some View {
+        let moves: [(String, Bucket.Span?)] = [("This week", .week), ("This month", .month), ("Someday", nil)].filter { $0.0 != section }
+        return rowBody(item)
+            .contextMenu { if !item.isCompleted { ForEach(moves, id: \.0) { name, span in Button("Move to \(name)") { store.setBucket(item, span) } } } }
+            .accessibilityActions { if !item.isCompleted { ForEach(moves, id: \.0) { name, span in Button("Move to \(name)") { store.setBucket(item, span) } } } }
+    }
+
+    private func rowBody(_ item: CalendarItem) -> some View {
         HStack(spacing: 4) {
             if item.kind == .task {
                 Button { store.toggleDone(item) } label: {

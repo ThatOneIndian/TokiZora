@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -8,7 +8,18 @@ import {
   type GestureResponderEvent,
 } from 'react-native';
 import type { CalendarItem } from '../bridge';
+import { useAnswer, useEngine } from '../hooks/engineContext';
 import { useTheme } from '../theme/ThemeContext';
+import { getNowInTimeZone } from '../utils/dates';
+import {
+  PLACES,
+  bucketFor,
+  isFolded,
+  moveTargets,
+  setFolded,
+  type BucketKey,
+  type ItemBucket,
+} from '../utils/taskBuckets';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 import { shownTitle } from '../utils/shownTitle';
 
@@ -19,7 +30,8 @@ export interface TbdDrawerProps {
   onScheduleItem: (item: CalendarItem) => void;
   onToggleComplete: (item: CalendarItem) => void;
   onNewTbd: () => void;
-  onNewTask: () => void;
+  /** A new task, already in a week or a month when `bucket` is given. */
+  onNewTask: (bucket?: ItemBucket | null) => void;
 }
 
 export function TbdDrawer({
@@ -33,25 +45,18 @@ export function TbdDrawer({
 }: TbdDrawerProps): React.ReactElement {
   const { tokens, typography } = useTheme();
 
-  const { drafts, tasks } = useMemo(() => {
-    const tbd: CalendarItem[] = [];
-    const tsk: CalendarItem[] = [];
-    for (const item of items) {
-      if (item.kind === 'tbdDraft') {
-        tbd.push(item);
-      } else {
-        tsk.push(item);
-      }
-    }
-    return { drafts: tbd, tasks: tsk };
-  }, [items]);
+  const engine = useEngine();
+  const viewTz = engine.preferences.viewTz;
+  const buckets = useAnswer({ method: 'taskBuckets', viewTz });
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [, redraw] = useState(0);
 
   const handleStopProp = (e: GestureResponderEvent, fn: () => void): void => {
     e.stopPropagation?.();
     fn();
   };
 
-  const renderDrawerCard = (item: CalendarItem): React.ReactElement => {
+  const renderDrawerCard = (item: CalendarItem, section: BucketKey): React.ReactElement => {
     const isDraft = item.kind === 'tbdDraft';
     const doneChecks = item.checklist.filter((c) => c.done).length;
     const totalChecks = item.checklist.length;
@@ -228,8 +233,103 @@ export function TbdDrawer({
               </Text>
             </View>
           )}
+
+          <View style={styles.moveRow}>
+            <Pressable
+              testID={`move-to-${item.id}`}
+              accessibilityRole="button"
+              accessibilityLabel={`Move ${shownTitle(item)} to…`}
+              aria-expanded={menuFor === item.id}
+              onPress={(e) => handleStopProp(e, () => setMenuFor(menuFor === item.id ? null : item.id))}
+              hitSlop={8}
+              style={[styles.moveBtn, webViewStyle({ cursor: 'pointer' })]}
+            >
+              <Text style={[styles.moveBtnText, { fontFamily: typography.uiFont, color: tokens.textSecondary }]}>
+                Move to…
+              </Text>
+            </Pressable>
+            {menuFor === item.id
+              ? moveTargets(section).map((place) => (
+                  <Pressable
+                    key={place.key}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Move ${shownTitle(item)} to ${place.title.toLowerCase()}`}
+                    onPress={(e) =>
+                      handleStopProp(e, () => {
+                        setMenuFor(null);
+                        void engine.run({ kind: 'setBucket', itemId: item.id, span: place.span, viewTz });
+                      })
+                    }
+                    hitSlop={6}
+                    style={[
+                      styles.moveChoice,
+                      webViewStyle({ cursor: 'pointer' }),
+                      { backgroundColor: tokens.goldSoft, borderColor: tokens.borderHover },
+                    ]}
+                  >
+                    <Text style={[styles.moveBtnText, { fontFamily: typography.uiFont, color: tokens.goldText }]}>
+                      {place.title}
+                    </Text>
+                  </Pressable>
+                ))
+              : null}
+          </View>
         </Pressable>
       </div>
+    );
+  };
+
+  const renderSection = (
+    key: BucketKey,
+    title: string,
+    span: ItemBucket['span'] | null,
+    empty: string,
+  ): React.ReactElement => {
+    const list = buckets?.[key] ?? [];
+    const closed = isFolded(key);
+    const today = getNowInTimeZone(viewTz).dateStr;
+    return (
+      <View key={key} style={styles.section} testID={`bucket-${key}`}>
+        <View style={styles.sectionHead}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${title}, ${list.length}`}
+            aria-expanded={!closed}
+            onPress={() => {
+              setFolded(key, !closed);
+              redraw((n) => n + 1);
+            }}
+            style={[styles.foldBtn, webViewStyle({ cursor: 'pointer' })]}
+          >
+            <Text style={[styles.foldChevron, { color: tokens.textTertiary }]}>{closed ? '▸' : '▾'}</Text>
+            <Text
+              style={[
+                styles.sectionLabel,
+                typography.tabularNumsStyle,
+                { fontFamily: typography.uiFont, color: tokens.textTertiary },
+              ]}
+            >
+              {title.toUpperCase()} ({list.length})
+            </Text>
+          </Pressable>
+          {key !== 'later' ? (
+            <Pressable
+              testID={`add-to-${key}`}
+              accessibilityRole="button"
+              accessibilityLabel={`Add a task for ${title.toLowerCase()}`}
+              onPress={() => onNewTask(bucketFor(span, today))}
+              style={[styles.addBtn, webViewStyle({ cursor: 'pointer' }), { borderColor: tokens.border }]}
+            >
+              <Text style={[styles.addGlyph, { color: tokens.goldText }]}>+</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {closed ? null : list.length === 0 ? (
+          <Text style={[styles.emptyLine, { fontFamily: typography.uiFont, color: tokens.textTertiary }]}>{empty}</Text>
+        ) : (
+          list.map((item) => renderDrawerCard(item, key))
+        )}
+      </View>
     );
   };
 
@@ -313,7 +413,7 @@ export function TbdDrawer({
 
         <Pressable
           accessibilityRole="button"
-          onPress={onNewTask}
+          onPress={() => onNewTask()}
           style={({ pressed }) => [
             styles.newBtn,
             webViewStyle({ cursor: 'pointer' }),
@@ -348,62 +448,13 @@ export function TbdDrawer({
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
       >
-        {items.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Text style={[styles.emptySparkle, { color: tokens.goldText }]}>✦</Text>
-            <Text
-              style={[
-                styles.emptyTitle,
-                {
-                  fontFamily: typography.editorialFont,
-                  color: tokens.textPrimary,
-                },
-              ]}
-            >
-              Room to breathe
-            </Text>
-            <Text
-              style={[
-                styles.emptySub,
-                { fontFamily: typography.uiFont, color: tokens.textTertiary },
-              ]}
-            >
-              No unscheduled drafts or backlog tasks right now.
-            </Text>
-          </View>
-        ) : (
+        {buckets ? (
           <>
-            {drafts.length > 0 && (
-              <View style={styles.section}>
-                <Text
-                  style={[
-                    styles.sectionLabel,
-                    typography.tabularNumsStyle,
-                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
-                  ]}
-                >
-                  TBD DRAFTS ({drafts.length})
-                </Text>
-                {drafts.map(renderDrawerCard)}
-              </View>
-            )}
-
-            {tasks.length > 0 && (
-              <View style={styles.section}>
-                <Text
-                  style={[
-                    styles.sectionLabel,
-                    typography.tabularNumsStyle,
-                    { fontFamily: typography.uiFont, color: tokens.textTertiary },
-                  ]}
-                >
-                  TASKS ({tasks.length})
-                </Text>
-                {tasks.map(renderDrawerCard)}
-              </View>
-            )}
+            {PLACES.slice(0, 2).map((place) => renderSection(place.key, place.title, place.span, place.empty))}
+            {buckets.later.length > 0 ? renderSection('later', 'Later', null, '') : null}
+            {renderSection('someday', 'Someday', null, PLACES[2].empty)}
           </>
-        )}
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -489,6 +540,57 @@ const styles = StyleSheet.create({
   section: {
     gap: 8,
   },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  foldBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 28,
+    flexShrink: 1,
+  },
+  foldChevron: {
+    fontSize: 10,
+  },
+  addBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addGlyph: {
+    fontSize: 16,
+    fontWeight: '600',
+    lineHeight: 18,
+  },
+  emptyLine: {
+    fontSize: 12,
+    paddingHorizontal: 2,
+  },
+  moveRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  moveBtn: {
+    paddingVertical: 2,
+  },
+  moveBtnText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  moveChoice: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
   sectionLabel: {
     fontSize: 10,
     fontWeight: '700',
@@ -568,23 +670,5 @@ const styles = StyleSheet.create({
   checklistLabel: {
     fontSize: 11,
     fontWeight: '500',
-  },
-  emptyState: {
-    paddingVertical: 40,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    gap: 6,
-  },
-  emptySparkle: {
-    fontSize: 18,
-  },
-  emptyTitle: {
-    fontSize: 22,
-    fontWeight: '500',
-  },
-  emptySub: {
-    fontSize: 12,
-    textAlign: 'center',
-    lineHeight: 17,
   },
 });

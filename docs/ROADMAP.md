@@ -89,6 +89,7 @@ Rules in `SPEC.md`, "Later Features".
 - **5 Soften repeating events** (all apps), 2026-12-14.
 - **6 Running late, gently** (all apps), 2026-12-14.
 - **7 After it is done, and counted years** (all apps), 2026-12-14.
+- **8 This week and this month** (all apps), 2026-12-14.
 
 ---
 

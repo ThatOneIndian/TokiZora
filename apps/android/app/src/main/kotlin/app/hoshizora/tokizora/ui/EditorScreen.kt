@@ -80,6 +80,7 @@ import app.hoshizora.tokizora.model.AlertChoices
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.ItemDraft
 import app.hoshizora.tokizora.model.Repeat
+import app.hoshizora.tokizora.model.TaskSection
 import app.hoshizora.tokizora.model.When
 import java.time.Instant
 import java.time.LocalDateTime
@@ -141,7 +142,7 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
                 if (calendars.isNotEmpty()) Choice("Calendar", calendars.map { it.id to it.displayName }, item.calendarId) { edit { i -> i.copy(calendarId = it) } }
                 if (item.kind == ItemKind.Task) Switching("Done", item.isCompleted) { edit { i -> i.copy(isCompleted = it) } }
             }
-            TimeCard(draft, ::change)
+            TimeCard(draft, store, ::change)
             if (draft.mode == When.Fixed || draft.mode == When.Floating) {
                 val isAuto = store.travel.settings.enabled && draft.travel != null
                 BufferCard(item.buffers, isAuto) { edit { i -> i.copy(buffers = it) } }
@@ -191,7 +192,7 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
 }
 
 @Composable
-private fun TimeCard(draft: ItemDraft, change: (ItemDraft) -> Unit) = Card {
+private fun TimeCard(draft: ItemDraft, store: CalendarStore, change: (ItemDraft) -> Unit) = Card {
     val theme = LocalTheme.current
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         When.entries.forEachIndexed { i, mode ->
@@ -202,11 +203,23 @@ private fun TimeCard(draft: ItemDraft, change: (ItemDraft) -> Unit) = Card {
         }
     }
     Note(draft.mode.explanation)
-    if (draft.mode == When.Unscheduled) return@Card RepeatRows(draft, change)
+    if (draft.mode == When.Unscheduled) {
+        Waits(draft, store, change)
+        return@Card RepeatRows(draft, change)
+    }
     val hasClock = draft.mode != When.AllDay
     Moment("Starts", draft.start, hasClock) { change(draft.withStart(it)) }
     Moment("Ends", draft.end, hasClock) { change(draft.copy(end = it)) }
     RepeatRows(draft, change)
+}
+
+/** Where something without a date waits; Later is only shown for what already waits there. */
+@Composable
+private fun Waits(draft: ItemDraft, store: CalendarStore, change: (ItemDraft) -> Unit) {
+    val bucket = draft.item.bucket
+    val current = if (!draft.isNew && bucket == draft.original.bucket) store.sectionOf(draft.item.id) ?: TaskSection.of(bucket) else TaskSection.of(bucket)
+    val options = TaskSection.entries.filter { it.canChoose || it == current }.map { it to it.label }
+    Choice("Waits in", options, current, Modifier.testTag("editor-waits")) { change(draft.copy(item = draft.item.copy(bucket = it.bucket(store.today)))) }
 }
 
 /** The days it comes back on, or some days after it is done, and for a yearly item the year it counts from. */

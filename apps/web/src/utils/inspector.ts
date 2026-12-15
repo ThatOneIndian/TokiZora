@@ -268,5 +268,6 @@ export function prepareInspectorSaveItem(
     buffers: sanitizeBuffers(draft.buffers),
     timeMode: nextTimeMode,
     rrule: nextTimeMode.kind === 'unscheduled' ? null : draft.rrule,
+    bucket: nextTimeMode.kind === 'unscheduled' ? draft.bucket : undefined,
   };
 }

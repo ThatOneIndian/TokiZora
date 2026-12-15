@@ -67,6 +67,7 @@ import app.hoshizora.tokizora.core.isTrip
 import app.hoshizora.tokizora.model.Appearance
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.DeviceCalendars
+import app.hoshizora.tokizora.model.TaskSection
 import app.hoshizora.tokizora.model.ItemDraft
 import kotlinx.coroutines.delay
 
@@ -96,6 +97,8 @@ class Screens(private val start: () -> Tab = { Tab.Day }) {
 
     /** Quick Add while it is open, with the text it starts from; null when closed. */
     var quickAdd by mutableStateOf<String?>(null)
+    /** The To do section Quick Add was opened from: what it makes waits there. */
+    var quickAddSection by mutableStateOf<TaskSection?>(null)
     /** Something to tell that no screen's own toast can show, such as "Finish what you are writing first." */
     var note by mutableStateOf<String?>(null)
     /** What is being searched for, while the search is open. */
@@ -198,7 +201,7 @@ fun Root(store: CalendarStore, screens: Screens) {
             screens.holiday?.let { HolidayDialog(it, store, screens) }
             // A file another app handed over is asked about first.
             if (screens.setup && screens.offered == null && screens.quickAdd == null) SetupSheet(store, screens)
-            screens.quickAdd?.let { QuickAddSheet(store, it) { screens.quickAdd = null } }
+            screens.quickAdd?.let { QuickAddSheet(store, it, screens.quickAddSection) { screens.quickAdd = null; screens.quickAddSection = null } }
             screens.note?.let { Notice(it, Modifier.align(Alignment.BottomCenter).padding(16.dp)) { screens.note = null } }
         }
       }

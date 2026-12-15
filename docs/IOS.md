@@ -82,6 +82,8 @@
 
 **After it is done, and years:** The repeat picker gains "Days after it is done…" for tasks (ItemDraft.repeatChoice, repeatAfterDays, never with rrule) with a day stepper; yearly items get "Counts from" (startYear); CalendarStore.toggleDone adds "Next: 27 Dec" to the toast, read from the new item in affectedIds. CalendarStore.taskBuckets and setBucket are the base for the To do sections.
 
+**This week and this month:** To do is sectioned This week / This month / Later (folded at first) / Someday from taskBuckets, plus a folded "Done earlier" for finished ones that left their period; each section folds, This week, This month and Someday have a + that creates the task there; each row has Move to… in its context menu and as accessibility actions (CalendarStore.setBucket); Schedule is as before (TodoView.swift).
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

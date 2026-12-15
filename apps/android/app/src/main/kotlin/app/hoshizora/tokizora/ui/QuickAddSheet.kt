@@ -59,18 +59,20 @@ import app.hoshizora.tokizora.core.summary
 import app.hoshizora.tokizora.core.whenText
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.ItemDraft
+import app.hoshizora.tokizora.model.TaskSection
 import app.hoshizora.tokizora.model.Templates
+import app.hoshizora.tokizora.model.placed
 import java.time.ZoneId
 
 private val EXAMPLES = listOf("Dentist Thu 2pm 1h +25m drive", "task Book tickets", "tbd Dinner with Sam", "Yoga every Tue 6 pm", "trip: Kyoto Dec 14-18")
 
 @Composable
-fun QuickAddSheet(store: CalendarStore, start: String, close: () -> Unit) {
+fun QuickAddSheet(store: CalendarStore, start: String, section: TaskSection?, close: () -> Unit) {
     val theme = LocalTheme.current
     var text by rememberSaveable(start, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
     val focus = remember { FocusRequester() }
     val parsed = store.parse(text.text)
-    val draft = parsed?.draft?.takeIf { it.title.isNotEmpty() }
+    val draft = parsed?.let { placed(it, section, store.today) }?.takeIf { it.title.isNotEmpty() }
     fun add() {
         if (draft == null) return
         // Goes through the draft so a repeating item gets its home time zone.

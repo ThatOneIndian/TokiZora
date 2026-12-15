@@ -60,7 +60,7 @@
   * **After-Completion Recurrence:** Add a recurrence mode (`from_completion`) alongside fixed schedules—e.g., *"14 days after I mark this done"*—which generates the next instance only upon completion.
   * **Annual Counters:** Allow an optional `start_year` field on annual recurring events (birthdays, anniversaries, milestones) to automatically compute and render ordinal labels (e.g., *"25th Birthday"*, *"3rd Anniversary"*).
 
-### 8. Unscheduled "This Week / This Month" Task Buckets
+### 8. Unscheduled "This Week / This Month" Task Buckets — **done 2026-12-14**
 * **Goal:** Give users a paper-planner style tray for tasks that need to happen *eventually* this week or month without forcing them onto brittle timestamps.
 * **Implementation:**
   * Add a collapsible side/bottom tray with **This Week** and **This Month** buckets alongside undated TBD drafts.

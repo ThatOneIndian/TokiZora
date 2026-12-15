@@ -77,7 +77,11 @@ fun CalendarItem.whenText(zone: ZoneId, hour12: Boolean): String {
         is TimeMode.FloatingLocal -> span(LocalDateTime.parse(time.startLocal), LocalDateTime.parse(time.endLocal)) + " local time"
         is TimeMode.AllDay -> LocalDate.parse(time.startDate).text(day) +
             if (time.startDate == time.endDate) ", all day" else " – " + LocalDate.parse(time.endDate).text(day)
-        TimeMode.Unscheduled -> "No date yet"
+        TimeMode.Unscheduled -> when (bucket?.span) {
+            BucketSpan.Week -> "This week"
+            BucketSpan.Month -> "This month"
+            null -> "No date yet"
+        }
     }
 }
 
