@@ -116,7 +116,7 @@ final class BackupUITests: XCTestCase {
         app.buttons["backup-choose-folder"].tap()
 
         // The picker opens where it was left: on Recents with a Browse tab, in the list of places, or
-        // already in the folder. A fresh simulator on a newer iOS can skip the Browse tab entirely.
+        // already in the folder. When none of them shows, the failure prints what the app can see.
         let browse = app.tabBars.buttons["Browse"].firstMatch
         let place = app.cells.matching(NSPredicate(format: "label CONTAINS 'On My iPhone'")).firstMatch
         let open = app.buttons["Open"].firstMatch

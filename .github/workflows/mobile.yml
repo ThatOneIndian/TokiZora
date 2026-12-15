@@ -6,7 +6,9 @@ name: Mobile
 # See docs/BUILDING.md.
 
 on:
+  # Branches with a pull request run once, from pull_request; two macOS jobs at a time slow both.
   push:
+    branches: [master]
     paths:
       - "crates/tokizora-core/**"
       - "crates/tokizora-uniffi/**"
@@ -93,7 +95,8 @@ jobs:
   ios:
     name: iPhone app
     runs-on: xcode-27
-    timeout-minutes: 75
+    # The UI tests alone take about an hour on the hosted runner.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       - name: Set up Rust

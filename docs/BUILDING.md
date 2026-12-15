@@ -12,9 +12,10 @@ neither (and cannot download the Android SDK), so there are two ways to build th
 | Android app | `ubuntu-latest` | `npm run build:android-core`, `npm run test:android`, `./gradlew :app:assembleDebug` | `android`: debug APK and lint/test reports |
 | iPhone app | `xcode-27` | `npm run build:ios-core`, `npm run test:ios` on the newest iPhone simulator in the image | `ios`: simulator `Tokizora.app` and the `.xcresult` |
 
-It runs on every push and pull request that touches `crates/tokizora-core`, `crates/tokizora-uniffi`,
+It runs on pushes to `master` and on pull requests that touch `crates/tokizora-core`, `crates/tokizora-uniffi`,
 `apps/ios`, `apps/android`, the two build scripts, `Cargo.*` or `package.json`, and by hand from the
-Actions tab (`workflow_dispatch`). The repository is public, so macOS minutes are free.
+Actions tab (`workflow_dispatch`). A branch without a pull request only runs it by hand. The iPhone
+job takes about 70 minutes, most of it UI tests. The repository is public, so macOS minutes are free.
 
 From a cloud session:
 
