@@ -19,7 +19,9 @@ final class SmokeTests: XCTestCase {
             app.swipeLeft()
         }
         XCTAssertTrue(card.waitForExistence(timeout: 5))
-        if !card.isHittable { app.swipeUp() }
+        // A card behind the floating tab bar counts as hittable, but the tap goes to the bar.
+        let bar = app.tabBars.firstMatch
+        for _ in 0..<6 where !(card.isHittable && card.frame.maxY < bar.frame.minY) { app.swipeUp(velocity: .slow) }
         card.tap()
 
         let title = app.descendants(matching: .any)["editor-title"].firstMatch
