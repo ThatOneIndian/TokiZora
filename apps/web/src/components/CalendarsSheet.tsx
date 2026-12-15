@@ -33,6 +33,7 @@ import {
 import { CalendarAlertRow } from '../desktop/CalendarAlertRow';
 import { webViewStyle } from '../utils/webStyle';
 import { InviteView } from './InviteView';
+import { ShowEveryCopyRow } from './ShowEveryCopyRow';
 import { SharedCalendarForm } from './SharedCalendarForm';
 import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
 
@@ -181,6 +182,8 @@ export function CalendarsSheet({
               />
             ) : null}
           </View>
+
+          <ShowEveryCopyRow />
 
           {holidayCalendars.length > 0 ? (
             <View testID="holiday-calendars" style={styles.holidayBlock}>

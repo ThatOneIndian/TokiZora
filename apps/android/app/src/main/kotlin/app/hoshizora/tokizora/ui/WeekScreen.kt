@@ -208,8 +208,8 @@ private fun AllDayChip(item: CalendarItem, open: () -> Unit) {
     val theme = LocalTheme.current
     Text(
         item.markedTitle, Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 1.dp).clip(RoundedCornerShape(6.dp))
-            .looked(bannerLook(item.isTentative), theme.accent(item), 6).clickable(onClick = open)
-            .spokenAs(listOfNotNull(item.shownTitle, "tentative".takeIf { item.isTentative }, "all day").joinToString(", ")).padding(horizontal = 6.dp, vertical = 6.dp),
+            .looked(bannerLook(item.isTentative), theme.accent(item), 6).copiesStrip(item.copies).clickable(onClick = open)
+            .spokenAs(listOfNotNull(item.shownTitle, "tentative".takeIf { item.isTentative }, "all day", copiesNote(item.copies)?.replaceFirstChar { it.lowercase() }).joinToString(", ")).padding(horizontal = 6.dp, vertical = 6.dp),
         style = ui(12, 500, theme.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }

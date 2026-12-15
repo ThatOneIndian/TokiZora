@@ -43,6 +43,10 @@ struct CalendarsView: View {
                         }
                     }
                 } footer: { FormNote(store.calendars.isEmpty ? "Your calendar appears here once it has something in it." : "Turned-off calendars stay here but don’t show in your days.") }
+                Section {
+                    Toggle("Show every copy", isOn: Binding(get: { store.preferences.showEveryCopy }, set: { store.setShowEveryCopy($0) })).tint(theme.gold)
+                        .accessibilityIdentifier("show-every-copy")
+                } footer: { FormNote("An event that is in more than one calendar is shown once, with “Also in” on it. Turn this on to show every copy.") }
                 deviceSection
                 holidaySection
                 Section {

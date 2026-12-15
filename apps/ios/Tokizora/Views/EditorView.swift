@@ -84,6 +84,7 @@ struct EditorView: View {
                     .accessibilityIdentifier("editor-calendar")
             }
             TripFields(draft: $draft)
+            CopiesNote(item: draft.item)
             if draft.item.kind == .task { Toggle("Done", isOn: $draft.item.isCompleted).tint(theme.gold) }
         } footer: {
             if let message = failure { FormNote(message, isError: true) }

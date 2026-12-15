@@ -371,7 +371,7 @@ private fun Banners(day: ProjectedDay, today: LocalDate, zone: ZoneId, open: (Ca
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
                     .looked(bannerLook(item.isTentative), if (isContext) theme.gold else theme.accent(item), 10)
-                    .clickable { open(item) }.spokenAs(listOf(item.shownTitle, "tentative".takeIf { item.isTentative }, away, item.notes.takeIf { item.isHoliday }, "all day").filter { !it.isNullOrBlank() }.joinToString(", "))
+                    .copiesStrip(item.copies).clickable { open(item) }.spokenAs(listOf(item.shownTitle, "tentative".takeIf { item.isTentative }, away, item.notes.takeIf { item.isHoliday }, "all day", copiesNote(item.copies)?.replaceFirstChar { it.lowercase() }).filter { !it.isNullOrBlank() }.joinToString(", "))
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 Alignment.CenterStart,
             ) {
@@ -644,12 +644,13 @@ private fun EventCard(timed: TimedItem, companion: ZoneId?, hour12: Boolean, isS
     val spoken = listOfNotNull(
         title, timed.zoneLabel ?: "${timed.startLabel} to ${timed.endLabel}",
         timed.travelWing?.let { "${it.durationMin} minutes travel before" },
-        place, "tentative".takeIf { item.isTentative }, "overlaps another event".takeIf { timed.hasCoreConflict }, "done".takeIf { item.isCompleted },
+        place, "tentative".takeIf { item.isTentative }, "overlaps another event".takeIf { timed.hasCoreConflict }, "done".takeIf { item.isCompleted }, copiesNote(item.copies)?.replaceFirstChar { it.lowercase() },
     ).joinToString(", ")
     Row(
         modifier.alpha(if (item.isCompleted) 0.6f else 1f).clip(shape).background(theme.surface)
             .looked(look, accent)
             .then(if (timed.hasCoreConflict) Modifier.border(1.5.dp, theme.coral, shape) else Modifier)
+            .copiesStrip(item.copies)
             // The drag comes last, so it is asked first and a hold does not also count as a tap.
             .clickable(enabled = !timed.busyOnly, onClick = open).then(drag)
             .drawWithContent {

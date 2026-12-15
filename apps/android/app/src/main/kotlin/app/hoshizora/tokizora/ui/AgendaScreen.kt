@@ -168,8 +168,8 @@ private fun AllDayRow(item: CalendarItem, isTrip: Boolean, away: String? = null,
     val theme = LocalTheme.current
     val color = if (isTrip) theme.gold else theme.accent(item)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).looked(bannerLook(item.isTentative), color, 10).clickable(onClick = open)
-            .spokenAs(listOf(item.shownTitle, "tentative".takeIf { item.isTentative }, away, item.notes.takeIf { item.isHoliday }, if (isTrip) "trip" else "all day").filter { !it.isNullOrBlank() }.joinToString(", ")),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).looked(bannerLook(item.isTentative), color, 10).copiesStrip(item.copies).clickable(onClick = open)
+            .spokenAs(listOf(item.shownTitle, "tentative".takeIf { item.isTentative }, away, item.notes.takeIf { item.isHoliday }, if (isTrip) "trip" else "all day", copiesNote(item.copies)?.replaceFirstChar { it.lowercase() }).filter { !it.isNullOrBlank() }.joinToString(", ")),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -188,12 +188,12 @@ private fun TimedRow(timed: TimedItem, store: CalendarStore, screens: Screens) {
     val place = item.location.takeIf { it.isNotEmpty() && !timed.busyOnly }
     val isTask = item.kind == ItemKind.Task
     Row(
-        Modifier.fillMaxWidth().height(IntrinsicSize.Min).alpha(if (item.isCompleted) 0.6f else 1f).clip(RoundedCornerShape(10.dp)).background(theme.elevated).then(if (item.isTentative) Modifier.looked(CardLook(0f, true), color, 10) else Modifier),
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).alpha(if (item.isCompleted) 0.6f else 1f).clip(RoundedCornerShape(10.dp)).background(theme.elevated).then(if (item.isTentative) Modifier.looked(CardLook(0f, true), color, 10) else Modifier).copiesStrip(item.copies),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             Modifier.weight(1f).heightIn(min = 56.dp).clickable(enabled = !timed.busyOnly) { screens.edit(item, store) }
-                .spokenAs(listOfNotNull(title.removeSuffix(" ?"), timed.zoneLabel ?: "${timed.startLabel} to ${timed.endLabel}", place, "tentative".takeIf { item.isTentative }, "done".takeIf { item.isCompleted }).joinToString(", ")),
+                .spokenAs(listOfNotNull(title.removeSuffix(" ?"), timed.zoneLabel ?: "${timed.startLabel} to ${timed.endLabel}", place, "tentative".takeIf { item.isTentative }, "done".takeIf { item.isCompleted }, copiesNote(item.copies)?.replaceFirstChar { it.lowercase() }).joinToString(", ")),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(Modifier.width(4.dp).fillMaxHeight().background(color))

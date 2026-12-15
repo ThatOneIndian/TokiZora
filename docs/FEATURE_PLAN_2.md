@@ -129,7 +129,7 @@
   * Keep tucked away in an opt-in **Insights** tab (hidden if disabled in settings).
   * Compute weekly/monthly breakdowns locally from SQLite event durations and categories/tags—zero telemetry or cloud processing.
 
-### 17. Visual Multi-Calendar Deduplication
+### 17. Visual Multi-Calendar Deduplication — **done 2026-12-14**
 * **Goal:** Keep the grid clean when users sync multiple accounts (e.g., work + personal + shared) that contain copies of the same invite.
 * **Implementation:**
   * Perform read-only visual merging on the client when events across synced calendars share matching `UID`s (or identical start/end times and normalized titles).

@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { CalendarItem, HolidayCalendar } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import { holidayLocalName } from '../utils/builtInItems';
+import { CopiesLine } from './CopyStrips';
 import { Sheet } from './SheetKit';
 import { shownTitle } from '../utils/shownTitle';
 
@@ -46,6 +47,7 @@ export function HolidaySheet({ item, calendars, dateLabel, onClose }: HolidayShe
         <Text style={[styles.line, { fontFamily: typography.uiFont, color: tokens.textSecondary }]}>
           {calendarName}
         </Text>
+        {item ? <CopiesLine item={item} /> : null}
       </View>
     </Sheet>
   );

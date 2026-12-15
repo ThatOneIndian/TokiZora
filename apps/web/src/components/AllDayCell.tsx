@@ -6,8 +6,10 @@ import { useTheme } from '../theme/ThemeContext';
 import { allDayLimit, dayPhrase, splitAllDay, useAllDayOpened } from '../utils/allDayDrawer';
 import { holidayLocalName, isBuiltInItem } from '../utils/builtInItems';
 import { isRepeating, softEdge, softFill } from '../utils/soften';
+import { copiesSpoken } from '../utils/copies';
 import { isShownTentative, tentativeSpoken, tentativeSurface } from '../utils/tentative';
 import { webViewStyle } from '../utils/webStyle';
+import { CopyStrips } from './CopyStrips';
 import { TentativeMark } from './TentativeMark';
 import { shownTitle } from '../utils/shownTitle';
 
@@ -49,7 +51,7 @@ export function AllDayCell({ date, items, layerColors, onSelectItem }: AllDayCel
           key={item.id}
           {...({ dataSet: { eventCard: item.id } } as object)}
           accessibilityRole="button"
-          accessibilityLabel={`${shownTitle(item)}${holidayLocalName(item) ? ` ${holidayLocalName(item)}` : ''}, all day${isBuiltInItem(item) ? ', read-only' : ''}${tentativeSpoken(item)}`}
+          accessibilityLabel={`${shownTitle(item)}${holidayLocalName(item) ? ` ${holidayLocalName(item)}` : ''}, all day${isBuiltInItem(item) ? ', read-only' : ''}${tentativeSpoken(item)}${copiesSpoken(item)}`}
           onPress={() => onSelectItem(item)}
           style={[
             styles.pill,
@@ -67,6 +69,7 @@ export function AllDayCell({ date, items, layerColors, onSelectItem }: AllDayCel
             {shownTitle(item)}
           </Text>
           <TentativeMark item={item} fontSize={11} lineHeight={14} />
+          <CopyStrips item={item} />
           {holidayLocalName(item) ? (
             <Text
               numberOfLines={1}

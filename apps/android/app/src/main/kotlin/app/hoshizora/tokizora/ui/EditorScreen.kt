@@ -156,6 +156,7 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
                 Choice("Type", KINDS, item.kind) { edit { i -> i.copy(kind = it) } }
                 val calendars = store.choices(draft)
                 if (calendars.isNotEmpty()) Choice("Calendar", calendars.map { it.id to it.displayName }, item.calendarId) { edit { i -> i.copy(calendarId = it) } }
+                copiesNote(item.copies)?.let { Note("$it. Only this one changes.") }
                 if (item.kind == ItemKind.Task) Switching("Done", item.isCompleted) { edit { i -> i.copy(isCompleted = it) } }
             }
             TimeCard(draft, store, ::change)

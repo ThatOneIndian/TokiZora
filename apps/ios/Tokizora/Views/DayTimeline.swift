@@ -489,6 +489,7 @@ struct EventCard: View {
             .background(accent.opacity((timed.item.isTentative ? 0.08 : theme.isDark ? 0.20 : 0.14) * (isSoft ? CardSoftening.fill : 1)))
             .background(theme.surface)
             .overlay(alignment: .leading) { accent.opacity(isSoft ? CardSoftening.edge : 1).frame(width: 4) }
+            .overlay(alignment: .trailing) { CopiesStrip(copies: timed.item.copies) }
             .overlay(alignment: .bottom) {
                 if timed.coreSpan.heightPx >= 46, !timed.readOnly, !timed.busyOnly, timed.endsHere {
                     Capsule().fill(theme.textTertiary.opacity(0.7)).frame(width: 22, height: 2).padding(.bottom, 3)

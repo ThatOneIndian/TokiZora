@@ -100,6 +100,8 @@
 
 **Insights:** AppSettings.insightsOn gates InsightsView.swift (CalendarStore.insights), reached from Settings and the more menu; weeks follow the week start; month bars drop their labels at the largest text.
 
+**Copies shown once:** The core merges the same event across calendars; CopiesViews.swift draws CopiesStrip on EventCard and CopiesNote in the form; the Calendars page switch Show every copy calls CalendarStore.setShowEveryCopy.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

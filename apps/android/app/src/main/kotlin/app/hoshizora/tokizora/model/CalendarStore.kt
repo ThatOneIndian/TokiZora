@@ -401,6 +401,11 @@ class CalendarStore(
         val ordered = holidayCalendars.map { it.country }.filter { it in countries }
         if (change { engine -> engine.editPreferences { it.copy(holidays = ordered) } }) toast = null
     }
+    /** Off: an event that is in several calendars is shown once. The switch shows what happened: no toast. */
+    fun setShowEveryCopy(isOn: Boolean) {
+        if (change { engine -> engine.editPreferences { it.copy(showEveryCopy = isOn) } }) toast = null
+    }
+
     fun setTravel(change: Engine.TravelChange) = change { it.setTravel(change) }
 
     /** `null` turns the moon and sun off. The row itself shows what happened, so no toast. */

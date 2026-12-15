@@ -14,8 +14,10 @@ import { formatFixedUtcStartShortInTimezone } from '../utils/dates';
 import { canResize } from '../utils/eventDrag';
 import { computeEventCardGeometry, eventCardDensity } from '../utils/eventLayout';
 import { softEdge, softFill } from '../utils/soften';
+import { copiesSpoken } from '../utils/copies';
 import { tentativeSpoken, tentativeSurface } from '../utils/tentative';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
+import { CopyStrips } from './CopyStrips';
 import { TentativeMark } from './TentativeMark';
 import { shownTitle } from '../utils/shownTitle';
 
@@ -262,7 +264,7 @@ export function EventCard({
       <Pressable
         {...({ dataSet: { eventCard: projected.occurrenceId } } as object)}
         accessibilityRole="button"
-        accessibilityLabel={`${busyOnly ? 'Busy' : shownTitle(item)} ${projected.zoneLabel ?? `${startLabel} to ${endLabel}`}${readOnly ? ', read-only' : ''}${tentativeSpoken(item)}`}
+        accessibilityLabel={`${busyOnly ? 'Busy' : shownTitle(item)} ${projected.zoneLabel ?? `${startLabel} to ${endLabel}`}${readOnly ? ', read-only' : ''}${tentativeSpoken(item)}${copiesSpoken(item)}`}
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}
         onPress={() => onPress(item)}
@@ -293,6 +295,7 @@ export function EventCard({
           tentative && grounded && { backgroundColor: tokens.surface },
         ]}
       >
+        <CopyStrips item={item} />
         <View style={styles.topRow}>
           <View style={styles.metaLeft}>
             {item.kind === 'task' && !readOnly && (

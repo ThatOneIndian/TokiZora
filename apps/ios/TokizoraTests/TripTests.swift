@@ -56,3 +56,25 @@ final class DayNoteTests: XCTestCase {
         XCTAssertNil(noteCount(0))
     }
 }
+
+final class CopiesTests: XCTestCase {
+    func testTheSameEventInTwoCalendarsShowsOnceUntilEveryCopyIsAsked() throws {
+        let engine = Engine()
+        _ = try engine.saveLayer(Layer(id: "work", name: "Work"))
+        let start = "2099-04-02T10:00:00Z", end = "2099-04-02T11:00:00Z"
+        let mine = CalendarItem(id: "a", title: "Standup", timeMode: .fixedUtc(startUtc: start, endUtc: end))
+        var theirs = mine
+        theirs.id = "b"
+        theirs.calendarId = "work"
+        _ = try engine.save(mine)
+        _ = try engine.save(theirs)
+        let quiet = Engine.QuietConfig(collapsed: false, pxPerHour: 64, seamPx: 36)
+        func shown() throws -> [TimedItem] { try engine.day("2099-04-02", tz: "UTC", quiet: quiet).timedItems }
+        XCTAssertEqual(try shown().count, 1)
+        XCTAssertEqual(try shown().first?.item.copies.map(\.calendarName).count, 1)
+        var preferences = try engine.preferences()
+        preferences.showEveryCopy = true
+        _ = try engine.setPreferences(preferences)
+        XCTAssertEqual(try shown().count, 2)
+    }
+}

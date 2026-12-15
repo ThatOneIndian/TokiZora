@@ -250,6 +250,17 @@ final class CalendarStore {
         return true
     }
 
+    /// On: the same event in several calendars shows once for each; off (the default): once, with "Also in".
+    @discardableResult
+    func setShowEveryCopy(_ isOn: Bool) -> Bool {
+        var next = preferences
+        next.showEveryCopy = isOn
+        guard next != preferences else { return true }
+        guard change({ try $0.setPreferences(next) }) else { return false }
+        toast = nil
+        return true
+    }
+
     /// Daylight every quarter hour of a day in the view zone, 0 at night to 1 in full day; a day from six to six without a city.
     func light(_ day: String) -> [LightStop] {
         let key = "\(day)|\(settings.viewZone.identifier)|\(preferences.skyCity ?? "")"

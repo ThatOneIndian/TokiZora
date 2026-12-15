@@ -21,10 +21,12 @@ import { shouldCollapseTopBar } from '../utils/sheetLayout';
 import { isRepeating, softEdge, softFill } from '../utils/soften';
 import { noteWords } from '../utils/dayNotes';
 import { isBuiltInItem } from '../utils/builtInItems';
+import { copiesSpoken } from '../utils/copies';
 import { tentativeSpoken } from '../utils/tentative';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { ContextRibbon } from './ContextRibbon';
 import { MoonDisc } from './MoonDisc';
+import { CopyStrips } from './CopyStrips';
 import { TentativeMark } from './TentativeMark';
 import { shownTitle } from '../utils/shownTitle';
 
@@ -364,7 +366,7 @@ export function MonthGrid({
                             key={pill.key}
                             {...({ dataSet: { eventCard: pill.item.id } } as object)}
                             accessibilityRole="button"
-                            accessibilityLabel={`${pill.timeLabel} ${pill.busyOnly ? 'Busy' : shownTitle(pill.item)}${pill.readOnly || isBuiltInItem(pill.item) ? ', read-only' : ''}${tentativeSpoken(pill.item)}`}
+                            accessibilityLabel={`${pill.timeLabel} ${pill.busyOnly ? 'Busy' : shownTitle(pill.item)}${pill.readOnly || isBuiltInItem(pill.item) ? ', read-only' : ''}${tentativeSpoken(pill.item)}${copiesSpoken(pill.item)}`}
                             onPress={() => onSelectItem(pill.item)}
                             style={({ pressed }) => [
                               styles.eventPill,
@@ -405,6 +407,7 @@ export function MonthGrid({
                               {pill.busyOnly ? 'Busy' : shownTitle(pill.item) || 'Untitled item'}
                             </Text>
                             <TentativeMark item={pill.item} fontSize={11.5} lineHeight={14} />
+                            <CopyStrips item={pill.item} />
                             {pill.readOnly && !pill.busyOnly && (
                               <Text
                                 accessibilityLabel="Read-only"

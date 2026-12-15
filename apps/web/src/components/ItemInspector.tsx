@@ -56,6 +56,7 @@ import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { Backdrop, LayerModal } from './LayerModal';
 import { ChipButton, Toggle } from './SheetKit';
 import { ClockField } from './ClockField';
+import { CopiesLine } from './CopyStrips';
 import { CountdownToggle } from './CountdownToggle';
 import { DuplicateTo } from './DuplicateTo';
 import { clockText } from '../utils/clock';
@@ -492,6 +493,7 @@ export function ItemInspector({
                 </Text>
               </View>
             ) : null}
+            {initialItem ? <CopiesLine item={initialItem} /> : null}
 
             {!readOnly && layers.length > 0 && (isNew || draftLayer) ? (
               <View style={styles.fieldGroup}>

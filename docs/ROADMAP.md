@@ -98,6 +98,7 @@ Rules in `SPEC.md`, "Later Features".
 - **14 Duplicate to another day** (all apps), 2026-12-14.
 - **15 Trash** (all apps), 2026-12-14.
 - **16 Insights** (all apps), 2026-12-14.
+- **17 Copies shown once** (all apps), 2026-12-14.
 
 ---
 

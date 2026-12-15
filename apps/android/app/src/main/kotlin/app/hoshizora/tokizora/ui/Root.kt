@@ -84,6 +84,9 @@ val LocalHour12 = compositionLocalOf { false }
 /** The first day of the week the user wants, which pickers drawn by the system library follow too. */
 val LocalWeekStart = compositionLocalOf { WeekStart.Monday }
 
+/** Every calendar's name by id, for the words on a card that is in several. */
+val LocalCalendarNames = compositionLocalOf { emptyMap<String, String>() }
+
 /** What is open. Lives as long as the app, so turning the phone does not lose a half-written event. */
 class Screens(private val start: () -> Tab = { Tab.Day }) {
     private var chosen by mutableStateOf<Tab?>(null)
@@ -194,7 +197,7 @@ fun Root(store: CalendarStore, screens: Screens) {
     // Opens there again next time.
     LaunchedEffect(screens.tab) { if (screens.tab.isCalendar) settings.calendarView = screens.tab }
     TokizoraTheme(store.theme()) {
-      CompositionLocalProvider(LocalHour12 provides store.hour12, LocalWeekStart provides store.weekStart) {
+      CompositionLocalProvider(LocalHour12 provides store.hour12, LocalWeekStart provides store.weekStart, LocalCalendarNames provides store.calendarNames) {
         Box(Modifier.fillMaxSize().background(LocalTheme.current.sky)) {
             // Kept in place under the editor (scroll positions), but hidden from screen readers.
             Box(if (screens.draft != null || screens.query != null || screens.findTime != null || screens.trip != null || screens.insights) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(store, screens) }

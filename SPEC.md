@@ -218,6 +218,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **Duplicate to another day (all apps).** `duplicateTo` copies an item to a date, at its own time of day or a given one.
 - **Trash (all apps).** Deleted items, series, single days of a series, calendars and day notes are kept for 30 days (`trash.rs`, requests `listTrash`, `purgeTrash`, command `restoreFromTrash`). Restoring can be undone; emptying cannot.
 - **Insights (all apps).** A page that is off at first: planned time per day and per calendar, travel and finished tasks for a week or month, beside the one before (`insights.rs`). Worked out on the device.
+- **Copies shown once (all apps).** The same event in several calendars (same invitation id and start, or same title and times) is drawn once, from the user's own calendar first, and names the others (`copies.rs`, `item.copies`). Nothing stored changes; a preference shows every copy.
 
 ---
 

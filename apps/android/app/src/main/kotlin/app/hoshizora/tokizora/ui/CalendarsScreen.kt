@@ -103,6 +103,10 @@ fun CalendarsScreen(store: CalendarStore, back: () -> Unit) {
                 }
             }
             Note(if (rows.isEmpty()) "Your calendar appears here once it has something in it." else "Turned-off calendars stay here but don’t show in your days.")
+            Card {
+                Switching("Show every copy", store.preferences.showEveryCopy, Modifier.testTag("show-every-copy")) { store.setShowEveryCopy(it) }
+                Note("An event that is in several calendars is shown once.")
+            }
             HolidaysCard(store)
             DeviceCard(store)
             Card {
