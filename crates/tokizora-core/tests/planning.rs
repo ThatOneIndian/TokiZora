@@ -152,6 +152,25 @@ fn the_same_invitation_in_two_calendars_is_shown_once() {
 }
 
 #[test]
+fn copies_and_insights_name_calendars_as_the_calendar_list_does() {
+    let mut app = App::new();
+    let (from, to) = ("2026-12-21T18:00:00Z", "2026-12-21T19:00:00Z");
+    let source = json!({"uid": "u1", "calendarName": "Team rota", "importId": "i1"});
+    app.add(at("a", from, to, json!({"title": "Standup"})));
+    app.add(at("b", from, to, json!({"calendarId": "ics-1", "title": "Standup", "importSource": source})));
+    let names = |copies: &Value| copies.as_array().unwrap().iter().map(|c| c["calendarName"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(names(&app.day("2026-12-21")["timedItems"][0]["item"]["copies"]), ["Team rota"], "never the raw id");
+    app.add(at("c", "2026-12-22T18:00:00Z", "2026-12-22T19:00:00Z", json!({"calendarId": "ics-1", "title": "Review", "importSource": source})));
+    let week = app.call(json!({"method": "insights", "startDate": "2026-12-21", "endDate": "2026-12-27", "viewTz": TZ}));
+    let mut shown: Vec<_> = week["calendars"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    shown.sort_unstable();
+    let mut listed: Vec<Value> = app.call(json!({"method": "listLayers"})).as_array().unwrap().iter().map(|l| l["name"].clone()).collect();
+    listed.sort_by_key(|v| v.to_string());
+    assert_eq!(shown, ["Personal", "Team rota"]);
+    assert_eq!(listed, [json!("Personal"), json!("Team rota")]);
+}
+
+#[test]
 fn an_own_calendar_is_shown_before_the_device_and_others() {
     let mut app = App::new();
     let (from, to) = ("2026-12-21T18:00:00Z", "2026-12-21T19:00:00Z");

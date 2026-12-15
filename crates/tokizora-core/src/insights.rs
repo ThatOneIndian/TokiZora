@@ -92,7 +92,7 @@ impl TokizoraEngine {
             .map(|(id, minutes)| {
                 let layer = self.layer(id);
                 CalendarTime {
-                    name: layer.map_or_else(|| id.clone(), |l| l.name.clone()),
+                    name: self.calendar_name(id),
                     color_hex: layer.and_then(|l| l.effective_color()).map(str::to_string),
                     minutes: *minutes,
                     label: length(*minutes),

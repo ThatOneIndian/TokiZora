@@ -180,6 +180,14 @@ impl TokizoraEngine {
         self.layers.iter().chain(&self.device_layers).find(|l| l.id == calendar_id)
     }
 
+    /// The name a person knows a calendar by, the same as `list_layers` gives, also for holidays.
+    pub(crate) fn calendar_name(&self, calendar_id: &str) -> String {
+        self.layer(calendar_id)
+            .map(|l| l.name.clone())
+            .or_else(|| crate::holidays::HolidayCountry::named(calendar_id).map(str::to_string))
+            .unwrap_or_else(|| implicit_layer(&self.items, calendar_id).name)
+    }
+
     /// Executes a reversible `Command` and arms the 5-second sync-debounce queue.
     pub fn apply(&mut self, cmd: Command, now_ms: i64) -> Result<EngineMutationResult, CoreError> {
         self.apply_with(now_ms, |w| {
@@ -1380,7 +1388,7 @@ fn implicit_layer(items: &[CalendarItem], calendar_id: &str) -> Layer {
         .find_map(|i| i.import_source.as_ref().map(|s| s.calendar_name.clone()))
         .unwrap_or_else(|| {
             if calendar_id == "local" {
-                "Local".to_string()
+                "Personal".to_string()
             } else {
                 calendar_id.to_string()
             }

@@ -2,7 +2,7 @@
 
 use crate::busy::{busy_level, busy_minutes};
 use crate::engine::{TokizoraEngine, DEVICE_PREFIX};
-use crate::holidays::{is_holiday_calendar, HolidayCountry};
+use crate::holidays::is_holiday_calendar;
 use crate::layout::pack_day_timed_items;
 use crate::model::{CalendarItem, ItemCopy, LayerRole, ProjectedDay, QuietHoursConfig, TimeMode};
 
@@ -72,10 +72,7 @@ impl TokizoraEngine {
         ItemCopy {
             item_id: item.id.clone(),
             calendar_id: item.calendar_id.clone(),
-            calendar_name: layer
-                .map(|l| l.name.clone())
-                .or_else(|| HolidayCountry::named(&item.calendar_id).map(str::to_string))
-                .unwrap_or_else(|| item.calendar_id.clone()),
+            calendar_name: self.calendar_name(&item.calendar_id),
             color_hex: layer.and_then(|l| l.effective_color()).map(str::to_string).or_else(|| item.color_hex.clone()),
         }
     }

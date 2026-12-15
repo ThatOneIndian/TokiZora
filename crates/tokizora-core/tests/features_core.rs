@@ -812,9 +812,9 @@ fn implicit_layers_are_listed_and_legacy_items_behave_as_local_writable_shown() 
     assert_eq!(names, vec!["whatever"]);
     assert_eq!(e.project_day("2026-04-10", "UTC", QuietHoursConfig::default()).unwrap().timed_items.len(), 1);
     e.apply(Command::DeleteItem { item_id: "a".into() }, 0).unwrap();
-    // Setting a subscription on an implicit layer materializes it; the id "local" is named "Local".
+    // Setting a subscription on an implicit layer materializes it; the id "local" is named "Personal", as every app shows it.
     let mut e = TokizoraEngine::with_items(vec![fixed("a", "local", "2026-04-10T10:00:00Z", "2026-04-10T11:00:00Z", "clean")]);
-    assert_eq!(e.list_layers()[0].name, "Local");
+    assert_eq!(e.list_layers()[0].name, "Personal");
     e.apply(
         Command::SetLayerSubscription {
             layer_id: "local".into(),
