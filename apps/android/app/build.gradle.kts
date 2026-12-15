@@ -10,7 +10,7 @@ android {
     ndkVersion = "27.1.12297006"
 
     defaultConfig {
-        applicationId = "app.hoshizora.tokizora"
+        applicationId = "com.hoshizora.tokizora.app"
         minSdk = 28 // UniFFI needs Reference.reachabilityFence
         targetSdk = 36
         versionCode = 1

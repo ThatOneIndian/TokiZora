@@ -32,7 +32,7 @@
 
 **Calendars and files** (`Views/CalendarsView.swift`, in Settings): make, rename and color calendars, choose which show, and import and export `.ics` files. An item's calendar is chosen in its form; repeating items stay where they were made. A file opened from another app is offered, never added without a yes. **Find a time** (`FindTimeView.swift`) is in the ⋯ menu; **Copy as text** and **Share** send the times shown, with the other zone when one is chosen (`formatSlots`); a **trip** opens as a plan by day (`TripView.swift`). The rules for all three are in the core.
 
-**Agenda widget** (small, medium, large, lock screen): what is left of today, then tomorrow; same rules as Android's. The calendar file stays in the app's own storage. After every change the app writes a copy with the theme and time zone to the App Group `group.app.hoshizora.tokizora` (`Shared/WidgetData.swift`), which the widget only reads. It redraws after a change, when something ends and at midnight, without the app being opened. The App Group must be registered to the developer account before a release.
+**Agenda widget** (small, medium, large, lock screen): what is left of today, then tomorrow; same rules as Android's. The calendar file stays in the app's own storage. After every change the app writes a copy with the theme and time zone to the App Group `group.com.hoshizora.tokizora.app` (`Shared/WidgetData.swift`), which the widget only reads. It redraws after a change, when something ends and at midnight, without the app being opened. The App Group must be registered to the developer account before a release.
 
 **Month widget** (large, `MonthWidget.swift`): the current month with titles on each day, one trip bar per week and `+N` for what does not fit. A tap on a day opens it. It redraws after a change and at midnight.
 
@@ -129,8 +129,8 @@ npm run test:ios
 Widgets must render **immediately with zero network calls** and stay strictly consistent with local edits made in the main app or interactive widget intents.
 
 ### Shared Storage Layout
-- **App Group ID:** `group.app.hoshizora.tokizora`
-- **Database Path:** `FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.app.hoshizora.tokizora")!.appendingPathComponent("tokizora.sqlite")`
+- **App Group ID:** `group.com.hoshizora.tokizora.app`
+- **Database Path:** `FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.hoshizora.tokizora.app")!.appendingPathComponent("tokizora.sqlite")`
 - **Concurrency:** Open SQLite with `PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;` (using GRDB.swift or `SQLite.swift`). Wrap multi-step snapshot or migration writes inside `NSFileCoordinator` when crossing between app and extension processes.
 - **Invalidation:** Whenever `apply_command`, `bulk_shift_remaining`, `undo`, `redo`, or background sync commits to SQLite, call `WidgetCenter.shared.reloadAllTimelines()`.
 
