@@ -122,6 +122,10 @@ npm run test:ios
 
 `test:ios` uses the `iPhone 17 Pro` simulator; set `IOS_SIMULATOR` to use another. The debug launch argument `-uiTesting` starts with an empty calendar kept apart from the real one.
 
+### TestFlight
+
+Each target (app, widget, share extension) ships its own `PrivacyInfo.xcprivacy`: no tracking, no data collected, and one required-reason API, UserDefaults for the app's own settings (`CA92.1`). Add a new reason there if the code starts using another API on Apple's list (file dates, system boot time, disk space, keyboards). The team ID is not in the project: in Xcode choose the team under Signing for all three targets, which registers the bundle IDs and the App Group `group.app.hoshizora.tokizora`. Raise `CURRENT_PROJECT_VERSION` for each upload, then Product › Archive and Distribute App › TestFlight & App Store. `ITSAppUsesNonExemptEncryption` is already false, so no export question comes up.
+
 ---
 
 ## 3. App Group Shared SQLite Container & WidgetKit
