@@ -5,6 +5,7 @@ import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.EventAlert
 import app.hoshizora.tokizora.core.TimeMode
+import app.hoshizora.tokizora.model.Alarms
 import app.hoshizora.tokizora.model.Alerts
 import java.time.Instant
 import java.time.ZoneId
@@ -63,5 +64,57 @@ class AlertTest {
         val fresh = Alerts.plan(alerts, armedAt = null, now = now)
         assertEquals(emptyList<String>(), fresh.ids())
         assertNull(fresh.nextAt)
+    }
+
+    private fun urgent(id: String, fire: Long, start: Long) = alert(id, fire, start).copy(isUrgent = true)
+
+    @Test
+    fun theNextAlertSaysWhetherItMustBeExact() {
+        val alerts = listOf(alert("a", now + minute, now + 5 * minute), urgent("b", now + 2 * minute, now + 6 * minute))
+        assertEquals(false, Alerts.plan(alerts, now, now).nextIsUrgent)
+        assertEquals(true, Alerts.plan(alerts, now, now + minute + 1).nextIsUrgent)
+    }
+
+    @Test
+    fun aSnoozeRingsAgainFiveMinutesLaterEvenAfterTheEventBegan() {
+        val ringing = urgent("a", now, now + minute)
+        val snoozed = Alarms.snoozed(ringing, now + 2 * minute)
+        assertEquals(now + 7 * minute, snoozed.fireAtMs)
+        val waiting = Alerts.plan(emptyList(), now, now + 3 * minute, listOf(snoozed))
+        assertEquals(emptyList<String>(), waiting.ids())
+        assertEquals(now + 7 * minute, waiting.nextAt)
+        assertEquals(true, waiting.nextIsUrgent)
+        assertEquals(listOf("a"), Alerts.plan(emptyList(), now, now + 7 * minute, listOf(snoozed)).ids())
+    }
+
+    @Test
+    fun deletingOrFinishingTheEventStopsItsSnooze() {
+        val snoozes = listOf(urgent("a", now, now), urgent("b", now, now))
+        assertEquals(listOf("b"), Alarms.live(snoozes) { it == "b" }.map { it.occurrenceId })
+    }
+
+    @Test
+    fun anAlarmRingsForFiveMinutesAtMost() {
+        assertTrue(Alarms.isRinging(now, now + 4 * minute + 59_000))
+        assertEquals(false, Alarms.isRinging(now, now + 5 * minute))
+    }
+
+    @Test
+    fun theFullScreenPermissionIsAskedOnceAndOnlyOnAndroid14() {
+        assertTrue(Alarms.shouldAskFullScreen(34, canUse = false, wasAsked = false))
+        assertEquals(false, Alarms.shouldAskFullScreen(34, canUse = true, wasAsked = false))
+        assertEquals(false, Alarms.shouldAskFullScreen(34, canUse = false, wasAsked = true))
+        assertEquals(false, Alarms.shouldAskFullScreen(33, canUse = false, wasAsked = false))
+    }
+
+    @Test
+    fun snoozesSurviveInTheStorageAsTheyWere() {
+        val storage = MapStorage()
+        val a = urgent("a", now, now + minute)
+        Alarms.write(storage, listOf(a))
+        assertEquals(listOf(a), Alarms.read(storage))
+        assertEquals(a, Alarms.decode(Alarms.encode(a)))
+        Alarms.write(storage, emptyList())
+        assertEquals(emptyList<EventAlert>(), Alarms.read(storage))
     }
 }

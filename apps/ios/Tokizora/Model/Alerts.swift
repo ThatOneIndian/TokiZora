@@ -27,6 +27,14 @@ final class Alerts: NSObject {
     @ObservationIgnored weak var store: CalendarStore?
 
     private static let category = "event"
+    private static let urgentCategory = "urgent"
+    private static let snoozeAction = "snooze"
+    private static let dismissAction = "dismiss"
+    private static let snoozePrefix = "snooze-"
+    /// An urgent alert is sent again each minute, this many times, until it is answered.
+    static let repeats = 5
+    /// iOS holds 64; the last one is for "Open Tokizora to keep your alerts coming".
+    private static let capacity = 63
     private static let latePrefix = "late-"
     static let lateMinutes = [15, 30]
 
@@ -38,7 +46,12 @@ final class Alerts: NSObject {
             UNNotificationAction(identifier: Self.latePrefix + String($0), title: "Running \($0) min late", options: .authenticationRequired,
                                  icon: UNNotificationActionIcon(systemImageName: "clock.arrow.circlepath"))
         }
-        center.setNotificationCategories([UNNotificationCategory(identifier: Self.category, actions: late, intentIdentifiers: [])])
+        let snooze = UNNotificationAction(identifier: Self.snoozeAction, title: "Snooze 5 min", options: [])
+        let dismiss = UNNotificationAction(identifier: Self.dismissAction, title: "Dismiss", options: [.destructive])
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: Self.category, actions: late, intentIdentifiers: []),
+            UNNotificationCategory(identifier: Self.urgentCategory, actions: [snooze, dismiss, late[0]], intentIdentifiers: []),
+        ])
     }
 
     static func lateMinutes(_ action: String) -> Int? {
@@ -90,39 +103,72 @@ final class Alerts: NSObject {
 
     private func replace(_ waiting: [String], with requests: [UNNotificationRequest]) {
         let wanted = Set(requests.map(\.identifier))
-        center.removePendingNotificationRequests(withIdentifiers: waiting.filter { !wanted.contains($0) })
+        center.removePendingNotificationRequests(withIdentifiers: waiting.filter { !wanted.contains($0) && !$0.hasPrefix(Self.snoozePrefix) })
         for request in requests { center.add(request) }
     }
 
     static func requests(for alerts: [EventAlert], zone: TimeZone, followsPhone: Bool, now: Date = .now) -> [UNNotificationRequest] {
         let ahead = alerts.filter { $0.fireDate > now }
-        var requests = ahead.prefix(limit).map { alert in
-            let content = UNMutableNotificationContent()
-            content.title = alert.title
-            content.body = body(alert)
-            content.sound = .default
-            content.threadIdentifier = "events"
-            content.categoryIdentifier = category
-            content.userInfo = ["occurrenceId": alert.occurrenceId, "startMs": alert.startMs]
+        var requests: [UNNotificationRequest] = []
+        var included = 0
+        for alert in ahead {
+            let cost = alert.isUrgent ? 1 + repeats : 1
+            guard included < limit, requests.count + cost <= capacity else { break }
+            included += 1
             // A floating event follows the phone to a new time zone even if the app stays closed.
             let floats = alert.isFloating && followsPhone
-            var when = CivilTime.calendar(floats ? zone : CivilTime.utc)
-                .dateComponents([.year, .month, .day, .hour, .minute, .second], from: alert.fireDate)
-            if !floats { when.timeZone = CivilTime.utc }
-            return UNNotificationRequest(identifier: alert.key, content: content,
-                                         trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
+            func trigger(_ date: Date) -> UNCalendarNotificationTrigger {
+                var when = CivilTime.calendar(floats ? zone : CivilTime.utc)
+                    .dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+                if !floats { when.timeZone = CivilTime.utc }
+                return UNCalendarNotificationTrigger(dateMatching: when, repeats: false)
+            }
+            requests.append(UNNotificationRequest(identifier: alert.key, content: content(alert), trigger: trigger(alert.fireDate)))
+            guard alert.isUrgent else { continue }
+            for again in 1...repeats {
+                requests.append(UNNotificationRequest(identifier: repeatId(alert.key, again), content: content(alert),
+                                                      trigger: trigger(alert.fireDate.addingTimeInterval(Double(again) * 60))))
+            }
         }
         // More than iOS will hold: say so when they run out instead of going quiet.
-        if ahead.count > limit {
+        if ahead.count > included {
             let content = UNMutableNotificationContent()
             content.title = "Open Tokizora to keep your alerts coming"
             content.body = "iPhone only holds a limited number of upcoming alerts."
             content.sound = .default
-            let wait = ahead[limit].fireDate.timeIntervalSince(now)
+            let wait = ahead[included].fireDate.timeIntervalSince(now)
             requests.append(UNNotificationRequest(identifier: moreId, content: content,
                                                   trigger: UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)))
         }
         return requests
+    }
+
+    static func repeatId(_ key: String, _ again: Int) -> String { "\(key)~again\(again)" }
+
+    /// An urgent alert rings like an alarm: time-sensitive, the long ringtone, Snooze and Dismiss.
+    static func content(_ alert: EventAlert) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = alert.title
+        content.body = body(alert)
+        content.sound = alert.isUrgent ? .defaultRingtone : .default
+        content.threadIdentifier = "events"
+        content.categoryIdentifier = alert.isUrgent ? urgentCategory : category
+        if alert.isUrgent { content.interruptionLevel = .timeSensitive }
+        content.userInfo = ["occurrenceId": alert.occurrenceId, "startMs": alert.startMs, "key": alert.key, "urgent": alert.isUrgent]
+        return content
+    }
+
+    /// Any answer stops the repeats of that alert, here and in the list.
+    private func stopRepeats(of key: String) {
+        let ids = (1...Self.repeats).map { Self.repeatId(key, $0) }
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        center.removeDeliveredNotifications(withIdentifiers: ids + [key])
+    }
+
+    /// Rings once more in 5 minutes, without repeats of its own.
+    private func snooze(_ content: UNNotificationContent, key: String) async {
+        try? await center.add(UNNotificationRequest(identifier: Self.snoozePrefix + key, content: content,
+                                                    trigger: UNTimeIntervalNotificationTrigger(timeInterval: 300, repeats: false)))
     }
 
     private static func wait(_ minutes: Int) -> String {
@@ -158,7 +204,12 @@ extension Alerts: UNUserNotificationCenterDelegate {
         let id = info["occurrenceId"] as? String
         let start = info["startMs"] as? Int64
         let action = response.actionIdentifier
+        let key = info["key"] as? String
+        let content = response.notification.request.content
         DispatchQueue.main.async {
+            if let key { self.stopRepeats(of: key) }
+            if action == Self.snoozeAction, let key { Task { await self.snooze(content, key: key); done() }; return }
+            if action == Self.dismissAction || action == UNNotificationDismissActionIdentifier { return done() }
             guard let id, let start = start.map({ Date(timeIntervalSince1970: Double($0) / 1000) }) else { return done() }
             guard let minutes = Self.lateMinutes(action) else {
                 self.opened = Opened(occurrenceId: id, start: start)

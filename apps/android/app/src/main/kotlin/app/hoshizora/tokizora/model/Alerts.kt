@@ -41,17 +41,22 @@ object Alerts {
 
     private val worker = Executors.newSingleThreadExecutor()
 
-    data class Plan(val due: List<EventAlert>, val nextAt: Long?)
+    data class Plan(val due: List<EventAlert>, val nextAt: Long?, val nextIsUrgent: Boolean = false)
 
     /**
      * `armedAt` is when the waiting alarm was set for. Once that passes (on time, or late because
      * the phone was off), alerts from then until now are due. An event added after its alert moment
      * is not announced.
      */
-    fun plan(alerts: List<EventAlert>, armedAt: Long?, now: Long) = Plan(
-        due = if (armedAt == null) emptyList() else alerts.filter { it.fireAtMs in armedAt..now && it.startMs >= now - 60_000 },
-        nextAt = alerts.filter { it.fireAtMs > now }.minOfOrNull { it.fireAtMs },
-    )
+    fun plan(alerts: List<EventAlert>, armedAt: Long?, now: Long, snoozes: List<EventAlert> = emptyList()): Plan {
+        val next = (alerts + snoozes).filter { it.fireAtMs > now }.minByOrNull { it.fireAtMs }
+        return Plan(
+            // A snooze is due even when its event has begun.
+            due = (if (armedAt == null) emptyList() else alerts.filter { it.fireAtMs in armedAt..now && it.startMs >= now - 60_000 }) + snoozes.filter { it.fireAtMs <= now },
+            nextAt = next?.fireAtMs,
+            nextIsUrgent = next?.isUrgent == true,
+        )
+    }
 
     /** Shows what is due and sets the next alarm. Safe to call any time, from anywhere. */
     fun check(context: Context, done: () -> Unit = {}) {
@@ -80,12 +85,19 @@ object Alerts {
         }
         val engine = TokizoraApp.engine(app)
         val now = System.currentTimeMillis()
-        val plan = plan(engine.alerts(settings.viewZone, settings.alertLead, DAYS), storage[ARMED]?.toLongOrNull(), now)
-        plan.due.forEach { show(app, it) }
+        val snoozes = Alarms.live(Alarms.read(storage)) { id -> engine.item(id)?.let { !it.isCompleted } == true }
+        val plan = plan(engine.alerts(settings.viewZone, settings.alertLead, DAYS), storage[ARMED]?.toLongOrNull(), now, snoozes)
+        // What rang is not snoozed any more; the rest waits.
+        Alarms.write(storage, snoozes.filter { it.fireAtMs > now })
+        plan.due.forEach { if (it.isUrgent) Alarms.ring(app, it) else show(app, it) }
         // Nothing soon: look again later, for events further ahead.
         val at = plan.nextAt ?: (now + RECHECK_MS)
         storage[ARMED] = at.toString()
-        if (plan.nextAt != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms())) {
+        if (plan.nextAt != null && plan.nextIsUrgent) {
+            // Shows as an alarm in the clock's corner and survives Doze.
+            val show = PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            manager.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), alarm)
+        } else if (plan.nextAt != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms())) {
             manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm)
         } else {
             manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm)
@@ -99,6 +111,7 @@ object Alerts {
         val channel = NotificationChannel(CHANNEL, "Event alerts", NotificationManager.IMPORTANCE_HIGH)
         channel.description = "When to get ready, leave or join"
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        Alarms.createChannel(context)
     }
 
     /** The clock time, not "in 35 minutes": the alert stays on screen long after it appears. */
@@ -167,6 +180,10 @@ class AlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         // Saving the change also sets the next alarm.
         if (intent.hasExtra(Alerts.EXTRA_LATE)) return Alerts.runningLate(context.applicationContext as TokizoraApp, intent)
+        intent.getStringExtra(Alarms.EXTRA_ACTION)?.let { action ->
+            val alert = Alarms.decode(intent.getStringExtra(Alarms.EXTRA_ALERT)) ?: return
+            return Alarms.answer(context.applicationContext, TokizoraApp.storage(context), alert, action)
+        }
         val pending = goAsync()
         // Its own alarm only makes the copy; everything else (restart, update, clock) also sets the alerts again.
         if (intent.action == BackupJob.ACTION) BackupJob.check(context) { pending.finish() }

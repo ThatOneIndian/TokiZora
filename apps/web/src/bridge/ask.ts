@@ -13,6 +13,20 @@ import type {
   YearPlan,
 } from '../wasm/tokizora_wasm';
 
+/** One alert of `upcomingAlerts`, as in `tokizora_core::alerts`. */
+export interface UpcomingAlert {
+  key: string;
+  occurrenceId: string;
+  title: string;
+  leadText?: string | null;
+  location: string;
+  startsAt: string;
+  isUrgent?: boolean;
+  isFloating: boolean;
+  fireAtMs: number;
+  startMs: number;
+}
+
 /** What each request of `ask` answers with. A new request of the core needs only a line here. */
 export interface EngineAnswers {
   formatSlots: string;
@@ -31,6 +45,7 @@ export interface EngineAnswers {
   purgeTrash: number;
   projectYear: YearPlan;
   insights: Insights;
+  upcomingAlerts: UpcomingAlert[];
 }
 
 export type AskMethod = keyof EngineAnswers;

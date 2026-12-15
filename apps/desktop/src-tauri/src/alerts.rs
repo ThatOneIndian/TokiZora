@@ -84,10 +84,57 @@ pub fn late_text(summary: &str, moved: bool) -> (String, String) {
     (title.trim_end_matches('.').to_string(), body)
 }
 
+/// An alarm-style alert is sent again each minute, at most this many times in all.
+pub const URGENT_MAX_SENDS: u32 = 5;
+const URGENT_EVERY_MS: i64 = 60_000;
+/// How long past its start an alarm is still worth ringing; also how long a snooze lasts.
+const URGENT_LATE_MS: i64 = 5 * 60_000;
+const SNOOZE_MS: i64 = 5 * 60_000;
+
+/// How an urgent alert was answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reply {
+    Opened,
+    Dismissed,
+    Snoozed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Send,
+    Wait,
+    Stop,
+}
+
+/// What to do next with an urgent alert that was sent `sent` times, the last at `last_sent_ms`:
+/// stop once it is answered, was sent enough times, or its start is more than 5 minutes past.
+pub fn urgent_step(sent: u32, last_sent_ms: i64, start_ms: i64, now_ms: i64, reply: Option<Reply>) -> Step {
+    if reply.is_some() || sent >= URGENT_MAX_SENDS || now_ms > start_ms + URGENT_LATE_MS {
+        Step::Stop
+    } else if sent == 0 || now_ms - last_sent_ms >= URGENT_EVERY_MS {
+        Step::Send
+    } else {
+        Step::Wait
+    }
+}
+
 /// An alert with a "Running late" button; clicking the alert itself opens its event. The call waits
-/// for an answer, so each alert gets a thread, which ends when the alert is cleared.
+/// for an answer, so each alert gets a thread, which ends when the alert is cleared. An alarm-style
+/// alert is sent again each minute (see `urgent_step`), so its answer is shared between the sends.
 #[cfg(target_os = "macos")]
 fn show(app: &AppHandle, alert: Alert, view_tz: String) {
+    if alert.is_urgent {
+        ring(app.clone(), alert, view_tz);
+    } else {
+        send(app, alert, view_tz, None);
+    }
+}
+
+#[cfg(target_os = "macos")]
+type Answer = std::sync::Arc<std::sync::Mutex<Option<Reply>>>;
+
+#[cfg(target_os = "macos")]
+fn send(app: &AppHandle, alert: Alert, view_tz: String, answer: Option<Answer>) {
     use mac_notification_sys::{set_application, MainButton, Notification, NotificationResponse};
 
     let app = app.clone();
@@ -97,21 +144,71 @@ fn show(app: &AppHandle, alert: Alert, view_tz: String) {
         let labels = LATE_MINUTES.map(|m| format!("{m} min late"));
         let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
         let body = alert.body();
-        let answer = Notification::new()
+        let mut notification = Notification::new();
+        notification
             .title(&alert.title)
             .message(&body)
-            .main_button(MainButton::DropdownActions("Running late", &labels))
-            .wait_for_click(true)
-            .send();
-        match answer {
+            .main_button(MainButton::DropdownActions(if answer.is_some() { "Snooze 5 min" } else { "Running late" }, &labels))
+            .wait_for_click(true);
+        if answer.is_some() {
+            notification.close_button("Dismiss");
+        }
+        let reply = match notification.send() {
             Ok(NotificationResponse::ActionButton(label)) => {
                 let picked = LATE_MINUTES.into_iter().zip(&labels).find(|(_, l)| **l == label);
-                // The button itself, without a choice from its menu, means the shorter delay.
-                running_late(&app, picked.map_or(LATE_MINUTES[0], |(m, _)| m), &view_tz);
+                // For an alarm the button itself snoozes; otherwise it means the shorter delay.
+                if picked.is_some() || answer.is_none() {
+                    running_late(&app, picked.map_or(LATE_MINUTES[0], |(m, _)| m), &view_tz);
+                    Some(Reply::Dismissed)
+                } else {
+                    Some(Reply::Snoozed)
+                }
             }
-            Ok(NotificationResponse::Click) => open(&app, &alert, &view_tz),
-            Ok(_) => {}
-            Err(err) => eprintln!("tokizora: notification failed: {err}"),
+            Ok(NotificationResponse::CloseButton(_)) => Some(Reply::Dismissed),
+            Ok(NotificationResponse::Click) => {
+                open(&app, &alert, &view_tz);
+                Some(Reply::Opened)
+            }
+            Ok(_) => None,
+            Err(err) => {
+                eprintln!("tokizora: notification failed: {err}");
+                None
+            }
+        };
+        if let (Some(answer), Some(reply)) = (answer, reply) {
+            if let Ok(mut slot) = answer.lock() {
+                slot.get_or_insert(reply);
+            }
+        }
+    });
+}
+
+/// Sends an alarm-style alert until it is answered; a snooze rings it again, as if it started then.
+#[cfg(target_os = "macos")]
+fn ring(app: AppHandle, alert: Alert, view_tz: String) {
+    std::thread::spawn(move || {
+        let answer = Answer::default();
+        let (mut sent, mut last_ms) = (0, 0);
+        loop {
+            let now_ms = clock::now_ms();
+            let reply = answer.lock().ok().and_then(|r| *r);
+            match urgent_step(sent, last_ms, alert.start_ms, now_ms, reply) {
+                Step::Send => {
+                    sent += 1;
+                    last_ms = now_ms;
+                    send(&app, alert.clone(), view_tz.clone(), Some(answer.clone()));
+                }
+                Step::Wait => {}
+                Step::Stop => {
+                    if reply == Some(Reply::Snoozed) {
+                        std::thread::sleep(Duration::from_millis(SNOOZE_MS as u64));
+                        let again = Alert { start_ms: clock::now_ms(), ..alert };
+                        ring(app, again, view_tz);
+                    }
+                    return;
+                }
+            }
+            std::thread::sleep(Duration::from_secs(5));
         }
     });
 }
@@ -218,6 +315,21 @@ mod tests {
             late_text("Nothing can move before Dentist at 15:00.", false),
             ("Nothing can move before Dentist at 15:00".to_string(), String::new())
         );
+    }
+
+    #[test]
+    fn urgent_alerts_repeat_each_minute_until_answered_sent_five_times_or_five_minutes_late() {
+        let start = 10 * MIN;
+        let step = |sent, last, now, reply| urgent_step(sent, last, start, now, reply);
+        assert_eq!(step(0, 0, 7 * MIN, None), Step::Send);
+        assert_eq!(step(1, 7 * MIN, 7 * MIN + 30_000, None), Step::Wait);
+        assert_eq!(step(1, 7 * MIN, 8 * MIN, None), Step::Send);
+        assert_eq!(step(2, 8 * MIN, 9 * MIN, Some(Reply::Snoozed)), Step::Stop);
+        assert_eq!(step(2, 8 * MIN, 9 * MIN, Some(Reply::Dismissed)), Step::Stop);
+        assert_eq!(step(2, 8 * MIN, 9 * MIN, Some(Reply::Opened)), Step::Stop);
+        assert_eq!(step(URGENT_MAX_SENDS, 13 * MIN, 14 * MIN, None), Step::Stop);
+        assert_eq!(step(2, 14 * MIN, 15 * MIN + 1, None), Step::Stop, "more than 5 minutes past its start");
+        assert_eq!(step(2, 14 * MIN, 15 * MIN, None), Step::Send);
     }
 
     #[test]

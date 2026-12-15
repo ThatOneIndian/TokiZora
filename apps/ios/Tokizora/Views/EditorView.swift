@@ -193,6 +193,7 @@ struct EditorView: View {
     private var alertSection: some View {
         Section {
             AlertPicker(lead: $draft.item.alertLeadMin, first: AlertLead.inherited(calendar: store.layer(draft.item.calendarId), settingsLead: store.settings.alertLead), id: "editor-alert")
+            Toggle("Ring like an alarm", isOn: $draft.item.isUrgent).tint(theme.gold).accessibilityIdentifier("editor-urgent")
         } footer: { FormNote(store.settings.alertsOn ? "Counted from when prep and travel begin." : "Alerts are off. Turn them on in Settings to get this one.") }
     }
 

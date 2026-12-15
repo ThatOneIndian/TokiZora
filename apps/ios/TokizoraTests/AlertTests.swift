@@ -8,10 +8,10 @@ final class AlertTests: XCTestCase {
     private let la = TimeZone(identifier: "America/Los_Angeles")!
     private let now = CivilTime.parseInstant("2026-12-12T15:00:00Z")!
 
-    private func alert(_ id: String, fire: String, start: String, floating: Bool = false) -> EventAlert {
+    private func alert(_ id: String, fire: String, start: String, floating: Bool = false, urgent: Bool = false) -> EventAlert {
         func ms(_ text: String) -> Int64 { Int64(CivilTime.parseInstant(text)!.timeIntervalSince1970 * 1000) }
         let json: [String: Any] = ["key": "\(id)@\(start)", "occurrenceId": id, "title": id, "location": "", "startsAt": "10:00",
-                                   "isFloating": floating, "fireAtMs": ms(fire), "startMs": ms(start)]
+                                   "isFloating": floating, "fireAtMs": ms(fire), "startMs": ms(start), "isUrgent": urgent]
         return try! JSONDecoder().decode(EventAlert.self, from: JSONSerialization.data(withJSONObject: json))
     }
 
@@ -62,5 +62,20 @@ final class AlertTests: XCTestCase {
         XCTAssertEqual((requests.last?.trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval, 61 * 3600)
         XCTAssertEqual(Alerts.body(many[0]), "Starting now")
         XCTAssertEqual(Alerts.body(alert("trip", fire: "2026-12-12T15:30:00Z", start: "2026-12-13T16:30:00Z")), "Starts in 1 day 1h")
+    }
+
+    func testAnAlarmIsSentAgainEachMinuteAndNeverFillsTheLimit() throws {
+        let one = Alerts.requests(for: [alert("wake", fire: "2026-12-12T17:55:00Z", start: "2026-12-12T18:00:00Z", urgent: true)], zone: la, followsPhone: true, now: now)
+        XCTAssertEqual(one.map(\.identifier), ["wake@2026-12-12T18:00:00Z"] + (1...5).map { "wake@2026-12-12T18:00:00Z~again\($0)" })
+        XCTAssertEqual(one[0].content.interruptionLevel, .timeSensitive)
+        XCTAssertEqual(one[0].content.categoryIdentifier, "urgent")
+        XCTAssertEqual(try XCTUnwrap(components(one[3])).minute, 58)
+        let many = (0..<30).map { i in
+            let start = CivilTime.instant(now.addingTimeInterval(Double(i + 1) * 3600))
+            return alert("a\(i)", fire: start, start: start, urgent: true)
+        }
+        let requests = Alerts.requests(for: many, zone: la, followsPhone: true, now: now)
+        XCTAssertLessThanOrEqual(requests.count, 64)
+        XCTAssertEqual(requests.last?.identifier, "open-to-continue")
     }
 }

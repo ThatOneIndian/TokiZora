@@ -67,7 +67,7 @@
   * Support drag-and-drop (or quick-schedule) from the bucket directly onto open timeline gaps when the user is ready.
   * Integrate smoothly with **After Completion** repeats so flexible tasks can land in a weekly bucket instead of a specific hour.
 
-### 9. Urgent / Alarm-Style Alerts
+### 9. Urgent / Alarm-Style Alerts — **done 2026-12-14**
 * **Goal:** Eliminate the need to set separate phone alarms for critical appointments.
 * **Implementation:**
   * Add an alert tier per event: `standard` (default notification) vs. `urgent / alarm`.

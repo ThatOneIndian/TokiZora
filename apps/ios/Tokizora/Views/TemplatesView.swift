@@ -102,6 +102,7 @@ private struct TemplateForm: View {
                     } header: { FormNote("Time around it") }
                     Section {
                         AlertPicker(lead: $template.alertLeadMin, first: AlertLead.inherited(calendar: store.layer(template.calendarId), settingsLead: store.settings.alertLead), id: "template-alert")
+                        Toggle("Ring like an alarm", isOn: $template.isUrgent).tint(theme.gold).accessibilityIdentifier("template-urgent")
                     }
                     Section {
                         TextField("Location", text: Binding(get: { template.location ?? "" }, set: { template.location = $0.isEmpty ? nil : $0 }))

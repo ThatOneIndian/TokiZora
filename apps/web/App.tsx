@@ -28,6 +28,7 @@ import { SettingsSheet } from './src/components/SettingsSheet';
 import { SheetToastContext } from './src/components/SheetToast';
 import type { UndoToastProps } from './src/components/UndoToast';
 import { ScopeDialog, type ScopeQuestion } from './src/components/ScopeDialog';
+import { AlarmDialog } from './src/components/AlarmDialog';
 import { BackupReminder } from './src/components/BackupReminder';
 import { EngineContext } from './src/hooks/engineContext';
 import { useBackupReminder } from './src/hooks/useBackupReminder';
@@ -794,6 +795,8 @@ function TokizoraBoundView({
         }}
         onClose={() => setFindTimeOpen(false)}
       />
+
+      <AlarmDialog />
 
       <SearchModal
         visible={searchOpen}

@@ -8,7 +8,7 @@ export {
   type SyncCoreBridgeTransport,
   type TransportResult,
 } from './CoreBridgeTransport';
-export type { AskMethod, AskRequest, EngineAnswers } from './ask';
+export type { AskMethod, AskRequest, EngineAnswers, UpcomingAlert } from './ask';
 export type {
   BucketSpan,
   Countdown,

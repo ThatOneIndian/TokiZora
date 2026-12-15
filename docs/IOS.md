@@ -84,6 +84,8 @@
 
 **This week and this month:** To do is sectioned This week / This month / Later (folded at first) / Someday from taskBuckets, plus a folded "Done earlier" for finished ones that left their period; each section folds, This week, This month and Someday have a + that creates the task there; each row has Move to… in its context menu and as accessibility actions (CalendarStore.setBucket); Schedule is as before (TodoView.swift).
 
+**Alarm-style alerts:** The form (and the template editor) has "Ring like an alarm" (isUrgent) under Alert; Alerts.swift sends an urgent alert as time-sensitive with the ringtone, in its own "urgent" category with Snooze 5 min, Dismiss and Running 15 min late; it is sent again each minute up to 5 times (ids "<key>~again1…5") within the 64-notification limit; any answer cancels the repeats, and a sync (app opened, event changed) drops the repeats of alerts that already fired. Snooze schedules "snooze-<key>" in 5 min, which sync leaves alone. Tokizora.entitlements gains com.apple.developer.usernotifications.time-sensitive. No critical alerts, no AlarmKit.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

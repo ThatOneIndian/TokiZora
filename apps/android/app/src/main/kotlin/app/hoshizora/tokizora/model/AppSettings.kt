@@ -39,6 +39,8 @@ class AppSettings(private val storage: SettingsStorage) {
     var calendarView by stored({ name -> Tab.entries.find { it.name == name && it.isCalendar } ?: Tab.Day }, { it.name })
     /** Sections of To do that are folded; Later is at first. */
     var foldedTodo by stored({ it?.split(',')?.filter(String::isNotEmpty)?.toSet() ?: setOf(TaskSection.Later.name) }, { it.joinToString(",") })
+    /** The full-screen permission was explained once. */
+    var askedFullScreenIntent by stored({ it == "true" }, { it.toString() })
     var quietHoursCollapsed by stored({ it != "false" }, { it.toString() })
 
     /** `null` follows the phone. */

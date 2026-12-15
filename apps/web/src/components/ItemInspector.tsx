@@ -1263,9 +1263,13 @@ export function ItemInspector({
             {!readOnly && (draft.timeMode.kind === 'fixedUtc' || draft.timeMode.kind === 'floatingLocal') ? (
               <ItemAlertSection
                 value={draft.alertLeadMin ?? undefined}
+                urgent={draft.isUrgent === true}
                 calendar={draftLayer && { name: layerDisplayName(draftLayer), alertLeadMin: draftLayer.subscription.alertLeadMin }}
                 onChange={(alertLeadMin) =>
                   setDraft((prev) => (prev ? { ...prev, alertLeadMin } : prev))
+                }
+                onUrgentChange={(urgent) =>
+                  setDraft((prev) => (prev ? { ...prev, isUrgent: urgent || undefined } : prev))
                 }
               />
             ) : null}

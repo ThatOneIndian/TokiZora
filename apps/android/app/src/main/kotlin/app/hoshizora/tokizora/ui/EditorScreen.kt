@@ -76,7 +76,13 @@ import app.hoshizora.tokizora.core.durationText
 import app.hoshizora.tokizora.core.isOutside
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.core.travelKey
+import android.app.NotificationManager
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.core.net.toUri
 import app.hoshizora.tokizora.model.AlertChoices
+import app.hoshizora.tokizora.model.Alarms
 import app.hoshizora.tokizora.model.CalendarStore
 import app.hoshizora.tokizora.model.ItemDraft
 import app.hoshizora.tokizora.model.Repeat
@@ -150,7 +156,9 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
                 Card {
                     val calendar = store.layer(item.calendarId)
                     val first = AlertChoices.inherited(calendar?.displayName.orEmpty(), calendar?.subscription?.alertLeadMin, store.settings.alertLead)
-                    Choice("Alert", AlertChoices.options(item.alertLeadMin, first), item.alertLeadMin) { edit { i -> i.copy(alertLeadMin = it) } }
+                    // No alert, nothing to ring: the choice goes with it.
+                    Choice("Alert", AlertChoices.options(item.alertLeadMin, first), item.alertLeadMin) { edit { i -> i.copy(alertLeadMin = it, isUrgent = i.isUrgent && (it ?: 0) >= 0) } }
+                    if ((item.alertLeadMin ?: 0) >= 0) AlarmRow(item.isUrgent, store) { edit { i -> i.copy(isUrgent = it) } }
                     Note(if (store.settings.alertsOn) "Counted from when prep and travel begin." else "Alerts are off. Turn them on in Settings to get this one.")
                 }
             }
@@ -189,6 +197,36 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
         )
     }
     LaunchedEffect(Unit) { if (draft.isNew && draft.item.title.isEmpty()) titleFocus.requestFocus() }
+}
+
+/** **Ring like an alarm**; the first time it is turned on, Android 14 and later may need the full-screen permission, which is explained in words. */
+@Composable
+fun AlarmRow(isOn: Boolean, store: CalendarStore, change: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    var isAsking by remember { mutableStateOf(false) }
+    Switching("Ring like an alarm", isOn, Modifier.testTag("editor-urgent")) {
+        change(it)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (it && Alarms.shouldAskFullScreen(Build.VERSION.SDK_INT, Build.VERSION.SDK_INT < 34 || manager.canUseFullScreenIntent(), store.settings.askedFullScreenIntent)) {
+            store.settings.askedFullScreenIntent = true
+            isAsking = true
+        }
+    }
+    Note("Full screen with sound, for up to 5 minutes.")
+    if (isAsking) {
+        AlertDialog(
+            { isAsking = false }, containerColor = LocalTheme.current.elevated,
+            title = { Text("Open over the lock screen?", style = ui(20, 600)) },
+            text = { Text("To fill the screen when it rings, Tokizora needs your permission. Without it, the alarm still rings as a notification with sound.", style = ui(15)) },
+            confirmButton = {
+                TextButton({
+                    isAsking = false
+                    context.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, "package:${context.packageName}".toUri()))
+                }) { Text("Open settings", color = LocalTheme.current.goldText) }
+            },
+            dismissButton = { TextButton({ isAsking = false }) { Text("Not now") } },
+        )
+    }
 }
 
 @Composable

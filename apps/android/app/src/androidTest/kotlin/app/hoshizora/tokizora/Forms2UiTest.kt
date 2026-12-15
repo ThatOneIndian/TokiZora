@@ -9,6 +9,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -163,5 +165,30 @@ class Forms2UiTest {
         rule.onNodeWithTag("quick-add-save").performClick()
         rule.waitUntil(5_000) { store.sectionOf("Renew passport".let { store.taskBuckets.thisMonth.firstOrNull { i -> i.title == it }?.id.orEmpty() }) == TaskSection.ThisMonth }
         rule.onNodeWithText("Renew passport").assertIsDisplayed()
+    }
+
+    @Test
+    fun ringLikeAnAlarmIsOfferedWithAnAlertAndStored() {
+        val store = store("urgent")
+        val screens = Screens()
+        rule.setContent { Root(store, screens) }
+
+        rule.runOnIdle { screens.open(ItemDraft.of(timed("u", "Flight", store.settings.viewZone), isNew = true, zone = store.settings.viewZone)) }
+        rule.onNodeWithTag("editor-urgent").performScrollTo().assertIsOff()
+        rule.onNodeWithText("Full screen with sound, for up to 5 minutes.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("editor-urgent").performSemanticsAction(SemanticsActions.OnClick)
+        // On Android 14 and later the first time explains the permission in words.
+        if (android.os.Build.VERSION.SDK_INT >= 34 && !rule.activity.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()) {
+            rule.onNodeWithText("Open over the lock screen?").assertIsDisplayed()
+            rule.onNodeWithText("Not now").performClick()
+        }
+        rule.onNodeWithTag("editor-save").performClick()
+        rule.waitUntil(5_000) { store.stored("u")?.isUrgent == true }
+
+        // No alert, nothing to ring.
+        rule.runOnIdle { screens.open(store.draft(store.stored("u")!!)) }
+        rule.onNodeWithText("As in Settings", substring = true).performScrollTo().performClick()
+        rule.onAllNodesWithText("None").onLast().performClick()
+        rule.onNodeWithTag("editor-urgent").assertDoesNotExist()
     }
 }
