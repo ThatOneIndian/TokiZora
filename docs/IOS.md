@@ -104,6 +104,8 @@
 
 **Insights:** InsightsView names each calendar through `Layer.displayName`, so the main calendar reads "Personal" as on the Calendars page.
 
+**This week and this month:** In TodoView a row's Schedule button sits under the title at accessibility text sizes and never wraps.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

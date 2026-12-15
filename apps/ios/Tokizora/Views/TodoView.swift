@@ -7,6 +7,7 @@ struct TodoView: View {
 
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var textSize
 
     /// Which sections are folded; "Later" and the finished ones start folded.
     @State private var folded: Set<String> = ["Later", "Done earlier"]
@@ -92,22 +93,32 @@ struct TodoView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.isCompleted ? "Mark \(item.shownTitle) not done" : "Mark \(item.shownTitle) done")
             }
-            Button { openDraft(store.draft(item)) } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.shownTitle).font(.ui(16, .medium)).strikethrough(item.isCompleted)
-                        .foregroundStyle(item.isCompleted ? theme.textTertiary : theme.textPrimary)
-                    if !item.location.isEmpty { Text(item.location).font(.ui(13)).foregroundStyle(theme.textSecondary) }
+            // At the largest sizes "Schedule" goes under the title rather than breaking in the middle of the word.
+            VStack(alignment: .leading, spacing: 0) {
+                Button { openDraft(store.draft(item)) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.shownTitle).font(.ui(16, .medium)).strikethrough(item.isCompleted)
+                            .foregroundStyle(item.isCompleted ? theme.textTertiary : theme.textPrimary)
+                        if !item.location.isEmpty { Text(item.location).font(.ui(13)).foregroundStyle(theme.textSecondary) }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
                 }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+                .buttonStyle(.plain)
+                if textSize.isAccessibilitySize { schedule(item) }
             }
-            .buttonStyle(.plain)
-            if !item.isCompleted { Button("Schedule") {
+            if !textSize.isAccessibilitySize { schedule(item) }
+        }
+        .swipeActions { Button("Delete", role: .destructive) { store.remove(item) } }
+    }
+
+    @ViewBuilder private func schedule(_ item: CalendarItem) -> some View {
+        if !item.isCompleted {
+            Button("Schedule") {
                 var draft = store.draft(item)
                 draft.setWhen(.fixed)
                 openDraft(draft)
             }
-            .font(.ui(14, .semibold)).foregroundStyle(theme.goldText).buttonStyle(.borderless).frame(minHeight: 44) }
+            .font(.ui(14, .semibold)).foregroundStyle(theme.goldText).buttonStyle(.borderless).fixedSize().frame(minHeight: 44)
         }
-        .swipeActions { Button("Delete", role: .destructive) { store.remove(item) } }
     }
 }
