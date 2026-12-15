@@ -257,6 +257,9 @@ final class CalendarStore {
     /// Day, by the sky: the flip is where the light passes one half. Checked when the clock ticks.
     private(set) var isDaylight = true
 
+    /// Days (and "week") whose all-day drawer is open; kept while the app is open, not saved.
+    var openAllDay: Set<String> = []
+
     private func updateDaylight(now: Date) {
         guard settings.appearance == .dynamic else { return }
         let zone = settings.viewZone

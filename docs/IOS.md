@@ -72,6 +72,8 @@
 
 **Dynamic sky:** Appearance has a fourth case, dynamic (AppSettings.swift); CalendarStore.light/isDaylight read skyLight and refreshToday updates it; DayTimeline.shade draws the hourly background; Theme.readable(on:) keeps labels at 4.5:1.
 
+**All-day drawer:** The all-day area of Day and Week shows two items, then "+n more" / "Show less" (AllDayDrawer.swift: visible(count, open) and AllDayToggle); the Week band has one drawer for all its days.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

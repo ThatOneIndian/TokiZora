@@ -22,7 +22,7 @@
   * Tie transitions directly to the local solar elevation math from Feature #1.
   * Include a setting to lock to static Asazora, static Yozora, or Dynamic Sky.
 
-### 3. Collapsible All-Day Drawer
+### 3. Collapsible All-Day Drawer — **done 2026-12-14**
 * **Goal:** Prevent multi-day trips, holidays, and birthdays from crowding out the main timeline in day and week views.
 * **Implementation:**
   * Display up to 2–3 all-day pills by default at the top of the grid.

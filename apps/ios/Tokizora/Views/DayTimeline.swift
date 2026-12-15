@@ -176,8 +176,10 @@ struct DayTimeline: View {
     @ViewBuilder private func banners(_ projected: ProjectedDay) -> some View {
         let items = projected.contextRibbons + projected.allDayItems
         if !items.isEmpty {
+            let isOpen = store.openAllDay.contains(projected.date)
+            let shown = AllDayDrawer.visible(items.count, open: isOpen)
             VStack(spacing: 4) {
-                ForEach(items) { item in
+                ForEach(items.prefix(shown)) { item in
                     Button { item.isTrip ? openTrip(item.id) : openDraft(store.draft(item)) } label: {
                         VStack(alignment: .leading, spacing: 0) {
                             Text((item.kind == .context ? "✦ " : "") + item.shownTitle + (store.countdownPhrase(item).map { " · \($0)" } ?? "")).font(.ui(14, .medium)).lineLimit(1)
@@ -195,6 +197,11 @@ struct DayTimeline: View {
                     .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
                     .accessibilityLabel(([item.shownTitle] + (item.isHoliday && !item.notes.isEmpty ? [item.notes] : []) + [store.countdownPhrase(item), "all day"].compactMap { $0 }).joined(separator: ", "))
                     .accessibilityIdentifier(item.isHoliday ? "holiday-banner" : "all-day-banner")
+                }
+                if items.count > AllDayDrawer.limit + 1 {
+                    AllDayToggle(hidden: items.count - shown, isOpen: isOpen) {
+                        if isOpen { store.openAllDay.remove(projected.date) } else { store.openAllDay.insert(projected.date) }
+                    }
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)

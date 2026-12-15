@@ -10,7 +10,6 @@ import type {
 } from '../bridge';
 import { useEngine } from '../hooks/engineContext';
 import { useTheme } from '../theme/ThemeContext';
-import { holidayLocalName, isBuiltInItem } from '../utils/builtInItems';
 import { formatClock, formatClockShort } from '../utils/clock';
 import {
   convertZonedHourToTimezone,
@@ -39,6 +38,7 @@ import {
 } from '../utils/eventDrag';
 import { planGridWidth } from '../utils/gridWidth';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
+import { AllDayCell } from './AllDayCell';
 import { ContextRibbon } from './ContextRibbon';
 import { DaySky } from './DaySky';
 import { EventCard } from './EventCard';
@@ -525,6 +525,9 @@ export function TimeGrid({
           <View
             style={[
               styles.allDayRow,
+              // An opened row grows, but never takes more than 40% of the height from the timeline.
+              containerSize.height > 0 && webViewStyle({ overflowY: 'auto' }),
+              containerSize.height > 0 && { maxHeight: containerSize.height * 0.4 },
               { borderTopColor: tokens.border },
             ]}
           >
@@ -555,52 +558,7 @@ export function TimeGrid({
                     },
                   ]}
                 >
-                  {day.allDayItems.map((item) => (
-                    <Pressable
-                      key={item.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${item.title}${holidayLocalName(item) ? ` ${holidayLocalName(item)}` : ''}, all day${isBuiltInItem(item) ? ', read-only' : ''}`}
-                      onPress={() => onSelectItem(item)}
-                      style={[
-                        styles.allDayPill,
-                        webViewStyle({ cursor: 'pointer' }),
-                        {
-                          backgroundColor: tokens.blueSoft,
-                          borderColor: tokens.border,
-                          borderLeftColor:
-                            layerColors?.[item.calendarId] ??
-                            item.colorHex ??
-                            tokens.blue,
-                        },
-                      ]}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.allDayText,
-                          {
-                            fontFamily: typography.uiFont,
-                            color: tokens.textPrimary,
-                          },
-                        ]}
-                      >
-                        {item.title}
-                      </Text>
-                      {holidayLocalName(item) ? (
-                        <Text
-                          numberOfLines={1}
-                          // @ts-expect-error `lang` is a DOM attribute react-native-web passes through.
-                          lang="ja"
-                          style={[
-                            styles.allDayLocal,
-                            { fontFamily: typography.uiFont, color: tokens.textSecondary },
-                          ]}
-                        >
-                          {holidayLocalName(item)}
-                        </Text>
-                      ) : null}
-                    </Pressable>
-                  ))}
+                  <AllDayCell date={day.date} items={day.allDayItems} layerColors={layerColors} onSelectItem={onSelectItem} />
                 </View>
               ))}
             </View>
@@ -1211,21 +1169,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: 3,
     paddingHorizontal: 4,
-  },
-  allDayPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderLeftWidth: 3,
-  },
-  allDayLocal: {
-    fontSize: 9.5,
-    lineHeight: 12,
-  },
-  allDayText: {
-    fontSize: 11,
-    fontWeight: '500',
   },
   scroll: {
     flex: 1,

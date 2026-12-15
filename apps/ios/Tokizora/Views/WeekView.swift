@@ -26,7 +26,7 @@ struct WeekView: View {
             if let quiet = projected.first?.quietHours {
                 let scale = GridScale(quiet: quiet, hour: hour)
                 headings(days)
-                allDay(projected, isTurned: verticalSize == .compact)
+                allDay(projected)
                 ScrollView {
                     ZStack(alignment: .topLeading) {
                         HStack(spacing: 0) {
@@ -104,27 +104,24 @@ struct WeekView: View {
         .accessibilityAction(named: "Earlier days") { page(-days.count) }
     }
 
-    /// Trips and all-day items of each day, above the hours. Room for two (one turned); the rest is "+2".
-    @ViewBuilder private func allDay(_ days: [ProjectedDay], isTurned: Bool) -> some View {
+    /// Trips and all-day items of each day, above the hours. Two each, then one "+2 more" for the whole band.
+    @ViewBuilder private func allDay(_ days: [ProjectedDay]) -> some View {
         let rows = days.map { $0.contextRibbons + $0.allDayItems }
         if rows.contains(where: { !$0.isEmpty }) {
-            let room = isTurned ? 1 : 2
-            HStack(alignment: .top, spacing: 0) {
-                Color.clear.frame(width: gutter, height: 1)
-                ForEach(Array(zip(days, rows)), id: \.0.date) { day, items in
-                    VStack(spacing: 0) {
-                        let shown = items.count > room ? room - 1 : items.count
-                        ForEach(items.prefix(shown)) { pill($0) }
-                        if items.count > shown {
-                            Button { openDay(day.date) } label: {
-                                Text("+\(items.count - shown)").font(.ui(12, .medium, relativeTo: .caption)).monospacedDigit().foregroundStyle(theme.textSecondary)
-                                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(items.count - shown) more all-day on \(CivilTime.title(day.date, "EEEE, MMMM d"))")
-                        }
+            let isOpen = store.openAllDay.contains("week")
+            let hidden = rows.map { $0.count - AllDayDrawer.visible($0.count, open: false) }.max() ?? 0
+            VStack(spacing: 0) {
+                HStack(alignment: .top, spacing: 0) {
+                    Color.clear.frame(width: gutter, height: 1)
+                    ForEach(Array(zip(days, rows)), id: \.0.date) { _, items in
+                        VStack(spacing: 0) { ForEach(items.prefix(AllDayDrawer.visible(items.count, open: isOpen))) { pill($0) } }
+                            .frame(maxWidth: .infinity)
                     }
-                    .frame(maxWidth: .infinity)
+                }
+                if hidden > 0 {
+                    AllDayToggle(hidden: hidden, isOpen: isOpen) {
+                        if isOpen { store.openAllDay.remove("week") } else { store.openAllDay.insert("week") }
+                    }
                 }
             }
             .padding(.bottom, 2)

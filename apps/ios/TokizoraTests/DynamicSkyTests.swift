@@ -37,3 +37,10 @@ final class DynamicSkyTests: XCTestCase {
         XCTAssertEqual(AppSettings.Appearance(rawValue: "dynamic")?.label, "Dynamic sky")
     }
 }
+
+final class AllDayDrawerTests: XCTestCase {
+    func testTwoThenMoreAndNeverAPlusOne() {
+        XCTAssertEqual([0, 1, 2, 3, 4, 7].map { AllDayDrawer.visible($0, open: false) }, [0, 1, 2, 3, 2, 2])
+        XCTAssertEqual([4, 7].map { AllDayDrawer.visible($0, open: true) }, [4, 7])
+    }
+}

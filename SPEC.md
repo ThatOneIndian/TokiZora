@@ -204,6 +204,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **Travel times by Apple Maps (iPhone).** Optional provider `apple_mapkit` behind the same contract as the demo one (TRAVEL.md). Off until turned on, with a line saying that addresses go to Apple.
 - **Golden hour, blue hour, twilight (all apps).** `SkyDay.bands`: golden from 6 degrees above the horizon to 4 below (or to the horizon, by preference), blue from 4 to 6 below, astronomical twilight from 12 to 18 below.
 - **Dynamic sky (all apps).** A third theme choice: the timeline's background goes from Yozora to Asazora and back with the sun's height (request `skyLight`).
+- **All-day drawer (all apps).** Two or three all-day items show, the rest behind `+N more`. Stays and longer items come first.
 
 ---
 

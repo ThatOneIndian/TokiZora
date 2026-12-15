@@ -128,7 +128,7 @@ private fun WeekPage(first: LocalDate, count: Int, store: CalendarStore, screens
     }
     Column(Modifier.fillMaxSize()) {
         Names(days, metrics, store, ::openDay)
-        AllDay(days, metrics, store, screens, ::openDay)
+        AllDay(days, metrics, store, screens)
         HorizontalDivider(color = theme.border)
         Timeline(days, metrics, store, screens, scroll, Modifier.weight(1f))
     }
@@ -161,7 +161,7 @@ private fun Names(days: List<ProjectedDay>, metrics: GridMetrics, store: Calenda
 
 /** Trips as one bar across their days, and each day's all-day items under them. */
 @Composable
-private fun AllDay(days: List<ProjectedDay>, metrics: GridMetrics, store: CalendarStore, screens: Screens, open: (LocalDate) -> Unit) {
+private fun AllDay(days: List<ProjectedDay>, metrics: GridMetrics, store: CalendarStore, screens: Screens) {
     val trips = days.flatMap { it.contextRibbons }.distinctBy { it.id }
     if (trips.isEmpty() && days.all { it.allDayItems.isEmpty() }) return
     val theme = LocalTheme.current
@@ -179,24 +179,25 @@ private fun AllDay(days: List<ProjectedDay>, metrics: GridMetrics, store: Calend
                 if (covered.last() < days.lastIndex) Spacer(Modifier.weight((days.lastIndex - covered.last()).toFloat()))
             }
         }
+        // One drawer for the whole band: its button opens every day's rest.
+        val band = days.first().date
+        val isOpen = AllDayDrawers.isOpen(band)
+        val splits = days.map { allDaySplit(it.allDayItems, isOpen) }
+        val hidden = days.sumOf { allDaySplit(it.allDayItems, false).second }
         Row(Modifier.fillMaxWidth()) {
-            for (day in days) Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                val shown = day.allDayItems.take(ALL_DAY_SHOWN)
-                for (item in shown) AllDayChip(item) { screens.show(item, store) }
-                val more = day.allDayItems.size - shown.size
-                if (more > 0) {
-                    Text(
-                        "+$more", Modifier.fillMaxWidth().heightIn(min = 32.dp).clickable { open(LocalDate.parse(day.date)) }.spokenAs("$more more all-day, open the day")
-                            .padding(vertical = 6.dp, horizontal = 6.dp),
-                        style = ui(12, 500, theme.textTertiary), maxLines = 1,
-                    )
-                }
+            for ((i, day) in days.withIndex()) Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                for (item in splits[i].first) AllDayChip(item) { screens.show(item, store) }
             }
+        }
+        if (hidden > 0) {
+            Text(
+                if (isOpen) "Show less" else "+$hidden more", Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { AllDayDrawers.toggle(band) }
+                    .testTag("all-day-more").padding(horizontal = 6.dp, vertical = 14.dp),
+                style = ui(12, 500, theme.goldText), maxLines = 1,
+            )
         }
     }
 }
-
-private const val ALL_DAY_SHOWN = 3
 
 @Composable
 private fun AllDayChip(item: CalendarItem, open: () -> Unit) {

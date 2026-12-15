@@ -356,9 +356,11 @@ private fun EmptyDay(modifier: Modifier) {
 
 @Composable
 private fun Banners(day: ProjectedDay, today: LocalDate, zone: ZoneId, open: (CalendarItem) -> Unit) {
-    val items = day.contextRibbons + day.allDayItems
-    if (items.isEmpty()) return
+    if (day.contextRibbons.isEmpty() && day.allDayItems.isEmpty()) return
     val theme = LocalTheme.current
+    val isOpen = AllDayDrawers.isOpen(day.date)
+    val (shown, hidden) = allDaySplit(day.allDayItems, isOpen)
+    val items = day.contextRibbons + shown
     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(4.dp)) {
         for (item in items) {
             val isContext = item.kind == ItemKind.Context
@@ -384,6 +386,13 @@ private fun Banners(day: ProjectedDay, today: LocalDate, zone: ZoneId, open: (Ca
                     }
                 }
             }
+        }
+        if (allDaySplit(day.allDayItems, false).second > 0) {
+            Text(
+                if (isOpen) "Show less" else "+$hidden more", Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { AllDayDrawers.toggle(day.date) }
+                    .testTag("all-day-more").padding(horizontal = 12.dp, vertical = 12.dp),
+                style = ui(13, 500, theme.goldText), maxLines = 1,
+            )
         }
     }
     HorizontalDivider(color = theme.border)
