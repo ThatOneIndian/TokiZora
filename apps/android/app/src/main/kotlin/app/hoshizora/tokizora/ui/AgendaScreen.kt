@@ -56,6 +56,7 @@ import app.hoshizora.tokizora.core.ProjectedDay
 import app.hoshizora.tokizora.core.TimedItem
 import app.hoshizora.tokizora.core.isHoliday
 import app.hoshizora.tokizora.core.isOutside
+import app.hoshizora.tokizora.core.markedTitle
 import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.model.CalendarStore
@@ -166,12 +167,12 @@ private fun AllDayRow(item: CalendarItem, isTrip: Boolean, away: String? = null,
     val theme = LocalTheme.current
     val color = if (isTrip) theme.gold else theme.accent(item)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.16f)).clickable(onClick = open)
-            .spokenAs(listOf(item.shownTitle, away, item.notes.takeIf { item.isHoliday }, if (isTrip) "trip" else "all day").filter { !it.isNullOrBlank() }.joinToString(", ")),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).looked(bannerLook(item.isTentative), color, 10).clickable(onClick = open)
+            .spokenAs(listOf(item.shownTitle, "tentative".takeIf { item.isTentative }, away, item.notes.takeIf { item.isHoliday }, if (isTrip) "trip" else "all day").filter { !it.isNullOrBlank() }.joinToString(", ")),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-            Text((if (isTrip) "✦ " else "") + item.shownTitle + (if (away == null) "" else " · $away"), style = ui(14, 500, if (isTrip) theme.goldText else theme.textPrimary), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text((if (isTrip) "✦ " else "") + item.markedTitle + (if (away == null) "" else " · $away"), style = ui(14, 500, if (isTrip) theme.goldText else theme.textPrimary), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (item.isHoliday && item.notes.isNotBlank()) Text(item.notes, style = ui(12, color = theme.textSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -182,16 +183,16 @@ private fun TimedRow(timed: TimedItem, store: CalendarStore, screens: Screens) {
     val theme = LocalTheme.current
     val item = timed.item
     val color = theme.accent(timed)
-    val title = if (timed.busyOnly) "Busy" else item.shownTitle
+    val title = if (timed.busyOnly) "Busy" else item.markedTitle
     val place = item.location.takeIf { it.isNotEmpty() && !timed.busyOnly }
     val isTask = item.kind == ItemKind.Task
     Row(
-        Modifier.fillMaxWidth().height(IntrinsicSize.Min).alpha(if (item.isCompleted) 0.6f else 1f).clip(RoundedCornerShape(10.dp)).background(theme.elevated),
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).alpha(if (item.isCompleted) 0.6f else 1f).clip(RoundedCornerShape(10.dp)).background(theme.elevated).then(if (item.isTentative) Modifier.looked(CardLook(0f, true), color, 10) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             Modifier.weight(1f).heightIn(min = 56.dp).clickable(enabled = !timed.busyOnly) { screens.edit(item, store) }
-                .spokenAs(listOfNotNull(title, "${timed.startLabel} to ${timed.endLabel}", place, "done".takeIf { item.isCompleted }).joinToString(", ")),
+                .spokenAs(listOfNotNull(title.removeSuffix(" ?"), "${timed.startLabel} to ${timed.endLabel}", place, "tentative".takeIf { item.isTentative }, "done".takeIf { item.isCompleted }).joinToString(", ")),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(Modifier.width(4.dp).fillMaxHeight().background(color))

@@ -87,10 +87,10 @@ struct MonthView: View {
     }
 
     private func dayCell(_ day: ProjectedDay, isOutside: Bool, visible: Int, height: Double) -> some View {
-        let entries = day.allDayItems.map { (id: $0.id, title: $0.shownTitle, color: theme.accent(for: $0)) }
-            + day.timedItems.map { (id: $0.occurrenceId, title: $0.busyOnly ? "Busy" : $0.item.shownTitle, color: theme.accent(for: $0)) }
+        let entries = day.allDayItems.map { (id: $0.id, title: $0.markedTitle, spoken: $0.spokenTitle, color: theme.accent(for: $0)) }
+            + day.timedItems.map { (id: $0.occurrenceId, title: $0.busyOnly ? "Busy" : $0.item.markedTitle, spoken: $0.busyOnly ? "Busy" : $0.item.spokenTitle, color: theme.accent(for: $0)) }
         let isToday = day.date == store.today
-        let spoken = day.contextRibbons.map(\.shownTitle) + entries.map(\.title)
+        let spoken = day.contextRibbons.map(\.shownTitle) + entries.map(\.spoken)
         let level = store.settings.shadeBusyDays ? day.busyLevel : 0
         let busy = store.settings.shadeBusyDays ? day.busyWord : nil
         // Only the four named phases get a moon here, and it says its name.

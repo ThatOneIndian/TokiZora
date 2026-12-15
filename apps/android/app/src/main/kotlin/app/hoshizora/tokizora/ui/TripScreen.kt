@@ -49,6 +49,7 @@ import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.Engine
 import app.hoshizora.tokizora.core.TimeMode
 import app.hoshizora.tokizora.core.TripPlan
+import app.hoshizora.tokizora.core.markedTitle
 import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.model.CalendarStore
@@ -129,7 +130,7 @@ private fun Entry(entry: TripPlan.Entry, open: () -> Unit) {
         Spacer(Modifier.width(4.dp).fillMaxHeight().background(theme.accent(entry.item), CircleShape))
         Column(Modifier.weight(1f)) {
             Text(
-                entry.item.shownTitle, style = ui(16, 600, theme.textPrimary), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                entry.item.markedTitle, style = ui(16, 600, theme.textPrimary), maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textDecoration = TextDecoration.LineThrough.takeIf { entry.item.isCompleted },
             )
             Text(listOf(time, entry.item.location).filter { it.isNotEmpty() }.joinToString(" · "), style = ui(13, color = theme.textSecondary), maxLines = 2, overflow = TextOverflow.Ellipsis)

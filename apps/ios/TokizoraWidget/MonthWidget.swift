@@ -106,10 +106,10 @@ struct MonthWidgetView: View {
     }
 
     private func cell(_ day: ProjectedDay, _ visible: Int, hasTrip: Bool, _ theme: Theme) -> some View {
-        let entries = day.allDayItems.map { (id: $0.id, title: $0.shownTitle, color: theme.accent(for: $0)) }
-            + day.timedItems.map { (id: $0.occurrenceId, title: $0.busyOnly ? "Busy" : $0.item.shownTitle, color: theme.accent(for: $0)) }
+        let entries = day.allDayItems.map { (id: $0.id, title: $0.markedTitle, spoken: $0.spokenTitle, color: theme.accent(for: $0)) }
+            + day.timedItems.map { (id: $0.occurrenceId, title: $0.busyOnly ? "Busy" : $0.item.markedTitle, spoken: $0.busyOnly ? "Busy" : $0.item.spokenTitle, color: theme.accent(for: $0)) }
         let isToday = day.date == entry.today
-        let spoken = (day.contextRibbons.map(\.shownTitle) + entries.map(\.title)).joined(separator: ", ")
+        let spoken = (day.contextRibbons.map(\.shownTitle) + entries.map(\.spoken)).joined(separator: ", ")
         let level = entry.shadeBusy ? day.busyLevel : 0
         let busy = entry.shadeBusy ? day.busyWord.map { $0 + ", " } ?? "" : ""
         return VStack(alignment: .leading, spacing: 1) {

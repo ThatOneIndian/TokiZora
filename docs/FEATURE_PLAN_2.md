@@ -29,7 +29,7 @@
   * Auto-collapse overflow into a compact `+N more` toggle pill that expands inline on tap/click.
   * Prioritize pinned Trip Mode banners (see Feature #10) at the top of the drawer.
 
-### 4. Dated "Tentative / Soft Hold" State
+### 4. Dated "Tentative / Soft Hold" State — **done 2026-12-14**
 * **Goal:** Complement undated TBD drafts by allowing dated events to hold a time slot without looking locked in.
 * **Implementation:**
   * Add a `status` flag (`confirmed` | `tentative`) to events.

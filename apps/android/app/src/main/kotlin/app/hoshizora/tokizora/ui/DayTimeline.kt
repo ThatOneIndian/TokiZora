@@ -88,6 +88,7 @@ import app.hoshizora.tokizora.core.isHoliday
 import app.hoshizora.tokizora.core.durationText
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.core.minuteOfDay
+import app.hoshizora.tokizora.core.markedTitle
 import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.core.toInstant
 import app.hoshizora.tokizora.model.CalendarStore
@@ -367,15 +368,15 @@ private fun Banners(day: ProjectedDay, today: LocalDate, zone: ZoneId, open: (Ca
             val away = item.awayText(today, zone)
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
-                    .background((if (isContext) theme.gold else theme.accent(item)).copy(alpha = 0.16f))
-                    .clickable { open(item) }.spokenAs(listOf(item.shownTitle, away, item.notes.takeIf { item.isHoliday }, "all day").filter { !it.isNullOrBlank() }.joinToString(", "))
+                    .looked(bannerLook(item.isTentative), if (isContext) theme.gold else theme.accent(item), 10)
+                    .clickable { open(item) }.spokenAs(listOf(item.shownTitle, "tentative".takeIf { item.isTentative }, away, item.notes.takeIf { item.isHoliday }, "all day").filter { !it.isNullOrBlank() }.joinToString(", "))
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 Alignment.CenterStart,
             ) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            (if (isContext) "✦ " else "") + item.shownTitle, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            (if (isContext) "✦ " else "") + item.markedTitle, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = ui(14, 500, if (isContext) theme.goldText else theme.textPrimary),
                         )
                         if (away != null) Text(" · $away", maxLines = 1, style = ui(13, color = theme.textSecondary))
@@ -635,16 +636,17 @@ private fun EventCard(timed: TimedItem, companion: ZoneId?, hour12: Boolean, mod
     val hasGrip = height >= 46 && !timed.readOnly && !timed.busyOnly && timed.endsHere
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val shape = RoundedCornerShape(8.dp)
-    val title = if (timed.busyOnly) "Busy" else item.shownTitle
+    val title = if (timed.busyOnly) "Busy" else item.markedTitle
+    val look = cardLook(theme.isDark, item.isTentative)
     val place = item.location.takeIf { it.isNotEmpty() && !timed.busyOnly }
     val spoken = listOfNotNull(
         title, "${timed.startLabel} to ${timed.endLabel}",
         timed.travelWing?.let { "${it.durationMin} minutes travel before" },
-        place, "overlaps another event".takeIf { timed.hasCoreConflict }, "done".takeIf { item.isCompleted },
+        place, "tentative".takeIf { item.isTentative }, "overlaps another event".takeIf { timed.hasCoreConflict }, "done".takeIf { item.isCompleted },
     ).joinToString(", ")
     Row(
         modifier.alpha(if (item.isCompleted) 0.6f else 1f).clip(shape).background(theme.surface)
-            .background(accent.copy(alpha = theme.cardWash))
+            .looked(look, accent)
             .then(if (timed.hasCoreConflict) Modifier.border(1.5.dp, theme.coral, shape) else Modifier)
             // The drag comes last, so it is asked first and a hold does not also count as a tap.
             .clickable(enabled = !timed.busyOnly, onClick = open).then(drag)

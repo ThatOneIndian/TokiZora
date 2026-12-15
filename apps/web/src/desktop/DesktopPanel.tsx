@@ -9,6 +9,8 @@ import {
   type ProjectedDay,
   type UserPreferences,
 } from '../bridge';
+import { TentativeMark } from '../components/TentativeMark';
+import { tentativeSpoken } from '../utils/tentative';
 import { TemplateChips, chipsOnArrowDown, focusAtEnd } from '../components/TemplateChips';
 import { ThemeProvider, useTheme } from '../theme/ThemeContext';
 import { useDrawnTheme } from '../hooks/useDrawnTheme';
@@ -289,7 +291,7 @@ function PanelBody({ day, templates, error, mode, nowMin, parse, commit }: Panel
             key={row.key}
             testID="panel-agenda-row"
             accessibilityRole="button"
-            accessibilityLabel={`${row.title}, ${row.projected.startLabel} to ${row.projected.endLabel}`}
+            accessibilityLabel={`${row.title}, ${row.projected.startLabel} to ${row.projected.endLabel}${tentativeSpoken(row.projected.item)}`}
             onPress={() =>
               void desktopShell.openMain({
                 itemId: row.projected.item.id,
@@ -310,9 +312,12 @@ function PanelBody({ day, templates, error, mode, nowMin, parse, commit }: Panel
               {row.projected.startLabel}
             </Text>
             <View style={styles.rowText}>
-              <Text numberOfLines={1} style={[styles.rowTitle, ui, { color: tokens.textPrimary }]}>
-                {row.title}
-              </Text>
+              <View style={styles.rowTitleLine}>
+                <Text numberOfLines={1} style={[styles.rowTitle, ui, { color: tokens.textPrimary, flexShrink: 1 }]}>
+                  {row.title}
+                </Text>
+                <TentativeMark item={row.projected.item} fontSize={13.5} lineHeight={18} />
+              </View>
               {row.detail ? (
                 <Text
                   numberOfLines={1}
@@ -373,6 +378,7 @@ const styles = StyleSheet.create({
   },
   time: { fontSize: 12.5, fontWeight: '500', lineHeight: 18, width: 38 },
   rowText: { flex: 1, minWidth: 0 },
+  rowTitleLine: { flexDirection: 'row', gap: 3 },
   rowTitle: { fontSize: 13.5, fontWeight: '600', lineHeight: 18 },
   rowDetail: { fontSize: 12, lineHeight: 16 },
   footer: { borderTopWidth: 1, paddingVertical: 10, alignItems: 'center' },

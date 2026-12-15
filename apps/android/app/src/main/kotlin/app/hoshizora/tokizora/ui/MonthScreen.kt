@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.times
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.ProjectedDay
 import app.hoshizora.tokizora.core.SkyDay
+import app.hoshizora.tokizora.core.markedTitle
 import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.model.CalendarStore
@@ -127,8 +128,8 @@ private fun Ribbon(ribbon: CalendarItem, from: Int, to: Int) {
 @Composable
 private fun DayCell(day: ProjectedDay, date: LocalDate, isToday: Boolean, visible: Int, isShaded: Boolean, sky: SkyDay?, isNorth: Boolean, modifier: Modifier, openDay: (LocalDate) -> Unit) {
     val theme = LocalTheme.current
-    val entries = day.allDayItems.map { it.shownTitle to theme.accent(it) } +
-        day.timedItems.map { (if (it.busyOnly) "Busy" else it.item.shownTitle) to theme.accent(it) }
+    val entries = day.allDayItems.map { it.markedTitle to theme.accent(it) } +
+        day.timedItems.map { (if (it.busyOnly) "Busy" else it.item.markedTitle) to theme.accent(it) }
     val titles = day.contextRibbons.map { it.shownTitle } + entries.map { it.first }
     Column(
         modifier.padding(horizontal = 1.dp).clip(RoundedCornerShape(6.dp)).background(if (isShaded) theme.busyShade(day.busyLevel) else Color.Transparent)

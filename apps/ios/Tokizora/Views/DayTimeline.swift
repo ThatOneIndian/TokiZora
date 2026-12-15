@@ -485,7 +485,7 @@ struct EventCard: View {
             }
             .padding(.leading, 11).padding(.trailing, 6).padding(.vertical, timed.coreSpan.heightPx >= 30 ? 5 : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: timed.coreSpan.heightPx >= 30 ? .topLeading : .leading)
-            .background(accent.opacity(theme.isDark ? 0.20 : 0.14))
+            .background(accent.opacity(timed.item.isTentative ? 0.08 : theme.isDark ? 0.20 : 0.14))
             .background(theme.surface)
             .overlay(alignment: .leading) { accent.frame(width: 4) }
             .overlay(alignment: .bottom) {
@@ -494,6 +494,7 @@ struct EventCard: View {
                 }
             }
             .clipShape(.rect(cornerRadius: 8))
+            .overlay { if timed.item.isTentative { RoundedRectangle(cornerRadius: 8).strokeBorder(accent, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])) } }
             .overlay { if timed.hasCoreConflict { RoundedRectangle(cornerRadius: 8).strokeBorder(theme.coral, lineWidth: 1.5) } }
             .opacity(timed.item.isCompleted ? 0.6 : 1)
         }
@@ -506,7 +507,7 @@ struct EventCard: View {
         .accessibilityIdentifier("event-card")
     }
 
-    private var title: String { timed.busyOnly ? "Busy" : timed.item.shownTitle }
+    private var title: String { timed.busyOnly ? "Busy" : timed.item.markedTitle }
 
     private var times: String {
         let own = "\(timed.startLabel)–\(timed.endLabel)"
@@ -516,7 +517,7 @@ struct EventCard: View {
     }
 
     private var spoken: String {
-        var parts = [title, "\(timed.startLabel) to \(timed.endLabel)"]
+        var parts = [timed.busyOnly ? "Busy" : timed.item.spokenTitle, "\(timed.startLabel) to \(timed.endLabel)"]
         if timed.item.buffers.travelMin > 0 { parts.append("\(timed.item.buffers.travelMin) minutes travel before") }
         if !timed.item.location.isEmpty, !timed.busyOnly { parts.append(timed.item.location) }
         if timed.hasCoreConflict { parts.append("overlaps another event") }

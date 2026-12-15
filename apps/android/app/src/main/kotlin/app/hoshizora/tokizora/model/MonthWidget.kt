@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 import app.hoshizora.tokizora.R
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.ProjectedDay
+import app.hoshizora.tokizora.core.markedTitle
 import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.model.AgendaWidget.Companion.open
@@ -71,8 +72,8 @@ class MonthWidget : HomeWidget() {
             val isToday = date == today
             val fade = if (date.month == today.month) 1f else 0.45f
             fun Color.faded() = copy(alpha = alpha * fade).toArgb()
-            val entries = day.allDayItems.map { it.shownTitle to theme.accent(it) } +
-                day.timedItems.map { (if (it.busyOnly) "Busy" else it.item.shownTitle) to theme.accent(it) }
+            val entries = day.allDayItems.map { it.markedTitle to theme.accent(it) } +
+                day.timedItems.map { (if (it.busyOnly) "Busy" else it.item.markedTitle) to theme.accent(it) }
 
             val view = RemoteViews(app.packageName, R.layout.widget_month_day)
             val shade = if (isShaded) theme.busyShade(day.busyLevel) else Color.Transparent

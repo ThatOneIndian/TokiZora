@@ -6,7 +6,9 @@ import { countdownWords } from '../utils/countdown';
 import { resolveThemeAccent } from '../utils/accent';
 import { useTheme } from '../theme/ThemeContext';
 import { computeContextRibbonSpans } from '../utils/ribbonLayout';
+import { tentativeSpoken, tentativeSurface } from '../utils/tentative';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
+import { TentativeMark } from './TentativeMark';
 
 export interface ContextRibbonProps {
   days: ProjectedDay[];
@@ -54,7 +56,7 @@ export function ContextRibbon({
         const widthPct = `${(span.spanCount / totalCols) * 100}%` as const;
 
         const wait = counting?.find((entry) => entry.item.id === span.item.id)?.days;
-        const label = `Context: ${span.item.title}${wait === undefined ? '' : `, ${countdownWords(wait)}`}`;
+        const label = `Context: ${span.item.title}${wait === undefined ? '' : `, ${countdownWords(wait)}`}${tentativeSpoken(span.item)}`;
         return (
           <View
             key={span.key}
@@ -85,6 +87,7 @@ export function ContextRibbon({
                     borderColor: hexToRgba(accent, isDark ? 0.36 : 0.44),
                     borderLeftColor: accent,
                   },
+                  tentativeSurface(span.item, hexToRgba(accent, isDark ? 0.16 : 0.18), accent),
                 ]}
               >
                 <Text style={[styles.sparkle, { color: accent }]}>✦</Text>
@@ -102,6 +105,7 @@ export function ContextRibbon({
                 >
                   {span.item.title}
                 </Text>
+                <TentativeMark item={span.item} fontSize={compact ? 11 : 12} lineHeight={compact ? 14 : 16} />
                 {!compact && span.item.location.trim().length > 0 && (
                   <Text
                     numberOfLines={1}

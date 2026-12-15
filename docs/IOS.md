@@ -74,6 +74,8 @@
 
 **All-day drawer:** The all-day area of Day and Week shows two items, then "+n more" / "Show less" (AllDayDrawer.swift: visible(count, open) and AllDayToggle); the Week band has one drawer for all its days.
 
+**Tentative:** The form's Tentative switch writes `isTentative`; the Quick Add preview says "Tentative". `CalendarItem.markedTitle` (title plus " ?") and `spokenTitle` (", tentative") sit next to `shownTitle` in Shared/Agenda.swift and are used by EventCard (dashed border, softer fill), month pills, the agenda and month widgets.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

@@ -190,6 +190,7 @@ struct EditorView: View {
                     if let hex = draft.item.colorHex, !Self.colors.contains(where: { $0.0 == hex }) { Text("Custom").tag(Optional(hex)) }
                 }
             }
+            Toggle("Tentative", isOn: $draft.item.isTentative).tint(theme.gold).accessibilityIdentifier("editor-tentative")
             if draft.canCountDown {
                 Toggle("Count down the days", isOn: $draft.countsDown).tint(theme.gold).accessibilityIdentifier("editor-countdown")
             }

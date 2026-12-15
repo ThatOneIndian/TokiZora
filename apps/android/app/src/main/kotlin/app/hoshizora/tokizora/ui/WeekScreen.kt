@@ -46,6 +46,7 @@ import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.WeekStart
 import app.hoshizora.tokizora.core.ProjectedDay
 import app.hoshizora.tokizora.core.isHoliday
+import app.hoshizora.tokizora.core.markedTitle
 import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.core.weekStart
@@ -203,9 +204,9 @@ private fun AllDay(days: List<ProjectedDay>, metrics: GridMetrics, store: Calend
 private fun AllDayChip(item: CalendarItem, open: () -> Unit) {
     val theme = LocalTheme.current
     Text(
-        item.shownTitle, Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 1.dp).clip(RoundedCornerShape(6.dp))
-            .background(theme.accent(item).copy(alpha = 0.16f)).clickable(onClick = open)
-            .spokenAs(listOfNotNull(item.shownTitle, "all day").joinToString(", ")).padding(horizontal = 6.dp, vertical = 6.dp),
+        item.markedTitle, Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 1.dp).clip(RoundedCornerShape(6.dp))
+            .looked(bannerLook(item.isTentative), theme.accent(item), 6).clickable(onClick = open)
+            .spokenAs(listOfNotNull(item.shownTitle, "tentative".takeIf { item.isTentative }, "all day").joinToString(", ")).padding(horizontal = 6.dp, vertical = 6.dp),
         style = ui(12, 500, theme.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }

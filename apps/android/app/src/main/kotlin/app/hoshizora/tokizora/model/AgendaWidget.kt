@@ -22,6 +22,7 @@ import app.hoshizora.tokizora.core.ItemKind
 import app.hoshizora.tokizora.core.ProjectedDay
 import app.hoshizora.tokizora.core.local
 import app.hoshizora.tokizora.core.minuteOfDay
+import app.hoshizora.tokizora.core.markedTitle
 import app.hoshizora.tokizora.core.shownTitle
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.ui.Theme
@@ -46,11 +47,11 @@ class Agenda(val lines: List<Line>, val nextChange: LocalDateTime) {
                 val isToday = date == now.toLocalDate()
                 val allDay = (day.contextRibbons + day.allDayItems).filter { !it.isCompleted }.map { item ->
                     val mark = if (item.kind == ItemKind.Context) "✦ " else ""
-                    Line(date, 0, "All day", mark + item.shownTitle, item.id) { theme -> if (item.kind == ItemKind.Context) theme.gold else theme.accent(item) }
+                    Line(date, 0, "All day", mark + item.markedTitle, item.id) { theme -> if (item.kind == ItemKind.Context) theme.gold else theme.accent(item) }
                 }
                 val timed = day.timedItems.filter { !it.item.isCompleted && !it.busyOnly && (!isToday || it.endMin > now.minuteOfDay) }.sortedBy { it.startMin }.map { timed ->
                     if (isToday) nextChange = minOf(nextChange, date.atStartOfDay().plusMinutes(timed.endMin.toLong()))
-                    Line(date, timed.startMin, timed.startLabel, timed.item.shownTitle, timed.occurrenceId) { it.accent(timed) }
+                    Line(date, timed.startMin, timed.startLabel, timed.item.markedTitle, timed.occurrenceId) { it.accent(timed) }
                 }
                 // A trip or a night train is listed once, on its first day.
                 (allDay + timed).filter { seen.add(it.occurrenceId) }

@@ -159,9 +159,13 @@ fun EditorScreen(draft: ItemDraft, store: CalendarStore, screens: Screens) {
                     Choice("Color", listOf(null to "Automatic") + COLORS + custom, item.colorHex) { edit { i -> i.copy(colorHex = it) } }
                 }
             }
-            if (draft.canCountDown) Card {
-                Switching("Count down the days", item.countsDown, Modifier.testTag("editor-countdown")) { edit { i -> i.withCountdown(it) } }
-                Note("Shows how many days are left, also in the Countdown widget.")
+            if (draft.mode != When.Unscheduled) Card {
+                Switching("Tentative", item.isTentative, Modifier.testTag("editor-tentative")) { edit { i -> i.copy(isTentative = it) } }
+                Note("Holds its time, but may still change.")
+                if (draft.canCountDown) {
+                    Switching("Count down the days", item.countsDown, Modifier.testTag("editor-countdown")) { edit { i -> i.withCountdown(it) } }
+                    Note("Shows how many days are left, also in the Countdown widget.")
+                }
             }
             if (item.kind == ItemKind.Task || item.checklist.isNotEmpty()) ChecklistCard(item.checklist) { edit { i -> i.copy(checklist = it) } }
             if (!draft.isNew) DeleteCard(draft, store, screens, ::finish)

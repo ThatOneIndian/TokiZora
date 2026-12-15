@@ -4,7 +4,9 @@ import type { CalendarItem } from '../bridge';
 import { useTheme } from '../theme/ThemeContext';
 import { allDayLimit, dayPhrase, splitAllDay, useAllDayOpened } from '../utils/allDayDrawer';
 import { holidayLocalName, isBuiltInItem } from '../utils/builtInItems';
+import { isShownTentative, tentativeSpoken, tentativeSurface } from '../utils/tentative';
 import { webViewStyle } from '../utils/webStyle';
+import { TentativeMark } from './TentativeMark';
 
 export interface AllDayCellProps {
   date: string;
@@ -41,7 +43,7 @@ export function AllDayCell({ date, items, layerColors, onSelectItem }: AllDayCel
         <Pressable
           key={item.id}
           accessibilityRole="button"
-          accessibilityLabel={`${item.title}${holidayLocalName(item) ? ` ${holidayLocalName(item)}` : ''}, all day${isBuiltInItem(item) ? ', read-only' : ''}`}
+          accessibilityLabel={`${item.title}${holidayLocalName(item) ? ` ${holidayLocalName(item)}` : ''}, all day${isBuiltInItem(item) ? ', read-only' : ''}${tentativeSpoken(item)}`}
           onPress={() => onSelectItem(item)}
           style={[
             styles.pill,
@@ -51,11 +53,14 @@ export function AllDayCell({ date, items, layerColors, onSelectItem }: AllDayCel
               borderColor: tokens.border,
               borderLeftColor: layerColors?.[item.calendarId] ?? item.colorHex ?? tokens.blue,
             },
+            isShownTentative(item) && styles.tentative,
+            tentativeSurface(item, tokens.blueSoft, layerColors?.[item.calendarId] ?? item.colorHex ?? tokens.blue),
           ]}
         >
           <Text numberOfLines={1} style={[styles.text, { fontFamily: typography.uiFont, color: tokens.textPrimary }]}>
             {item.title}
           </Text>
+          <TentativeMark item={item} fontSize={11} lineHeight={14} />
           {holidayLocalName(item) ? (
             <Text
               numberOfLines={1}
@@ -79,7 +84,8 @@ export function AllDayCell({ date, items, layerColors, onSelectItem }: AllDayCel
 
 const styles = StyleSheet.create({
   pill: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderLeftWidth: 3 },
-  text: { fontSize: 11, fontWeight: '500' },
+  tentative: { flexDirection: 'row', alignItems: 'flex-start', gap: 3 },
+  text: { fontSize: 11, fontWeight: '500', flexShrink: 1 },
   local: { fontSize: 9.5, lineHeight: 12 },
   more: { paddingHorizontal: 4, paddingVertical: 2 },
   moreText: { fontSize: 11, fontWeight: '600' },

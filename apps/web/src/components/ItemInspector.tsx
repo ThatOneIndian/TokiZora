@@ -61,6 +61,7 @@ import {
   type InspectorTravel,
 } from './TravelInspectorSection';
 import { SaveAsTemplate } from './SaveAsTemplate';
+import { TentativeRow } from './TentativeRow';
 import { SheetToastDock } from './SheetToast';
 
 export interface ItemInspectorProps {
@@ -1204,6 +1205,14 @@ export function ItemInspector({
                 ))}
               </View>
             </View>
+
+            {scheduleKind !== 'unscheduled' ? (
+              <TentativeRow
+                value={draft.isTentative === true}
+                readOnly={readOnly}
+                onChange={(isTentative) => setDraft((prev) => (prev ? { ...prev, isTentative } : prev))}
+              />
+            ) : null}
 
             {!readOnly && (draft.timeMode.kind === 'fixedUtc' || draft.timeMode.kind === 'floatingLocal') ? (
               <ItemAlertSection

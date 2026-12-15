@@ -13,7 +13,9 @@ import { useTheme } from '../theme/ThemeContext';
 import { formatFixedUtcStartShortInTimezone } from '../utils/dates';
 import { canResize } from '../utils/eventDrag';
 import { computeEventCardGeometry, eventCardDensity } from '../utils/eventLayout';
+import { tentativeSpoken, tentativeSurface } from '../utils/tentative';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
+import { TentativeMark } from './TentativeMark';
 
 export interface EventCardProps {
   projected: ProjectedTimedItem;
@@ -179,19 +181,23 @@ export function EventCard({
         ? tokens.borderHover
         : tokens.border;
 
+  const tentative = tentativeSurface(item, tokens.glass, hasCoreConflict || hasBufferConflict ? tokens.coral : accent);
   const titleText = (
-    <Text
-      testID="event-card-title"
-      numberOfLines={titleLines}
-      style={[
-        styles.title,
-        isCompact && styles.titleCompact,
-        item.isCompleted && styles.completedTitle,
-        { fontFamily: typography.uiFont, color: tokens.textPrimary },
-      ]}
-    >
-      {busyOnly ? 'Busy' : item.title}
-    </Text>
+    <View style={styles.titleGroup}>
+      <Text
+        testID="event-card-title"
+        numberOfLines={titleLines}
+        style={[
+          styles.title,
+          isCompact && styles.titleCompact,
+          item.isCompleted && styles.completedTitle,
+          { fontFamily: typography.uiFont, color: tokens.textPrimary },
+        ]}
+      >
+        {busyOnly ? 'Busy' : item.title}
+      </Text>
+      <TentativeMark item={item} fontSize={isCompact ? 11.5 : 13} lineHeight={isCompact ? 14 : 16} />
+    </View>
   );
 
   const handleStopProp = (
@@ -245,7 +251,7 @@ export function EventCard({
       <Pressable
         {...({ dataSet: { eventCard: projected.occurrenceId } } as object)}
         accessibilityRole="button"
-        accessibilityLabel={`${busyOnly ? 'Busy' : item.title} ${startLabel} to ${endLabel}${readOnly ? ', read-only' : ''}`}
+        accessibilityLabel={`${busyOnly ? 'Busy' : item.title} ${startLabel} to ${endLabel}${readOnly ? ', read-only' : ''}${tentativeSpoken(item)}`}
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}
         onPress={() => onPress(item)}
@@ -270,6 +276,8 @@ export function EventCard({
             borderLeftColor: accent,
             opacity: isDragged ? 0.35 : item.isCompleted ? 0.62 : 1,
           },
+          tentative,
+          tentative && grounded && { backgroundColor: tokens.surface },
         ]}
       >
         <View style={styles.topRow}>
@@ -695,6 +703,13 @@ const styles = StyleSheet.create({
   nudgeText: {
     fontSize: 9.5,
     fontWeight: '600',
+  },
+  titleGroup: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 3,
+    flexShrink: 1,
+    minWidth: 0,
   },
   titleRow: {
     width: '100%',

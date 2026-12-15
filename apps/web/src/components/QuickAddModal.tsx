@@ -19,6 +19,7 @@ import {
   formatFixedUtcInTimezone,
   getTimezoneOption,
 } from '../utils/dates';
+import { isShownTentative } from '../utils/tentative';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
 import { Backdrop, LayerModal } from './LayerModal';
 import { TemplateChips, chipsOnArrowDown, focusAtEnd } from './TemplateChips';
@@ -412,6 +413,15 @@ export function QuickAddModal({
                             : 'FIXED UTC'}
                     </Text>
                   </View>
+                  {isShownTentative(draft) ? (
+                    <View style={[styles.modeChip, { backgroundColor: tokens.surface }]}>
+                      <Text
+                        style={[styles.modeChipText, { fontFamily: typography.uiFont, color: tokens.textSecondary }]}
+                      >
+                        TENTATIVE
+                      </Text>
+                    </View>
+                  ) : null}
                   <View
                     style={[
                       styles.modeChip,

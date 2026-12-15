@@ -28,14 +28,14 @@ struct Agenda {
             let isToday = day.date == today
             for item in day.contextRibbons + day.allDayItems where !item.isCompleted {
                 let isTrip = item.kind == .context
-                lines.append(Line(id: item.id, date: day.date, startMin: 0, time: "All day", title: (isTrip ? "✦ " : "") + item.shownTitle, taskId: nil) {
+                lines.append(Line(id: item.id, date: day.date, startMin: 0, time: "All day", title: (isTrip ? "✦ " : "") + item.markedTitle, taskId: nil) {
                     isTrip ? $0.gold : $0.accent(for: item)
                 })
             }
             let timed = day.timedItems.filter { !$0.item.isCompleted && !$0.busyOnly && (!isToday || $0.endMin > minute) }
             for event in timed.sorted(by: { $0.startMin < $1.startMin }) {
                 if isToday { endings.insert(event.endMin) }
-                lines.append(Line(id: event.occurrenceId, date: day.date, startMin: event.startMin, time: event.startLabel, title: event.item.shownTitle,
+                lines.append(Line(id: event.occurrenceId, date: day.date, startMin: event.startMin, time: event.startLabel, title: event.item.markedTitle,
                                   taskId: event.item.canTick ? event.item.id : nil) { $0.accent(for: event) })
             }
         }
@@ -52,6 +52,11 @@ extension CalendarItem {
         let shown = displayTitle ?? title
         return shown.isEmpty ? "Untitled" : shown
     }
+
+    /// For the eye: a pencilled-in item has a question mark after its title.
+    var markedTitle: String { shownTitle + (isTentative ? " ?" : "") }
+    /// For the ear.
+    var spokenTitle: String { shownTitle + (isTentative ? ", tentative" : "") }
 }
 
 extension CalendarItem {

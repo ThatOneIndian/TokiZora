@@ -85,6 +85,7 @@ Rules in `SPEC.md`, "Later Features".
 - **1 Golden hour, blue hour, twilight** (all apps), 2026-12-14.
 - **2 Dynamic sky** (all apps), 2026-12-14.
 - **3 All-day drawer** (all apps), 2026-12-14.
+- **4 Tentative** (all apps), 2026-12-14.
 
 ---
 
