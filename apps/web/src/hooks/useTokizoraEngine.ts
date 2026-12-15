@@ -1040,7 +1040,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
         return null;
       }
       return guarded(async () => {
-        const res = await applyUpdateItemOpAsync(transport, item, Date.now());
+        const res = await applyUpdateItemOpAsync(transport, item, Date.now(), preferences.viewTz);
         if (res) {
           setRevision((r) => r + 1);
           pushToastFromMutation(res);
@@ -1048,7 +1048,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
         return res;
       });
     },
-    [guarded, pushToastFromMutation],
+    [guarded, preferences.viewTz, pushToastFromMutation],
   );
 
   const deleteItem = useCallback(
@@ -1066,6 +1066,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
           itemId,
           occurrenceFallback,
           Date.now(),
+          preferences.viewTz,
         );
         if (res) {
           setRevision((r) => r + 1);
@@ -1074,7 +1075,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
         return res;
       });
     },
-    [guarded, pushToastFromMutation],
+    [guarded, preferences.viewTz, pushToastFromMutation],
   );
 
   /** Changes one occurrence (`base` as shown, `item` as edited), it and the following ones, or all. */
@@ -1249,6 +1250,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
           deltaMin,
           occurrenceFallback,
           Date.now(),
+          preferences.viewTz,
         );
         if (res) {
           setRevision((r) => r + 1);
@@ -1257,7 +1259,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
         return res;
       });
     },
-    [guarded, pushToastFromMutation],
+    [guarded, preferences.viewTz, pushToastFromMutation],
   );
 
   const toggleComplete = useCallback(
@@ -1275,6 +1277,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
           itemId,
           occurrenceFallback,
           Date.now(),
+          preferences.viewTz,
         );
         if (res) {
           setRevision((r) => r + 1);
@@ -1283,7 +1286,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
         return res;
       });
     },
-    [guarded, pushToastFromMutation],
+    [guarded, preferences.viewTz, pushToastFromMutation],
   );
 
   const bulkShiftToday = useCallback(

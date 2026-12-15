@@ -389,7 +389,7 @@ class CalendarStore(
 
     // Changing
 
-    fun save(item: CalendarItem, travel: Engine.TravelChange? = null) = !refuse(item) && change { it.save(item, travel) }
+    fun save(item: CalendarItem, travel: Engine.TravelChange? = null) = !refuse(item) && change { it.save(item, travel, settings.viewZone) }
     fun save(item: CalendarItem, base: CalendarItem, scope: SeriesScope, travel: Engine.TravelChange? = null) =
         !refuse(item) && change { it.editSeries(base, item, scope, settings.viewZone, travel) }
 
@@ -487,7 +487,7 @@ class CalendarStore(
         holidayCalendars = query { engine.holidayCalendars() }.orEmpty()
     }
     fun removeFollowing(item: CalendarItem) = !refuse(item) && change { it.removeFollowing(item, settings.viewZone) }.also { trashed(it, item.title) }
-    fun remove(item: CalendarItem) = !refuse(item) && change { it.remove(item) }.also { trashed(it, item.title) }
+    fun remove(item: CalendarItem) = !refuse(item) && change { it.remove(item, settings.viewZone) }.also { trashed(it, item.title) }
     fun removeSeries(item: CalendarItem) = !refuse(item) && change { it.delete(item.recurrenceMasterId ?: item.id) }.also { trashed(it, item.title) }
 
     /** The undo note after a deletion says where it went; the title is only there when it fits one line. */

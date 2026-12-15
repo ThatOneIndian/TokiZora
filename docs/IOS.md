@@ -20,7 +20,7 @@
 **Decisions that differ from the first blueprint**
 - **JSON instead of typed UniFFI records.** Swift calls the core's existing `dispatch_json` (`EngineRequest` in `crates/tokizora-core/src/api.rs`), so there is one wire contract and no second set of Rust types to keep in step. `testEveryEngineFieldSurvivesASwiftEdit` fails if a field is lost in Swift: a new `CalendarItem` field in Rust must also be added to `Models.swift`.
 - **One snapshot file instead of SQLite.** The engine snapshot is written atomically, with file protection, to Application Support (`tokizora.json`). A damaged file is set aside, never overwritten. Section 3 is the plan for when widgets need shared storage.
-- **Repeating items:** edits go through the core's `editSeries` and `deleteFollowing`; deleting a single occurrence follows the web's `occurrenceOps.ts`.
+- **Repeating items:** edits go through the core's `editSeries` and `deleteFollowing`; saving or deleting a single occurrence goes through `saveItem` and `removeItem`, which store it as an exception the same way on every app.
 
 **Fonts:** `Shared/Fonts` holds the variable Outfit and Cormorant Garamond files from `google/fonts` (SIL Open Font License, stated inside each file), listed in `Info.plist` and `Widget-Info.plist` under `UIAppFonts`. `時空` uses the system serif because Cormorant has no kanji. Tab labels, date buttons and toolbar buttons keep Apple's font.
 

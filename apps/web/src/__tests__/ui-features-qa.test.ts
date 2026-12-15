@@ -204,10 +204,10 @@ describe('QA read-only / busy: every UI mutation path is rejected without mutati
 
     const rejects: Array<() => Promise<unknown>> = [
       () => t.applyCommand({ kind: 'createItem', item: ev('new', 'v') }, 2),
-      () => applyUpdateItemOpAsync(t, { ...(ev('a', 'v') as object), title: 'x' } as never, 2),
-      () => applyDeleteItemOpAsync(t, 'a', undefined, 2),
-      () => applyNudgeItemOpAsync(t, 'a', 15, undefined, 2),
-      () => applyToggleCompleteOpAsync(t, 'a', undefined, 2),
+      () => applyUpdateItemOpAsync(t, { ...(ev('a', 'v') as object), title: 'x' } as never, 2, 'UTC'),
+      () => applyDeleteItemOpAsync(t, 'a', undefined, 2, 'UTC'),
+      () => applyNudgeItemOpAsync(t, 'a', 15, undefined, 2, 'UTC'),
+      () => applyToggleCompleteOpAsync(t, 'a', undefined, 2, 'UTC'),
       () =>
         t.applyCommand(
           {
@@ -264,7 +264,7 @@ describe('QA read-only / busy: every UI mutation path is rejected without mutati
     await t.applyCommand(upsertLayerCommand(viewerLayer('trip', 'editor')), 1);
     const draft = (await t.listItems())[0];
     await t.applyCommand(upsertLayerCommand(viewerLayer('trip', 'viewer')), 2);
-    await expect(applyUpdateItemOpAsync(t, { ...draft, title: 'edited' }, 3)).rejects.toMatchObject({
+    await expect(applyUpdateItemOpAsync(t, { ...draft, title: 'edited' }, 3, 'UTC')).rejects.toMatchObject({
       kind: 'layerReadOnly',
     });
     expect((await t.listItems())[0].title).toBe('T a');

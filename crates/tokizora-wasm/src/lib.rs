@@ -512,6 +512,12 @@ export type Command =
       viewTz: string;
     }
   | { kind: 'deleteFollowing'; itemId: string; originalStart: string; viewTz: string }
+  /** Updates a stored item, stores one occurrence of a series as its exception, or creates a new item. */
+  | { kind: 'saveItem'; item: CalendarItem; viewTz: string }
+  /** Deletes an item; one occurrence of a series (`occurrence`, when not stored) is cancelled instead. */
+  | { kind: 'removeItem'; itemId: string; occurrence?: CalendarItem | null; viewTz: string }
+  /** Moves an item by `deltaMin` minutes; one occurrence of a series becomes an exception. */
+  | { kind: 'nudgeItem'; itemId: string; occurrence?: CalendarItem | null; deltaMin: number; viewTz: string }
   | { kind: 'scheduleItem'; itemId: string; timeMode: TimeMode }
   | { kind: 'bulkShift'; itemIds: string[]; deltaMin: number }
   | { kind: 'setPreferences'; preferences: EnginePreferences }

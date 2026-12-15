@@ -353,30 +353,21 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
     fun redo(): MutationResult? = call("redo")
 
     /**
-     * Saves an edit. One occurrence of a series is stored as an exception, leaving the series alone
-     * (same rules as apps/web/src/utils/occurrenceOps.ts).
+     * Saves an edit. One occurrence of a series is stored by the core as an exception, leaving the
+     * series alone; `zone` is the one the occurrence was shown in.
      */
-    fun save(item: CalendarItem, travel: TravelChange? = null): MutationResult = apply(saving(item), travel?.command)
+    fun save(item: CalendarItem, travel: TravelChange? = null, zone: ZoneId = ZoneId.systemDefault()): MutationResult =
+        apply(command("saveItem") {
+            put("item", json.encodeToJsonElement(item))
+            put("viewTz", zone.id)
+        }, travel?.command)
 
-    private fun saving(item: CalendarItem): JsonObject {
-        if (item(item.id) != null) return updating(item)
-        if (item.recurrenceMasterId == null) return creating(item)
-        val existing = storedException(item)
-        return if (existing != null) updating(item.copy(id = existing.id, rrule = null))
-        else creating(item.copy(id = newId("override"), rrule = null))
-    }
-
-    /** Deletes an item. One occurrence of a series is cancelled, or the series would show it again. */
-    fun remove(item: CalendarItem): MutationResult {
-        if (item.recurrenceMasterId == null) return delete(item.id)
-        val exception = item(item.id) ?: storedException(item)
-        return if (exception != null) update(exception.copy(isCancelled = true))
-        else create(item.copy(id = newId("cancel"), rrule = null, isCancelled = true))
-    }
-
-    private fun storedException(item: CalendarItem): CalendarItem? =
-        if (item.originalStartUtc == null) null
-        else items().firstOrNull { it.recurrenceMasterId == item.recurrenceMasterId && it.originalStartUtc == item.originalStartUtc }
+    /** Deletes an item. The core cancels one occurrence of a series, or the series would show it again. */
+    fun remove(item: CalendarItem, zone: ZoneId = ZoneId.systemDefault()): MutationResult = apply(command("removeItem") {
+        put("itemId", item.id)
+        if (item.recurrenceMasterId != null) put("occurrence", json.encodeToJsonElement(item))
+        put("viewTz", zone.id)
+    })
 
     // Plumbing
 

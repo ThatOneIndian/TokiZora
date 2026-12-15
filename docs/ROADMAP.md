@@ -47,7 +47,7 @@
 - **Fixes found by e2e:** switches, checkboxes, tabs and expanders now expose `aria-checked` / `aria-selected` / `aria-expanded` / `aria-busy` (RN-web 0.21 ignores `accessibilityState`); Escape is owned by one capture-phase listener so it always closes exactly the top sheet (RN-web dropped it while a sheet was fading in); the "Fluid timezone" switch now appears on occurrences and changes the whole series (it was unreachable for existing series).
 - **Auto travel time ([`TRAVEL.md`](./TRAVEL.md), demo estimates only):** off-by-default, personal travel sidecar (settings, per-item plan, estimate) that overrides the projected travel buffer without touching the item; pure request planner with fingerprints and staleness tiers; undoable settings/plan changes; desktop SQLite `0003_travel.sql`; pluggable `TravelTimeProvider` with a deterministic `MockTravelProvider`; Settings, Inspector and grid badge UI. `free_busy` details never reach a provider request and travel never queues sync.
 - **Drag to choose a time (web, Mac, iPhone, Android):** drag over empty time to open the new-item form with that start and end (rules in `SPEC.md`). The span math is `dragSpan` in `utils/dates.ts` and `GridScale.span` on both phones; keep the three in step.
-- **Move, resize, repeats, "this and following" and search (web, Mac, iPhone, Android):** rules in `SPEC.md`. The core does the work (`series.rs`, `search.rs`: commands `editSeries` and `deleteFollowing`, requests `searchItems` and `adjustTime`). The drag math and the choice of scopes live in each host and must stay in step: `utils/eventDrag.ts` and `utils/seriesEdit.ts`, `GridScale` and `SeriesScope.choices` on both phones.
+- **Move, resize, repeats, "this and following" and search (web, Mac, iPhone, Android):** rules in `SPEC.md`. The core does the work (`series.rs`, `search.rs`: commands `editSeries`, `deleteFollowing`, and `saveItem`, `removeItem` and `nudgeItem` for one occurrence, requests `searchItems` and `adjustTime`). The drag math and the choice of scopes live in each host and must stay in step: `utils/eventDrag.ts` and `utils/seriesEdit.ts`, `GridScale` and `SeriesScope.choices` on both phones.
 - **`.ics` export, Find a time, trip plans, Duplicate (web, Mac, iPhone, Android):** rules in `SPEC.md`; all of the logic is in the core (`ics_export.rs`, `find_time.rs`, `trip.rs`). The phones also gained a Calendars page: import, and making, renaming and coloring calendars. Every app can move an item to another calendar, except repeating ones (their changed days would stay behind).
 - **Quick Add in plain words:** repeats, spans of days, `noon`, `2 hours`, years, and warnings for impossible dates; grammar in `SPEC.md`.
 - **Alert for each event (Mac, iPhone, Android):** its own notice, up to a week, or none; rules in `SPEC.md`.
@@ -108,18 +108,17 @@ New features are planned in [`FEATURE_PLAN.md`](./FEATURE_PLAN.md); this list ho
 
 ### High Priority
 1. **Extend e2e coverage:** native `.ics` drag-and-drop (HTML5 DataTransfer), Quick Add NLP flows, bulk shift, the TBD drawer, keyboard-only navigation, and Asazora visual snapshots; run the desktop build through `tauri-driver`.
-2. **Finish moving occurrence edits into core:** editing is done (`editSeries`); deleting one occurrence and the ±15 min nudge still build their override in each host (`occurrenceOps.ts`, `Engine.remove`).
-3. **Resilient projection on legacy corrupt snapshots:** skip/flag individual corrupt `FloatingLocal` items in `project_day` instead of failing the whole day.
+2. **Resilient projection on legacy corrupt snapshots:** skip/flag individual corrupt `FloatingLocal` items in `project_day` instead of failing the whole day.
 
-4. **Live travel provider:** Google Routes behind a server function (web) and the Tauri process with a keychain key (desktop), per TRAVEL.md section 6. Needs the network scope opened, an API key and a billing decision.
+3. **Live travel provider:** Google Routes behind a server function (web) and the Tauri process with a keychain key (desktop), per TRAVEL.md section 6. Needs the network scope opened, an API key and a billing decision.
 
 ### Medium Priority
-5. **Per-entry history diffs:** `CommandHistory` stores full snapshots (now including layers and prefs); switch to per-entry diffs for large calendars. Also: undoing a preference change does not recreate a pending entry dropped at flush while it was off (minor).
-6. **NLP grammar extensions:** the list is done; what is left is other languages.
-7. **Zero-flash paint:** inline pre-paint theme script. (Offline use and own fonts are done.)
-8. **Keyboard use:** add modal focus traps and arrow-key card navigation.
-9. **CI:** add the desktop Rust workspace, Playwright and, on macOS, `test:ios`. (The core, the WASM engine and the web app are checked on every push.)
-10. **Travel follow-ups:** per-occurrence estimates and staleness for repeating events (one estimate covers the whole series today), mark an estimate stale when the event loses its location, decide whether hidden calendars can be an Auto origin, a compact travel label at 375px, and `radio` semantics for chip groups.
+4. **Per-entry history diffs:** `CommandHistory` stores full snapshots (now including layers and prefs); switch to per-entry diffs for large calendars. Also: undoing a preference change does not recreate a pending entry dropped at flush while it was off (minor).
+5. **NLP grammar extensions:** the list is done; what is left is other languages.
+6. **Zero-flash paint:** inline pre-paint theme script. (Offline use and own fonts are done.)
+7. **Keyboard use:** add modal focus traps and arrow-key card navigation.
+8. **CI:** add the desktop Rust workspace, Playwright and, on macOS, `test:ios`. (The core, the WASM engine and the web app are checked on every push.)
+9. **Travel follow-ups:** per-occurrence estimates and staleness for repeating events (one estimate covers the whole series today), mark an estimate stale when the event loses its location, decide whether hidden calendars can be an Auto origin, a compact travel label at 375px, and `radio` semantics for chip groups.
 
 ---
 
