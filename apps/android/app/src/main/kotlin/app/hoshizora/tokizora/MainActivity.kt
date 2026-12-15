@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
             Shortcuts.FIND_TIME -> ifFree { screens.findTime = FindTimeOptions() }
             AgendaWidget.OPEN_ITEM -> openItem(intent)
             AgendaWidget.OPEN_DAY -> {
-                store.selectedDay = LocalDate.parse(intent.getStringExtra(AgendaWidget.OPEN_DAY) ?: return)
+                store.selectedDay = openedDay(intent.getStringExtra(AgendaWidget.OPEN_DAY)) ?: return
                 screens.tab = Tab.Day
                 screens.close()
             }
@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
     /** Opens what a tap on the Countdown widget names: a trip as its plan, anything else in its form. */
     private fun openItem(intent: Intent) {
         val id = intent.getStringExtra(AgendaWidget.OPEN_ITEM) ?: return
-        val day = LocalDate.parse(intent.getStringExtra(AgendaWidget.OPEN_DAY) ?: return)
+        val day = openedDay(intent.getStringExtra(AgendaWidget.OPEN_DAY)) ?: return
         val (store, screens) = app.store to app.screens
         store.refreshToday()
         store.selectedDay = day
@@ -141,3 +141,6 @@ class MainActivity : ComponentActivity() {
         else if (event != null && screens.close()) screens.edit(event.item, store)
     }
 }
+
+/** The day a widget tap names. Any app may send this intent, so one that does not read as a date is ignored. */
+internal fun openedDay(extra: String?): LocalDate? = extra?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
