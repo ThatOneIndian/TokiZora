@@ -325,6 +325,9 @@ export interface EngineViewSnapshot {
   weekStart: WeekStart;
 }
 
+/** What a delete note says besides its undo: nothing is gone for thirty days. */
+const TRASH_DETAIL = 'Moved to Trash';
+
 const DEFAULT_LOCALE: DeviceLocale = { hour12: false, weekStart: 'monday' };
 
 const EMPTY_VIEW_SNAPSHOT: EngineViewSnapshot = {
@@ -1066,7 +1069,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
         );
         if (res) {
           setRevision((r) => r + 1);
-          pushToastFromMutation(res);
+          pushToastFromMutation(res, undefined, TRASH_DETAIL);
         }
         return res;
       });
@@ -1123,7 +1126,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
           Date.now(),
         );
         setRevision((r) => r + 1);
-        pushToastFromMutation(res);
+        pushToastFromMutation(res, undefined, TRASH_DETAIL);
         return res;
       });
     },
@@ -1592,7 +1595,7 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       return guarded(async () => {
         const res = await transport.applyCommand(command, Date.now());
         setRevision((r) => r + 1);
-        pushToastFromMutation(res);
+        pushToastFromMutation(res, undefined, command.kind === 'deleteLayer' ? TRASH_DETAIL : undefined);
         return res;
       });
     },

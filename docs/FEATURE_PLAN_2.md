@@ -116,7 +116,7 @@
   * **Duplicate Action:** Add a one-tap *"Duplicate to…"* option in the event detail sheet/context menu to clone an event onto a new date/time.
   * **Local Templates:** Let users save reusable templates in SQLite storing preset title, duration, category/color, buffer settings, and alert tier.
 
-### 15. 30-Day Trash Bin
+### 15. 30-Day Trash Bin — **done 2026-12-14**
 * **Goal:** Complement full backup/restore snapshots with granular, single-item recovery.
 * **Implementation:**
   * Soft-delete events, recurring series, and Day Notes by setting a `deleted_at` timestamp instead of immediately purging rows.

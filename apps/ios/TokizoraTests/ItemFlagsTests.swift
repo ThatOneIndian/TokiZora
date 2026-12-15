@@ -88,3 +88,25 @@ final class FlexibleTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(store.range(from: "2026-12-20", to: "2026-12-20")).days[0].timedItems.isEmpty)
     }
 }
+
+@MainActor final class TrashStoreTests: XCTestCase {
+    func testDeletingSaysTrashAndRestoreBringsItBack() throws {
+        let store = CalendarStore(settings: AppSettings(defaults: UserDefaults(suiteName: UUID().uuidString)!),
+                                  file: SnapshotFile(url: URL.temporaryDirectory.appending(path: "\(UUID()).json")), locale: { DeviceLocale() })
+        let item = CalendarItem(id: "a", kind: .task, title: "Book tickets")
+        XCTAssertTrue(store.save(item))
+        XCTAssertTrue(store.remove(item))
+        XCTAssertEqual(store.toast?.text, "Moved to Trash")
+        XCTAssertEqual(store.toast?.action, .undo)
+        let line = try XCTUnwrap(store.trash.first)
+        XCTAssertEqual([line.title, TrashView.kind(line.kind)], ["Book tickets", "Item"])
+        XCTAssertEqual(line.daysLeft, 30)
+        XCTAssertTrue(store.restoreFromTrash(line))
+        XCTAssertTrue(store.trash.isEmpty)
+        XCTAssertEqual(store.unscheduled.map(\.id), ["a"])
+        XCTAssertTrue(store.remove(item))
+        store.purgeTrash(nil)
+        XCTAssertTrue(store.trash.isEmpty)
+        XCTAssertNil(store.toast)
+    }
+}

@@ -216,6 +216,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **When did I last…? (all apps).** Search puts the last time first, "4 months ago · Aug 12", then what is coming up (`life_log.rs`, request `searchLog`). It covers events, finished tasks and day notes.
 - **Year view (all apps).** Twelve months shaded by busyness, with bars for trips and longer plans, holidays and titled dates (`year.rs`, request `projectYear`).
 - **Duplicate to another day (all apps).** `duplicateTo` copies an item to a date, at its own time of day or a given one.
+- **Trash (all apps).** Deleted items, series, single days of a series, calendars and day notes are kept for 30 days (`trash.rs`, requests `listTrash`, `purgeTrash`, command `restoreFromTrash`). Restoring can be undone; emptying cannot.
 
 ---
 

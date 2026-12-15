@@ -96,6 +96,7 @@ Rules in `SPEC.md`, "Later Features".
 - **12 When did I last…?** (all apps), 2026-12-14.
 - **13 Year view** (all apps), 2026-12-14.
 - **14 Duplicate to another day** (all apps), 2026-12-14.
+- **15 Trash** (all apps), 2026-12-14.
 
 ---
 

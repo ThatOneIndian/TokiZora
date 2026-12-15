@@ -2,6 +2,8 @@ package app.hoshizora.tokizora
 
 import app.hoshizora.tokizora.core.CalendarItem
 import app.hoshizora.tokizora.core.TimeMode
+import app.hoshizora.tokizora.core.TrashLine
+import app.hoshizora.tokizora.model.Trash
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.model.AppSettings
 import app.hoshizora.tokizora.model.CalendarStore
@@ -212,5 +214,41 @@ class FormsTwoTest {
         assertTrue(made.isUrgent)
         assertTrue(store.saveTemplate(made.copy(isUrgent = false)))
         assertFalse(store.templates.single().isUrgent)
+    }
+
+    @Test
+    fun aDeletionSaysItWentToTheTrashAndCanComeBackOrGoForGood() {
+        val store = store()
+        val start = LocalDate.now(zone).plusDays(1).atTime(9, 30).atZone(zone).toInstant()
+        val item = CalendarItem("a", title = "Dentist", timeMode = TimeMode.FixedUtc(start.toString(), start.plusSeconds(1800).toString()))
+        assertTrue(store.save(item))
+        assertTrue(store.remove(store.stored("a")!!))
+        assertEquals("Moved to Trash · Dentist", store.toast!!.text)
+        assertTrue(store.dentists().isEmpty())
+        val line = store.trash.single()
+        assertEquals("Event", Trash.kind(line))
+        assertEquals(30, line.daysLeft)
+        assertTrue(store.restore(line.id))
+        assertEquals(1, store.dentists().size)
+        assertTrue(store.trash.isEmpty())
+        assertTrue(store.remove(store.stored("a")!!))
+        store.deleteForGood(store.trash.single().id)
+        assertTrue(store.trash.isEmpty())
+        // What went for good is gone after a restart too.
+        val again = CalendarStore(AppSettings(MapStorage()), SnapshotFile(File(folder.root, "tokizora.json")))
+        assertTrue(again.trash.isEmpty())
+    }
+
+    @Test
+    fun trashWordsAreShortAndPlain() {
+        assertEquals("30 days left", Trash.daysLeft(30))
+        assertEquals("1 day left", Trash.daysLeft(1))
+        assertEquals("Goes today", Trash.daysLeft(0))
+        fun line(kind: TrashLine.Kind, count: Int = 0) = TrashLine("t", kind, "x", 0, 5, count)
+        assertEquals("Repeating", Trash.kind(line(TrashLine.Kind.Series)))
+        assertEquals("One day of a series", Trash.kind(line(TrashLine.Kind.Occurrence)))
+        assertEquals("From that day on", Trash.kind(line(TrashLine.Kind.Following)))
+        assertEquals("Calendar · 12 items", Trash.kind(line(TrashLine.Kind.Calendar, 12)))
+        assertEquals("Day note", Trash.kind(line(TrashLine.Kind.DayNote)))
     }
 }

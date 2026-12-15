@@ -34,7 +34,7 @@ import type {
 } from '../wasm/tokizora_wasm';
 import { createDemoSeed } from '../data/seed';
 import { browserTimeZone, readDeviceLocale } from '../utils/deviceLocale';
-import { askChangesData, type AskMethod, type AskRequest, type EngineAnswers } from './ask';
+import { askChangedData, type AskMethod, type AskRequest, type EngineAnswers } from './ask';
 import type { ReplacedBackup, SyncCoreBridgeTransport } from './CoreBridgeTransport';
 import {
   applyPreferencesPatch,
@@ -358,7 +358,7 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
 
   ask<M extends AskMethod>(request: AskRequest<M>, nowMs?: number): EngineAnswers[M] {
     const answer = this.request<EngineAnswers[M]>(request, nowMs);
-    if (askChangesData(request)) {
+    if (askChangedData(request, answer)) {
       this.persistSnapshot();
     }
     return answer;

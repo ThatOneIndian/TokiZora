@@ -96,3 +96,36 @@ fn a_calendars_alert_lead_applies_and_survives_a_restart() {
     let state = open(&path);
     assert_eq!(lead_of(&state, "standup"), 10);
 }
+
+/// What was deleted waits in the trash across a restart, comes back with restoreFromTrash and is
+/// gone for good after purgeTrash, each also across a restart.
+#[test]
+fn the_trash_keeps_restores_and_purges_across_restarts() {
+    let path = file("trash-lines");
+    let state = open(&path);
+    command(&state, json!({"kind": "createItem", "item": {
+        "id": "dentist", "calendarId": "local", "kind": "event", "title": "Dentist",
+        "timeMode": {"kind": "fixedUtc", "startUtc": "2026-12-20T10:00:00Z", "endUtc": "2026-12-20T11:00:00Z"}}}));
+    command(&state, json!({"kind": "deleteItem", "itemId": "dentist"}));
+    drop(state);
+
+    let state = open(&path);
+    let lines = ask(&state, json!({"method": "listTrash"}));
+    assert_eq!(lines[0]["title"], "Dentist");
+    assert_eq!(lines[0]["daysLeft"], 30);
+    let id = lines[0]["id"].clone();
+    command(&state, json!({"kind": "restoreFromTrash", "trashId": id}));
+    drop(state);
+
+    let state = open(&path);
+    assert_eq!(ask(&state, json!({"method": "listTrash"})), json!([]));
+    assert!(state.engine.read().unwrap().get_item("dentist").is_some());
+    command(&state, json!({"kind": "deleteItem", "itemId": "dentist"}));
+    let id = ask(&state, json!({"method": "listTrash"}))[0]["id"].clone();
+    ask(&state, json!({"method": "purgeTrash", "trashId": id}));
+    drop(state);
+
+    let state = open(&path);
+    assert_eq!(ask(&state, json!({"method": "listTrash"})), json!([]));
+    assert!(state.engine.read().unwrap().get_item("dentist").is_none());
+}

@@ -92,6 +92,7 @@ final class CalendarStore {
             isReady = true
             replaced = file.replacedCopies().first.flatMap { url in SnapshotFile.replacedDate(url).map { Replaced(url: url, date: $0) } }
             adopt(engine)
+            if let gone = try? engine.purgeTrash(), gone > 0 { persist() } // What has been in the trash for thirty days.
         } catch {
             toast = Toast(text: "Your calendar can’t be opened right now. Unlock your iPhone and try again.", isError: true)
         }
@@ -760,17 +761,39 @@ final class CalendarStore {
         return true
     }
 
-    @discardableResult
-    func removeCalendar(_ layer: Layer) -> Bool { change { try $0.removeLayer(layer.id) } }
+    /// Deleting keeps a copy for thirty days; the toast still offers Undo.
+    private func trashed(_ done: Bool) -> Bool {
+        if done { toast?.text = "Moved to Trash" }
+        return done
+    }
+
+    var trash: [TrashLine] {
+        _ = revision
+        return (try? engine.trash()) ?? []
+    }
 
     @discardableResult
-    func removeFollowing(_ item: CalendarItem) -> Bool { change { try $0.removeFollowing(item, tz: settings.viewZone.identifier) } }
+    func restoreFromTrash(_ line: TrashLine) -> Bool { change { try $0.restoreFromTrash(line.id) } }
+
+    /// Deletes for good: one entry or all. There is no undo, so no toast offers one.
+    func purgeTrash(_ line: TrashLine?) {
+        guard (try? engine.purgeTrash(all: line == nil, id: line?.id)) != nil else { return }
+        didChange()
+        persist()
+        toast = nil
+    }
 
     @discardableResult
-    func remove(_ item: CalendarItem) -> Bool { change { try $0.remove(item) } }
+    func removeCalendar(_ layer: Layer) -> Bool { trashed(change { try $0.removeLayer(layer.id) }) }
 
     @discardableResult
-    func removeSeries(of item: CalendarItem) -> Bool { change { try $0.delete(item.recurrenceMasterId ?? item.id) } }
+    func removeFollowing(_ item: CalendarItem) -> Bool { trashed(change { try $0.removeFollowing(item, tz: settings.viewZone.identifier) }) }
+
+    @discardableResult
+    func remove(_ item: CalendarItem) -> Bool { trashed(change { try $0.remove(item) }) }
+
+    @discardableResult
+    func removeSeries(of item: CalendarItem) -> Bool { trashed(change { try $0.delete(item.recurrenceMasterId ?? item.id) }) }
 
     @discardableResult
     func toggleDone(_ item: CalendarItem) -> Bool {

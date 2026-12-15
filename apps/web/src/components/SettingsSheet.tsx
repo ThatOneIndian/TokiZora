@@ -7,6 +7,7 @@ import { TravelAddressField } from './TravelAddressField';
 import { DesktopSettingsSection } from '../desktop/DesktopSettingsSection';
 import { BackupSection } from './BackupSection';
 import { TemplatesSection } from './TemplatesSection';
+import { TrashSection } from './TrashSection';
 import { useTheme } from '../theme/ThemeContext';
 import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
 import { SkySection } from './SkySection';
@@ -300,6 +301,8 @@ export function SettingsSheet({
       <DesktopSettingsSection visible={visible} />
 
       <TemplatesSection />
+
+      <TrashSection />
 
       {backup ? <BackupSection backup={backup} viewTz={viewTz} visible={visible} /> : null}
 

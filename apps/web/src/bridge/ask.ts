@@ -52,7 +52,10 @@ export type AskMethod = keyof EngineAnswers;
 
 export type AskRequest<M extends AskMethod = AskMethod> = Extract<EngineRequest, { method: M }>;
 
-/** Requests that change what is stored, so the browser has to save afterwards (the Mac host sees it itself). */
-export function askChangesData(request: AskRequest): boolean {
-  return (request.method === 'runLate' && !request.preview) || request.method === 'purgeTrash';
+/**
+ * True when the answered request changed what is stored, so the browser has to save (the Mac host sees it itself).
+ * A purge that removed nothing must not save: it runs at every start, also over saved data that could not be read.
+ */
+export function askChangedData(request: AskRequest, answer: unknown): boolean {
+  return (request.method === 'runLate' && !request.preview) || (request.method === 'purgeTrash' && answer !== 0);
 }

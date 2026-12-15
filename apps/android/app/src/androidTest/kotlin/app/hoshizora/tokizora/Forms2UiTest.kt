@@ -207,4 +207,21 @@ class Forms2UiTest {
         rule.waitUntil(5_000) { store.range(tomorrow, tomorrow)!!.days.single().timedItems.count { it.item.title == "Dentist" } == 2 }
         rule.onNodeWithTag("editor-title").assertExists()
     }
+
+    @Test
+    fun trashListsWhatWasDeletedAndAsksBeforeDeletingForGood() {
+        val store = store("trash")
+        val screens = Screens()
+        rule.setContent { Root(store, screens) }
+        rule.runOnIdle { store.save(timed("x", "Dentist", store.settings.viewZone)); store.remove(store.stored("x")!!) }
+
+        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("Trash").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithText("Kept for 30 days.").assertIsDisplayed()
+        rule.onNodeWithText("Dentist").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Delete Dentist for good").performClick()
+        rule.onNodeWithText("This can’t be undone.").assertIsDisplayed()
+        rule.onNodeWithTag("trash-sure").performClick()
+        rule.onNodeWithText("Nothing here.").assertIsDisplayed()
+    }
 }

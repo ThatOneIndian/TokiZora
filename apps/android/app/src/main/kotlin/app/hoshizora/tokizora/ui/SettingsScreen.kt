@@ -71,7 +71,7 @@ import java.time.Instant
 import java.time.ZoneId
 import uniffi.tokizora_uniffi.coreVersion
 
-private enum class Page { MainZone, SecondZone, Calendars, Templates, Sky }
+private enum class Page { MainZone, SecondZone, Calendars, Templates, Trash, Sky }
 
 @Composable
 fun SettingsScreen(store: CalendarStore) {
@@ -94,6 +94,7 @@ fun SettingsScreen(store: CalendarStore) {
         }
         Page.Calendars -> CalendarsScreen(store) { page = null }
         Page.Templates -> TemplatesScreen(store) { page = null }
+        Page.Trash -> TrashScreen(store) { page = null }
         Page.Sky -> SkyCityPicker(store) { page = null }
         null -> SettingsList(store) { page = it }
     }
@@ -133,6 +134,10 @@ private fun SettingsList(store: CalendarStore, open: (Page) -> Unit) {
         Card {
             ValueRow("Templates", store.templates.size.takeIf { it > 0 }?.toString().orEmpty()) { open(Page.Templates) }
             Note("Events you repeat in your own way, started in Quick Add with a slash.")
+        }
+        Card {
+            ValueRow("Trash", store.trash.size.takeIf { it > 0 }?.toString().orEmpty()) { open(Page.Trash) }
+            Note("What you delete waits here for 30 days.")
         }
         BackupCard(store)
         if (AgendaWidget.canPin(context)) {

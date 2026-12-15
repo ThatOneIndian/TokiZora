@@ -33,6 +33,7 @@ import app.hoshizora.tokizora.core.TaskBuckets
 import app.hoshizora.tokizora.core.TimedItem
 import app.hoshizora.tokizora.core.TravelSettings
 import app.hoshizora.tokizora.core.TravelState
+import app.hoshizora.tokizora.core.TrashLine
 import app.hoshizora.tokizora.core.TripPlan
 import app.hoshizora.tokizora.core.WeekStart
 import app.hoshizora.tokizora.core.firstDay
@@ -163,6 +164,8 @@ class CalendarStore(
             }
             isReady = true
             start(engine)
+            // What has been in the Trash for a month goes for good; saving here keeps it from coming back after a restart.
+            if (engine.purgeTrash() > 0) persist()
             didChange()
             refreshTravel()
         } catch (_: IOException) {
@@ -471,9 +474,33 @@ class CalendarStore(
         preferences = query { engine.preferences() } ?: EnginePreferences()
         holidayCalendars = query { engine.holidayCalendars() }.orEmpty()
     }
-    fun removeFollowing(item: CalendarItem) = !refuse(item) && change { it.removeFollowing(item, settings.viewZone) }
-    fun remove(item: CalendarItem) = !refuse(item) && change { it.remove(item) }
-    fun removeSeries(item: CalendarItem) = !refuse(item) && change { it.delete(item.recurrenceMasterId ?: item.id) }
+    fun removeFollowing(item: CalendarItem) = !refuse(item) && change { it.removeFollowing(item, settings.viewZone) }.also { trashed(it, item.title) }
+    fun remove(item: CalendarItem) = !refuse(item) && change { it.remove(item) }.also { trashed(it, item.title) }
+    fun removeSeries(item: CalendarItem) = !refuse(item) && change { it.delete(item.recurrenceMasterId ?: item.id) }.also { trashed(it, item.title) }
+
+    /** The undo note after a deletion says where it went; the title is only there when it fits one line. */
+    private fun trashed(done: Boolean, title: String) {
+        val said = toast
+        if (done && said != null && !said.isError) toast = Toast(Trash.movedNote(title.ifBlank { "Untitled" }.take(40)), said.action)
+    }
+
+    val trash: List<TrashLine> get() = query { engine.trash() }.orEmpty()
+
+    /** Puts one back; the note has Undo like any change. */
+    fun restore(id: String) = change { it.restoreFromTrash(id) }
+
+    /** Deletes one thing (or everything, with no id) for good. There is no undo, so the note has none. */
+    fun deleteForGood(id: String?) {
+        if (!isReady) return
+        try {
+            engine.purgeTrash(id, all = id == null)
+        } catch (e: EngineException) {
+            toast = Toast(message(e), isError = true)
+            return
+        }
+        didChange()
+        persist()
+    }
     /** Ticking off something that comes back some days after says when ("Next: Dec 27"); one undo takes both back. */
     fun toggleDone(item: CalendarItem): Boolean {
         val known = if (!item.isCompleted && item.repeatAfterDays != null) query { engine.items() }?.map { it.id }?.toSet() else null
@@ -663,7 +690,7 @@ class CalendarStore(
     }
 
     fun setShown(layer: Layer, isShown: Boolean) = change { it.subscribe(layer.id, layer.subscription.copy(showOnHome = isShown)) }
-    fun removeCalendar(layer: Layer) = change { it.removeLayer(layer.id) }
+    fun removeCalendar(layer: Layer) = change { it.removeLayer(layer.id) }.also { trashed(it, layer.displayName) }
 
     /** A day's note: a blank text deletes it (or adds nothing). The toast's Undo takes it back. */
     fun saveNote(date: LocalDate, raw: String, id: String? = null): Boolean {
