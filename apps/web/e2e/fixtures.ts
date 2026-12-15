@@ -74,6 +74,8 @@ export async function openApp(
 /** Clicks a TopBar action directly, or through the narrow-screen "More" menu. */
 export async function topbarAction(page: Page, label: string): Promise<void> {
   const direct = page.getByRole('button', { name: label, exact: true });
+  // Right after a load or reload, wait until the top bar is drawn, in whichever form it has.
+  await expect(direct.first().or(page.getByTestId('topbar-more'))).toBeVisible();
   if (await direct.first().isVisible().catch(() => false)) {
     await direct.first().click();
     return;

@@ -13,6 +13,8 @@ test('what is typed right after Save as template goes into its field', async ({ 
   await page.getByText('Gym', { exact: true }).first().click();
   await page.waitForTimeout(FADED);
   await page.getByTestId('inspector-save-template').click();
+  // As soon as the dialog is there, while it still fades in; a person can't type into it any earlier.
+  await expect(page.getByTestId('template-name')).toBeAttached();
   await page.keyboard.type('Morning gym', { delay: 30 });
   await page.waitForTimeout(FADED);
   await expect(page.getByTestId('template-name')).toHaveValue('Morning gym');
