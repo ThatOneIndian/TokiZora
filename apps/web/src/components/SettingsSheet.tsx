@@ -331,6 +331,7 @@ export function SettingsSheet({
             title="Shade busy days"
             hint="Busier days in the month view get a soft golden tint."
           />
+          <ViewSwitchRow name="softenRepeating" title="Soften repeating events" hint="One-off plans stand out more." />
         </View>
       </View>
     </Sheet>

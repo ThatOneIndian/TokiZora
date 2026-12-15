@@ -33,6 +33,8 @@ class AppSettings(private val storage: SettingsStorage) {
     var shadeBusyDays by stored({ it != "false" }, { it.toString() })
     /** Thin marks for golden hour, blue hour and twilight at the edge of the hour gutter. */
     var showSkyBands by stored({ it == "true" }, { it.toString() })
+    /** Repeating items get a lower fill and a lighter edge on the timelines, so one-off plans stand out. */
+    var softenRepeating by stored({ it == "true" }, { it.toString() })
     /** Which of Day, Week, Month and Agenda the calendar opens in. */
     var calendarView by stored({ name -> Tab.entries.find { it.name == name && it.isCalendar } ?: Tab.Day }, { it.name })
     var quietHoursCollapsed by stored({ it != "false" }, { it.toString() })

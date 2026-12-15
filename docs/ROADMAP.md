@@ -86,6 +86,7 @@ Rules in `SPEC.md`, "Later Features".
 - **2 Dynamic sky** (all apps), 2026-12-14.
 - **3 All-day drawer** (all apps), 2026-12-14.
 - **4 Tentative** (all apps), 2026-12-14.
+- **5 Soften repeating events** (all apps), 2026-12-14.
 
 ---
 

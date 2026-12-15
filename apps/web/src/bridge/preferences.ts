@@ -7,11 +7,12 @@ export type ViewMode = 'day' | 'week' | 'month';
 export type ThemeChoice = ThemeMode | 'dynamic';
 
 /** The yes/no choices about how views look, kept together so a new one needs only a line in the table below. */
-export type ViewSwitch = 'busyShading' | 'goldenHours';
+export type ViewSwitch = 'busyShading' | 'goldenHours' | 'softenRepeating';
 
 export const VIEW_SWITCH_DEFAULTS: Record<ViewSwitch, boolean> = {
   busyShading: true,
   goldenHours: false,
+  softenRepeating: false,
 };
 
 /** A switch as the user has it: set by them, else its default. */

@@ -326,7 +326,7 @@ private fun DayColumn(
         for (timed in projected.timedItems) {
             if (!scale.folds(timed)) {
                 val drag = Modifier.dragEvent(timed, scale, scroll, { landing = it }, ::drop)
-                EventBlock(timed, width, store.settings.companion, hour12, backdrop != null, drag, isMoving = landing?.timed?.occurrenceId == timed.occurrenceId) { screens.edit(timed.item, store) }
+                EventBlock(timed, width, store.settings.companion, hour12, backdrop != null, store.settings.softenRepeating, drag, isMoving = landing?.timed?.occurrenceId == timed.occurrenceId) { screens.edit(timed.item, store) }
             }
         }
         landing?.let {
@@ -599,7 +599,7 @@ private fun Seam(quiet: QuietHours, hiddenItems: Int, modifier: Modifier, unfold
 }
 
 @Composable
-private fun EventBlock(timed: TimedItem, width: Dp, companion: ZoneId?, hour12: Boolean, isOnSky: Boolean, drag: Modifier, isMoving: Boolean, open: () -> Unit) {
+private fun EventBlock(timed: TimedItem, width: Dp, companion: ZoneId?, hour12: Boolean, isOnSky: Boolean, isSoft: Boolean, drag: Modifier, isMoving: Boolean, open: () -> Unit) {
     val theme = LocalTheme.current
     val column = width / timed.columnCount.coerceAtLeast(1)
     fun at(span: LayoutSpan) = Modifier.offset(column * timed.columnIndex, TOP + span.topPx.dp).width(column - 3.dp)
@@ -608,7 +608,7 @@ private fun EventBlock(timed: TimedItem, width: Dp, companion: ZoneId?, hour12: 
     timed.prepWing?.let { Wing(it, "prep", theme.gold, theme.goldText, base, at(it)) }
     timed.travelWing?.let { Wing(it, if (timed.travelAuto == null) "travel" else "travel ✦ auto", theme.teal, theme.tealText, base, at(it)) }
     timed.recoveryWing?.let { Wing(it, "recovery", theme.blue, theme.blueText, base, at(it)) }
-    EventCard(timed, companion, hour12, at(timed.coreSpan).alpha(if (isMoving) 0.35f else 1f).height(maxOf(timed.coreSpan.heightPx - 2, 18.0).dp), drag, open)
+    EventCard(timed, companion, hour12, isSoft, at(timed.coreSpan).alpha(if (isMoving) 0.35f else 1f).height(maxOf(timed.coreSpan.heightPx - 2, 18.0).dp), drag, open)
 }
 
 /** Prep, travel or recovery time, hatched like a margin around the event. */
@@ -628,7 +628,7 @@ private fun Wing(span: LayoutSpan, label: String, tint: Color, text: Color, base
 }
 
 @Composable
-private fun EventCard(timed: TimedItem, companion: ZoneId?, hour12: Boolean, modifier: Modifier, drag: Modifier, open: () -> Unit) {
+private fun EventCard(timed: TimedItem, companion: ZoneId?, hour12: Boolean, isSoft: Boolean, modifier: Modifier, drag: Modifier, open: () -> Unit) {
     val theme = LocalTheme.current
     val accent = theme.accent(timed)
     val item = timed.item
@@ -637,7 +637,7 @@ private fun EventCard(timed: TimedItem, companion: ZoneId?, hour12: Boolean, mod
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val shape = RoundedCornerShape(8.dp)
     val title = if (timed.busyOnly) "Busy" else item.markedTitle
-    val look = cardLook(theme.isDark, item.isTentative)
+    val look = cardLook(theme.isDark, item.isTentative, isSoft && (item.repeats || timed.isRecurring))
     val place = item.location.takeIf { it.isNotEmpty() && !timed.busyOnly }
     val spoken = listOfNotNull(
         title, "${timed.startLabel} to ${timed.endLabel}",
@@ -666,7 +666,7 @@ private fun EventCard(timed: TimedItem, companion: ZoneId?, hour12: Boolean, mod
             },
         verticalAlignment = if (height >= 30 * scale) Alignment.Top else Alignment.CenterVertically,
     ) {
-        Spacer(Modifier.width(4.dp).height(height.dp).background(accent))
+        Spacer(Modifier.width(4.dp).height(height.dp).background(accent.copy(alpha = look.edge)))
         Column(Modifier.padding(start = 7.dp, end = 6.dp, top = if (height >= 30 * scale) 5.dp else 0.dp)) {
             Text(
                 title, style = ui(14, 600, theme.textPrimary).copy(lineHeight = ui(17).fontSize), maxLines = if (height >= 60 * scale) 2 else 1, overflow = TextOverflow.Ellipsis,

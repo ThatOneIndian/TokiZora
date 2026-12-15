@@ -36,7 +36,7 @@
   * Render tentative events with a dashed border, muted opacity, and a subtle `?` or soft-hold badge.
   * Still count the slot as occupied for conflict warnings so users don't accidentally double-book, while making it visually obvious the plan is flexible.
 
-### 5. Visual De-emphasis for Recurring Events *(Opt-In)*
+### 5. Visual De-emphasis for Recurring Events *(Opt-In)* — **done 2026-12-14**
 * **Goal:** Reduce visual exhaustion across busy weeks by letting one-off appointments stand out against daily routines and weekly standups.
 * **Implementation:**
   * Add a user-configurable toggle in Settings (and/or a quick view filter): **"Soften recurring events"**.

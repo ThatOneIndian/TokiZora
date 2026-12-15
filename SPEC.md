@@ -206,6 +206,7 @@ Rules shared by the apps; names in `code` are the core's.
 - **Dynamic sky (all apps).** A third theme choice: the timeline's background goes from Yozora to Asazora and back with the sun's height (request `skyLight`).
 - **All-day drawer (all apps).** Two or three all-day items show, the rest behind `+N more`. Stays and longer items come first.
 - **Tentative (all apps).** `item.isTentative`: dashed, softer, with a `?`. It holds its time and counts for conflicts. Quick Add knows the word; `.ics` files keep it as `STATUS:TENTATIVE`.
+- **Soften repeating events (all apps).** A setting, off at first, that lowers the contrast of repeating items so that one-off plans stand out.
 
 ---
 

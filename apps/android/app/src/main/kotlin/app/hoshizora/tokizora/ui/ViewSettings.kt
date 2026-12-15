@@ -40,6 +40,8 @@ fun ViewCard(store: CalendarStore, openSky: () -> Unit) = Card("Calendar") {
         AgendaWidget.refresh(context)
     }
     Note("A faint wash behind days with a lot planned, in Month and the month widget.")
+    Switching("Soften repeating events", settings.softenRepeating, Modifier.testTag("soften-repeating")) { settings.softenRepeating = it }
+    Note("Repeating events are drawn lighter on the timelines.")
     ValueRow("Moon and sun", store.skyCity?.name ?: "Off", openSky)
     Note("The moon and when the sun rises and sets, under the day.")
     if (store.skyCity != null) {

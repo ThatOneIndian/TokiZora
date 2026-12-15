@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { switchOn } from '../bridge';
 import type {
   CalendarItem,
   ProjectedDay,
   ProjectedRange,
   ProjectedTimedItem,
 } from '../bridge';
+import { useEngine } from '../hooks/engineContext';
 import { useTheme } from '../theme/ThemeContext';
 import { resolveThemeAccent } from '../utils/accent';
 import { useSky } from '../hooks/useSky';
@@ -16,6 +18,7 @@ import { formatDayHeaderParts } from '../utils/dates';
 import { resolveCardAccent, softTint } from '../utils/layerStyle';
 import { planGridWidth } from '../utils/gridWidth';
 import { shouldCollapseTopBar } from '../utils/sheetLayout';
+import { isRepeating, softEdge, softFill } from '../utils/soften';
 import { isBuiltInItem } from '../utils/builtInItems';
 import { tentativeSpoken } from '../utils/tentative';
 import { glassBlurStyle, webViewStyle } from '../utils/webStyle';
@@ -48,6 +51,7 @@ interface CellPillEntry {
   accentColor: string;
   bgTint: string;
   isFloating: boolean;
+  repeats: boolean;
 }
 
 function resolvePillColors(
@@ -102,6 +106,7 @@ function buildCellPills(
       accentColor: colors.accentColor,
       bgTint: colors.bgTint,
       isFloating: false,
+      repeats: isRepeating(allDay),
     });
   }
 
@@ -126,6 +131,7 @@ function buildCellPills(
       accentColor: colors.accentColor,
       bgTint: colors.bgTint,
       isFloating: timed.isFloating,
+      repeats: !timed.busyOnly && isRepeating(timed.item, timed.isRecurring),
     });
   }
 
@@ -144,6 +150,7 @@ export function MonthGrid({
 }: MonthGridProps): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
   const sky = useSky(projectedRange.startDate, projectedRange.endDate);
+  const soften = switchOn(useEngine().preferences, 'softenRepeating');
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
   // On a phone the whole week fits: titles alone, as in the phone apps.
   const isNarrow = shouldCollapseTopBar(containerSize.width);
@@ -360,8 +367,8 @@ export function MonthGrid({
                               isNarrow && styles.eventPillNarrow,
                               webViewStyle({ cursor: 'pointer' }),
                               {
-                                backgroundColor: pill.bgTint,
-                                borderColor: tokens.border,
+                                backgroundColor: soften && pill.repeats ? softFill(pill.bgTint) : pill.bgTint,
+                                borderColor: soften && pill.repeats ? softEdge(tokens.border) : tokens.border,
                                 borderLeftColor: pill.accentColor,
                                 opacity: pill.item.isCompleted ? 0.58 : 1,
                               },

@@ -1,9 +1,11 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions } from 'react-native';
-import type { CalendarItem } from '../bridge';
+import { switchOn, type CalendarItem } from '../bridge';
+import { useEngine } from '../hooks/engineContext';
 import { useTheme } from '../theme/ThemeContext';
 import { allDayLimit, dayPhrase, splitAllDay, useAllDayOpened } from '../utils/allDayDrawer';
 import { holidayLocalName, isBuiltInItem } from '../utils/builtInItems';
+import { isRepeating, softEdge, softFill } from '../utils/soften';
 import { isShownTentative, tentativeSpoken, tentativeSurface } from '../utils/tentative';
 import { webViewStyle } from '../utils/webStyle';
 import { TentativeMark } from './TentativeMark';
@@ -20,6 +22,8 @@ export interface AllDayCellProps {
 export function AllDayCell({ date, items, layerColors, onSelectItem }: AllDayCellProps): React.ReactElement {
   const { tokens, typography } = useTheme();
   const { width } = useWindowDimensions();
+  const { preferences } = useEngine();
+  const soften = switchOn(preferences, 'softenRepeating');
   const [opened, setOpened] = useAllDayOpened(date);
   const closed = splitAllDay(items, allDayLimit(width));
   const shown = opened ? items : closed.shown;
@@ -49,8 +53,8 @@ export function AllDayCell({ date, items, layerColors, onSelectItem }: AllDayCel
             styles.pill,
             webViewStyle({ cursor: 'pointer' }),
             {
-              backgroundColor: tokens.blueSoft,
-              borderColor: tokens.border,
+              backgroundColor: soften && isRepeating(item) ? softFill(tokens.blueSoft) : tokens.blueSoft,
+              borderColor: soften && isRepeating(item) ? softEdge(tokens.border) : tokens.border,
               borderLeftColor: layerColors?.[item.calendarId] ?? item.colorHex ?? tokens.blue,
             },
             isShownTentative(item) && styles.tentative,

@@ -21,6 +21,8 @@ final class AppSettings {
     var calendarMode: CalendarMode { didSet { defaults.set(calendarMode.rawValue, forKey: "calendarMode") } }
     /// Thin golden, blue and twilight marks at the edge of the day's hour gutter.
     var showSkyBands: Bool { didSet { defaults.set(showSkyBands, forKey: "showSkyBands") } }
+    /// Repeating events drawn with a paler fill and a lighter edge; looks only.
+    var softenRepeating: Bool { didSet { defaults.set(softenRepeating, forKey: "softenRepeating") } }
     var quietHoursCollapsed: Bool { didSet { defaults.set(quietHoursCollapsed, forKey: "quietHoursCollapsed") } }
     /// Month cells (and the widget) tinted by how full the day is.
     var shadeBusyDays: Bool { didSet { defaults.set(shadeBusyDays, forKey: "shadeBusyDays") } }
@@ -49,6 +51,7 @@ final class AppSettings {
         appearance = defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .yozora
         calendarMode = defaults.string(forKey: "calendarMode").flatMap(CalendarMode.init) ?? .day
         showSkyBands = defaults.bool(forKey: "showSkyBands")
+        softenRepeating = defaults.bool(forKey: "softenRepeating")
         quietHoursCollapsed = defaults.object(forKey: "quietHoursCollapsed") as? Bool ?? true
         shadeBusyDays = defaults.object(forKey: "shadeBusyDays") as? Bool ?? true
         fixedZone = defaults.string(forKey: "fixedZone")

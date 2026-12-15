@@ -13,6 +13,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { formatFixedUtcStartShortInTimezone } from '../utils/dates';
 import { canResize } from '../utils/eventDrag';
 import { computeEventCardGeometry, eventCardDensity } from '../utils/eventLayout';
+import { softEdge, softFill } from '../utils/soften';
 import { tentativeSpoken, tentativeSurface } from '../utils/tentative';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 import { TentativeMark } from './TentativeMark';
@@ -23,6 +24,8 @@ export interface EventCardProps {
   isSelected?: boolean;
   /** Gives the card and its wings an opaque ground, for a column that is not a plain colour. */
   grounded?: boolean;
+  /** A repeating event with "Soften repeating events" on: less fill and a lighter edge, same text. */
+  softened?: boolean;
   onPress: (item: CalendarItem) => void;
   onNudge: (projected: ProjectedTimedItem, deltaMin: number) => void;
   onToggleComplete: (projected: ProjectedTimedItem) => void;
@@ -126,6 +129,7 @@ export function EventCard({
   secondaryTimeZones = [],
   isSelected = false,
   grounded = false,
+  softened: asksSoftened = false,
   onPress,
   onNudge,
   onToggleComplete,
@@ -174,14 +178,20 @@ export function EventCard({
   const doneChecklist = item.checklist.filter((c) => c.done).length;
   const totalChecklist = item.checklist.length;
 
+  const tentative = tentativeSurface(item, tokens.glass, hasCoreConflict || hasBufferConflict ? tokens.coral : accent);
+  const softened = asksSoftened && !tentative;
   const coreBorderColor =
     hasCoreConflict || hasBufferConflict
       ? tokens.coral
       : isSelected || hovered
         ? tokens.borderHover
-        : tokens.border;
+        : softened
+          ? softEdge(tokens.border)
+          : tokens.border;
+  const solid = grounded ? tokens.elevated : tokens.glass;
+  // A grounded card keeps its opaque ground, with the lighter fill laid over it.
+  const softOver = softened && grounded ? `linear-gradient(${softFill(solid)}, ${softFill(solid)})` : undefined;
 
-  const tentative = tentativeSurface(item, tokens.glass, hasCoreConflict || hasBufferConflict ? tokens.coral : accent);
   const titleText = (
     <View style={styles.titleGroup}>
       <Text
@@ -266,12 +276,14 @@ export function EventCard({
               ? {
                   backgroundImage: `repeating-linear-gradient(-45deg, ${tokens.border} 0px, ${tokens.border} 4px, transparent 4px, transparent 9px)`,
                 }
-              : {}),
+              : softOver
+                ? { backgroundImage: softOver }
+                : {}),
           }),
           {
             top: coreTopOffset,
             height: renderedCoreHeight,
-            backgroundColor: grounded ? tokens.elevated : tokens.glass,
+            backgroundColor: softened ? (grounded ? tokens.surface : softFill(solid)) : solid,
             borderColor: coreBorderColor,
             borderLeftColor: accent,
             opacity: isDragged ? 0.35 : item.isCompleted ? 0.62 : 1,

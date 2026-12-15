@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { switchOn } from '../bridge';
 import type {
   CalendarItem,
   ProjectedDay,
@@ -37,6 +38,7 @@ import {
   type EventDrag,
 } from '../utils/eventDrag';
 import { planGridWidth } from '../utils/gridWidth';
+import { isRepeating } from '../utils/soften';
 import { glassBlurStyle, webTextStyle, webViewStyle } from '../utils/webStyle';
 import { AllDayCell } from './AllDayCell';
 import { ContextRibbon } from './ContextRibbon';
@@ -223,6 +225,7 @@ export function TimeGrid({
 
   const sky = useSkyGround(skyDate, quietHours, pxPerHour);
   const dynamicSky = preferences.theme === 'dynamic';
+  const softenRepeating = switchOn(preferences, 'softenRepeating');
 
   const seamTopPx = minuteToGridY(quietHours.startMin, quietHours, pxPerHour);
   const nowTopPx = minuteToGridY(nowMinuteOfDay, quietHours, pxPerHour);
@@ -956,6 +959,7 @@ export function TimeGrid({
                       secondaryTimeZones={activeSecondaries}
                       isSelected={selectedItemId === projected.item.id}
                       grounded={dynamicSky}
+                      softened={softenRepeating && !projected.busyOnly && isRepeating(projected.item, projected.isRecurring)}
                       onPress={onSelectItem}
                       onNudge={onNudgeItem}
                       onToggleComplete={onToggleComplete}

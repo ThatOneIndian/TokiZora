@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.compositeOver
 import app.hoshizora.tokizora.core.LightStop
 import app.hoshizora.tokizora.ui.SkyBackdrop
 import app.hoshizora.tokizora.ui.Theme
+import app.hoshizora.tokizora.ui.cardLook
 import app.hoshizora.tokizora.ui.contrast
 import app.hoshizora.tokizora.ui.isDaylight
 import app.hoshizora.tokizora.ui.skyAccent
@@ -54,7 +55,7 @@ class DynamicSkyTest {
     fun cardsKeepTheirOwnSurfaceAndTheirTextReadsOnIt() {
         for (theme in listOf(Theme.Yozora, Theme.Asazora)) {
             for (accent in listOf(theme.gold, theme.blue, theme.teal, theme.rose, theme.coral, theme.textTertiary)) {
-                val card = accent.copy(alpha = theme.cardWash).compositeOver(theme.surface)
+                val card = accent.copy(alpha = cardLook(theme.isDark, isTentative = false).fill).compositeOver(theme.surface)
                 assertEquals(1f, card.alpha, 0f)
                 assertTrue("title on $accent", contrast(theme.textPrimary, card) >= 4.5)
                 assertTrue("time on $accent", contrast(theme.textSecondary, card) >= 4.5)

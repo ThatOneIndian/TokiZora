@@ -485,16 +485,16 @@ struct EventCard: View {
             }
             .padding(.leading, 11).padding(.trailing, 6).padding(.vertical, timed.coreSpan.heightPx >= 30 ? 5 : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: timed.coreSpan.heightPx >= 30 ? .topLeading : .leading)
-            .background(accent.opacity(timed.item.isTentative ? 0.08 : theme.isDark ? 0.20 : 0.14))
+            .background(accent.opacity((timed.item.isTentative ? 0.08 : theme.isDark ? 0.20 : 0.14) * (isSoft ? CardSoftening.fill : 1)))
             .background(theme.surface)
-            .overlay(alignment: .leading) { accent.frame(width: 4) }
+            .overlay(alignment: .leading) { accent.opacity(isSoft ? CardSoftening.edge : 1).frame(width: 4) }
             .overlay(alignment: .bottom) {
                 if timed.coreSpan.heightPx >= 46, !timed.readOnly, !timed.busyOnly, timed.endsHere {
                     Capsule().fill(theme.textTertiary.opacity(0.7)).frame(width: 22, height: 2).padding(.bottom, 3)
                 }
             }
             .clipShape(.rect(cornerRadius: 8))
-            .overlay { if timed.item.isTentative { RoundedRectangle(cornerRadius: 8).strokeBorder(accent, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])) } }
+            .overlay { if timed.item.isTentative { RoundedRectangle(cornerRadius: 8).strokeBorder(accent.opacity(isSoft ? CardSoftening.edge : 1), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])) } }
             .overlay { if timed.hasCoreConflict { RoundedRectangle(cornerRadius: 8).strokeBorder(theme.coral, lineWidth: 1.5) } }
             .opacity(timed.item.isCompleted ? 0.6 : 1)
         }
@@ -506,6 +506,8 @@ struct EventCard: View {
         .accessibilityLabel(spoken)
         .accessibilityIdentifier("event-card")
     }
+
+    private var isSoft: Bool { CardSoftening.applies(store.settings.softenRepeating, recurring: timed.isRecurring || timed.item.recurrenceMasterId != nil) }
 
     private var title: String { timed.busyOnly ? "Busy" : timed.item.markedTitle }
 

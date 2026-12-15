@@ -44,3 +44,11 @@ final class AllDayDrawerTests: XCTestCase {
         XCTAssertEqual([4, 7].map { AllDayDrawer.visible($0, open: true) }, [4, 7])
     }
 }
+
+final class CardSofteningTests: XCTestCase {
+    func testOnlyRepeatingItemsAreSoftenedAndOnlyWhenAsked() {
+        XCTAssertTrue(CardSoftening.applies(true, recurring: true))
+        XCTAssertFalse(CardSoftening.applies(true, recurring: false))
+        XCTAssertFalse(CardSoftening.applies(false, recurring: true))
+    }
+}

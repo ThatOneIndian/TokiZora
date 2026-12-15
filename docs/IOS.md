@@ -76,6 +76,8 @@
 
 **Tentative:** The form's Tentative switch writes `isTentative`; the Quick Add preview says "Tentative". `CalendarItem.markedTitle` (title plus " ?") and `spokenTitle` (", tentative") sit next to `shownTitle` in Shared/Agenda.swift and are used by EventCard (dashed border, softer fill), month pills, the agenda and month widgets.
 
+**Softer repeating events:** AppSettings.softenRepeating (Settings, next to Shade busy days) makes EventCard draw repeating items paler through CardSoftening (CardSoftening.swift); the L2.4 branch can fold it into its card look.
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test
