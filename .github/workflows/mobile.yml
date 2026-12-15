@@ -62,7 +62,11 @@ jobs:
           ndk="$(sed -n 's/^ *ndkVersion = "\(.*\)"/\1/p' apps/android/app/build.gradle.kts)"
           sdk="$(sed -n 's/^ *compileSdk = \([0-9]*\)/\1/p' apps/android/app/build.gradle.kts)"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" "platforms;android-$sdk" > /dev/null
+          sm="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          # Newer platforms are listed as android-37.0 rather than android-37.
+          platform="$("$sm" --list 2>/dev/null | grep -o "platforms;android-$sdk\(\.[0-9]*\)\?" | sort -V | head -1)"
+          echo "NDK $ndk, platform ${platform:-not listed (Gradle will fetch it)}"
+          "$sm" "ndk;$ndk" ${platform:+"$platform"} > /dev/null
       - uses: actions/cache@v6
         with:
           path: |
@@ -94,10 +98,15 @@ jobs:
       - uses: actions/checkout@v7
       - name: Set up Rust
         run: |
-          command -v rustup || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          "$HOME/.cargo/bin/rustup" toolchain install stable --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim
-          "$HOME/.cargo/bin/rustup" default stable
+          # The image ships rustup from Homebrew; install it only if a future image drops it.
+          if ! command -v rustup; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          rustup toolchain install stable --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim
+          rustup default stable
+          cargo --version
       - uses: actions/cache@v6
         with:
           path: |
