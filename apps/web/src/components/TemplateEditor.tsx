@@ -6,7 +6,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { layerDisplayName, writableLayers } from '../utils/layers';
 import { templateNamed, tidyTemplateName } from '../utils/templates';
 import { webViewStyle } from '../utils/webStyle';
-import { ChipButton, SectionLabel, Sheet } from './SheetKit';
+import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
 
 const KINDS: { kind: ItemKind; label: string }[] = [
   { kind: 'event', label: 'Event' },
@@ -42,6 +42,7 @@ export function TemplateEditor({ template, onClose }: { template: ItemTemplate; 
   const [recovery, setRecovery] = useState(String(template.buffers?.recoveryMin || ''));
   const [location, setLocation] = useState(template.location ?? '');
   const [notes, setNotes] = useState(template.notes ?? '');
+  const [urgent, setUrgent] = useState(template.isUrgent === true);
   const [problem, setProblem] = useState<string | null>(null);
   const ui = { fontFamily: typography.uiFont };
 
@@ -68,6 +69,7 @@ export function TemplateEditor({ template, onClose }: { template: ItemTemplate; 
       buffers: { prepMin: minutes(prep), travelMin: minutes(travel), recoveryMin: minutes(recovery) },
       location: location.trim(),
       notes: notes.trim(),
+      isUrgent: timed && urgent ? true : undefined,
     };
     void engine.run({ kind: 'upsertTemplate', template: edited }, `Saved template “${tidy}”`).then((res) => res && onClose());
   };
@@ -162,6 +164,13 @@ export function TemplateEditor({ template, onClose }: { template: ItemTemplate; 
         {number('Recovery (min)', recovery, setRecovery, 'template-edit-recovery')}
       </View>
 
+      {time === 'timed' ? (
+        <View style={styles.alarm}>
+          <Text style={[styles.alarmTitle, ui, { color: tokens.textPrimary }]}>Ring like an alarm</Text>
+          <Toggle testID="template-edit-urgent" label="Ring like an alarm" value={urgent} onChange={setUrgent} />
+        </View>
+      ) : null}
+
       {field('Location', location, setLocation)}
       {field('Notes', notes, setNotes, { multiline: true, numberOfLines: 3 })}
 
@@ -179,6 +188,8 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   input: { fontSize: 14.5, borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, minHeight: 44 },
   hint: { fontSize: 12, lineHeight: 17 },
+  alarm: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  alarmTitle: { flex: 1, fontSize: 14, fontWeight: '600' },
   numbers: { flexDirection: 'row', gap: 8 },
   numberCell: { flex: 1, minWidth: 0 },
 });

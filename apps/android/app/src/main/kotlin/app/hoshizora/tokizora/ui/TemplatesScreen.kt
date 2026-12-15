@@ -71,6 +71,7 @@ private fun TemplateForm(template: ItemTemplate, store: CalendarStore, close: ()
     var length by rememberSaveable { mutableStateOf(template.durationMin) }
     var calendar by rememberSaveable { mutableStateOf(template.calendarId) }
     var alert by rememberSaveable { mutableStateOf(template.alertLeadMin) }
+    var isUrgent by rememberSaveable { mutableStateOf(template.isUrgent) }
     val problem = Templates.problem(name)
     val replaced = Templates.replaced(name, store.templates, template.id)
     AlertDialog(
@@ -84,7 +85,8 @@ private fun TemplateForm(template: ItemTemplate, store: CalendarStore, close: ()
                 if (Templates.hasLength(template)) Choice("Length", Templates.lengthOptions(length), length) { length = it }
                 val calendars = store.templateCalendars(template.calendarId)
                 if (calendars.size > 1) Choice("Calendar", calendars.map { it.id to it.displayName }, calendar) { calendar = it }
-                Choice("Alert", AlertChoices.options(alert, "As usual"), alert) { alert = it }
+                Choice("Alert", AlertChoices.options(alert, "As usual"), alert) { alert = it; isUrgent = isUrgent && (it ?: 0) >= 0 }
+                if ((alert ?: 0) >= 0) AlarmRow(isUrgent, store) { isUrgent = it }
                 TextButton({ close(); store.deleteTemplate(template.id) }, Modifier.testTag("template-delete"), contentPadding = androidx.compose.foundation.layout.PaddingValues()) {
                     Text("Delete", style = ui(16, 500, theme.coralText))
                 }
@@ -92,7 +94,7 @@ private fun TemplateForm(template: ItemTemplate, store: CalendarStore, close: ()
         },
         confirmButton = {
             TextButton(
-                { if (store.saveTemplate(template.copy(name = name, title = title.trim(), durationMin = length, calendarId = calendar, alertLeadMin = alert))) close() },
+                { if (store.saveTemplate(template.copy(name = name, title = title.trim(), durationMin = length, calendarId = calendar, alertLeadMin = alert, isUrgent = isUrgent))) close() },
                 Modifier.testTag("template-save"), enabled = problem == null && Templates.tidy(name).isNotEmpty() && title.isNotBlank(),
             ) { Text("Save") }
         },

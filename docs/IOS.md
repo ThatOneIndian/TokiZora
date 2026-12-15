@@ -94,6 +94,8 @@
 
 **Year:** CalendarMode has year; YearView.swift draws projectYear (CalendarStore.year, yearFilter) and YearLayout.swift holds the pure week, bar-segment and mark rules.
 
+**Duplicate to:** The form has "Duplicate to…" beside Duplicate: a small sheet (DuplicateToSheet in EditorView.swift) with a date and, for timed items, a time; CalendarStore.duplicate(_:to:startMin:) runs engine.duplicate then saves, closes the form and the toast offers Undo. The template editor has "Ring like an alarm" (L2.9 commit).
+
 **Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test

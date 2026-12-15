@@ -90,6 +90,7 @@ import app.hoshizora.tokizora.model.Repeat
 import app.hoshizora.tokizora.model.TaskSection
 import app.hoshizora.tokizora.model.When
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
@@ -299,6 +300,25 @@ private fun RepeatRows(draft: ItemDraft, change: (ItemDraft) -> Unit) {
 
 private const val AFTER_DONE = "after-done"
 
+/** A copy on another day, at the same clock time unless changed; nothing opens, the toast says where it went. */
+@Composable
+private fun DuplicateToDialog(draft: ItemDraft, store: CalendarStore, close: () -> Unit) {
+    val hasClock = draft.mode == When.Fixed || draft.mode == When.Floating
+    val first = if (draft.mode == When.Unscheduled) LocalDate.now(store.settings.viewZone).atStartOfDay() else draft.start
+    var target by rememberSaveable { mutableStateOf(first) }
+    AlertDialog(
+        close, containerColor = LocalTheme.current.elevated,
+        title = { Text("Duplicate to", style = ui(20, 600)) },
+        text = { Moment("Day", target, hasClock) { target = it } },
+        confirmButton = {
+            TextButton({ close(); store.duplicateTo(draft.build(), target.toLocalDate(), if (hasClock) target.hour * 60 + target.minute else null) }, Modifier.testTag("duplicate-to-save")) {
+                Text("Duplicate")
+            }
+        },
+        dismissButton = { TextButton(close) { Text("Cancel") } },
+    )
+}
+
 /** A date and, unless all day, a clock time; each opens its own picker. */
 @Composable
 private fun Moment(label: String, value: LocalDateTime, hasClock: Boolean, change: (LocalDateTime) -> Unit) {
@@ -412,10 +432,15 @@ private fun DeleteCard(draft: ItemDraft, store: CalendarStore, screens: Screens,
     var isAsking by rememberSaveable { mutableStateOf(false) }
     // Not saved across a turn: the template is made from the form again when asked for.
     var saving by remember { mutableStateOf<ItemTemplate?>(null) }
+    var isCopying by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     TextButton({ store.duplicate(draft.build())?.let(screens::open) }, Modifier.testTag("editor-duplicate"), contentPadding = PaddingValues()) {
         Text("Duplicate", style = ui(16, 500, theme.goldText))
     }
+    TextButton({ isCopying = true }, Modifier.testTag("editor-duplicate-to"), contentPadding = PaddingValues()) {
+        Text("Duplicate to…", style = ui(16, 500, theme.goldText))
+    }
+    if (isCopying) DuplicateToDialog(draft, store) { isCopying = false }
     TextButton(
         { store.export(item = draft.item.recurrenceMasterId ?: draft.item.id)?.let { share(context, it) } }, Modifier.testTag("editor-share"), contentPadding = PaddingValues(),
     ) { Text("Share as .ics", style = ui(16, 500, theme.goldText)) }

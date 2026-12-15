@@ -313,6 +313,16 @@ final class CalendarStore {
         (try? engine.duplicate(item)).map { ItemDraft(item: $0, isNew: true, viewZone: settings.viewZone) }
     }
 
+    /// A copy on another day (and time of day, for a timed item), saved at once; the toast offers Undo.
+    @discardableResult
+    func duplicate(_ item: CalendarItem, to date: String, startMin: Int?) -> Bool {
+        guard let copy = try? engine.duplicate(item, to: date, startMin: startMin, tz: settings.viewZone.identifier) else {
+            toast = Toast(text: "That couldn’t be copied.", isError: true)
+            return false
+        }
+        return save(copy)
+    }
+
     /// A form for an item. An occurrence shows its series' rule, so that the form can change it.
     func draft(_ item: CalendarItem) -> ItemDraft {
         var item = item

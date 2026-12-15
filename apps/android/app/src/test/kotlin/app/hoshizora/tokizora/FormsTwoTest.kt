@@ -184,4 +184,33 @@ class FormsTwoTest {
         // Without a section nothing changes.
         assertTrue(made("Call the bank", null).timeMode is TimeMode.FixedUtc)
     }
+
+    /** What is called Dentist in the coming week. */
+    private fun CalendarStore.dentists() =
+        range(LocalDate.now(zone), LocalDate.now(zone).plusDays(7))!!.days.flatMap { day -> day.timedItems.map { it.item } }.filter { it.title == "Dentist" }
+
+    @Test
+    fun duplicateToSavesACopyOnTheChosenDayAtItsClockTimeWithOneUndo() {
+        val store = store()
+        val day = LocalDate.now(zone).plusDays(3)
+        val start = LocalDate.now(zone).plusDays(1).atTime(9, 30).atZone(zone).toInstant()
+        val item = CalendarItem("a", title = "Dentist", timeMode = TimeMode.FixedUtc(start.toString(), start.plusSeconds(1800).toString()))
+        assertTrue(store.save(item))
+        assertTrue(store.duplicateTo(store.stored("a")!!, day, 9 * 60 + 30))
+        val copy = store.dentists().single { it.id != "a" }
+        val at = (copy.timeMode as TimeMode.FixedUtc).startUtc
+        assertEquals("$day" + "T09:30", java.time.Instant.parse(at).atZone(zone).toLocalDateTime().toString())
+        assertEquals("Duplicated to ${day.text("EEE, MMM d")}", store.toast!!.text)
+        assertTrue(store.undo())
+        assertEquals(1, store.dentists().size)
+    }
+
+    @Test
+    fun aTemplateKeepsItsAlarmChoice() {
+        val store = store()
+        val made = store.templateFrom(CalendarItem("a", title = "Flight", isUrgent = true, alertLeadMin = 10))!!
+        assertTrue(made.isUrgent)
+        assertTrue(store.saveTemplate(made.copy(isUrgent = false)))
+        assertFalse(store.templates.single().isUrgent)
+    }
 }

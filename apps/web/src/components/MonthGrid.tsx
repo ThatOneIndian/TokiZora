@@ -282,6 +282,7 @@ export function MonthGrid({
                   return (
                     <View
                       key={day.date}
+                      {...({ dataSet: { pasteDate: day.date } } as object)}
                       style={[
                         styles.dayCell,
                         isNarrow && styles.dayCellNarrow,
@@ -361,6 +362,7 @@ export function MonthGrid({
                         {visiblePills.map((pill) => (
                           <Pressable
                             key={pill.key}
+                            {...({ dataSet: { eventCard: pill.item.id } } as object)}
                             accessibilityRole="button"
                             accessibilityLabel={`${pill.timeLabel} ${pill.busyOnly ? 'Busy' : shownTitle(pill.item)}${pill.readOnly || isBuiltInItem(pill.item) ? ', read-only' : ''}${tentativeSpoken(pill.item)}`}
                             onPress={() => onSelectItem(pill.item)}

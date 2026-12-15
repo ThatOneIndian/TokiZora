@@ -81,9 +81,6 @@ interface DragPreviewState {
   startMin: number;
 }
 
-/** Marks where a drag may start (react-native-web turns this into `data-empty-slot`). */
-const EMPTY_SLOT = { dataSet: { emptySlot: 'true' } } as object;
-
 const ALL_HOURS = Array.from({ length: 24 }, (_, i) => i);
 
 /** The gold block that follows a drag. */
@@ -901,7 +898,8 @@ export function TimeGrid({
                     return (
                       <Pressable
                         key={hour}
-                        {...EMPTY_SLOT}
+                        // data-empty-slot marks where a drag may start; data-paste-* where a paste goes
+                        {...({ dataSet: { emptySlot: 'true', pasteDate: day.date, pasteMin: String(hour * 60) } } as object)}
                         accessibilityRole="button"
                         accessibilityLabel={`Create item on ${day.date} at ${formatClock(hour * 60)}`}
                         onPress={() => onEmptySlotClick(day.date, hour * 60)}

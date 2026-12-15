@@ -311,6 +311,13 @@ class CalendarStore(
 
     fun tripText(id: String, isMarkdown: Boolean): TripText? = query { engine.tripText(id, settings.viewZone, isMarkdown) }
 
+    /** A copy on [date] (at [startMin] for timed items), saved at once as one undo step. */
+    fun duplicateTo(item: CalendarItem, date: LocalDate, startMin: Int?): Boolean {
+        val isDone = change { it.create(it.duplicateTo(item, date, startMin, settings.viewZone)) }
+        if (isDone) toast = Toast("Duplicated to ${date.text("EEE, MMM d")}", ToastAction.Undo)
+        return isDone
+    }
+
     /** A trip day by day, or null once it is gone. */
     fun tripPlan(id: String): TripPlan? = query { engine.tripPlan(id, settings.viewZone) }
 

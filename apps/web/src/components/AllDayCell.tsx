@@ -47,6 +47,7 @@ export function AllDayCell({ date, items, layerColors, onSelectItem }: AllDayCel
       {shown.map((item) => (
         <Pressable
           key={item.id}
+          {...({ dataSet: { eventCard: item.id } } as object)}
           accessibilityRole="button"
           accessibilityLabel={`${shownTitle(item)}${holidayLocalName(item) ? ` ${holidayLocalName(item)}` : ''}, all day${isBuiltInItem(item) ? ', read-only' : ''}${tentativeSpoken(item)}`}
           onPress={() => onSelectItem(item)}

@@ -30,6 +30,7 @@ import { SheetToastContext } from './src/components/SheetToast';
 import type { UndoToastProps } from './src/components/UndoToast';
 import { ScopeDialog, type ScopeQuestion } from './src/components/ScopeDialog';
 import { AlarmDialog } from './src/components/AlarmDialog';
+import { CopyPaste } from './src/components/CopyPaste';
 import { BackupReminder } from './src/components/BackupReminder';
 import { EngineContext } from './src/hooks/engineContext';
 import { useBackupReminder } from './src/hooks/useBackupReminder';
@@ -807,6 +808,7 @@ function TokizoraBoundView({
       />
 
       <AlarmDialog />
+      <CopyPaste />
 
       <SearchModal
         visible={searchOpen}

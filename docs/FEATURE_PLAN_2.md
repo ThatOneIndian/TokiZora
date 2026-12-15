@@ -110,7 +110,7 @@
 
 ## Phase 4: Power Utilities, Insights & Data Safety
 
-### 14. One-Tap Event Duplication & Local Templates
+### 14. One-Tap Event Duplication & Local Templates — **done 2026-12-14**
 * **Goal:** Speed up entry for follow-up visits, irregular shifts, and repeatable routines.
 * **Implementation:**
   * **Duplicate Action:** Add a one-tap *"Duplicate to…"* option in the event detail sheet/context menu to clone an event onto a new date/time.

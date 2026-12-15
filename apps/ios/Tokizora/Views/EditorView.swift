@@ -16,6 +16,7 @@ struct EditorView: View {
     @State private var namingTemplate = false
     @State private var templateName = ""
     @State private var savedTemplate: String?
+    @State private var duplicatingTo = false
     @FocusState private var titleFocused: Bool
 
     static let colors = [("#7C9EF8", "Periwinkle"), ("#E684A7", "Rose"), ("#E8C87A", "Gold"), ("#64D2C5", "Teal"), ("#F07178", "Coral")]
@@ -255,6 +256,11 @@ struct EditorView: View {
             }
             .foregroundStyle(theme.goldText)
             .accessibilityIdentifier("editor-duplicate")
+            Button("Duplicate to…") { duplicatingTo = true }
+                .foregroundStyle(theme.goldText).accessibilityIdentifier("editor-duplicate-to")
+                .sheet(isPresented: $duplicatingTo) {
+                    DuplicateToSheet(draft: draft) { dismiss() }.presentationDetents([.medium])
+                }
             Button("Share as .ics") {
                 sharing = store.exportFile(item: draft.item.recurrenceMasterId ?? draft.item.id).map(SharedFile.init)
             }
@@ -348,6 +354,56 @@ struct MinutesStepper: View {
                 Text(name)
                 Spacer()
                 Text(minutes == 0 ? "None" : CivilTime.duration(minutes)).monospacedDigit().foregroundStyle(theme.textSecondary)
+            }
+        }
+    }
+}
+
+/// Copies an item to another day, and time if it has one, without opening the copy.
+private struct DuplicateToSheet: View {
+    let draft: ItemDraft
+    let done: () -> Void
+
+    @Environment(CalendarStore.self) private var store
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @State private var day: Date
+    @State private var time: Date
+
+    init(draft: ItemDraft, done: @escaping () -> Void) {
+        self.draft = draft
+        self.done = done
+        let zone = draft.viewZone
+        let next = CivilTime.parseDay(CivilTime.addDays(CivilTime.day(draft.start, in: draft.pickerZone), 1)).map { CivilTime.keepWallClock($0, from: CivilTime.utc, to: zone) } ?? .now
+        let minute = CivilTime.minuteOfDay(draft.start, in: draft.pickerZone)
+        _day = State(initialValue: next)
+        _time = State(initialValue: CivilTime.parseLocal("2026-01-01T\(CivilTime.hhmm(minute: minute)):00", in: zone) ?? .now)
+    }
+
+    private var isTimed: Bool { draft.when == .fixed || draft.when == .floating }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                DatePicker("Date", selection: $day, displayedComponents: .date).accessibilityIdentifier("duplicate-date")
+                if isTimed { DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute).accessibilityIdentifier("duplicate-time") }
+            }
+            .environment(\.timeZone, draft.viewZone)
+            .scrollContentBackground(.hidden).background(theme.sky)
+            .font(.ui(16)).foregroundStyle(theme.textPrimary)
+            .navigationTitle("Duplicate to").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Duplicate") {
+                        let zone = draft.viewZone
+                        let minute = isTimed ? CivilTime.minuteOfDay(time, in: zone) : nil
+                        guard store.duplicate(draft.build(), to: CivilTime.day(day, in: zone), startMin: minute) else { return dismiss() }
+                        dismiss()
+                        done()
+                    }
+                    .accessibilityIdentifier("duplicate-confirm")
+                }
             }
         }
     }

@@ -57,6 +57,7 @@ import { Backdrop, LayerModal } from './LayerModal';
 import { ChipButton, Toggle } from './SheetKit';
 import { ClockField } from './ClockField';
 import { CountdownToggle } from './CountdownToggle';
+import { DuplicateTo } from './DuplicateTo';
 import { clockText } from '../utils/clock';
 import {
   TravelInspectorSection,
@@ -1647,6 +1648,7 @@ export function ItemInspector({
                   accessibilityLabel="Duplicate as a new item"
                   onPress={() => onDuplicate(prepare())}
                 />
+                <DuplicateTo getItem={prepare} />
                 {readOnly ? null : <SaveAsTemplate getItem={prepare} />}
                 <ChipButton
                   testID="inspector-export"

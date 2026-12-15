@@ -72,3 +72,19 @@ final class FlexibleTests: XCTestCase {
         XCTAssertEqual(store.taskBuckets.someday.map(\.id), ["rent"])
     }
 }
+
+@MainActor final class DuplicateToTests: XCTestCase {
+    func testACopyLandsOnTheChosenDayAndUndoRemovesIt() throws {
+        let store = CalendarStore(settings: AppSettings(defaults: UserDefaults(suiteName: UUID().uuidString)!),
+                                  file: SnapshotFile(url: URL.temporaryDirectory.appending(path: "\(UUID()).json")), locale: { DeviceLocale() })
+        store.settings.fixedZone = "UTC"
+        let item = CalendarItem(id: "gym", title: "Gym", timeMode: .fixedUtc(startUtc: "2026-12-14T07:00:00Z", endUtc: "2026-12-14T08:00:00Z"))
+        XCTAssertTrue(store.save(item))
+        XCTAssertTrue(store.duplicate(item, to: "2026-12-20", startMin: 18 * 60))
+        XCTAssertEqual(store.toast?.action, .undo)
+        let day = try XCTUnwrap(store.range(from: "2026-12-20", to: "2026-12-20")).days[0]
+        XCTAssertEqual(day.timedItems.map(\.item.title), ["Gym"])
+        store.undo()
+        XCTAssertTrue(try XCTUnwrap(store.range(from: "2026-12-20", to: "2026-12-20")).days[0].timedItems.isEmpty)
+    }
+}

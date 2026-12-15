@@ -21,13 +21,15 @@ export function followOnOf(affectedIds: string[]): { id: string; prevId: string 
   return null;
 }
 
+/** `1 Jul` */
+export function dayMonth(date: string): string {
+  const [, m, d] = parseDateParts(date);
+  return `${d} ${MONTH_SHORT_NAMES[m - 1]}`;
+}
+
 /** When the next one is: "27 Dec", "week of 11 Jan", "January"; null with no time and no bucket. */
 export function nextWhen(next: CalendarItem, viewTz: string, weekStart: WeekStart): string | null {
   const mode = next.timeMode;
-  const dayMonth = (date: string): string => {
-    const [, m, d] = parseDateParts(date);
-    return `${d} ${MONTH_SHORT_NAMES[m - 1]}`;
-  };
   switch (mode.kind) {
     case 'fixedUtc':
       return dayMonth(utcIsoToZonedParts(mode.startUtc, viewTz).dateStr);

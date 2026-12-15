@@ -191,4 +191,20 @@ class Forms2UiTest {
         rule.onAllNodesWithText("None").onLast().performClick()
         rule.onNodeWithTag("editor-urgent").assertDoesNotExist()
     }
+
+    @Test
+    fun duplicateToCopiesToTheSameDayAndOpensNothing() {
+        val store = store("duplicate-to")
+        val screens = Screens()
+        rule.setContent { Root(store, screens) }
+        val zone = store.settings.viewZone
+        rule.runOnIdle { store.save(timed("d", "Dentist", zone)) }
+
+        rule.runOnIdle { screens.open(store.draft(store.stored("d")!!)) }
+        rule.onNodeWithTag("editor-duplicate-to").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("duplicate-to-save").performClick()
+        val tomorrow = LocalDate.now(zone).plusDays(1)
+        rule.waitUntil(5_000) { store.range(tomorrow, tomorrow)!!.days.single().timedItems.count { it.item.title == "Dentist" } == 2 }
+        rule.onNodeWithTag("editor-title").assertExists()
+    }
 }
