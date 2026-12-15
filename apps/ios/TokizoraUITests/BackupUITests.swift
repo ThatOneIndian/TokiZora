@@ -121,7 +121,8 @@ final class BackupUITests: XCTestCase {
         let place = app.cells.matching(NSPredicate(format: "label CONTAINS 'On My iPhone'")).firstMatch
         let open = app.buttons["Open"].firstMatch
         let shown = NSPredicate { _, _ in browse.exists || place.exists || open.exists }
-        let picker = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: shown, object: nil)], timeout: 15)
+        // The first time on a fresh simulator, Files takes a long while to bring the picker up.
+        let picker = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: shown, object: nil)], timeout: 60)
         XCTAssertEqual(picker, .completed, "the Files picker did not show: \(app.debugDescription)")
         if browse.exists { browse.tap() }
         if place.waitForExistence(timeout: 5) { place.tap() }
