@@ -16,7 +16,7 @@
 **Decisions that differ from the blueprint below**
 - **JSON, one snapshot file, no Room or Hilt**, for the same reasons as iOS. The file (`tokizora.json` in the app's private storage) is replaced in one step; a damaged one is set aside, never overwritten. `everyEngineFieldSurvivesAKotlinEdit` fails if a field is lost in Kotlin.
 - **No internet permission**, and cloud backup is switched off, so the calendar cannot leave the phone through the app. Copying to a new phone directly still works.
-- `minSdk` 28, `targetSdk` 36. The application id is `app.hoshizora.tokizora`, as on iOS.
+- `minSdk` 28, `targetSdk` 36. The application id is `com.hoshizora.tokizora.app`, as on iOS (the Kotlin package and `namespace` stay `app.hoshizora.tokizora`).
 
 **Fonts:** `res/font` holds the same variable Outfit and Cormorant Garamond files as iOS (SIL Open Font License, stated inside each file). `時空` uses the phone's serif because Cormorant has no kanji.
 
@@ -99,7 +99,7 @@
 
 **First-run setup** (`ui/SetupSheet.kt`, `model/FirstRun.kt`): one bottom sheet, "Make it yours", on the very first open and never again. `FirstRun.isDue` is a pure rule: never marked, no saved calendar, no stored settings, and the app was not updated (`firstInstallTime == lastUpdateTime`), so an update over older data stays quiet. `MainActivity` decides it before anything is saved and writes the mark first, so a crash never brings it back; a file another app handed over is asked about before the sheet. Rows: Theme (previews live), Week starts on, Holidays (None, Japan, United States; None clears the others), phone calendars and alerts. The switches ask for their permission through the same `rememberAsk` as Settings, and a refusal turns the switch back off without a word. Done applies the choices through `CalendarStore.applySetup`: at most one `setPreferences`, then a fresh engine from its own snapshot takes over through the same `takeOver` as a restore, so there is no toast and nothing to undo; Skip, Back and swiping away change nothing. Not verified: the permission dialogs on the sheet by hand, and TalkBack.
 
-**Not in this version:** writing to the phone's calendars, sharing calendars, a tablet layout, sync, release signing.
+**Not in this version:** writing to the phone's calendars, sharing calendars, a tablet layout, sync.
 
 ### Build and test
 
@@ -118,6 +118,23 @@ With an emulator or phone connected (Android removes the app and its calendar fr
 ```bash
 npm run test:android:ui
 ```
+
+### Release build for Play (internal testing)
+
+The upload key stays out of git. Copy `apps/android/keystore.properties.example` to `keystore.properties` and fill it in, or set `TOKIZORA_UPLOAD_STORE_FILE`, `TOKIZORA_UPLOAD_STORE_PASSWORD`, `TOKIZORA_UPLOAD_KEY_ALIAS` and `TOKIZORA_UPLOAD_KEY_PASSWORD`. Without them a release build comes out unsigned. Play refuses a version code it has seen, so raise it on each upload:
+
+```bash
+npm run build:android-core
+cd apps/android && ./gradlew :app:bundleRelease -PversionCode=2
+```
+
+The bundle is `app/build/outputs/bundle/release/app-release.aab`. Code shrinking stays off because JNA and the UniFFI bindings find classes by name. With Play App Signing on, Google keeps the app key and this is only the upload key; keep a backup of the `.jks` and its passwords anyway.
+
+Play Console needs these before the first internal release:
+- **Exact alarms** (`USE_EXACT_ALARM`): declare the app as a calendar; Play allows the permission for calendar apps.
+- **Full-screen intent** (`USE_FULL_SCREEN_INTENT`, used only for an alert the user set to ring like an alarm): declare it. Play grants it by default only to calling and alarm apps, so on Android 14 and later it starts off and the app already asks once (`Alarms.shouldAskFullScreen`); without it the alert is an ordinary notification.
+- **Data safety**: nothing is collected or shared, and there is no internet permission.
+- **Privacy policy URL**, content rating and target audience.
 
 ---
 

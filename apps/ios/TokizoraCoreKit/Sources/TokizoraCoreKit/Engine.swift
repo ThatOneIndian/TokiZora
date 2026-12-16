@@ -285,38 +285,15 @@ public final class Engine {
     public func undo() throws -> MutationResult? { try call(Request(method: "undo")) }
     public func redo() throws -> MutationResult? { try call(Request(method: "redo")) }
 
-    /// Saves an edit. One occurrence of a series is stored as an exception, leaving the series alone
-    /// (same rules as apps/web/src/utils/occurrenceOps.ts).
-    public func save(_ item: CalendarItem, travel: TravelChange? = nil) throws -> MutationResult {
-        try apply([saving(item), travel?.command])
+    /// Saves an edit. One occurrence of a series is stored by the core as an exception, leaving the
+    /// series alone; `tz` is the zone the occurrence was shown in.
+    public func save(_ item: CalendarItem, travel: TravelChange? = nil, tz: String = TimeZone.current.identifier) throws -> MutationResult {
+        try apply([Command(kind: "saveItem", item: item, viewTz: tz), travel?.command])
     }
 
-    private func saving(_ item: CalendarItem) throws -> Command {
-        if try self.item(item.id) != nil { return Command(kind: "updateItem", item: item) }
-        guard item.recurrenceMasterId != nil else { return Command(kind: "createItem", item: item) }
-        var exception = item
-        exception.rrule = nil
-        if let existing = try storedException(for: item) {
-            exception.id = existing.id
-            return Command(kind: "updateItem", item: exception)
-        }
-        exception.id = Self.newId("override")
-        return Command(kind: "createItem", item: exception)
-    }
-
-    /// Deletes an item. One occurrence of a series is cancelled, or the series would show it again.
-    public func remove(_ item: CalendarItem) throws -> MutationResult {
-        let stored = try self.item(item.id)
-        guard item.recurrenceMasterId != nil else { return try delete(item.id) }
-        if var exception = try stored ?? storedException(for: item) {
-            exception.isCancelled = true
-            return try update(exception)
-        }
-        var cancelled = item
-        cancelled.id = Self.newId("cancel")
-        cancelled.rrule = nil
-        cancelled.isCancelled = true
-        return try create(cancelled)
+    /// Deletes an item. The core cancels one occurrence of a series, or the series would show it again.
+    public func remove(_ item: CalendarItem, tz: String = TimeZone.current.identifier) throws -> MutationResult {
+        try apply(Command(kind: "removeItem", itemId: item.id, viewTz: tz, occurrence: item.recurrenceMasterId == nil ? nil : item))
     }
 
     public static func newId(_ prefix: String = "item") -> String { "\(prefix)-\(UUID().uuidString.lowercased())" }
@@ -355,6 +332,7 @@ public final class Engine {
         var noteId: String?
         var trashId: String?
         var commands: [Command]?
+        var occurrence: CalendarItem?
     }
 
     private struct Slot: Encodable { var startUtc: String, endUtc: String }
@@ -414,11 +392,6 @@ public final class Engine {
         var estimates: [TravelAnswer]?
         var recordHistory: Bool?
         var preview: Bool?
-    }
-
-    private func storedException(for item: CalendarItem) throws -> CalendarItem? {
-        guard let master = item.recurrenceMasterId, let start = item.originalStartUtc else { return nil }
-        return try items().first { $0.recurrenceMasterId == master && $0.originalStartUtc == start }
     }
 
     private func apply(_ command: Command) throws -> MutationResult {

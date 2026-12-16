@@ -1,0 +1,152 @@
+name: Beta
+
+# Signs both phone apps and uploads them: iPhone to TestFlight, Android to Play internal testing.
+# Run it by hand from the Actions tab. Secrets and the one-time account setup are in docs/BETA.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ios:
+        description: Upload the iPhone app to TestFlight
+        type: boolean
+        default: true
+      android:
+        description: Upload the Android app to Play internal testing
+        type: boolean
+        default: true
+      play_status:
+        description: Play release status (draft until the app's first release is reviewed)
+        type: choice
+        options: [draft, completed]
+        default: draft
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beta
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # Each run gets a build number above every earlier one, on both stores.
+  BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  android:
+    name: Android beta
+    if: inputs.android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Set up Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-linux-android,x86_64-linux-android
+          rustup default stable
+      - name: Install the NDK the app asks for
+        run: |
+          ndk="$(sed -n 's/^ *ndkVersion = "\(.*\)"/\1/p' apps/android/app/build.gradle.kts)"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" > /dev/null
+      - uses: gradle/actions/setup-gradle@v6
+      - run: npm run build:android-core
+      - name: Build the signed release bundle
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          TOKIZORA_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          TOKIZORA_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+          TOKIZORA_UPLOAD_KEY_ALIAS: upload
+        run: |
+          [ -n "$KEYSTORE_B64" ] || { echo "::error::ANDROID_UPLOAD_KEYSTORE_B64 is not set (docs/BETA.md)"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          export TOKIZORA_UPLOAD_STORE_FILE="$RUNNER_TEMP/upload.jks"
+          cd apps/android
+          ./gradlew :app:bundleRelease -PversionCode="$BUILD_NUMBER"
+          # Refuse to hand over an unsigned bundle.
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab | grep -q "jar verified"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-release-${{ github.run_number }}
+          path: apps/android/app/build/outputs/bundle/release/app-release.aab
+          # The repository is public: any signed-in GitHub user can download run artifacts.
+          retention-days: 1
+      - name: Check for the Play service account
+        id: play
+        env:
+          JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$JSON" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::PLAY_SERVICE_ACCOUNT_JSON is not set: download the .aab from this run and upload it in Play Console."; fi
+      - name: Upload to Play internal testing
+        if: steps.play.outputs.ready == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.hoshizora.tokizora.app
+          releaseFiles: apps/android/app/build/outputs/bundle/release/app-release.aab
+          track: internal
+          status: ${{ inputs.play_status }}
+
+  ios:
+    name: iPhone beta
+    if: inputs.ios
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Rust
+        run: |
+          if ! command -v rustup; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          rustup toolchain install stable --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim
+          rustup default stable
+      - run: npm run build:ios-core
+      - name: Write the App Store Connect key
+        env:
+          P8: ${{ secrets.ASC_KEY_P8 }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          # Not a secret: it is in every signed build.
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID || '3N3U6U7U32' }}
+        run: |
+          for v in P8 KEY_ID ISSUER_ID TEAM_ID; do
+            [ -n "${!v}" ] || { echo "::error::$v is not set (docs/BETA.md)"; exit 1; }
+          done
+          echo "$P8" > "$RUNNER_TEMP/asc.p8"
+          {
+            echo "ASC_ARGS=-allowProvisioningUpdates -authenticationKeyPath $RUNNER_TEMP/asc.p8 -authenticationKeyID $KEY_ID -authenticationKeyIssuerID $ISSUER_ID"
+            echo "TEAM_ID=$TEAM_ID"
+          } >> "$GITHUB_ENV"
+      - name: Archive
+        run: |
+          # $ASC_ARGS is unquoted on purpose: it is several arguments.
+          xcodebuild archive $ASC_ARGS \
+            -project apps/ios/Tokizora.xcodeproj -scheme Tokizora -configuration Release \
+            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/Tokizora.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+      - name: Upload to TestFlight
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive $ASC_ARGS -archivePath "$RUNNER_TEMP/Tokizora.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export"
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc.p8"

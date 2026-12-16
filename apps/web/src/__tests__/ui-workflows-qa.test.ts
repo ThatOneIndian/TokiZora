@@ -136,6 +136,7 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
       15,
       monStandup.item,
       1000,
+      DEMO_TZ,
     );
     expect(nudge1).not.toBeNull();
 
@@ -149,6 +150,7 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
         timeMode: shiftTimeModeByMinutes(monStandup.item.timeMode, 15),
       },
       2000,
+      DEMO_TZ,
     );
     expect(nudge2).not.toBeNull();
 
@@ -179,7 +181,7 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     )!;
 
-    applyToggleCompleteOp(bridge, monStandup.item.id, monStandup.item, 1500);
+    applyToggleCompleteOp(bridge, monStandup.item.id, monStandup.item, 1500, DEMO_TZ);
 
     const monAfter = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const monAfterStandup = monAfter.timedItems.find(
@@ -204,7 +206,7 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     )!;
 
-    applyDeleteItemOp(bridge, monStandup.item.id, monStandup.item, 1000);
+    applyDeleteItemOp(bridge, monStandup.item.id, monStandup.item, 1000, DEMO_TZ);
     const monAfterDelete = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     expect(
       monAfterDelete.timedItems.some(
@@ -220,7 +222,7 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
     expect(wedOverride).toBeDefined();
     if (!wedOverride) return;
 
-    applyDeleteItemOp(bridge, wedOverride.item.id, wedOverride.item, 2000);
+    applyDeleteItemOp(bridge, wedOverride.item.id, wedOverride.item, 2000, DEMO_TZ);
     const wedAfterDelete = bridge.projectDay('2026-12-09', DEMO_TZ, COLLAPSED_QH_CONFIG);
     // CRITICAL: Must NOT resurrect the original 08:30 standup from master!
     expect(
@@ -256,14 +258,14 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     )!;
 
-    applyNudgeItemOp(bridge, monStandup.item.id, 30, monStandup.item, 1000);
+    applyNudgeItemOp(bridge, monStandup.item.id, 30, monStandup.item, 1000, DEMO_TZ);
     const monNudged = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const nudgedItem = monNudged.timedItems.find(
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     )!;
     expect(nudgedItem.startLabel).toBe('09:00');
 
-    applyDeleteItemOp(bridge, nudgedItem.item.id, nudgedItem.item, 2000);
+    applyDeleteItemOp(bridge, nudgedItem.item.id, nudgedItem.item, 2000, DEMO_TZ);
     const monDeleted = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     expect(
       monDeleted.timedItems.some(
@@ -290,7 +292,7 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
         DEMO_TZ,
       ),
     };
-    applyUpdateItemOp(bridge, edited, 1000);
+    applyUpdateItemOp(bridge, edited, 1000, DEMO_TZ);
 
     const tokyoMon = bridge.projectDay('2026-12-07', 'Asia/Tokyo', COLLAPSED_QH_CONFIG);
     const matches = tokyoMon.timedItems.filter(

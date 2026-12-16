@@ -20,7 +20,7 @@
 **Decisions that differ from the first blueprint**
 - **JSON instead of typed UniFFI records.** Swift calls the core's existing `dispatch_json` (`EngineRequest` in `crates/tokizora-core/src/api.rs`), so there is one wire contract and no second set of Rust types to keep in step. `testEveryEngineFieldSurvivesASwiftEdit` fails if a field is lost in Swift: a new `CalendarItem` field in Rust must also be added to `Models.swift`.
 - **One snapshot file instead of SQLite.** The engine snapshot is written atomically, with file protection, to Application Support (`tokizora.json`). A damaged file is set aside, never overwritten. Section 3 is the plan for when widgets need shared storage.
-- **Repeating items:** edits go through the core's `editSeries` and `deleteFollowing`; deleting a single occurrence follows the web's `occurrenceOps.ts`.
+- **Repeating items:** edits go through the core's `editSeries` and `deleteFollowing`; saving or deleting a single occurrence goes through `saveItem` and `removeItem`, which store it as an exception the same way on every app.
 
 **Fonts:** `Shared/Fonts` holds the variable Outfit and Cormorant Garamond files from `google/fonts` (SIL Open Font License, stated inside each file), listed in `Info.plist` and `Widget-Info.plist` under `UIAppFonts`. `時空` uses the system serif because Cormorant has no kanji. Tab labels, date buttons and toolbar buttons keep Apple's font.
 
@@ -32,7 +32,7 @@
 
 **Calendars and files** (`Views/CalendarsView.swift`, in Settings): make, rename and color calendars, choose which show, and import and export `.ics` files. An item's calendar is chosen in its form; repeating items stay where they were made. A file opened from another app is offered, never added without a yes. **Find a time** (`FindTimeView.swift`) is in the ⋯ menu; **Copy as text** and **Share** send the times shown, with the other zone when one is chosen (`formatSlots`); a **trip** opens as a plan by day (`TripView.swift`). The rules for all three are in the core.
 
-**Agenda widget** (small, medium, large, lock screen): what is left of today, then tomorrow; same rules as Android's. The calendar file stays in the app's own storage. After every change the app writes a copy with the theme and time zone to the App Group `group.app.hoshizora.tokizora` (`Shared/WidgetData.swift`), which the widget only reads. It redraws after a change, when something ends and at midnight, without the app being opened. The App Group must be registered to the developer account before a release.
+**Agenda widget** (small, medium, large, lock screen): what is left of today, then tomorrow; same rules as Android's. The calendar file stays in the app's own storage. After every change the app writes a copy with the theme and time zone to the App Group `group.com.hoshizora.tokizora.app` (`Shared/WidgetData.swift`), which the widget only reads. It redraws after a change, when something ends and at midnight, without the app being opened. The App Group must be registered to the developer account before a release.
 
 **Month widget** (large, `MonthWidget.swift`): the current month with titles on each day, one trip bar per week and `+N` for what does not fit. A tap on a day opens it. It redraws after a change and at midnight.
 
@@ -122,6 +122,10 @@ npm run test:ios
 
 `test:ios` uses the `iPhone 17 Pro` simulator; set `IOS_SIMULATOR` to use another. The debug launch argument `-uiTesting` starts with an empty calendar kept apart from the real one.
 
+### TestFlight
+
+Each target (app, widget, share extension) ships its own `PrivacyInfo.xcprivacy`: no tracking, no data collected, and one required-reason API, UserDefaults for the app's own settings (`CA92.1`). Add a new reason there if the code starts using another API on Apple's list (file dates, system boot time, disk space, keyboards). The team ID is not in the project: in Xcode choose the team under Signing for all three targets, which registers the bundle IDs and the App Group `group.app.hoshizora.tokizora`. Raise `CURRENT_PROJECT_VERSION` for each upload, then Product › Archive and Distribute App › TestFlight & App Store. `ITSAppUsesNonExemptEncryption` is already false, so no export question comes up.
+
 ---
 
 ## 3. App Group Shared SQLite Container & WidgetKit
@@ -129,8 +133,8 @@ npm run test:ios
 Widgets must render **immediately with zero network calls** and stay strictly consistent with local edits made in the main app or interactive widget intents.
 
 ### Shared Storage Layout
-- **App Group ID:** `group.app.hoshizora.tokizora`
-- **Database Path:** `FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.app.hoshizora.tokizora")!.appendingPathComponent("tokizora.sqlite")`
+- **App Group ID:** `group.com.hoshizora.tokizora.app`
+- **Database Path:** `FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.hoshizora.tokizora.app")!.appendingPathComponent("tokizora.sqlite")`
 - **Concurrency:** Open SQLite with `PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;` (using GRDB.swift or `SQLite.swift`). Wrap multi-step snapshot or migration writes inside `NSFileCoordinator` when crossing between app and extension processes.
 - **Invalidation:** Whenever `apply_command`, `bulk_shift_remaining`, `undo`, `redo`, or background sync commits to SQLite, call `WidgetCenter.shared.reloadAllTimelines()`.
 

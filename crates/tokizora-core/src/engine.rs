@@ -1657,6 +1657,44 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
                 None => Command::DeleteItem { item_id },
             }
         }
+        Command::SaveItem { item, view_tz } => {
+            if w.items.iter().any(|i| i.id == item.id) {
+                Command::UpdateItem { item: *item }
+            } else if item.recurrence_master_id.is_some() {
+                return series::put_exception(w, *item, &view_tz);
+            } else {
+                Command::CreateItem { item: *item }
+            }
+        }
+        Command::RemoveItem { item_id, occurrence, view_tz } => {
+            match (w.items.iter().find(|i| i.id == item_id), occurrence) {
+                // A stored exception is cancelled, not removed, or its series would show the day again.
+                (Some(stored), _) if stored.recurrence_master_id.is_some() && stored.original_start_utc.is_some() => {
+                    let mut cancelled = stored.clone();
+                    cancelled.is_cancelled = true;
+                    return series::put_exception(w, cancelled, &view_tz);
+                }
+                (Some(_), _) => Command::DeleteItem { item_id },
+                (None, Some(shown)) if shown.recurrence_master_id.is_some() => {
+                    let mut cancelled = *shown;
+                    cancelled.is_cancelled = true;
+                    return series::put_exception(w, cancelled, &view_tz);
+                }
+                (None, _) => return Err(CoreError::ItemNotFound(item_id)),
+            }
+        }
+        Command::NudgeItem { item_id, occurrence, delta_min, view_tz } => {
+            let source = match w.items.iter().find(|i| i.id == item_id) {
+                Some(stored) => stored.clone(),
+                None => match occurrence {
+                    Some(shown) if shown.recurrence_master_id.is_some() => *shown,
+                    _ => return Err(CoreError::ItemNotFound(item_id)),
+                },
+            };
+            let time_mode = shift_time_mode(&source.time_mode, delta_min)?;
+            let moved = CalendarItem { time_mode, ..source };
+            return execute_command(w, Command::SaveItem { item: Box::new(moved), view_tz });
+        }
         Command::SetBucket { item_id, span, view_tz } => return tasks::set_bucket(w, item_id, span, &view_tz),
         Command::UpsertDayNote { note } => return day_notes::upsert(w, note),
         Command::DeleteDayNote { note_id } => return day_notes::delete(w, &note_id),
@@ -1919,6 +1957,9 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
         }
         Command::Batch { .. }
         | Command::EditSeries { .. }
+        | Command::SaveItem { .. }
+        | Command::RemoveItem { .. }
+        | Command::NudgeItem { .. }
         | Command::DeleteFollowing { .. }
         | Command::SetBucket { .. }
         | Command::UpsertDayNote { .. }

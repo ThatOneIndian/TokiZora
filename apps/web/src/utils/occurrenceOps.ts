@@ -4,7 +4,12 @@ import type {
   CoreBridge,
   EngineMutationResult,
 } from '../bridge';
-import { createItemId, shiftTimeModeByMinutes } from './dates';
+
+/**
+ * Saving, deleting, nudging and completing an item as it is shown. One occurrence of a repeating
+ * series is stored as an exception by the core (`saveItem`, `removeItem`, `nudgeItem`), the same
+ * way on every app; this file only decides whether there is anything to change.
+ */
 
 export type EngineBridgeHandle = Pick<
   CoreBridge,
@@ -23,57 +28,21 @@ export function resolveSelectedItem(
   return bridge?.getItem(item.id) ?? item;
 }
 
-function findMatchingOverride(
-  bridge: Pick<CoreBridge, 'listItems'>,
-  masterId: string,
-  originalStartUtc: string,
-): CalendarItem | undefined {
-  return bridge
-    .listItems()
-    .find(
-      (candidate) =>
-        candidate.recurrenceMasterId === masterId &&
-        candidate.originalStartUtc === originalStartUtc,
-    );
+/** One occurrence of a series that is not stored yet. */
+function shownOccurrence(occurrence: CalendarItem | undefined): CalendarItem | null {
+  return occurrence?.recurrenceMasterId ? occurrence : null;
 }
 
 export function applyUpdateItemOp(
   bridge: EngineBridgeHandle,
   item: CalendarItem,
   nowMs: number,
+  viewTz: string,
 ): EngineMutationResult | null {
-  const existing = bridge.getItem(item.id);
-  if (existing) {
-    return bridge.applyCommand({ kind: 'updateItem', item }, nowMs);
+  if (!bridge.getItem(item.id) && !item.recurrenceMasterId) {
+    return null;
   }
-  if (item.recurrenceMasterId) {
-    const existingOverride = item.originalStartUtc
-      ? findMatchingOverride(bridge, item.recurrenceMasterId, item.originalStartUtc)
-      : undefined;
-    if (existingOverride) {
-      return bridge.applyCommand(
-        {
-          kind: 'updateItem',
-          item: {
-            ...item,
-            id: existingOverride.id,
-            rrule: null,
-          },
-        },
-        nowMs,
-      );
-    }
-    const overrideItem: CalendarItem = {
-      ...item,
-      id: createItemId('override'),
-      rrule: null,
-    };
-    return bridge.applyCommand(
-      { kind: 'createItem', item: overrideItem },
-      nowMs,
-    );
-  }
-  return null;
+  return bridge.applyCommand({ kind: 'saveItem', item, viewTz }, nowMs);
 }
 
 export function applyDeleteItemOp(
@@ -81,51 +50,13 @@ export function applyDeleteItemOp(
   itemId: string,
   occurrenceFallback: CalendarItem | undefined,
   nowMs: number,
+  viewTz: string,
 ): EngineMutationResult | null {
-  const existing = bridge.getItem(itemId);
-  if (existing) {
-    // Deleting an already-persisted override must cancel that occurrence rather
-    // than removing the override (which would cause the master to re-expand it).
-    if (existing.recurrenceMasterId && existing.originalStartUtc) {
-      return bridge.applyCommand(
-        {
-          kind: 'updateItem',
-          item: { ...existing, isCancelled: true },
-        },
-        nowMs,
-      );
-    }
-    return bridge.applyCommand({ kind: 'deleteItem', itemId }, nowMs);
+  const occurrence = shownOccurrence(occurrenceFallback);
+  if (!bridge.getItem(itemId) && !occurrence) {
+    return null;
   }
-  if (occurrenceFallback?.recurrenceMasterId) {
-    const existingOverride = occurrenceFallback.originalStartUtc
-      ? findMatchingOverride(
-          bridge,
-          occurrenceFallback.recurrenceMasterId,
-          occurrenceFallback.originalStartUtc,
-        )
-      : undefined;
-    if (existingOverride) {
-      return bridge.applyCommand(
-        {
-          kind: 'updateItem',
-          item: { ...existingOverride, isCancelled: true },
-        },
-        nowMs,
-      );
-    }
-    const cancelledOverride: CalendarItem = {
-      ...occurrenceFallback,
-      id: createItemId('cancel'),
-      rrule: null,
-      isCancelled: true,
-    };
-    return bridge.applyCommand(
-      { kind: 'createItem', item: cancelledOverride },
-      nowMs,
-    );
-  }
-  return null;
+  return bridge.applyCommand({ kind: 'removeItem', itemId, occurrence, viewTz }, nowMs);
 }
 
 export function applyNudgeItemOp(
@@ -134,18 +65,13 @@ export function applyNudgeItemOp(
   deltaMin: number,
   occurrenceFallback: CalendarItem | undefined,
   nowMs: number,
+  viewTz: string,
 ): EngineMutationResult | null {
-  const existing = bridge.getItem(itemId);
-  const source = existing ?? occurrenceFallback;
-  if (!source) {
+  const occurrence = shownOccurrence(occurrenceFallback);
+  if (!bridge.getItem(itemId) && !occurrence) {
     return null;
   }
-  const shiftedMode = shiftTimeModeByMinutes(source.timeMode, deltaMin);
-  return applyUpdateItemOp(
-    bridge,
-    { ...source, timeMode: shiftedMode },
-    nowMs,
-  );
+  return bridge.applyCommand({ kind: 'nudgeItem', itemId, occurrence, deltaMin, viewTz }, nowMs);
 }
 
 export function applyToggleCompleteOp(
@@ -153,73 +79,25 @@ export function applyToggleCompleteOp(
   itemId: string,
   occurrenceFallback: CalendarItem | undefined,
   nowMs: number,
+  viewTz: string,
 ): EngineMutationResult | null {
-  const existing = bridge.getItem(itemId);
-  const source = existing ?? occurrenceFallback;
+  const source = bridge.getItem(itemId) ?? occurrenceFallback;
   if (!source) {
     return null;
   }
-  return applyUpdateItemOp(
-    bridge,
-    { ...source, isCompleted: !source.isCompleted },
-    nowMs,
-  );
-}
-
-async function findMatchingOverrideAsync(
-  transport: Pick<AsyncCoreBridgeTransport, 'listItems'>,
-  masterId: string,
-  originalStartUtc: string,
-): Promise<CalendarItem | undefined> {
-  const items = await transport.listItems();
-  return items.find(
-    (candidate) =>
-      candidate.recurrenceMasterId === masterId &&
-      candidate.originalStartUtc === originalStartUtc,
-  );
+  return applyUpdateItemOp(bridge, { ...source, isCompleted: !source.isCompleted }, nowMs, viewTz);
 }
 
 export async function applyUpdateItemOpAsync(
   transport: AsyncEngineBridgeHandle,
   item: CalendarItem,
   nowMs: number,
+  viewTz: string,
 ): Promise<EngineMutationResult | null> {
-  const existing = await transport.getItem(item.id);
-  if (existing) {
-    return transport.applyCommand({ kind: 'updateItem', item }, nowMs);
+  if (!(await transport.getItem(item.id)) && !item.recurrenceMasterId) {
+    return null;
   }
-  if (item.recurrenceMasterId) {
-    const existingOverride = item.originalStartUtc
-      ? await findMatchingOverrideAsync(
-          transport,
-          item.recurrenceMasterId,
-          item.originalStartUtc,
-        )
-      : undefined;
-    if (existingOverride) {
-      return transport.applyCommand(
-        {
-          kind: 'updateItem',
-          item: {
-            ...item,
-            id: existingOverride.id,
-            rrule: null,
-          },
-        },
-        nowMs,
-      );
-    }
-    const overrideItem: CalendarItem = {
-      ...item,
-      id: createItemId('override'),
-      rrule: null,
-    };
-    return transport.applyCommand(
-      { kind: 'createItem', item: overrideItem },
-      nowMs,
-    );
-  }
-  return null;
+  return transport.applyCommand({ kind: 'saveItem', item, viewTz }, nowMs);
 }
 
 export async function applyDeleteItemOpAsync(
@@ -227,49 +105,13 @@ export async function applyDeleteItemOpAsync(
   itemId: string,
   occurrenceFallback: CalendarItem | undefined,
   nowMs: number,
+  viewTz: string,
 ): Promise<EngineMutationResult | null> {
-  const existing = await transport.getItem(itemId);
-  if (existing) {
-    if (existing.recurrenceMasterId && existing.originalStartUtc) {
-      return transport.applyCommand(
-        {
-          kind: 'updateItem',
-          item: { ...existing, isCancelled: true },
-        },
-        nowMs,
-      );
-    }
-    return transport.applyCommand({ kind: 'deleteItem', itemId }, nowMs);
+  const occurrence = shownOccurrence(occurrenceFallback);
+  if (!(await transport.getItem(itemId)) && !occurrence) {
+    return null;
   }
-  if (occurrenceFallback?.recurrenceMasterId) {
-    const existingOverride = occurrenceFallback.originalStartUtc
-      ? await findMatchingOverrideAsync(
-          transport,
-          occurrenceFallback.recurrenceMasterId,
-          occurrenceFallback.originalStartUtc,
-        )
-      : undefined;
-    if (existingOverride) {
-      return transport.applyCommand(
-        {
-          kind: 'updateItem',
-          item: { ...existingOverride, isCancelled: true },
-        },
-        nowMs,
-      );
-    }
-    const cancelledOverride: CalendarItem = {
-      ...occurrenceFallback,
-      id: createItemId('cancel'),
-      rrule: null,
-      isCancelled: true,
-    };
-    return transport.applyCommand(
-      { kind: 'createItem', item: cancelledOverride },
-      nowMs,
-    );
-  }
-  return null;
+  return transport.applyCommand({ kind: 'removeItem', itemId, occurrence, viewTz }, nowMs);
 }
 
 export async function applyNudgeItemOpAsync(
@@ -278,18 +120,13 @@ export async function applyNudgeItemOpAsync(
   deltaMin: number,
   occurrenceFallback: CalendarItem | undefined,
   nowMs: number,
+  viewTz: string,
 ): Promise<EngineMutationResult | null> {
-  const existing = await transport.getItem(itemId);
-  const source = existing ?? occurrenceFallback;
-  if (!source) {
+  const occurrence = shownOccurrence(occurrenceFallback);
+  if (!(await transport.getItem(itemId)) && !occurrence) {
     return null;
   }
-  const shiftedMode = shiftTimeModeByMinutes(source.timeMode, deltaMin);
-  return applyUpdateItemOpAsync(
-    transport,
-    { ...source, timeMode: shiftedMode },
-    nowMs,
-  );
+  return transport.applyCommand({ kind: 'nudgeItem', itemId, occurrence, deltaMin, viewTz }, nowMs);
 }
 
 export async function applyToggleCompleteOpAsync(
@@ -297,9 +134,9 @@ export async function applyToggleCompleteOpAsync(
   itemId: string,
   occurrenceFallback: CalendarItem | undefined,
   nowMs: number,
+  viewTz: string,
 ): Promise<EngineMutationResult | null> {
-  const existing = await transport.getItem(itemId);
-  const source = existing ?? occurrenceFallback;
+  const source = (await transport.getItem(itemId)) ?? occurrenceFallback;
   if (!source) {
     return null;
   }
@@ -307,5 +144,6 @@ export async function applyToggleCompleteOpAsync(
     transport,
     { ...source, isCompleted: !source.isCompleted },
     nowMs,
+    viewTz,
   );
 }

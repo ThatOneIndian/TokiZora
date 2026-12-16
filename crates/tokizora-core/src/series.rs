@@ -242,6 +242,59 @@ fn same_time(a: &TimeMode, b: &TimeMode) -> bool {
     }
 }
 
+/// Where the exception for the slot's occurrence is stored, if it has one.
+fn stored_exception(w: &Working, slot: &Slot) -> Option<usize> {
+    w.items.iter().position(|i| {
+        i.recurrence_master_id.as_ref() == Some(&slot.master.id)
+            && i.original_start_utc.as_deref().and_then(|k| key_date(k, &slot.tz)) == Some(slot.date)
+    })
+}
+
+/// Stores `item`, one occurrence of a series as the person sees it with their change on it, as
+/// that occurrence's exception: the stored exception is replaced, or a new one is made. Used to
+/// save, nudge, complete or cancel one occurrence without the host building the exception.
+pub(crate) fn put_exception(
+    w: &mut Working,
+    item: CalendarItem,
+    view_tz: &str,
+) -> Result<(String, Vec<String>), CoreError> {
+    let (Some(master_id), Some(original)) =
+        (item.recurrence_master_id.clone(), item.original_start_utc.clone())
+    else {
+        return Err(CoreError::InvalidCommand(format!("{} is not part of a series", item.id)));
+    };
+    let slot = Slot::find(w, &master_id, &original, view_tz)?;
+    let existing = stored_exception(w, &slot);
+    let mut one = item.without_shown_parts();
+    one.rrule = None;
+    match existing {
+        Some(pos) => {
+            let stored = &w.items[pos];
+            require_writable(&w.layers, &stored.calendar_id)?;
+            one.id = stored.id.clone();
+            one.external_id = stored.external_id.clone();
+            one.original_start_utc = stored.original_start_utc.clone();
+        }
+        None => {
+            let occ = build_occurrence(&slot.timing, slot.date, &slot.tz)?;
+            one.id = format!("{master_id}::{}", occ.canonical_key);
+            // The series' provider id belongs to the series, not to one of its days.
+            one.external_id = None;
+            one.original_start_utc = Some(occ.canonical_key);
+        }
+    }
+    require_writable(&w.layers, &one.calendar_id)?;
+    one.sync_state = dirty_sync_state(one.sync_state);
+    validate_item(&one)?;
+    let verb = if one.is_cancelled { "Delete" } else { "Update" };
+    let done = (format!("{verb} \"{}\"", one.title), vec![one.id.clone()]);
+    match existing {
+        Some(pos) => w.items[pos] = one,
+        None => w.items.push(one),
+    }
+    Ok(done)
+}
+
 /// Stores the edit as an exception: the series with only this occurrence's own changes on top.
 fn edit_one(
     w: &mut Working,
@@ -250,10 +303,7 @@ fn edit_one(
     item: &CalendarItem,
 ) -> Result<(String, Vec<String>), CoreError> {
     let occ = build_occurrence(&slot.timing, slot.date, &slot.tz)?;
-    let existing = w.items.iter().position(|i| {
-        i.recurrence_master_id.as_ref() == Some(&slot.master.id)
-            && i.original_start_utc.as_deref().and_then(|k| key_date(k, &slot.tz)) == Some(slot.date)
-    });
+    let existing = stored_exception(w, slot);
     let mut one = match existing {
         Some(pos) => w.items[pos].clone(),
         None => CalendarItem {
