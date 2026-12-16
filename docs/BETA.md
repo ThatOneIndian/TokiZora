@@ -19,7 +19,7 @@ These follow the Xpenzes pattern and cannot change once a build is uploaded.
 
 | Secret | What |
 | :--- | :--- |
-| `ASC_KEY_ID`, `ASC_ISSUER_ID` | App Store Connect API key (App Manager role) |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID` | App Store Connect API key, Admin role (the export signs with a cloud-managed distribution certificate) |
 | `ASC_KEY_P8` | The key's `.p8` file, whole |
 | `ANDROID_UPLOAD_KEYSTORE_B64` | `base64 -i tokizora-upload.jks` of the upload key |
 | `ANDROID_UPLOAD_STORE_PASSWORD`, `ANDROID_UPLOAD_KEY_PASSWORD` | Its passwords (alias `upload`) |
@@ -27,7 +27,8 @@ These follow the Xpenzes pattern and cannot change once a build is uploaded.
 
 ## One-time setup
 
-**Apple:** register the App Group, then the App ID with the App Groups capability linked to it,
+**Apple:** register one iPhone under Devices (automatic signing makes a development profile while
+archiving and refuses when the team has no device), register the App Group, then the App ID with the App Groups capability linked to it,
 then create the app in App Store Connect with that bundle ID. With the API key, `xcodebuild
 -allowProvisioningUpdates` makes the certificates, the widget and share IDs and the profiles itself.
 
