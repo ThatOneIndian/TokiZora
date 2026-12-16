@@ -115,13 +115,18 @@ final class BackupUITests: XCTestCase {
         reveal(app.buttons["backup-choose-folder"], in: app)
         app.buttons["backup-choose-folder"].tap()
 
+        // The picker opens where it was left: on Recents with a Browse tab, in the list of places, or
+        // already in the folder. When none of them shows, the failure prints what the app can see.
         let browse = app.tabBars.buttons["Browse"].firstMatch
-        XCTAssertTrue(browse.waitForExistence(timeout: 15))
-        browse.tap()
-        // The picker opens where it was left: in the list of places, or already in the folder.
         let place = app.cells.matching(NSPredicate(format: "label CONTAINS 'On My iPhone'")).firstMatch
-        if place.waitForExistence(timeout: 5) { place.tap() }
         let open = app.buttons["Open"].firstMatch
+        let shown = NSPredicate { _, _ in browse.exists || place.exists || open.exists }
+        // The first time on a fresh simulator, Files takes a long while to bring the picker up.
+        let picker = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: shown, object: nil)], timeout: 60)
+        XCTAssertEqual(picker, .completed, "the Files picker did not show: \(app.debugDescription)")
+        if browse.exists { browse.tap() }
+        if place.waitForExistence(timeout: 5) { place.tap() }
+        XCTAssertTrue(open.waitForExistence(timeout: 5), app.debugDescription)
         expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: open)
         waitForExpectations(timeout: 10)
         open.tap()

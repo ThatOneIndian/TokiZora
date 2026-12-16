@@ -16,7 +16,7 @@
 **Decisions that differ from the blueprint below**
 - **JSON, one snapshot file, no Room or Hilt**, for the same reasons as iOS. The file (`tokizora.json` in the app's private storage) is replaced in one step; a damaged one is set aside, never overwritten. `everyEngineFieldSurvivesAKotlinEdit` fails if a field is lost in Kotlin.
 - **No internet permission**, and cloud backup is switched off, so the calendar cannot leave the phone through the app. Copying to a new phone directly still works.
-- `minSdk` 28, `targetSdk` 36. The application id is `app.hoshizora.tokizora`, as on iOS.
+- `minSdk` 28, `targetSdk` 36. The application id is `com.hoshizora.tokizora.app`, as on iOS (the Kotlin package and `namespace` stay `app.hoshizora.tokizora`).
 
 **Fonts:** `res/font` holds the same variable Outfit and Cormorant Garamond files as iOS (SIL Open Font License, stated inside each file). `時空` uses the phone's serif because Cormorant has no kanji.
 

@@ -10,7 +10,7 @@
 | This app | **Tokizora** (`時空`, "time and space"), `tokizora.hoshizora.app` |
 | Siblings | **Xpenzes** (money) and **Kotonoha** (words) — same palette, type, glass, and motion rules |
 | Tagline | "Time with room to breathe." |
-| Bundle / group ids | `app.hoshizora.tokizora`, App Group `group.app.hoshizora.tokizora` (see [IOS.md](./IOS.md)) |
+| Bundle / group ids | Phones: `com.hoshizora.tokizora.app` (the Xpenzes pattern), App Group `group.com.hoshizora.tokizora.app`; desktop: `app.hoshizora.tokizora` (see [IOS.md](./IOS.md)) |
 | Written form | `Tokizora` in prose; `時空` only as a mark (top bar, tray icon, empty states), never as running text |
 | Theme names | **Yozora** (`夜空`, night sky, default dark) and **Asazora** (`朝空`, morning sky, light) |
 

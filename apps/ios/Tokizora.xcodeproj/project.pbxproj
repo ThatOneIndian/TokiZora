@@ -148,7 +148,7 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				PRODUCT_BUNDLE_IDENTIFIER = app.hoshizora.tokizora;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hoshizora.tokizora.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
 			name = Debug;
@@ -164,7 +164,7 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				PRODUCT_BUNDLE_IDENTIFIER = app.hoshizora.tokizora;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hoshizora.tokizora.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
 			name = Release;
@@ -182,7 +182,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				PRODUCT_BUNDLE_IDENTIFIER = app.hoshizora.tokizora.Tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hoshizora.tokizora.app.Tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Tokizora.app/Tokizora";
 			};
@@ -192,7 +192,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
-				PRODUCT_BUNDLE_IDENTIFIER = app.hoshizora.tokizora.Tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hoshizora.tokizora.app.Tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Tokizora.app/Tokizora";
 			};
@@ -210,7 +210,7 @@
 		70C100000000000000000028 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = app.hoshizora.tokizora.UITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hoshizora.tokizora.app.UITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TEST_TARGET_NAME = Tokizora;
 			};
@@ -219,7 +219,7 @@
 		70C100000000000000000029 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = app.hoshizora.tokizora.UITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hoshizora.tokizora.app.UITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TEST_TARGET_NAME = Tokizora;
 			};
@@ -269,7 +269,7 @@
 				INFOPLIST_FILE = "Widget-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Tokizora;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-				PRODUCT_BUNDLE_IDENTIFIER = app.hoshizora.tokizora.Widget;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hoshizora.tokizora.app.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 			};
@@ -283,7 +283,7 @@
 				INFOPLIST_FILE = "Widget-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Tokizora;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-				PRODUCT_BUNDLE_IDENTIFIER = app.hoshizora.tokizora.Widget;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hoshizora.tokizora.app.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 			};
@@ -330,7 +330,7 @@
 				INFOPLIST_FILE = "Share-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Tokizora;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-				PRODUCT_BUNDLE_IDENTIFIER = app.hoshizora.tokizora.Share;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hoshizora.tokizora.app.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 			};
@@ -344,7 +344,7 @@
 				INFOPLIST_FILE = "Share-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Tokizora;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
-				PRODUCT_BUNDLE_IDENTIFIER = app.hoshizora.tokizora.Share;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hoshizora.tokizora.app.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 			};

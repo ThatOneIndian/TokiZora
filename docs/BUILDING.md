@@ -12,14 +12,17 @@ neither (and cannot download the Android SDK), so there are two ways to build th
 | Android app | `ubuntu-latest` | `npm run build:android-core`, `npm run test:android`, `./gradlew :app:assembleDebug` | `android`: debug APK and lint/test reports |
 | iPhone app | `xcode-27` | `npm run build:ios-core`, `npm run test:ios` on the newest iPhone simulator in the image | `ios`: simulator `Tokizora.app` and the `.xcresult` |
 
-It runs on every push and pull request that touches `crates/tokizora-core`, `crates/tokizora-uniffi`,
+It runs on pushes to `master` and on pull requests that touch `crates/tokizora-core`, `crates/tokizora-uniffi`,
 `apps/ios`, `apps/android`, the two build scripts, `Cargo.*` or `package.json`, and by hand from the
-Actions tab (`workflow_dispatch`). The repository is public, so macOS minutes are free.
+Actions tab (`workflow_dispatch`). A branch without a pull request only runs it by hand. The iPhone
+job takes about 70 minutes, most of it UI tests. The repository is public, so macOS minutes are free.
 
 From a cloud session:
 
 ```bash
-# Push the branch, then find the run for its head commit
+# Push the branch. Without a pull request, start the run by hand:
+gh api -X POST repos/ThatOneIndian/TokiZora/actions/workflows/mobile.yml/dispatches -f ref=<branch>
+# Find the run for its head commit
 gh api "repos/ThatOneIndian/TokiZora/actions/runs?branch=<branch>&per_page=5" \
   --jq '.workflow_runs[] | [.id, .name, .status, .conclusion, .head_sha[:7]] | @tsv'
 # Jobs and the step that failed
@@ -34,8 +37,11 @@ gh api repos/ThatOneIndian/TokiZora/actions/artifacts/<artifact_id>/zip > artifa
 
 Things to know:
 
-- The simulator name in `npm run test:ios` defaults to `iPhone 17 Pro`; CI sets `IOS_SIMULATOR` to
-  whatever iPhone the image has, so a new Xcode image does not break it.
+- The simulator name in `npm run test:ios` defaults to `iPhone 17 Pro`; CI uses it when the image
+  has it, else the newest `iPhone NN Pro` (never an odd shape such as a foldable, where the app has
+  no tab bar and the UI tests fail).
+- The runners and their simulators are on UTC, so a test that only passes in the Mac's time zone
+  fails there. Pin the zone inside the test rather than changing CI.
 - When GitHub moves to a new Xcode image, change `runs-on: xcode-27`. The project's
   `LastUpgradeCheck` (in `project.pbxproj`) says which Xcode last opened it.
 - The NDK and SDK platform are read from `apps/android/app/build.gradle.kts` (`ndkVersion`,

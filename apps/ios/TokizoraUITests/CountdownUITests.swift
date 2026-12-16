@@ -21,6 +21,8 @@ final class CountdownUITests: XCTestCase {
         app.buttons["quick-add"].tap()
         let field = app.textFields["quick-add-field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
+        // On a slow simulator the field can show before it has the keyboard.
+        field.tap()
         field.typeText("trip: Kyoto \(month) \(day)-\(day + 2)")
         app.buttons["quick-add-save"].tap()
         return offset

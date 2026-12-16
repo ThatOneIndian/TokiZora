@@ -17,7 +17,7 @@ struct Outbox {
 
     /// `nil` where the app group isn't set up.
     static var standard: Outbox? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.app.hoshizora.tokizora").map { Outbox(url: $0.appending(path: "outbox.json")) }
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.hoshizora.tokizora.app").map { Outbox(url: $0.appending(path: "outbox.json")) }
     }
 
     func read() -> [Entry] {

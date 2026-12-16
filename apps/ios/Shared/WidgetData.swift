@@ -27,7 +27,7 @@ struct WidgetData: Codable {
     }
 
     private static var url: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.app.hoshizora.tokizora")?.appending(path: "widget.json")
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.hoshizora.tokizora.app")?.appending(path: "widget.json")
     }
 
     static func read() -> WidgetData? {

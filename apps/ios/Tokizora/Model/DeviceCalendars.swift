@@ -89,9 +89,10 @@ final class DeviceCalendars {
               event.attendees?.contains(where: { $0.isCurrentUser && $0.participantStatus == .declined }) != true else { return nil }
         let time: TimeMode
         if event.isAllDay {
-            // The end is the last second of the last day, or the midnight after it.
+            // The end is the last second of the last day, or the midnight after it. EventKit keeps
+            // all-day events on the phone's own days, so read them there and not in the shown zone.
             let last = max(start, end.addingTimeInterval(-1))
-            time = .allDay(startDate: CivilTime.day(start, in: zone), endDate: CivilTime.day(last, in: zone))
+            time = .allDay(startDate: CivilTime.day(start, in: .current), endDate: CivilTime.day(last, in: .current))
         } else if event.timeZone == nil {
             time = .floatingLocal(startLocal: CivilTime.local(start, in: zone), endLocal: CivilTime.local(max(start, end), in: zone), originTz: nil)
         } else {

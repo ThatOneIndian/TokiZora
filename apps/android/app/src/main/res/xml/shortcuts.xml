@@ -9,7 +9,7 @@
         <intent
             android:action="app.hoshizora.tokizora.QUICK_ADD"
             android:targetClass="app.hoshizora.tokizora.MainActivity"
-            android:targetPackage="app.hoshizora.tokizora" />
+            android:targetPackage="com.hoshizora.tokizora.app" />
     </shortcut>
     <shortcut
         android:enabled="true"
@@ -19,7 +19,7 @@
         <intent
             android:action="app.hoshizora.tokizora.SHOW_TODAY"
             android:targetClass="app.hoshizora.tokizora.MainActivity"
-            android:targetPackage="app.hoshizora.tokizora" />
+            android:targetPackage="com.hoshizora.tokizora.app" />
     </shortcut>
     <shortcut
         android:enabled="true"
@@ -29,6 +29,6 @@
         <intent
             android:action="app.hoshizora.tokizora.FIND_TIME"
             android:targetClass="app.hoshizora.tokizora.MainActivity"
-            android:targetPackage="app.hoshizora.tokizora" />
+            android:targetPackage="com.hoshizora.tokizora.app" />
     </shortcut>
 </shortcuts>
