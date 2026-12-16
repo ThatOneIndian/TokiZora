@@ -25,12 +25,12 @@ final class FlyerUITests: XCTestCase {
         app.buttons["editor-save"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'night'")).firstMatch.waitForExistence(timeout: 5), "the edit comes back to the list")
         app.buttons["scan-add"].tap()
-        // The toast stays five seconds: tap Undo straight away, or a slow simulator misses it.
+        // The toast stays five seconds and one query can take that long on a CI simulator, so tap
+        // Undo straight away; the toast showing is the sign that the events were added.
         let toast = app.buttons["toast-action"]
         XCTAssertTrue(toast.waitForExistence(timeout: 5))
-        let card = app.buttons.matching(identifier: "event-card").matching(NSPredicate(format: "label CONTAINS 'night'")).firstMatch
-        XCTAssertTrue(card.exists || toast.exists, "the edited event was added")
         toast.tap()
+        let card = app.buttons.matching(identifier: "event-card").matching(NSPredicate(format: "label CONTAINS 'night'")).firstMatch
         XCTAssertTrue(card.waitForNonExistence(timeout: 5))
     }
 
