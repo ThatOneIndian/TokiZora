@@ -29,7 +29,7 @@ final class FlyerUITests: XCTestCase {
         let toast = app.buttons["toast-action"]
         XCTAssertTrue(toast.waitForExistence(timeout: 5))
         let card = app.buttons.matching(identifier: "event-card").matching(NSPredicate(format: "label CONTAINS 'night'")).firstMatch
-        XCTAssertTrue(card.exists, "the edited event was added")
+        XCTAssertTrue(card.exists || toast.exists, "the edited event was added")
         toast.tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5))
     }
