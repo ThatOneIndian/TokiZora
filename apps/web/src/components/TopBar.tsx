@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { formatClock } from '../utils/clock';
 import { shouldCollapseTopBar } from '../utils/sheetLayout';
@@ -58,6 +58,27 @@ const VIEW_MODES: { mode: ViewMode; label: string }[] = [
   { mode: 'year', label: 'Year' },
 ];
 
+const TZ_MENU_WIDTH = 332;
+const TZ_MENU_EDGE_GAP = 12;
+
+/**
+ * Keeps the timezone menu inside the viewport. It prefers to line its right
+ * edge up with the control, then shifts right if that would push it past the
+ * left edge of the window (and left if it would pass the right edge).
+ */
+export function tzDropdownPosition(
+  anchor: { x: number; width: number } | null,
+  menuWidth: number,
+  viewportWidth: number,
+): { left: number; right: 'auto'; width: number } | { width: number } {
+  if (!anchor) return { width: menuWidth };
+  const preferredLeft = anchor.width - menuWidth;
+  const minLeft = TZ_MENU_EDGE_GAP - anchor.x;
+  const maxLeft = viewportWidth - TZ_MENU_EDGE_GAP - menuWidth - anchor.x;
+  const left = Math.min(Math.max(preferredLeft, minLeft), Math.max(minLeft, maxLeft));
+  return { left, right: 'auto', width: menuWidth };
+}
+
 export function TopBar({
   anchorDate,
   viewMode,
@@ -95,6 +116,19 @@ export function TopBar({
   const [moreOpen, setMoreOpen] = useState(false);
   const { width: viewportWidth } = useWindowDimensions();
   const compact = shouldCollapseTopBar(viewportWidth);
+  const tzAnchorRef = useRef<View>(null);
+  const [tzAnchorBox, setTzAnchorBox] = useState<{ x: number; width: number } | null>(null);
+  const tzMenuWidth = Math.min(TZ_MENU_WIDTH, viewportWidth - 2 * TZ_MENU_EDGE_GAP);
+
+  // The menu is right-aligned to the timezone control, which is narrow when
+  // no companion zone is pinned. Measure where the control sits so the menu
+  // can be nudged back inside the viewport instead of spilling off the left.
+  useLayoutEffect(() => {
+    if (!tzMenuOpen) return;
+    tzAnchorRef.current?.measureInWindow((x, _y, width) => {
+      setTzAnchorBox({ x, width });
+    });
+  }, [tzMenuOpen, viewportWidth, compact, secondaryTimeZones.length]);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -277,7 +311,7 @@ export function TopBar({
   );
 
   const timeZones = (
-        <View style={styles.tzAnchor}>
+        <View ref={tzAnchorRef} style={styles.tzAnchor}>
           <View style={styles.tzControlGroup}>
             <Pressable
               accessibilityRole="button"
@@ -360,9 +394,10 @@ export function TopBar({
 
           {tzMenuOpen && (
             <View
+              testID="tz-menu"
               style={[
                 styles.tzDropdown,
-                compact && { right: -46, width: Math.min(332, viewportWidth - 24) },
+                tzDropdownPosition(tzAnchorBox, tzMenuWidth, viewportWidth),
                 glassBlurStyle(),
                 webViewStyle({
                   boxShadow: isDark
@@ -1143,7 +1178,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 38,
     right: 0,
-    width: 332,
+    width: TZ_MENU_WIDTH,
     borderRadius: 12,
     borderWidth: 1,
     padding: 8,
