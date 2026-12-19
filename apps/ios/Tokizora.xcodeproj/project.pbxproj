@@ -265,7 +265,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = Tokizora.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Extension.entitlements;
 				INFOPLIST_FILE = "Widget-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Tokizora;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
@@ -279,7 +279,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = Tokizora.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Extension.entitlements;
 				INFOPLIST_FILE = "Widget-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Tokizora;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
@@ -326,7 +326,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = Tokizora.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Extension.entitlements;
 				INFOPLIST_FILE = "Share-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Tokizora;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
@@ -340,7 +340,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = Tokizora.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Extension.entitlements;
 				INFOPLIST_FILE = "Share-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Tokizora;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";

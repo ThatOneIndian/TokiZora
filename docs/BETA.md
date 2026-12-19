@@ -36,8 +36,9 @@ register these by hand once in Certificates, Identifiers & Profiles:
 
 1. App Group `group.com.hoshizora.tokizora.app`.
 2. App IDs `com.hoshizora.tokizora.app`, `com.hoshizora.tokizora.app.Widget` and
-   `com.hoshizora.tokizora.app.Share`, each with the **App Groups** capability (linked to that group)
-   and **Time Sensitive Notifications** (all three share `Tokizora.entitlements`).
+   `com.hoshizora.tokizora.app.Share`, each with the **App Groups** capability linked to that group.
+   The app's ID also needs **Time Sensitive Notifications** (`Tokizora.entitlements`); the widget and
+   share extension use `Extension.entitlements`, which has only the App Group.
 3. The app in App Store Connect with the first bundle id.
 
 **Google Play:** create the app in Play Console. Play takes API uploads only after one build was
