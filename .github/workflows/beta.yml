@@ -147,6 +147,13 @@ jobs:
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           rm "$SIGNING/distribution.key"
 
+          # What each profile allows; a missing or different App Group shows here first.
+          for f in "$SIGNING"/*.mobileprovision; do
+            security cms -D -i "$f" > "$RUNNER_TEMP/profile.plist"
+            echo "$(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profile.plist"):"
+            /usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.security.application-groups' "$RUNNER_TEMP/profile.plist" || echo "  no App Group"
+          done
+
           for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
             mkdir -p "$dir"
             cp "$SIGNING"/*.mobileprovision "$dir/"
