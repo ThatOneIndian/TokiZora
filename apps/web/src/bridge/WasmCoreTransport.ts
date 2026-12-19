@@ -32,7 +32,6 @@ import type {
   TravelRequest,
   TravelState,
 } from '../wasm/tokizora_wasm';
-import { createDemoSeed } from '../data/seed';
 import { browserTimeZone, readDeviceLocale } from '../utils/deviceLocale';
 import { askChangedData, type AskMethod, type AskRequest, type EngineAnswers } from './ask';
 import type { ReplacedBackup, SyncCoreBridgeTransport } from './CoreBridgeTransport';
@@ -193,7 +192,7 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
       }
 
       if (!engine) {
-        // Never replace real saved data with the demo seed: keep a verbatim backup and
+        // Never replace real saved data with an empty calendar: keep a verbatim backup and
         // start empty. If the backup cannot be written, stop persisting this session so
         // the original key is left untouched.
         const backupKey = `${SNAPSHOT_BACKUP_KEY_PREFIX}${Date.now()}`;
@@ -208,8 +207,8 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
     }
 
     if (!engine) {
-      // First run (nothing saved yet): seed the demo calendar.
-      const initialItems = options?.seedItems ?? createDemoSeed();
+      // First run (nothing saved yet): an empty calendar, unless the caller hands one in.
+      const initialItems = options?.seedItems ?? [];
       engine = new WasmEngine(initialItems);
       safeWriteStorage(storage, SNAPSHOT_STORAGE_KEY, engine.exportSnapshotJson());
     }
@@ -576,8 +575,8 @@ export class WasmCoreTransport implements SyncCoreBridgeTransport {
     return this.getPreferences();
   }
 
-  resetDemoData(seedItems?: CalendarItem[]): CalendarItem[] {
-    const nextEngine = this.withLocale(new WasmEngine(seedItems ?? createDemoSeed()));
+  resetCalendar(items: CalendarItem[] = []): CalendarItem[] {
+    const nextEngine = this.withLocale(new WasmEngine(items));
     try {
       this.engine.free();
     } catch {

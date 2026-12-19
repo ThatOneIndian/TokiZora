@@ -8,7 +8,7 @@ import {
   type QuietHoursConfig,
   type QuietHoursSummary,
 } from '../bridge';
-import { createDemoSeed, DEFAULT_VIEW_TZ } from '../data/seed';
+import { createDemoSeed, DEMO_TZ } from './fixtures/demoSeed';
 import {
   buildTimeModeForSlot,
   convertItemTimeMode,
@@ -98,7 +98,7 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
     const bridge = await createTestBridge();
     bridges.push(bridge);
 
-    const monday = bridge.projectDay('2026-12-07', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    const monday = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const standup = monday.timedItems.find(
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     );
@@ -122,7 +122,7 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
     const bridge = await createTestBridge();
     bridges.push(bridge);
 
-    const monBefore = bridge.projectDay('2026-12-07', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    const monBefore = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const monStandup = monBefore.timedItems.find(
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     );
@@ -136,7 +136,7 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
       15,
       monStandup.item,
       1000,
-      DEFAULT_VIEW_TZ,
+      DEMO_TZ,
     );
     expect(nudge1).not.toBeNull();
 
@@ -150,11 +150,11 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
         timeMode: shiftTimeModeByMinutes(monStandup.item.timeMode, 15),
       },
       2000,
-      DEFAULT_VIEW_TZ,
+      DEMO_TZ,
     );
     expect(nudge2).not.toBeNull();
 
-    const monAfter = bridge.projectDay('2026-12-07', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    const monAfter = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const monStandups = monAfter.timedItems.filter(
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     );
@@ -164,7 +164,7 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
     expect(monStandups[0].item.originalStartUtc).toBe('2026-12-07T16:30:00Z');
 
     // Next Monday (2026-12-14) must remain untouched at 08:30!
-    const nextMon = bridge.projectDay('2026-12-14', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    const nextMon = bridge.projectDay('2026-12-14', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const nextStandup = nextMon.timedItems.find(
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     );
@@ -176,20 +176,20 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
     const bridge = await createTestBridge();
     bridges.push(bridge);
 
-    const monBefore = bridge.projectDay('2026-12-07', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    const monBefore = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const monStandup = monBefore.timedItems.find(
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     )!;
 
-    applyToggleCompleteOp(bridge, monStandup.item.id, monStandup.item, 1500, DEFAULT_VIEW_TZ);
+    applyToggleCompleteOp(bridge, monStandup.item.id, monStandup.item, 1500, DEMO_TZ);
 
-    const monAfter = bridge.projectDay('2026-12-07', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    const monAfter = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const monAfterStandup = monAfter.timedItems.find(
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     );
     expect(monAfterStandup?.item.isCompleted).toBe(true);
 
-    const nextMon = bridge.projectDay('2026-12-14', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    const nextMon = bridge.projectDay('2026-12-14', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const nextStandup = nextMon.timedItems.find(
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     );
@@ -201,13 +201,13 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
     bridges.push(bridge);
 
     // 1. Delete un-overridden Monday occurrence
-    const monBefore = bridge.projectDay('2026-12-07', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    const monBefore = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const monStandup = monBefore.timedItems.find(
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     )!;
 
-    applyDeleteItemOp(bridge, monStandup.item.id, monStandup.item, 1000, DEFAULT_VIEW_TZ);
-    const monAfterDelete = bridge.projectDay('2026-12-07', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    applyDeleteItemOp(bridge, monStandup.item.id, monStandup.item, 1000, DEMO_TZ);
+    const monAfterDelete = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     expect(
       monAfterDelete.timedItems.some(
         (t) => t.item.recurrenceMasterId === 'seed-standup-master',
@@ -215,15 +215,15 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
     ).toBe(false);
 
     // 2. Delete ALREADY-overridden Wednesday occurrence ('seed-standup-override-wed')
-    const wedBefore = bridge.projectDay('2026-12-09', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    const wedBefore = bridge.projectDay('2026-12-09', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const wedOverride = wedBefore.timedItems.find(
       (t) => t.item.id === 'seed-standup-override-wed',
     );
     expect(wedOverride).toBeDefined();
     if (!wedOverride) return;
 
-    applyDeleteItemOp(bridge, wedOverride.item.id, wedOverride.item, 2000, DEFAULT_VIEW_TZ);
-    const wedAfterDelete = bridge.projectDay('2026-12-09', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    applyDeleteItemOp(bridge, wedOverride.item.id, wedOverride.item, 2000, DEMO_TZ);
+    const wedAfterDelete = bridge.projectDay('2026-12-09', DEMO_TZ, COLLAPSED_QH_CONFIG);
     // CRITICAL: Must NOT resurrect the original 08:30 standup from master!
     expect(
       wedAfterDelete.timedItems.some(
@@ -233,7 +233,7 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
 
     // 3. Undo Wednesday delete -> restores the override intact
     bridge.undo(2500);
-    const wedAfterUndo = bridge.projectDay('2026-12-09', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    const wedAfterUndo = bridge.projectDay('2026-12-09', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const restoredWed = wedAfterUndo.timedItems.find(
       (t) => t.item.id === 'seed-standup-override-wed',
     );
@@ -241,7 +241,7 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
     expect(restoredWed?.item.title).toBe('Studio Standup (Extended Q&A)');
 
     // 4. Next week's occurrences remain unaffected
-    const nextWed = bridge.projectDay('2026-12-16', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    const nextWed = bridge.projectDay('2026-12-16', DEMO_TZ, COLLAPSED_QH_CONFIG);
     expect(
       nextWed.timedItems.some(
         (t) => t.item.recurrenceMasterId === 'seed-standup-master',
@@ -253,20 +253,20 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
     const bridge = await createTestBridge();
     bridges.push(bridge);
 
-    const mon = bridge.projectDay('2026-12-07', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    const mon = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const monStandup = mon.timedItems.find(
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     )!;
 
-    applyNudgeItemOp(bridge, monStandup.item.id, 30, monStandup.item, 1000, DEFAULT_VIEW_TZ);
-    const monNudged = bridge.projectDay('2026-12-07', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    applyNudgeItemOp(bridge, monStandup.item.id, 30, monStandup.item, 1000, DEMO_TZ);
+    const monNudged = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const nudgedItem = monNudged.timedItems.find(
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     )!;
     expect(nudgedItem.startLabel).toBe('09:00');
 
-    applyDeleteItemOp(bridge, nudgedItem.item.id, nudgedItem.item, 2000, DEFAULT_VIEW_TZ);
-    const monDeleted = bridge.projectDay('2026-12-07', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    applyDeleteItemOp(bridge, nudgedItem.item.id, nudgedItem.item, 2000, DEMO_TZ);
+    const monDeleted = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     expect(
       monDeleted.timedItems.some(
         (t) => t.item.recurrenceMasterId === 'seed-standup-master',
@@ -278,7 +278,7 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
     const bridge = await createTestBridge();
     bridges.push(bridge);
 
-    const mon = bridge.projectDay('2026-12-07', DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    const mon = bridge.projectDay('2026-12-07', DEMO_TZ, COLLAPSED_QH_CONFIG);
     const monStandup = mon.timedItems.find(
       (t) => t.item.recurrenceMasterId === 'seed-standup-master',
     )!;
@@ -289,10 +289,10 @@ describe('Adversarial QA: Recurring Occurrence Editing, Nudging & Deleting', () 
       timeMode: convertItemTimeMode(
         monStandup.item.timeMode,
         'floatingLocal',
-        DEFAULT_VIEW_TZ,
+        DEMO_TZ,
       ),
     };
-    applyUpdateItemOp(bridge, edited, 1000, DEFAULT_VIEW_TZ);
+    applyUpdateItemOp(bridge, edited, 1000, DEMO_TZ);
 
     const tokyoMon = bridge.projectDay('2026-12-07', 'Asia/Tokyo', COLLAPSED_QH_CONFIG);
     const matches = tokyoMon.timedItems.filter(
@@ -367,7 +367,7 @@ describe('Adversarial QA: ItemInspector Form Guards & Edge Cases', () => {
       endDateStr: '2026-12-07',
       startTimeStr: '14:00',
       endTimeStr: '13:00',
-      viewTz: DEFAULT_VIEW_TZ,
+      viewTz: DEMO_TZ,
       fallbackDate: ANCHOR_DATE,
     });
     expect(savedTimed.title).toBe('Untitled item');
@@ -408,7 +408,7 @@ describe('Adversarial QA: ItemInspector Form Guards & Edge Cases', () => {
         endDateStr: 'abc',
         startTimeStr: 'bad',
         endTimeStr: 'bad',
-        viewTz: DEFAULT_VIEW_TZ,
+        viewTz: DEMO_TZ,
         fallbackDate: ANCHOR_DATE,
       },
     );
@@ -435,7 +435,7 @@ describe('Adversarial QA: ItemInspector Form Guards & Edge Cases', () => {
         endDateStr: '2026-12-08',
         startTimeStr: '09:00',
         endTimeStr: '10:00',
-        viewTz: DEFAULT_VIEW_TZ,
+        viewTz: DEMO_TZ,
         fallbackDate: ANCHOR_DATE,
       },
     );
@@ -455,7 +455,7 @@ describe('Adversarial QA: ItemInspector Form Guards & Edge Cases', () => {
       endDateStr: '2026-12-07',
       startTimeStr: '09:00',
       endTimeStr: '10:00',
-      viewTz: DEFAULT_VIEW_TZ,
+      viewTz: DEMO_TZ,
       fallbackDate: ANCHOR_DATE,
     });
     expect(asFloating.timeMode.kind).toBe('floatingLocal');
@@ -469,7 +469,7 @@ describe('Adversarial QA: ItemInspector Form Guards & Edge Cases', () => {
       endDateStr: '2026-12-07',
       startTimeStr: '09:00',
       endTimeStr: '10:00',
-      viewTz: DEFAULT_VIEW_TZ,
+      viewTz: DEMO_TZ,
       fallbackDate: ANCHOR_DATE,
     });
     expect(asUnscheduled.timeMode).toEqual({ kind: 'unscheduled' });
@@ -480,7 +480,7 @@ describe('Adversarial QA: ItemInspector Form Guards & Edge Cases', () => {
 
     const extracted = extractEditableDates(
       savedAllDay.timeMode,
-      DEFAULT_VIEW_TZ,
+      DEMO_TZ,
       ANCHOR_DATE,
     );
     expect(extracted.scheduleKind).toBe('allDay');
@@ -579,7 +579,7 @@ describe('Adversarial QA: Web Flexbox, EventCard Wings, Typography & Context Rib
           10 * 60,
           60,
           'floatingLocal',
-          DEFAULT_VIEW_TZ,
+          DEMO_TZ,
         ),
         buffers: { prepMin: 15, travelMin: 25, recoveryMin: 15 },
         rrule: null,
@@ -605,7 +605,7 @@ describe('Adversarial QA: Web Flexbox, EventCard Wings, Typography & Context Rib
           14 * 60,
           15,
           'floatingLocal',
-          DEFAULT_VIEW_TZ,
+          DEMO_TZ,
         ),
         buffers: { prepMin: 15, travelMin: 25, recoveryMin: 15 },
         rrule: null,
@@ -620,7 +620,7 @@ describe('Adversarial QA: Web Flexbox, EventCard Wings, Typography & Context Rib
     ]);
     bridges.push(bridge);
 
-    const day = bridge.projectDay(ANCHOR_DATE, DEFAULT_VIEW_TZ, COLLAPSED_QH_CONFIG);
+    const day = bridge.projectDay(ANCHOR_DATE, DEMO_TZ, COLLAPSED_QH_CONFIG);
     for (const id of ['qa-all-wings-60m', 'qa-all-wings-15m']) {
       const projected = day.timedItems.find((t) => t.item.id === id);
       expect(projected).toBeDefined();
@@ -717,7 +717,7 @@ describe('Adversarial QA: Web Flexbox, EventCard Wings, Typography & Context Rib
     const range = bridge.projectRange(
       '2026-12-07',
       '2027-01-03',
-      DEFAULT_VIEW_TZ,
+      DEMO_TZ,
       COLLAPSED_QH_CONFIG,
     );
     expect(range.days).toHaveLength(28);
@@ -982,7 +982,7 @@ describe('Adversarial QA: Date/Time, Quiet Hours, DST & Empty BulkShift', () => 
       '2026-12-26',
       0,
       30,
-      DEFAULT_VIEW_TZ,
+      DEMO_TZ,
       50_000,
     );
     expect(res.affectedIds).toEqual([]);
@@ -997,7 +997,7 @@ describe('Adversarial QA: Date/Time, Quiet Hours, DST & Empty BulkShift', () => 
       '2026-12-25',
       0,
       30,
-      DEFAULT_VIEW_TZ,
+      DEMO_TZ,
       60_000,
     );
     expect(recurringShift.affectedIds).toEqual([

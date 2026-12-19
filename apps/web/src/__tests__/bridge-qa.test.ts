@@ -10,11 +10,8 @@ import {
   initWasm,
   type StorageAdapter,
 } from '../bridge';
-import {
-  DEFAULT_VIEW_TZ,
-  PREVIEW_TIMEZONES,
-  createDemoSeed,
-} from '../data/seed';
+import { DEMO_TZ, createDemoSeed } from './fixtures/demoSeed';
+import { PREVIEW_TIMEZONES } from '../data/defaults';
 import {
   ASAZORA_TOKENS,
   TYPOGRAPHY,
@@ -126,8 +123,8 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       expect(b3.getPreferences()).toEqual({
         theme: 'asazora',
         viewMode: 'day',
-        viewTz: DEFAULT_VIEW_TZ,
-        secondaryTimeZones: ['Asia/Tokyo'],
+        viewTz: DEFAULT_PREFERENCES.viewTz,
+        secondaryTimeZones: [],
         quietHoursCollapsed: false,
         tbdDrawerOpen: false,
         switches: {},
@@ -174,7 +171,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       const parsed = bridge.parseQuickAdd(
         'Quota Resilience Check tomorrow 10am 30m',
         '2026-12-07T09:00:00',
-        DEFAULT_VIEW_TZ,
+        DEMO_TZ,
       );
       const created = bridge.applyCommand(
         { kind: 'createItem', item: parsed.draft },
@@ -187,7 +184,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
         ANCHOR_DATE,
         13 * 60,
         15,
-        DEFAULT_VIEW_TZ,
+        DEMO_TZ,
         11_000,
       );
       expect(shifted.affectedIds.length).toBeGreaterThan(0);
@@ -199,8 +196,8 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       const updatedPrefs = bridge.updatePreferences({ theme: 'asazora' });
       expect(updatedPrefs.theme).toBe('asazora');
 
-      const reset = bridge.resetDemoData(createDemoSeed(ANCHOR_DATE));
-      expect(reset.some((item) => item.id === 'seed-tokyo-dinner')).toBe(true);
+      const reset = bridge.resetCalendar(createDemoSeed(ANCHOR_DATE));
+      expect(reset.some((item: { id: string }) => item.id === 'seed-tokyo-dinner')).toBe(true);
     });
 
     it('falls back cleanly in createSafeBrowserStorage when globalThis.localStorage throws QuotaExceededError', async () => {
@@ -242,7 +239,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
         const parsed = bridge.parseQuickAdd(
           'Fallback Storage Item tomorrow 2pm 45m',
           '2026-12-07T09:00:00',
-          DEFAULT_VIEW_TZ,
+          DEMO_TZ,
         );
         bridge.applyCommand({ kind: 'createItem', item: parsed.draft }, 5_000);
         expect(bridge.getItem(parsed.draft.id)).not.toBeNull();
@@ -286,7 +283,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
 
       const mondayAfterSchedule = bridge1.projectDay(
         '2026-12-07',
-        DEFAULT_VIEW_TZ,
+        DEMO_TZ,
       );
       expect(
         mondayAfterSchedule.timedItems.some(
@@ -304,7 +301,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       ).toBe(false);
       expect(
         bridgeReloaded
-          .projectDay('2026-12-07', DEFAULT_VIEW_TZ)
+          .projectDay('2026-12-07', DEMO_TZ)
           .timedItems.some((t) => t.item.id === 'seed-tbd-sam'),
       ).toBe(true);
 
@@ -316,7 +313,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       ).toBe(true);
       expect(
         bridge1
-          .projectDay('2026-12-07', DEFAULT_VIEW_TZ)
+          .projectDay('2026-12-07', DEMO_TZ)
           .timedItems.some((t) => t.item.id === 'seed-tbd-sam'),
       ).toBe(false);
       expect(bridge1.pendingSyncCount()).toBe(0);
@@ -335,7 +332,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       activeBridges.push(bridgeAfterRedo);
       expect(
         bridgeAfterRedo
-          .projectDay('2026-12-07', DEFAULT_VIEW_TZ)
+          .projectDay('2026-12-07', DEMO_TZ)
           .timedItems.some((t) => t.item.id === 'seed-tbd-sam'),
       ).toBe(true);
     });
@@ -400,11 +397,11 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       expect(() => bridge.dispose()).not.toThrow();
 
       expect(() => bridge.getVersion()).toThrow('CoreBridge has been disposed');
-      expect(() => bridge.projectDay(ANCHOR_DATE, DEFAULT_VIEW_TZ)).toThrow(
+      expect(() => bridge.projectDay(ANCHOR_DATE, DEMO_TZ)).toThrow(
         'CoreBridge has been disposed',
       );
       expect(() =>
-        bridge.projectRange(ANCHOR_DATE, '2026-12-13', DEFAULT_VIEW_TZ),
+        bridge.projectRange(ANCHOR_DATE, '2026-12-13', DEMO_TZ),
       ).toThrow('CoreBridge has been disposed');
       expect(() => bridge.listItems()).toThrow('CoreBridge has been disposed');
       expect(() => bridge.listUnscheduled()).toThrow(
@@ -414,13 +411,13 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
         'CoreBridge has been disposed',
       );
       expect(() =>
-        bridge.parseQuickAdd('Test 10am', '2026-12-07T09:00:00', DEFAULT_VIEW_TZ),
+        bridge.parseQuickAdd('Test 10am', '2026-12-07T09:00:00', DEMO_TZ),
       ).toThrow('CoreBridge has been disposed');
       expect(() =>
         bridge.applyCommand({ kind: 'deleteItem', itemId: 'seed-tokyo-dinner' }),
       ).toThrow('CoreBridge has been disposed');
       expect(() =>
-        bridge.bulkShiftRemaining(ANCHOR_DATE, 600, 15, DEFAULT_VIEW_TZ),
+        bridge.bulkShiftRemaining(ANCHOR_DATE, 600, 15, DEMO_TZ),
       ).toThrow('CoreBridge has been disposed');
       expect(() => bridge.undo()).toThrow('CoreBridge has been disposed');
       expect(() => bridge.redo()).toThrow('CoreBridge has been disposed');
@@ -450,7 +447,7 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       expect(() => bridge.updatePreferences({ theme: 'asazora' })).toThrow(
         'CoreBridge has been disposed',
       );
-      expect(() => bridge.resetDemoData()).toThrow(
+      expect(() => bridge.resetCalendar()).toThrow(
         'CoreBridge has been disposed',
       );
     });
@@ -501,14 +498,14 @@ describe('CoreBridge & Stream 1 Adversarial QA', () => {
       const bridge = await createSeededBridge();
       activeBridges.push(bridge);
 
-      const collapsed = bridge.projectDay(ANCHOR_DATE, DEFAULT_VIEW_TZ, {
+      const collapsed = bridge.projectDay(ANCHOR_DATE, DEMO_TZ, {
         collapsed: true,
         startMin: 0,
         endMin: 360,
         seamPx: 28,
         pxPerHour: 60,
       });
-      const expanded = bridge.projectDay(ANCHOR_DATE, DEFAULT_VIEW_TZ, {
+      const expanded = bridge.projectDay(ANCHOR_DATE, DEMO_TZ, {
         collapsed: false,
         startMin: 0,
         endMin: 360,

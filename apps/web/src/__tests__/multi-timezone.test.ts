@@ -23,12 +23,29 @@ const wasmBytes = readFileSync(
 
 async function createTestBridge() {
   const storage = createMemoryStorage();
-  const bridge = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage });
+  const bridge = await CoreBridge.create({
+    readLocale: MONDAY_24H,
+    wasmBytes,
+    storage,
+    defaultPreferences: { viewTz: 'America/Los_Angeles', secondaryTimeZones: ['Asia/Tokyo'] },
+  });
   return { bridge, storage };
 }
 
 describe('Multi-Timezone Calendar & Trip Entry Workflows (Real WASM)', () => {
-  it('defaults to Tokyo alongside LA, persists multiple companion timezones, and caps/deduplicates cleanly', async () => {
+  it('a new calendar opens in the device zone with no companion zone and no items', async () => {
+    const bridge = await CoreBridge.create({ readLocale: MONDAY_24H, wasmBytes, storage: createMemoryStorage() });
+    try {
+      const device = new Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+      expect(bridge.getPreferences().viewTz).toBe(device);
+      expect(bridge.getPreferences().secondaryTimeZones).toEqual([]);
+      expect(bridge.listItems()).toEqual([]);
+    } finally {
+      bridge.dispose();
+    }
+  });
+
+  it('starts from LA with Tokyo alongside, persists multiple companion timezones, and caps/deduplicates cleanly', async () => {
     const { bridge, storage } = await createTestBridge();
     try {
       const initial = bridge.getPreferences();

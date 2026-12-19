@@ -1,22 +1,12 @@
-import type { Buffers, CalendarItem, TimeMode } from '../bridge';
+/**
+ * The sample calendar the app used to open with. Tests use it as a busy, realistic fixture; the
+ * app itself starts empty.
+ */
+import type { Buffers, CalendarItem, TimeMode } from '../../bridge';
+import { getAnchorDateString } from '../../data/defaults';
 
-export const DEFAULT_VIEW_TZ = 'America/Los_Angeles';
-
-export const DEFAULT_SECONDARY_TZS: readonly string[] = ['Asia/Tokyo'];
-
-export const PREVIEW_TIMEZONES = [
-  'America/Los_Angeles',
-  'Asia/Tokyo',
-  'America/New_York',
-  'America/Chicago',
-  'Europe/London',
-  'Europe/Paris',
-  'Asia/Seoul',
-  'Australia/Sydney',
-  'UTC',
-] as const;
-
-export type PreviewTimezone = (typeof PREVIEW_TIMEZONES)[number];
+/** The demo calendar is laid out in this zone (it was the app's old default). */
+export const DEMO_TZ = 'America/Los_Angeles';
 
 const EMPTY_BUFFERS: Buffers = {
   prepMin: 0,
@@ -26,13 +16,6 @@ const EMPTY_BUFFERS: Buffers = {
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
-}
-
-export function getAnchorDateString(now: Date = new Date()): string {
-  const year = now.getFullYear();
-  const month = pad2(now.getMonth() + 1);
-  const day = pad2(now.getDate());
-  return `${year}-${month}-${day}`;
 }
 
 function parseDateParts(dateStr: string): [number, number, number] {
@@ -120,7 +103,7 @@ function fixedUtcRange(
   dateStr: string,
   startTime: string,
   endTime: string,
-  tz: string = DEFAULT_VIEW_TZ,
+  tz: string = DEMO_TZ,
 ): TimeMode {
   return {
     kind: 'fixedUtc',
@@ -228,7 +211,7 @@ export function createDemoSeed(
       title: 'Weekly Studio Standup',
       notes: '15-30m sync across Hoshizora suite (Tokizora, Xpenzes, Kotonoha).',
       location: 'Studio Meet · Room B',
-      timeMode: fixedUtcRange(weekStart, '08:30:00', '09:00:00', DEFAULT_VIEW_TZ),
+      timeMode: fixedUtcRange(weekStart, '08:30:00', '09:00:00', DEMO_TZ),
       rrule: 'TZID=America/Los_Angeles;FREQ=WEEKLY;BYDAY=MO,WE,FR',
       colorHex: '#7C9EF8',
       syncState: 'clean',
@@ -239,9 +222,9 @@ export function createDemoSeed(
       title: 'Studio Standup (Extended Q&A)',
       notes: 'Moved +1h for Tokyo & SF architecture walkthrough.',
       location: 'Studio Meet · Main Hall',
-      timeMode: fixedUtcRange(wednesday, '09:30:00', '10:15:00', DEFAULT_VIEW_TZ),
+      timeMode: fixedUtcRange(wednesday, '09:30:00', '10:15:00', DEMO_TZ),
       recurrenceMasterId: 'seed-standup-master',
-      originalStartUtc: zonedLocalToUtcIso(wednesday, '08:30:00', DEFAULT_VIEW_TZ),
+      originalStartUtc: zonedLocalToUtcIso(wednesday, '08:30:00', DEMO_TZ),
       colorHex: '#7C9EF8',
       syncState: 'clean',
     }),
@@ -249,9 +232,9 @@ export function createDemoSeed(
       id: 'seed-standup-cancel-fri',
       kind: 'event',
       title: 'Weekly Studio Standup',
-      timeMode: fixedUtcRange(friday, '08:30:00', '09:00:00', DEFAULT_VIEW_TZ),
+      timeMode: fixedUtcRange(friday, '08:30:00', '09:00:00', DEMO_TZ),
       recurrenceMasterId: 'seed-standup-master',
-      originalStartUtc: zonedLocalToUtcIso(friday, '08:30:00', DEFAULT_VIEW_TZ),
+      originalStartUtc: zonedLocalToUtcIso(friday, '08:30:00', DEMO_TZ),
       isCancelled: true,
       colorHex: '#7C9EF8',
       syncState: 'clean',
@@ -264,7 +247,7 @@ export function createDemoSeed(
       title: 'Hoshizora Design Review',
       notes: 'Reviewing Yozora / Asazora contrast tokens and timeline rhythm.',
       location: 'Studio Meet · Room A',
-      timeMode: fixedUtcRange(anchorDateStr, '09:30:00', '10:30:00', DEFAULT_VIEW_TZ),
+      timeMode: fixedUtcRange(anchorDateStr, '09:30:00', '10:30:00', DEMO_TZ),
       buffers: { prepMin: 10, travelMin: 0, recoveryMin: 0 },
       colorHex: '#7C9EF8',
       syncState: 'clean',
@@ -275,7 +258,7 @@ export function createDemoSeed(
       title: 'Rust Core Sync w/ Kenji',
       notes: 'Verify jiff tzdb projection, recurrence overrides, and buffer layout.',
       location: 'SF / Tokyo Bridge',
-      timeMode: fixedUtcRange(anchorDateStr, '14:00:00', '15:00:00', DEFAULT_VIEW_TZ),
+      timeMode: fixedUtcRange(anchorDateStr, '14:00:00', '15:00:00', DEMO_TZ),
       buffers: { prepMin: 15, travelMin: 0, recoveryMin: 15 },
       colorHex: '#7C9EF8',
       syncState: 'clean',
@@ -286,7 +269,7 @@ export function createDemoSeed(
       title: 'Investor Product Demo',
       notes: 'Live demo of timezone switching, buffers, and Cmd+K quick-add.',
       location: 'Boardroom East',
-      timeMode: fixedUtcRange(nextDay, '11:00:00', '12:00:00', DEFAULT_VIEW_TZ),
+      timeMode: fixedUtcRange(nextDay, '11:00:00', '12:00:00', DEMO_TZ),
       buffers: { prepMin: 20, travelMin: 0, recoveryMin: 10 },
       colorHex: '#7C9EF8',
       syncState: 'clean',
@@ -298,7 +281,7 @@ export function createDemoSeed(
       kind: 'task',
       title: 'Finalize Tokizora WASM Audit',
       notes: 'Confirm coarse-grained boundary and localStorage snapshot roundtrip.',
-      timeMode: fixedUtcRange(anchorDateStr, '11:00:00', '12:00:00', DEFAULT_VIEW_TZ),
+      timeMode: fixedUtcRange(anchorDateStr, '11:00:00', '12:00:00', DEMO_TZ),
       checklist: [
         { id: 'chk-wasm-1', label: 'Verify #![forbid(unsafe_code)] in core', done: true },
         { id: 'chk-wasm-2', label: 'Benchmark 4-week projection latency', done: false },
@@ -413,7 +396,7 @@ export function createDemoSeed(
       kind: 'event',
       title: 'Hoshizora Design Crit',
       location: 'Studio Meet',
-      timeMode: fixedUtcRange(addDays(w2Start, 1), '10:00:00', '11:00:00', DEFAULT_VIEW_TZ),
+      timeMode: fixedUtcRange(addDays(w2Start, 1), '10:00:00', '11:00:00', DEMO_TZ),
       colorHex: '#7C9EF8',
       syncState: 'clean',
     }),
@@ -430,7 +413,7 @@ export function createDemoSeed(
       id: 'seed-w2-rc-freeze',
       kind: 'task',
       title: 'Release Candidate Freeze',
-      timeMode: fixedUtcRange(addDays(w2Start, 4), '15:00:00', '16:00:00', DEFAULT_VIEW_TZ),
+      timeMode: fixedUtcRange(addDays(w2Start, 4), '15:00:00', '16:00:00', DEMO_TZ),
       colorHex: '#E8C87A',
     }),
     makeItem({
@@ -438,7 +421,7 @@ export function createDemoSeed(
       kind: 'event',
       title: 'Accessibility & Contrast Audit',
       location: 'Studio QA',
-      timeMode: fixedUtcRange(w3Start, '13:00:00', '14:30:00', DEFAULT_VIEW_TZ),
+      timeMode: fixedUtcRange(w3Start, '13:00:00', '14:30:00', DEMO_TZ),
       colorHex: '#7C9EF8',
       syncState: 'clean',
     }),
@@ -455,7 +438,7 @@ export function createDemoSeed(
       kind: 'event',
       title: '2027 Roadmap Sketching',
       location: 'Studio Commons',
-      timeMode: fixedUtcRange(addDays(w4Start, 1), '10:00:00', '11:30:00', DEFAULT_VIEW_TZ),
+      timeMode: fixedUtcRange(addDays(w4Start, 1), '10:00:00', '11:30:00', DEMO_TZ),
       colorHex: '#7C9EF8',
       syncState: 'clean',
     }),

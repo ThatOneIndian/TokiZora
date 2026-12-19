@@ -11,7 +11,7 @@ import {
   type StorageAdapter,
 } from '../bridge';
 import { createSafeBrowserStorage } from '../bridge/preferences';
-import { createDemoSeed } from '../data/seed';
+import { createDemoSeed } from './fixtures/demoSeed';
 import { describeEngineError } from '../utils/engineErrors';
 import { MONDAY_24H } from './fixtures/locale';
 

@@ -106,7 +106,7 @@ describe('TauriCoreTransport', () => {
     await transport.exportSnapshotJson();
     await transport.getPreferences();
     await transport.updatePreferences({ theme: 'asazora', viewTz: 'Asia/Tokyo' });
-    await transport.resetDemoData([sampleItem()]);
+    await transport.resetCalendar([sampleItem()]);
     await transport.restoreBackup('{}', 'Asia/Tokyo', 5000);
     await transport.replacedBackup();
     await transport.dispose();

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-na
 import { formatClock } from '../utils/clock';
 import { shouldCollapseTopBar } from '../utils/sheetLayout';
 import type { ViewMode } from '../bridge';
-import { PREVIEW_TIMEZONES } from '../data/seed';
+import { PREVIEW_TIMEZONES } from '../data/defaults';
 import { useTheme } from '../theme/ThemeContext';
 import {
   diffDateDays,
@@ -41,7 +41,6 @@ export interface TopBarProps {
   onRedo: () => void;
   onToggleTbdDrawer: () => void;
   onToggleTheme: () => void;
-  onResetDemo: () => void;
   onOpenImport: () => void;
   onOpenCalendars: () => void;
   onOpenSettings: () => void;
@@ -84,7 +83,6 @@ export function TopBar({
   onRedo,
   onToggleTbdDrawer,
   onToggleTheme,
-  onResetDemo,
   onOpenImport,
   onOpenCalendars,
   onOpenSettings,
@@ -121,29 +119,6 @@ export function TopBar({
     fn();
   };
   const runSecondary = compact ? closeAndRun : (fn: () => void): void => fn();
-
-  const resetDemo = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Reset demo data"
-      onPress={() => runSecondary(onResetDemo)}
-      style={({ pressed }) => [
-        styles.resetButton,
-        webViewStyle({ cursor: 'pointer' }),
-        { borderColor: tokens.border },
-        pressed && { opacity: 0.7 },
-      ]}
-    >
-      <Text
-        style={[
-          styles.resetLabel,
-          { fontFamily: typography.uiFont, color: tokens.textTertiary },
-        ]}
-      >
-        Reset Demo
-      </Text>
-    </Pressable>
-  );
 
   const secondaryActions = (
     <>
@@ -298,9 +273,6 @@ export function TopBar({
             {isDark ? '☾ Yozora' : '☀ Asazora'}
           </Text>
         </Pressable>
-
-        {/* Reset Demo */}
-        {compact ? resetDemo : null}
     </>
   );
 
@@ -779,9 +751,8 @@ export function TopBar({
       </View>
 
       {compact ? null : <View style={styles.countdownSlot}>{countdown}</View>}
-      {compact ? null : resetDemo}
 
-      {/* Right: View mode, TZ selector, Quick Add, Undo/Redo, Sync pill, TBD, Theme, Reset */}
+      {/* Right: View mode, TZ selector, Quick Add, Undo/Redo, Sync pill, TBD, Theme */}
       <View style={[styles.rightCluster, compact && styles.clusterCompact]}>
         {/* View Mode Segmented Switcher */}
         <View
@@ -1332,15 +1303,5 @@ const styles = StyleSheet.create({
   countBadgeText: {
     fontSize: 11,
     fontWeight: '600',
-  },
-  resetButton: {
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  resetLabel: {
-    fontSize: 11,
-    fontWeight: '500',
   },
 });

@@ -471,7 +471,7 @@ pub fn tokizora_replaced_backup(state: State<'_, DesktopState>) -> Result<Option
     state.replaced_backup_inner()
 }
 
-/// True for a database nothing was ever saved to; the page seeds the demo only then.
+/// True for a database nothing was ever saved to; the page offers first-run setup only then.
 #[tauri::command]
 pub fn tokizora_is_new_database(state: State<'_, DesktopState>) -> Result<bool, IpcError> {
     state.is_new_database_inner()

@@ -59,7 +59,7 @@ tokizora/
 │   │   │   ├── utils/, hooks/, travel/ # Pure helpers, the engine hook, travel estimates
 │   │   │   ├── __tests__/             # Vitest, against the built engine
 │   │   │   ├── wasm/                  # Built engine (npm run build:wasm)
-│   │   │   └── data/seed.ts           # Demo data
+│   │   │   └── data/defaults.ts       # Default zones and today's date
 │   │   └── e2e/                       # Playwright
 │   ├── desktop/src-tauri/             # Tauri host: SQLite store, IPC commands, alerts, menu bar, login item
 │   ├── ios/
@@ -184,7 +184,7 @@ All public types derive `Debug, Clone, PartialEq, Serialize, Deserialize` with `
 4. **Collapsible TBD & Tasks Drawer:** Right-hand glass drawer showing dashed-border `TbdDraft` items and checkable `Task` items with one-click or drag-to-schedule onto the grid.
 5. **`Cmd/Ctrl+K` Quick-Add Modal:** Live calls `tokizora-wasm`'s `parse_quick_add` on every keystroke, rendering parsed badges (time, duration, buffer, `Floating` vs `Fixed`) before hitting Enter.
 6. **"Running Late" Bulk Shift + Undo Toast:** Quick toolbar action (`+15m` / `+30m` / `+60m` remaining today) that triggers Rust `bulk_shift_remaining`, popping a glass Undo toast (`Cmd/Ctrl+Z`) with an animated **5-second sync grace countdown bar**.
-7. **Local Persistence:** Persist serialized engine state (`items` + preferences) to `localStorage` so edits survive page reload, plus a "Reset Demo Data" button.
+7. **Local Persistence:** Persist serialized engine state (`items` + preferences) to `localStorage` so edits survive page reload, starting empty on first run (the old demo calendar is a test fixture now, `src/__tests__/fixtures/demoSeed.ts`).
 
 ### Later Features
 Rules shared by the apps; names in `code` are the core's.

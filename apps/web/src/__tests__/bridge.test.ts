@@ -8,7 +8,7 @@ import {
   createMemoryStorage,
   type StorageAdapter,
 } from '../bridge';
-import { createDemoSeed, DEFAULT_VIEW_TZ } from '../data/seed';
+import { createDemoSeed, DEMO_TZ } from './fixtures/demoSeed';
 import { MONDAY_24H } from './fixtures/locale';
 
 const WASM_PATH = resolve(__dirname, '../wasm/tokizora_wasm_bg.wasm');
@@ -23,6 +23,7 @@ async function createSeededBridge(
     wasmBytes,
     storage,
     seedItems: createDemoSeed(ANCHOR_DATE),
+    defaultPreferences: { viewTz: DEMO_TZ, secondaryTimeZones: ['Asia/Tokyo'] },
   });
 }
 
@@ -48,7 +49,7 @@ describe('CoreBridge + tokizora-wasm integration', () => {
     const bridge = await createSeededBridge();
     activeBridges.push(bridge);
 
-    const week = bridge.projectRange('2026-12-07', '2026-12-13', DEFAULT_VIEW_TZ);
+    const week = bridge.projectRange('2026-12-07', '2026-12-13', DEMO_TZ);
     expect(week.days).toHaveLength(7);
     expect(week.contextRibbons.some((c) => c.title === 'Tokyo Architecture Summit')).toBe(true);
 
@@ -100,7 +101,7 @@ describe('CoreBridge + tokizora-wasm integration', () => {
     expect(unscheduled.filter((i) => i.kind === 'task').length).toBeGreaterThanOrEqual(3);
 
     // Rolling 4-week range projects 28 days cleanly
-    const days = bridge.projectRange('2026-12-07', '2027-01-03', DEFAULT_VIEW_TZ);
+    const days = bridge.projectRange('2026-12-07', '2027-01-03', DEMO_TZ);
     expect(days.days).toHaveLength(28);
   });
 
@@ -213,7 +214,7 @@ describe('CoreBridge + tokizora-wasm integration', () => {
     expect(bridge.canRedo()).toBe(true);
   });
 
-  it('persists snapshots and preferences across CoreBridge reloads and restores seed via resetDemoData', async () => {
+  it('persists snapshots and preferences across CoreBridge reloads and restores seed via resetCalendar', async () => {
     const storage = createMemoryStorage();
     const bridge1 = await createSeededBridge(storage);
     activeBridges.push(bridge1);
@@ -263,10 +264,10 @@ describe('CoreBridge + tokizora-wasm integration', () => {
       switches: {},
     });
 
-    // Reset demo data removes custom item and restores canonical seed
-    const resetItems = bridge2.resetDemoData(createDemoSeed(ANCHOR_DATE));
+    // Resetting with a seed removes the custom item and restores the seed
+    const resetItems = bridge2.resetCalendar(createDemoSeed(ANCHOR_DATE));
     expect(bridge2.getItem(createdId)).toBeNull();
-    expect(resetItems.some((item) => item.id === 'seed-tokyo-dinner')).toBe(true);
+    expect(resetItems.some((item: { id: string }) => item.id === 'seed-tokyo-dinner')).toBe(true);
     expect(bridge2.canUndo()).toBe(false);
   });
 });

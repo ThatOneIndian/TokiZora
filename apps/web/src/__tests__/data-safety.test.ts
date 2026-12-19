@@ -9,7 +9,7 @@ import {
   type CalendarItem,
   type StorageAdapter,
 } from '../bridge';
-import { createDemoSeed } from '../data/seed';
+import { createDemoSeed } from './fixtures/demoSeed';
 import { buildRecoveryToast, RECOVERY_TOAST_VISIBLE_MS } from '../hooks/useTokizoraEngine';
 import { MONDAY_24H } from './fixtures/locale';
 
@@ -93,7 +93,7 @@ describe('saved-data safety (real WASM)', () => {
   it('pending sync survives a reload and flushes once due', async () => {
     const storage = createMemoryStorage();
     const first = await boot(storage);
-    first.resetDemoData([syncedEvent('a')]);
+    first.resetCalendar([syncedEvent('a')]);
     const moved = { ...first.getItem('a')!, title: 'renamed' };
     const res = first.applyCommand({ kind: 'updateItem', item: moved } as never, 1_000);
     expect(res.pendingSyncDeadlineMs).toBe(6_000);

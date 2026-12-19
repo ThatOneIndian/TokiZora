@@ -25,6 +25,9 @@ test('a brand-new calendar offers setup once; Skip keeps everything as it was an
   await expect.poll(() => savedTheme(page)).toBe('asazora');
   expect(await page.evaluate((k) => localStorage.getItem(k), SEEN_KEY)).toBe('1');
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+  // A new calendar starts empty: no sample events.
+  const saved = await page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? '{}') as { items?: unknown[] }, SNAPSHOT_KEY);
+  expect(saved.items ?? []).toEqual([]);
 
   await page.reload();
   await expect(page.getByRole('button', { name: 'Quick Add' })).toBeVisible();
