@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { isTauriRuntime } from '../bridge';
 import type { EnginePreferences, RecurrenceTzMode, ThemeChoice, WeekStart } from '../bridge';
 import type { BackupController, TravelController } from '../hooks/useTokizoraEngine';
 import { DEMO_PROVIDER_LINE, TRAVEL_MODES } from '../travel';
@@ -338,6 +339,18 @@ export function SettingsSheet({
           <ViewSwitchRow name="insights" title="Insights" hint="A quiet look at where the time went." />
         </View>
       </View>
+
+      {isTauriRuntime() ? null : (
+        <Text
+          testID="privacy-link"
+          accessibilityRole="link"
+          // react-native-web renders a Text with href as a link.
+          {...({ href: '/privacy', hrefAttrs: { target: '_blank', rel: 'noopener' } } as object)}
+          style={[styles.meta, styles.footer, { fontFamily: typography.uiFont, color: tokens.textSecondary }]}
+        >
+          Privacy policy · your calendar stays in this browser
+        </Text>
+      )}
     </Sheet>
   );
 }
@@ -361,4 +374,5 @@ const styles = StyleSheet.create({
   body: { fontSize: 12.5, lineHeight: 18 },
   meta: { fontSize: 11.5, lineHeight: 16 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  footer: { textAlign: 'center', textDecorationLine: 'underline', paddingVertical: 4 },
 });
