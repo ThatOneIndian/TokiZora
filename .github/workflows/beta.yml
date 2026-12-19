@@ -65,6 +65,8 @@ jobs:
           [ -n "$KEYSTORE_B64" ] || { echo "::error::ANDROID_UPLOAD_KEYSTORE_B64 is not set (docs/BETA.md)"; exit 1; }
           echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
           export TOKIZORA_UPLOAD_STORE_FILE="$RUNNER_TEMP/upload.jks"
+          # keytool uses the store password for the key unless told otherwise.
+          export TOKIZORA_UPLOAD_KEY_PASSWORD="${TOKIZORA_UPLOAD_KEY_PASSWORD:-$TOKIZORA_UPLOAD_STORE_PASSWORD}"
           cd apps/android
           ./gradlew :app:bundleRelease -PversionCode="$BUILD_NUMBER"
           # Refuse to hand over an unsigned bundle.

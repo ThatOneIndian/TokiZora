@@ -22,7 +22,7 @@ These follow the Xpenzes pattern and cannot change once a build is uploaded.
 | `ASC_KEY_ID`, `ASC_ISSUER_ID` | App Store Connect API key, Admin role (it makes and revokes a distribution certificate each run) |
 | `ASC_KEY_P8` | The key's `.p8` file, whole |
 | `ANDROID_UPLOAD_KEYSTORE_B64` | `base64 -i tokizora-upload.jks` of the upload key |
-| `ANDROID_UPLOAD_STORE_PASSWORD`, `ANDROID_UPLOAD_KEY_PASSWORD` | Its passwords (alias `upload`) |
+| `ANDROID_UPLOAD_STORE_PASSWORD` | Its password (alias `upload`); `ANDROID_UPLOAD_KEY_PASSWORD` only if the key's differs |
 | `PLAY_SERVICE_ACCOUNT_JSON` | Google Cloud service account key with release rights on the app |
 
 ## One-time setup
