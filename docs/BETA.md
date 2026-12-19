@@ -19,17 +19,27 @@ These follow the Xpenzes pattern and cannot change once a build is uploaded.
 
 | Secret | What |
 | :--- | :--- |
-| `ASC_KEY_ID`, `ASC_ISSUER_ID` | App Store Connect API key (App Manager role) |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID` | App Store Connect API key, Admin role (it makes and revokes a distribution certificate each run) |
 | `ASC_KEY_P8` | The key's `.p8` file, whole |
 | `ANDROID_UPLOAD_KEYSTORE_B64` | `base64 -i tokizora-upload.jks` of the upload key |
-| `ANDROID_UPLOAD_STORE_PASSWORD`, `ANDROID_UPLOAD_KEY_PASSWORD` | Its passwords (alias `upload`) |
+| `ANDROID_UPLOAD_STORE_PASSWORD` | Its password (alias `upload`); `ANDROID_UPLOAD_KEY_PASSWORD` only if the key's differs |
 | `PLAY_SERVICE_ACCOUNT_JSON` | Google Cloud service account key with release rights on the app |
 
 ## One-time setup
 
-**Apple:** register the App Group, then the App ID with the App Groups capability linked to it,
-then create the app in App Store Connect with that bundle ID. With the API key, `xcodebuild
--allowProvisioningUpdates` makes the certificates, the widget and share IDs and the profiles itself.
+**Apple:** the team has no iPhone, so Xcode's automatic signing (which wants a development
+profile, and so a device) is not used. Instead `scripts/ci/ios_signing.py` makes a fresh Apple
+Distribution certificate and an App Store profile per target through the API, the archive signs
+manually with them, and the certificate is revoked at the end of the run (uploaded builds are
+re-signed by Apple, so they are not affected). The API cannot link an App Group to an App ID, so
+register these by hand once in Certificates, Identifiers & Profiles:
+
+1. App Group `group.com.hoshizora.tokizora.app`.
+2. App IDs `com.hoshizora.tokizora.app`, `com.hoshizora.tokizora.app.Widget` and
+   `com.hoshizora.tokizora.app.Share`, each with the **App Groups** capability linked to that group.
+   The app's ID also needs **Time Sensitive Notifications** (`Tokizora.entitlements`); the widget and
+   share extension use `Extension.entitlements`, which has only the App Group.
+3. The app in App Store Connect with the first bundle id.
 
 **Google Play:** create the app in Play Console. Play takes API uploads only after one build was
 uploaded by hand: run the workflow without `PLAY_SERVICE_ACCOUNT_JSON`, download the `.aab` from the
