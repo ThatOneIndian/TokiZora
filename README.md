@@ -151,4 +151,4 @@ Contributors and coding agents: read [`CLAUDE.md`](CLAUDE.md) first.
 
 ## License
 
-MIT, © Hoshizora Studio.
+All rights reserved, © 2026 Hoshizora Studio. The source is public for reference only; see [`LICENSE`](LICENSE).

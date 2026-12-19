@@ -2,6 +2,7 @@
   "name": "tokizora-web",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "main": "index.ts",
   "scripts": {
     "start": "EXPO_NO_TELEMETRY=1 expo start",

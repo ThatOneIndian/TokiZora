@@ -2,7 +2,8 @@
 name = "tokizora-wasm"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
+publish.workspace = true
 authors.workspace = true
 description = "WebAssembly bridge for tokizora-core via wasm-bindgen"
 

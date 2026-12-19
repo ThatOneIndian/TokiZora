@@ -2,7 +2,8 @@
 name = "tokizora-core"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
+publish.workspace = true
 authors.workspace = true
 description = "Pure Rust dual-time, buffer-aware calendar engine for Tokizora"
 
