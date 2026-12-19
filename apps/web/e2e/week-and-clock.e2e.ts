@@ -182,6 +182,22 @@ test.describe('on a narrow phone', () => {
   });
 });
 
+test.describe('in a mid-width window where the top bar wraps', () => {
+  test.use({ viewport: { width: 700, height: 800 } });
+
+  // With no companion zone the control is narrow, and a menu right-aligned to it
+  // used to run off the left edge of the window.
+  for (const secondaryTimeZones of [[], ['America/New_York']]) {
+    test(`the zone list stays on screen with ${secondaryTimeZones.length} companion zone(s)`, async ({ page }) => {
+      await open(page, { secondaryTimeZones });
+      await page.getByRole('button', { name: 'Select primary and companion timezones' }).click();
+      const box = (await page.getByTestId('tz-menu').boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(700);
+    });
+  }
+});
+
 test.describe('in the Mac app', () => {
   test('the host says what the clock and weeks are, not this web view', async ({ page }) => {
     // This page is en-US (12-hour, Sunday); the Mac says 24-hour and Monday.
