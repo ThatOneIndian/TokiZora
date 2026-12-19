@@ -46,6 +46,29 @@ pub enum Command {
         original_start: String,
         view_tz: String,
     },
+    /// Saves an item as it was shown: updates the stored one, stores one occurrence of a series as
+    /// its exception, or creates the item when it is new.
+    SaveItem {
+        item: Box<CalendarItem>,
+        view_tz: String,
+    },
+    /// Deletes an item as it was shown. One occurrence of a series (`occurrence`, when it is not
+    /// stored) is cancelled and kept as an exception; otherwise the series would show it again.
+    RemoveItem {
+        item_id: String,
+        #[serde(default)]
+        occurrence: Option<Box<CalendarItem>>,
+        view_tz: String,
+    },
+    /// Moves an item as it was shown by `delta_min` minutes, keeping its length. One occurrence of
+    /// a series (`occurrence`, when it is not stored) becomes an exception.
+    NudgeItem {
+        item_id: String,
+        #[serde(default)]
+        occurrence: Option<Box<CalendarItem>>,
+        delta_min: i32,
+        view_tz: String,
+    },
     ScheduleItem {
         item_id: String,
         time_mode: TimeMode,
@@ -123,7 +146,7 @@ impl Command {
     /// What it removes goes to the trash.
     pub(crate) fn is_deletion(&self) -> bool {
         match self {
-            Command::DeleteItem { .. } | Command::DeleteFollowing { .. } | Command::DeleteLayer { .. } | Command::DeleteDayNote { .. } => true,
+            Command::DeleteItem { .. } | Command::RemoveItem { .. } | Command::DeleteFollowing { .. } | Command::DeleteLayer { .. } | Command::DeleteDayNote { .. } => true,
             Command::Batch { commands } => commands.iter().any(Command::is_deletion),
             _ => false,
         }

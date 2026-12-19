@@ -612,7 +612,7 @@ final class CalendarStore {
     func add(_ items: [CalendarItem]) -> Bool { change { try $0.create(items) } }
 
     @discardableResult
-    func save(_ item: CalendarItem, travel: Engine.TravelChange? = nil) -> Bool { change { try $0.save(item, travel: travel) } }
+    func save(_ item: CalendarItem, travel: Engine.TravelChange? = nil) -> Bool { change { try $0.save(item, travel: travel, tz: settings.viewZone.identifier) } }
 
     @discardableResult
     func save(_ item: CalendarItem, from base: CalendarItem, scope: SeriesScope, travel: Engine.TravelChange? = nil) -> Bool {
@@ -806,7 +806,7 @@ final class CalendarStore {
     func removeFollowing(_ item: CalendarItem) -> Bool { trashed(change { try $0.removeFollowing(item, tz: settings.viewZone.identifier) }) }
 
     @discardableResult
-    func remove(_ item: CalendarItem) -> Bool { trashed(change { try $0.remove(item) }) }
+    func remove(_ item: CalendarItem) -> Bool { trashed(change { try $0.remove(item, tz: settings.viewZone.identifier) }) }
 
     @discardableResult
     func removeSeries(of item: CalendarItem) -> Bool { trashed(change { try $0.delete(item.recurrenceMasterId ?? item.id) }) }

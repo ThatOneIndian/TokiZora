@@ -89,6 +89,7 @@ pub const URGENT_MAX_SENDS: u32 = 5;
 const URGENT_EVERY_MS: i64 = 60_000;
 /// How long past its start an alarm is still worth ringing; also how long a snooze lasts.
 const URGENT_LATE_MS: i64 = 5 * 60_000;
+#[cfg(target_os = "macos")]
 const SNOOZE_MS: i64 = 5 * 60_000;
 
 /// How an urgent alert was answered.
