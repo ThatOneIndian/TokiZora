@@ -97,8 +97,23 @@ jobs:
     if: inputs.ios
     runs-on: xcode-27
     timeout-minutes: 60
+    env:
+      BUNDLE_IDS: com.hoshizora.tokizora.app com.hoshizora.tokizora.app.Widget com.hoshizora.tokizora.app.Share
+      SIGNING: ${{ github.workspace }}/../signing
+      # Not a secret: it is in every signed build.
+      TEAM_ID: ${{ vars.APPLE_TEAM_ID || '3N3U6U7U32' }}
     steps:
       - uses: actions/checkout@v7
+      - name: Check the App Store Connect key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          for v in ASC_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID; do
+            [ -n "${!v}" ] || { echo "::error::$v is not set (docs/BETA.md)"; exit 1; }
+          done
+          echo "$ASC_KEY_P8" > "$RUNNER_TEMP/asc.p8"
       - name: Set up Rust
         run: |
           if ! command -v rustup; then
@@ -109,31 +124,55 @@ jobs:
           rustup toolchain install stable --profile minimal --target aarch64-apple-ios,aarch64-apple-ios-sim
           rustup default stable
       - run: npm run build:ios-core
-      - name: Write the App Store Connect key
+      - name: Make the App Store certificate and profiles
+        # Without a registered device Xcode's automatic signing cannot archive, so the
+        # distribution certificate and App Store profiles come from the API (scripts/ci).
         env:
-          P8: ${{ secrets.ASC_KEY_P8 }}
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          # Not a secret: it is in every signed build.
-          TEAM_ID: ${{ vars.APPLE_TEAM_ID || '3N3U6U7U32' }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
-          for v in P8 KEY_ID ISSUER_ID TEAM_ID; do
-            [ -n "${!v}" ] || { echo "::error::$v is not set (docs/BETA.md)"; exit 1; }
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography
+          "$RUNNER_TEMP/venv/bin/python" scripts/ci/ios_signing.py setup "$SIGNING" $BUNDLE_IDS
+
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$SIGNING/distribution.key" -k "$keychain" -T /usr/bin/codesign -T /usr/bin/security
+          security import "$SIGNING/distribution.cer" -k "$keychain" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$SIGNING/distribution.key"
+
+          for dir in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$dir"
+            cp "$SIGNING"/*.mobileprovision "$dir/"
           done
-          echo "$P8" > "$RUNNER_TEMP/asc.p8"
-          {
-            echo "ASC_ARGS=-allowProvisioningUpdates -authenticationKeyPath $RUNNER_TEMP/asc.p8 -authenticationKeyID $KEY_ID -authenticationKeyIssuerID $ISSUER_ID"
-            echo "TEAM_ID=$TEAM_ID"
-          } >> "$GITHUB_ENV"
+
+          # Each target names its own profile. Only this runner's copy of the project changes.
+          for id in $BUNDLE_IDS; do
+            name="$(jq -r --arg id "$id" '.[$id]' "$SIGNING/profiles.json")"
+            ID="$id" NAME="$name" perl -pi -e \
+              's/(PRODUCT_BUNDLE_IDENTIFIER = \Q$ENV{ID}\E;)/$1\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "$ENV{NAME}";/' \
+              apps/ios/Tokizora.xcodeproj/project.pbxproj
+          done
+          grep -c PROVISIONING_PROFILE_SPECIFIER apps/ios/Tokizora.xcodeproj/project.pbxproj
       - name: Archive
         run: |
-          # $ASC_ARGS is unquoted on purpose: it is several arguments.
-          xcodebuild archive $ASC_ARGS \
+          xcodebuild archive \
             -project apps/ios/Tokizora.xcodeproj -scheme Tokizora -configuration Release \
             -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/Tokizora.xcarchive" \
-            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
       - name: Upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
+          profiles="$(jq -r 'to_entries[] | "<key>\(.key)</key><string>\(.value)</string>"' "$SIGNING/profiles.json")"
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -141,12 +180,23 @@ jobs:
             <key>method</key><string>app-store-connect</string>
             <key>destination</key><string>upload</string>
             <key>teamID</key><string>$TEAM_ID</string>
-            <key>signingStyle</key><string>automatic</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict>$profiles</dict>
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>
           PLIST
-          xcodebuild -exportArchive $ASC_ARGS -archivePath "$RUNNER_TEMP/Tokizora.xcarchive" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export"
-      - name: Remove the key
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Tokizora.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            -authenticationKeyPath "$RUNNER_TEMP/asc.p8" -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+      - name: Revoke the certificate and remove the key
         if: always()
-        run: rm -f "$RUNNER_TEMP/asc.p8"
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          [ -x "$RUNNER_TEMP/venv/bin/python" ] && "$RUNNER_TEMP/venv/bin/python" scripts/ci/ios_signing.py cleanup "$SIGNING" $BUNDLE_IDS || true
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+          rm -rf "$SIGNING" "$RUNNER_TEMP/asc.p8"
