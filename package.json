@@ -2,6 +2,7 @@
   "name": "tokizora-workspace",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "description": "Tokizora (\u6642\u7a7a) \u2014 Calm, local-first, layered calendar app (Hoshizora Stack)",
   "scripts": {
     "build:wasm": "node scripts/build-wasm.mjs",
