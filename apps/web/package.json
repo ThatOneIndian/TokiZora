@@ -2,11 +2,12 @@
   "name": "tokizora-web",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "main": "index.ts",
   "scripts": {
     "start": "EXPO_NO_TELEMETRY=1 expo start",
     "web": "EXPO_NO_TELEMETRY=1 expo start --web",
-    "build:web": "EXPO_NO_TELEMETRY=1 expo export --platform web",
+    "build:web": "EXPO_NO_TELEMETRY=1 expo export --platform web && node scripts/site.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "e2e": "playwright test",

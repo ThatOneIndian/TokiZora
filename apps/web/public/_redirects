@@ -1,0 +1,2 @@
+# Cloudflare Pages only (tokizora.hoshizora.app). The app lives at /app/; / is the welcome page.
+/  /welcome  200

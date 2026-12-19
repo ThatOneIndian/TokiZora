@@ -3,7 +3,8 @@ name = "tokizora-desktop"
 version = "0.1.0"
 description = "Tokizora Calendar (時空) — Tauri v2 desktop host linking tokizora-core in-process"
 authors = ["Hoshizora Studio"]
-license = "MIT"
+license-file = "../../../LICENSE"
+publish = false
 edition = "2021"
 
 [lib]

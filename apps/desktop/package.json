@@ -2,6 +2,7 @@
   "name": "tokizora-desktop",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "description": "Tokizora (時空) — Native Tauri v2 desktop shell linking tokizora-core in-process",
   "scripts": {
     "tauri": "tauri",
