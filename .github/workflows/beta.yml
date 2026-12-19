@@ -91,7 +91,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.hoshizora.tokizora.app
           releaseFiles: apps/android/app/build/outputs/bundle/release/app-release.aab
-          track: internal
+          tracks: internal
           status: ${{ inputs.play_status }}
 
   ios:
