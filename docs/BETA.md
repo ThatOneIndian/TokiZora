@@ -44,7 +44,7 @@ register these by hand once in Certificates, Identifiers & Profiles:
 **Google Play:** create the app in Play Console, then a Google Cloud service account with the
 Play Android Developer API on, invited to the app with release rights on testing tracks. Its JSON
 key is `PLAY_SERVICE_ACCOUNT_JSON`. With `play_status: draft` the very first upload went through the
-API (build 7, December 2026); roll a draft out under Testing → Internal testing. Switch to
+API (build 7, December 2026); roll a draft out under Testing → Internal testing (or Closed testing, with `play_track: alpha`). Switch to
 `completed` once the app has had a release, so later builds reach testers on their own.
 
 Back up the upload keystore and its passwords outside the repository: losing them means asking

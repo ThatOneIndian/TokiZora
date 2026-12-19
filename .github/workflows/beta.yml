@@ -14,6 +14,11 @@ on:
         description: Upload the Android app to Play internal testing
         type: boolean
         default: true
+      play_track:
+        description: Play track (internal testing, or alpha = closed testing)
+        type: choice
+        options: [internal, alpha]
+        default: internal
       play_status:
         description: Play release status (draft until the app's first release is reviewed)
         type: choice
@@ -91,7 +96,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.hoshizora.tokizora.app
           releaseFiles: apps/android/app/build/outputs/bundle/release/app-release.aab
-          tracks: internal
+          tracks: ${{ inputs.play_track }}
           status: ${{ inputs.play_status }}
 
   ios:
