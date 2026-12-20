@@ -41,10 +41,11 @@ register these by hand once in Certificates, Identifiers & Profiles:
    share extension use `Extension.entitlements`, which has only the App Group.
 3. The app in App Store Connect with the first bundle id.
 
-**Google Play:** create the app in Play Console. Play takes API uploads only after one build was
-uploaded by hand: run the workflow without `PLAY_SERVICE_ACCOUNT_JSON`, download the `.aab` from the
-run, and upload it under Testing → Internal testing. Keep `play_status: draft` until the app's
-first release has been through review.
+**Google Play:** create the app in Play Console, then a Google Cloud service account with the
+Play Android Developer API on, invited to the app with release rights on testing tracks. Its JSON
+key is `PLAY_SERVICE_ACCOUNT_JSON`. With `play_status: draft` the very first upload went through the
+API (build 7, December 2026); roll a draft out under Testing → Internal testing (or Closed testing, with `play_track: alpha`). Switch to
+`completed` once the app has had a release, so later builds reach testers on their own.
 
 Back up the upload keystore and its passwords outside the repository: losing them means asking
 Google to reset the upload key.
