@@ -118,6 +118,15 @@
       .status { display: inline-block; margin-top: 8px; font-size: 12px; border-radius: 999px; padding: 2px 10px; border: 1px solid var(--hairline); color: var(--muted); }
       .status.live { color: var(--teal); border-color: var(--teal); }
 
+      .card .more { display: block; width: fit-content; margin-top: 10px; font-size: 14px; font-weight: 600; color: var(--gold); text-decoration: none; }
+      .card .more:hover { text-decoration: underline; }
+
+      .beta { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      .beta .card { display: flex; flex-direction: column; }
+      .beta ol { margin: 4px 0 16px; padding-left: 20px; color: var(--muted); font-size: 15px; }
+      .beta ol li { margin: 4px 0; }
+      .beta .btns { margin-top: auto; display: flex; flex-wrap: wrap; gap: 10px; }
+
       .privacy { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center; border-color: var(--gold); }
 
       footer { border-top: 1px solid var(--hairline); padding: 28px 0 48px; color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
@@ -126,11 +135,11 @@
       @media (max-width: 860px) {
         .hero { grid-template-columns: 1fr; padding-top: 24px; }
         .grid { grid-template-columns: 1fr 1fr; }
-        .platforms { grid-template-columns: 1fr 1fr; }
+        .platforms, .beta { grid-template-columns: 1fr 1fr; }
         .links.top a.opt { display: none; }
       }
       @media (max-width: 560px) {
-        .grid, .platforms { grid-template-columns: 1fr; }
+        .grid, .platforms, .beta { grid-template-columns: 1fr; }
         .privacy { grid-template-columns: 1fr; }
         footer .links { margin-left: 0; }
       }
@@ -143,6 +152,7 @@
         <div class="links top">
           <a class="opt" href="#features">Features</a>
           <a class="opt" href="#platforms">Platforms</a>
+          <a href="#beta">Beta</a>
           <a href="/privacy">Privacy</a>
           <a class="opt" href="https://hoshizora.app">← Hoshizora</a>
         </div>
@@ -150,7 +160,7 @@
 
       <header class="hero">
         <div>
-          <span class="pill">✦ Free · web now, iPhone and Android in beta</span>
+          <a class="pill" href="#beta" style="text-decoration: none">✦ Free · web now, iPhone and Android beta open</a>
           <h1>Tokizora <span>時空</span></h1>
           <p class="tagline">Time with room to breathe.</p>
           <p class="lede">
@@ -159,7 +169,7 @@
           </p>
           <div class="ctas">
             <a class="btn primary" id="open" href="/app/">Open the web app →</a>
-            <a class="btn" href="#features">See what it does</a>
+            <a class="btn" href="#beta">Join the phone beta</a>
           </div>
           <p class="fine" id="open-note">No account needed. Your calendar is saved in this browser.</p>
         </div>
@@ -201,10 +211,39 @@
         <p class="sub">Import and export .ics files, see your phone’s own calendars alongside, and add widgets to your home screen.</p>
         <div class="platforms">
           <div class="card"><h3>Web</h3><p>Works in any modern browser, even offline once loaded.</p><span class="status live">Live</span></div>
-          <div class="card"><h3>iPhone</h3><p>Native SwiftUI app with widgets, a share extension and flyer scanning.</p><span class="status">Private beta</span></div>
-          <div class="card"><h3>Android</h3><p>Native Compose app with agenda, month and countdown widgets.</p><span class="status">Private beta</span></div>
+          <div class="card"><h3>iPhone</h3><p>Native SwiftUI app with widgets, a share extension and flyer scanning.</p><span class="status live">Open beta</span><a class="more" href="https://testflight.apple.com/join/EdJsJVjt">Join on TestFlight →</a></div>
+          <div class="card"><h3>Android</h3><p>Native Compose app with agenda, month and countdown widgets.</p><span class="status live">Open beta</span><a class="more" href="#beta">Join on Google Play →</a></div>
           <div class="card"><h3>Desktop</h3><p>A Mac app with the engine built in and a local database.</p><span class="status">In development</span></div>
         </div>
+      </section>
+
+      <section id="beta">
+        <h2>Join the beta</h2>
+        <p class="sub">Try Tokizora on your phone before it reaches the stores. It’s free, the beta builds update themselves, and you can leave any time.</p>
+        <div class="beta">
+          <div class="card">
+            <h3>iPhone</h3>
+            <ol>
+              <li>Install Apple’s free <b>TestFlight</b> app from the App Store.</li>
+              <li>Open the invite below on your iPhone and tap <b>Accept</b>, then <b>Install</b>.</li>
+            </ol>
+            <div class="btns">
+              <a class="btn primary" href="https://testflight.apple.com/join/EdJsJVjt">Join on TestFlight →</a>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Android</h3>
+            <ol>
+              <li>Sign in with your Google account and tap <b>Become a tester</b>.</li>
+              <li>Install Tokizora from its Google Play page. It can take a few minutes to show up after you join.</li>
+            </ol>
+            <div class="btns">
+              <a class="btn primary" href="https://play.google.com/apps/testing/com.hoshizora.tokizora.app">Become a tester →</a>
+              <a class="btn" href="https://play.google.com/store/apps/details?id=com.hoshizora.tokizora.app">Get it on Google Play</a>
+            </div>
+          </div>
+        </div>
+        <p class="fine">Found a bug or have an idea? Tell us on <a href="https://github.com/ThatOneIndian/TokiZora/issues">GitHub</a>.</p>
       </section>
 
       <section>
@@ -221,6 +260,8 @@
         <span>✦ Tokizora 時空 · a <a href="https://hoshizora.app">Hoshizora</a> app</span>
         <div class="links">
           <a href="/app/">Web app</a>
+          <a href="https://testflight.apple.com/join/EdJsJVjt">iPhone beta</a>
+          <a href="https://play.google.com/apps/testing/com.hoshizora.tokizora.app">Android beta</a>
           <a href="/privacy">Privacy</a>
           <a href="https://github.com/ThatOneIndian/TokiZora/issues">Contact</a>
         </div>

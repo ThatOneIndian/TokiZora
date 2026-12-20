@@ -4,6 +4,14 @@
 uploads them: the iPhone app to TestFlight, the Android app to Play internal testing. Each run's
 number is the build number on both stores, so every run is newer than the last.
 
+## Public links
+
+The welcome page (`apps/web/public/welcome.html`, "Join the beta") links to these:
+
+- iPhone: TestFlight public link https://testflight.apple.com/join/EdJsJVjt
+- Android: Play testing opt-in https://play.google.com/apps/testing/com.hoshizora.tokizora.app,
+  then the listing https://play.google.com/store/apps/details?id=com.hoshizora.tokizora.app
+
 ## Identifiers
 
 | What | Value |
