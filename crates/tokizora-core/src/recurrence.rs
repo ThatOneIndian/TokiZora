@@ -98,6 +98,9 @@ pub fn expand_for_visible_range(
 /// The engine's `default_recurrence_tz_mode` preference is applied only when an item is created
 /// (stamped into `recurrence_tz_mode`), never at expansion time, so changing it never moves
 /// existing occurrences.
+///
+/// An item whose dates, zone or rule make no sense is left out, a series with all of its
+/// occurrences and a changed day alone (see [`check_readable`]). Only a bad window or `view_tz` fails.
 pub fn expand_items_in_window(
     items: &[CalendarItem],
     window_start: Date,
@@ -139,45 +142,56 @@ pub fn expand_items_in_window(
 
     let mut result = Vec::new();
 
-    for item in items {
-        if item.is_cancelled {
-            continue;
-        }
-
+    let expand = |item: &CalendarItem, out: &mut Vec<CalendarItem>| -> Result<(), CoreError> {
         if let Some(rrule_str) = &item.rrule {
             if item.recurrence_master_id.is_some() {
-                continue;
+                return Ok(());
             }
             let rule = parse_rrule(rrule_str)?;
             let master_overrides = overrides_by_master
                 .get(&item.id)
                 .map(Vec::as_slice)
                 .unwrap_or(&[]);
-            expand_master(
+            return expand_master(
                 item,
                 &rule,
                 master_overrides,
                 window_start,
                 window_end,
                 &tz,
-                &mut result,
-            )?;
-        } else if let Some(master_id) = &item.recurrence_master_id {
-            // If this override belongs to a master in `items`, `expand_master` handles it.
-            // If its master is absent, preserve non-cancelled override if it overlaps the window.
-            if !master_ids.contains(master_id)
-                && item_overlaps_window(item, window_start, window_end, &tz)?
-            {
-                result.push(item.clone());
-            }
-        } else if item_overlaps_window(item, window_start, window_end, &tz)? {
-            result.push(item.clone());
+                out,
+            );
+        }
+        // If this override belongs to a master in `items`, `expand_master` handles it.
+        // If its master is absent, preserve non-cancelled override if it overlaps the window.
+        let has_master = item.recurrence_master_id.as_ref().is_some_and(|id| master_ids.contains(id));
+        if !has_master && item_overlaps_window(item, window_start, window_end, &tz)? {
+            out.push(item.clone());
+        }
+        Ok(())
+    };
+    for item in items.iter().filter(|i| !i.is_cancelled) {
+        let sound = result.len();
+        // A damaged item is left out, not everything around it.
+        if expand(item, &mut result).is_err() {
+            result.truncate(sound);
         }
     }
     for item in &mut result {
         item.display_title = counted_title(item, &tz);
     }
     Ok(result)
+}
+
+/// Why an item can't be placed on any day, if it can't.
+pub(crate) fn check_readable(item: &CalendarItem) -> Result<(), CoreError> {
+    match &item.rrule {
+        Some(rrule) if item.recurrence_master_id.is_none() => {
+            let (tz, _) = rule_zone(item, &parse_rrule(rrule)?, &TimeZone::UTC)?;
+            build_master_timing(item, &tz).map(|_| ())
+        }
+        _ => item_overlaps_window(item, Date::MIN, Date::MAX, &TimeZone::UTC).map(|_| ()),
+    }
 }
 
 /// "Mom's Birthday" counted from 1966 is "Mom's 60th Birthday" in 2026.
@@ -594,7 +608,7 @@ fn expand_master(
 
             if let Some(ov_item) = matched_override {
                 if !ov_item.is_cancelled
-                    && item_overlaps_window(ov_item, window_start, window_end, view_tz)?
+                    && item_overlaps_window(ov_item, window_start, window_end, view_tz).unwrap_or(false)
                 {
                     out.push(ov_item.clone());
                 }
@@ -643,7 +657,7 @@ fn expand_master(
     }
     for (_, ov_item) in unconsumed_latest {
         if !ov_item.is_cancelled
-            && item_overlaps_window(ov_item, window_start, window_end, view_tz)?
+            && item_overlaps_window(ov_item, window_start, window_end, view_tz).unwrap_or(false)
         {
             out.push(ov_item.clone());
         }
@@ -1823,13 +1837,15 @@ mod tests {
                 },
                 rrule,
             );
-            let err = expand_items_in_window(
+            let err = check_readable(&m).unwrap_err();
+            let shown = expand_items_in_window(
                 &[m],
                 "2026-01-01".parse().unwrap(),
                 "2026-01-31".parse().unwrap(),
                 "UTC",
             )
-            .unwrap_err();
+            .unwrap();
+            assert!(shown.is_empty(), "{rrule:?}");
             assert!(
                 matches!(err, CoreError::InvalidRecurrenceRule(_)),
                 "expected InvalidRecurrenceRule for {rrule:?}, got {err:?}"
@@ -1846,13 +1862,15 @@ mod tests {
             },
             "TZID=Mars/Olympus_Mons;FREQ=DAILY",
         );
-        let tz_err = expand_items_in_window(
+        let tz_err = check_readable(&bad_tz).unwrap_err();
+        let shown = expand_items_in_window(
             &[bad_tz],
             "2026-01-01".parse().unwrap(),
             "2026-01-05".parse().unwrap(),
             "UTC",
         )
-        .unwrap_err();
+        .unwrap();
+        assert!(shown.is_empty());
         assert!(matches!(tz_err, CoreError::InvalidTimeZone(_)));
 
         // Impossible Feb 30 & huge interval terminate cleanly with zero occurrences

@@ -84,7 +84,8 @@ impl TokizoraEngine {
             } else {
                 item.clone()
             };
-            let (start, end) = match civil_span(&shown.time_mode, &tz)? {
+            // One with a damaged date is still found, as if it had none.
+            let (start, end) = match civil_span(&shown.time_mode, &tz).unwrap_or(None) {
                 Some((start, end)) => (Some(start), Some(end)),
                 None => (None, None),
             };
@@ -144,7 +145,7 @@ pub(crate) fn occurrence(
 ) -> Result<Option<CalendarItem>, CoreError> {
     let family: Vec<CalendarItem> =
         items.iter().filter(|i| i.id == master.id || i.recurrence_master_id.as_ref() == Some(&master.id)).cloned().collect();
-    let Some((first, _)) = civil_span(&master.time_mode, tz)? else { return Ok(None) };
+    let Some((first, _)) = civil_span(&master.time_mode, tz).unwrap_or(None) else { return Ok(None) };
     let reach = |from: Date, days: i32| from.saturating_add(jiff::Span::new().days(days));
     let today = now.date();
     let begins = today.max(first.date());
@@ -186,7 +187,7 @@ fn nearest_occurrence(
         .filter(|i| i.id == master.id || i.recurrence_master_id.as_ref() == Some(&master.id))
         .cloned()
         .collect();
-    let Some((first, _)) = civil_span(&master.time_mode, tz)? else { return Ok(None) };
+    let Some((first, _)) = civil_span(&master.time_mode, tz).unwrap_or(None) else { return Ok(None) };
     let reach = |from: Date, days: i32| {
         from.saturating_add(jiff::Span::new().days(days))
     };

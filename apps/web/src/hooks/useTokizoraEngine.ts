@@ -118,6 +118,19 @@ export function buildRecoveryToast(recovery: StartupRecovery, nowMs: number): Ac
   };
 }
 
+/** Said once at the start when some items are left out because their dates are damaged. */
+export function buildDamagedToast(count: number, nowMs: number): ActiveToast {
+  return {
+    id: `toast-damaged-${nowMs}`,
+    undoLabel: count === 1 ? '1 item can’t be shown' : `${count} items can’t be shown`,
+    detail: 'The date is damaged. See Settings, Damaged items.',
+    tone: 'info',
+    affectedCount: 0,
+    deadlineMs: nowMs + RECOVERY_TOAST_VISIBLE_MS,
+    createdAtMs: nowMs,
+  };
+}
+
 export const DEFAULT_ENGINE_PREFERENCES: EnginePreferences = {
   syncLocalOnlyItems: false,
   defaultRecurrenceTzMode: 'origin',
@@ -542,6 +555,11 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
       }
       if (startupRecovery) {
         setActiveToast(buildRecoveryToast(startupRecovery, Date.now()));
+        return;
+      }
+      const damaged = await transport.ask({ method: 'listUnreadable' }, Date.now()).catch(() => []);
+      if (!cancelled && damaged.length > 0) {
+        setActiveToast(buildDamagedToast(damaged.length, Date.now()));
       }
     }
 
