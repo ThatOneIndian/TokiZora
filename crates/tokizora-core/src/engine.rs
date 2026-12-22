@@ -9,6 +9,7 @@ use crate::day_notes::{self, DayNote};
 use crate::tasks;
 use crate::trash::{self, TrashEntry};
 use crate::templates::{self, ItemTemplate};
+use crate::cloud::{self, CloudState};
 use crate::commands::{
     dirty_sync_state, shift_time_mode, Command, CommandHistory, EngineMutationResult,
     EngineSnapshot, HistoryEntry, PendingSyncOperation, PlanChange, PersistedPendingSync, SyncOperationKind, SYNC_GRACE_WINDOW_MS,
@@ -72,16 +73,16 @@ struct InternalPendingSync {
 /// 5-second sync-debounce queue, and dual-time day/range projections.
 #[derive(Debug, Clone, Default)]
 pub struct TokizoraEngine {
-    items: Vec<CalendarItem>,
-    layers: Vec<Layer>,
-    prefs: EnginePreferences,
+    pub(crate) items: Vec<CalendarItem>,
+    pub(crate) layers: Vec<Layer>,
+    pub(crate) prefs: EnginePreferences,
     history: CommandHistory,
     pending_sync: BTreeMap<String, InternalPendingSync>,
     travel_settings: TravelSettings,
-    travel_plans: BTreeMap<String, TravelPlan>,
+    pub(crate) travel_plans: BTreeMap<String, TravelPlan>,
     /// Viewport of the latest tracked `plan_travel_requests` call (not persisted).
     travel_window: Option<TravelWindow>,
-    templates: Vec<ItemTemplate>,
+    pub(crate) templates: Vec<ItemTemplate>,
     pub(crate) day_notes: Vec<DayNote>,
     pub(crate) trash: Vec<TrashEntry>,
     /// The device's own calendars, as the host last read them: shown, never stored or changed.
@@ -90,6 +91,10 @@ pub struct TokizoraEngine {
     pub(crate) locale: DeviceLocale,
     /// Where the device is, for what happens "today". Told by the host, not stored.
     pub(crate) time_zone: Option<String>,
+    pub(crate) cloud: Option<CloudState>,
+    pub(crate) cloud_steps: u64,
+    /// When the user last changed something; not stored.
+    pub(crate) changed_at_ms: Option<i64>,
 }
 
 /// Every id of a device calendar or event starts with this, so they can't be mistaken for our own.
@@ -117,6 +122,9 @@ impl TokizoraEngine {
             device_items: Vec::new(),
             locale: DeviceLocale::default(),
             time_zone: None,
+            cloud: None,
+            cloud_steps: 0,
+            changed_at_ms: None,
         }
     }
 
@@ -266,6 +274,7 @@ impl TokizoraEngine {
             plan_changes,
         });
 
+        self.changed_at_ms = Some(now_ms);
         self.enqueue_baselines(baselines, now_ms, &before_layers);
         self.reconcile_pending_sync(&affected_ids, now_ms);
 
@@ -381,15 +390,14 @@ impl TokizoraEngine {
     pub fn undo(&mut self, now_ms: i64) -> Option<EngineMutationResult> {
         let entry = self.history.pop_undo()?;
         let baselines = self.unqueued_baselines(&entry.affected_ids);
-        self.restore_items_preserving_unrelated_sync_states(
-            entry.before_items,
-            &entry.affected_ids,
-        );
-        let prev_layers = std::mem::replace(&mut self.layers, entry.before_layers);
-        self.prefs = entry.before_prefs;
-        self.travel_settings = entry.before_travel_settings;
-        self.templates = entry.before_templates;
-        self.day_notes = entry.before_day_notes;
+        let prev_layers = self.layers.clone();
+        self.step_items(&entry.after_items, entry.before_items, &entry.affected_ids);
+        cloud::step_list(&mut self.layers, &entry.after_layers, entry.before_layers, |l| &l.id);
+        cloud::step_value(&mut self.prefs, &entry.after_prefs, entry.before_prefs);
+        cloud::step_value(&mut self.travel_settings, &entry.after_travel_settings, entry.before_travel_settings);
+        cloud::step_list(&mut self.templates, &entry.after_templates, entry.before_templates, |t| &t.id);
+        cloud::step_list(&mut self.day_notes, &entry.after_day_notes, entry.before_day_notes, |n| &n.id);
+        self.changed_at_ms = Some(now_ms);
         self.swap_trash(&entry.trash_added, &entry.trash_taken);
         self.restore_plans(&entry.plan_changes, false);
         self.enqueue_baselines(baselines, now_ms, &prev_layers);
@@ -408,15 +416,14 @@ impl TokizoraEngine {
     pub fn redo(&mut self, now_ms: i64) -> Option<EngineMutationResult> {
         let entry = self.history.pop_redo()?;
         let baselines = self.unqueued_baselines(&entry.affected_ids);
-        self.restore_items_preserving_unrelated_sync_states(
-            entry.after_items,
-            &entry.affected_ids,
-        );
-        let prev_layers = std::mem::replace(&mut self.layers, entry.after_layers);
-        self.prefs = entry.after_prefs;
-        self.travel_settings = entry.after_travel_settings;
-        self.templates = entry.after_templates;
-        self.day_notes = entry.after_day_notes;
+        let prev_layers = self.layers.clone();
+        self.step_items(&entry.before_items, entry.after_items, &entry.affected_ids);
+        cloud::step_list(&mut self.layers, &entry.before_layers, entry.after_layers, |l| &l.id);
+        cloud::step_value(&mut self.prefs, &entry.before_prefs, entry.after_prefs);
+        cloud::step_value(&mut self.travel_settings, &entry.before_travel_settings, entry.after_travel_settings);
+        cloud::step_list(&mut self.templates, &entry.before_templates, entry.after_templates, |t| &t.id);
+        cloud::step_list(&mut self.day_notes, &entry.before_day_notes, entry.after_day_notes, |n| &n.id);
+        self.changed_at_ms = Some(now_ms);
         self.swap_trash(&entry.trash_taken, &entry.trash_added);
         self.restore_plans(&entry.plan_changes, true);
         self.enqueue_baselines(baselines, now_ms, &prev_layers);
@@ -1169,6 +1176,7 @@ impl TokizoraEngine {
             templates: self.templates.clone(),
             day_notes: self.day_notes.clone(),
             trash: self.trash.clone(),
+            cloud: self.cloud_snapshot(),
         }
     }
 
@@ -1203,16 +1211,21 @@ impl TokizoraEngine {
                 )
             })
             .collect();
+        if let Some(cloud) = snapshot.cloud {
+            engine.restore_cloud(cloud);
+        }
         engine
     }
 
-    /// Puts a snapshot in place of everything stored. What the host told this session stays.
+    /// Puts a snapshot in place of everything stored. What the host told this session stays, and so
+    /// does the account it syncs with: the other devices then get the same calendar.
     pub(crate) fn replace_stored(&mut self, snapshot: EngineSnapshot) {
         let device_layers = std::mem::take(&mut self.device_layers);
         let device_items = std::mem::take(&mut self.device_items);
         let locale = self.locale;
         let time_zone = self.time_zone.take();
-        *self = Self { device_layers, device_items, locale, time_zone, ..Self::from_snapshot(snapshot) };
+        let (cloud, cloud_steps) = (self.cloud.take(), self.cloud_steps + 1);
+        *self = Self { device_layers, device_items, locale, time_zone, cloud, cloud_steps, ..Self::from_snapshot(snapshot) };
     }
 
     pub fn export_snapshot_json(&self) -> Result<String, CoreError> {
@@ -1224,6 +1237,24 @@ impl TokizoraEngine {
         let snapshot: EngineSnapshot = serde_json::from_str(json)
             .map_err(|e| CoreError::SerializationError(e.to_string()))?;
         Ok(Self::from_snapshot(snapshot))
+    }
+
+    /// Takes the items one history step from `from` to `to`. What another device changed since stays.
+    fn step_items(&mut self, from: &[CalendarItem], to: Vec<CalendarItem>, affected_ids: &[String]) {
+        let same = |a: &CalendarItem, b: &CalendarItem| {
+            a.id == b.id && (a == b || items_match_ignoring_sync_state(&Some(a.clone()), &Some(b.clone())))
+        };
+        if self.items.len() == from.len() && self.items.iter().zip(from).all(|(a, b)| same(a, b)) {
+            self.restore_items_preserving_unrelated_sync_states(to, affected_ids);
+        } else {
+            let states: HashMap<String, SyncState> = self.items.iter().map(|i| (i.id.clone(), i.sync_state)).collect();
+            cloud::step_list(&mut self.items, from, to, |i| &i.id);
+            for item in &mut self.items {
+                if let Some(state) = states.get(&item.id) {
+                    item.sync_state = *state;
+                }
+            }
+        }
     }
 
     fn restore_items_preserving_unrelated_sync_states(

@@ -6,6 +6,7 @@ pub mod alerts;
 pub mod api;
 pub mod backup;
 mod busy;
+pub mod cloud;
 pub mod commands;
 pub mod copies;
 pub mod countdown;
@@ -40,6 +41,9 @@ pub mod year;
 pub use alerts::Alert;
 pub use api::EngineRequest;
 pub use backup::{Backup, BackupSummary, Restored};
+pub use cloud::{
+    CloudApplied, CloudChange, CloudConflict, CloudKeep, CloudKind, CloudPush, CloudReceipt, CloudRecord, CloudSnapshot, CloudStatus,
+};
 pub use commands::*;
 pub use countdown::Countdown;
 pub use engine::*;

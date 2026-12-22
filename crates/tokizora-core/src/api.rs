@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::cloud::{CloudChange, CloudKeep, CloudReceipt, CloudRecord};
 use crate::trip::TripFormat;
 use crate::commands::Command;
 use crate::engine::{ProjectionOptions, TokizoraEngine};
@@ -286,6 +287,30 @@ pub enum EngineRequest {
         calendars: Vec<Layer>,
         events: Vec<CalendarItem>,
     },
+    /// Syncing with an account (see [`crate::cloud`]). The host fetches records above
+    /// `cloudStatus.cursor`, gives them to `cloudApply`, sends what `cloudPush` says and reports it
+    /// with `cloudPushed`; it saves after each of these.
+    CloudStatus,
+    CloudLink {
+        user_id: String,
+    },
+    CloudUnlink,
+    CloudApply {
+        records: Vec<CloudRecord>,
+        #[serde(default)]
+        cursor: Option<i64>,
+    },
+    CloudPush,
+    CloudPushed {
+        sent: Vec<CloudChange>,
+        taken: Vec<CloudReceipt>,
+    },
+    CloudResolve {
+        item_id: String,
+        keep: CloudKeep,
+        #[serde(default)]
+        new_id: String,
+    },
 }
 
 impl TokizoraEngine {
@@ -439,6 +464,18 @@ impl TokizoraEngine {
             }
             EngineRequest::SetDeviceCalendars { calendars, events } => {
                 to_value(&self.set_device_calendars(calendars, events)?)
+            }
+            EngineRequest::CloudStatus => to_value(&self.cloud_status()),
+            EngineRequest::CloudLink { user_id } => to_value(&self.cloud_link(&user_id)?),
+            EngineRequest::CloudUnlink => {
+                self.cloud_unlink();
+                Ok(Value::Null)
+            }
+            EngineRequest::CloudApply { records, cursor } => to_value(&self.cloud_apply(records, cursor, now_ms)?),
+            EngineRequest::CloudPush => to_value(&self.cloud_push(now_ms)),
+            EngineRequest::CloudPushed { sent, taken } => to_value(&self.cloud_pushed(sent, &taken)?),
+            EngineRequest::CloudResolve { item_id, keep, new_id } => {
+                to_value(&self.cloud_resolve(&item_id, keep, &new_id, now_ms)?)
             }
         }
     }

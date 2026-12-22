@@ -470,7 +470,7 @@ pub fn persist_travel(conn: &mut Connection, engine: &TokizoraEngine, now_ms: i6
     Ok(())
 }
 
-/// Loads one of the lists kept whole in `meta` (`templates`, `day_notes`, `trash`).
+/// Loads one of the lists kept whole in `meta` (`templates`, `day_notes`, `trash`, `cloud`).
 pub fn load_list<T: DeserializeOwned>(conn: &Connection, key: &str) -> Result<Vec<T>, IpcError> {
     let raw: Option<String> =
         conn.query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| row.get(0)).optional()?;
@@ -494,10 +494,12 @@ fn save_list<T: Serialize>(tx: &Transaction<'_>, key: &str, list: &[T]) -> Resul
 fn persist_lists_tx(tx: &Transaction<'_>, engine: &TokizoraEngine) -> Result<(), IpcError> {
     save_list(tx, "templates", engine.templates())?;
     save_list(tx, "day_notes", engine.day_notes())?;
-    save_list(tx, "trash", engine.trash())
+    save_list(tx, "trash", engine.trash())?;
+    // Always with the calendar it describes, or a restart would mistake one for a change of the other.
+    save_list(tx, "cloud", engine.cloud_snapshot().as_slice())
 }
 
-/// Persists only templates, day notes and the trash.
+/// Persists only templates, day notes, the trash and the state of sync.
 pub fn persist_lists(conn: &mut Connection, engine: &TokizoraEngine) -> Result<(), IpcError> {
     let tx = conn.transaction()?;
     persist_lists_tx(&tx, engine)?;

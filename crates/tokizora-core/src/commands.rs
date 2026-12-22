@@ -2,6 +2,7 @@ use jiff::civil::DateTime;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
+use crate::cloud::CloudSnapshot;
 use crate::day_notes::DayNote;
 use crate::templates::ItemTemplate;
 use crate::trash::TrashEntry;
@@ -219,6 +220,9 @@ pub struct EngineSnapshot {
     /// Deletions of the last thirty days (omitted when there are none).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trash: Vec<TrashEntry>,
+    /// What this device last had in common with the account it syncs with (omitted when it does not).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud: Option<CloudSnapshot>,
 }
 
 /// One persisted entry of the engine's 5-second sync-debounce queue.
