@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@expo/metro-runtime": "~6.1.2",
+    "@supabase/supabase-js": "^2.120.1",
     "@tauri-apps/api": "^2.5.0",
     "expo": "~54.0.0",
     "react": "19.1.0",
