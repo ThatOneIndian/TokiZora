@@ -37,7 +37,7 @@ struct WeekView: View {
                         HStack(spacing: 0) {
                             HourGutter(scale: scale, width: gutter)
                             ForEach(Array(projected.enumerated()), id: \.element.id) { index, day in
-                                DayColumn(day: day.date, projected: day, scale: scale, dragging: drag, reach: -index...(projected.count - 1 - index), trailing: 2, openDraft: openDraft)
+                                DayColumn(day: day.date, projected: day, scale: scale, dragging: drag, reach: reach(from: index, of: projected.count), trailing: 2, openDraft: openDraft)
                                     .frame(maxWidth: .infinity)
                                     .overlay(alignment: .leading) { theme.gridLine.frame(width: 1) }
                             }
@@ -63,9 +63,15 @@ struct WeekView: View {
         .accessibilityIdentifier("week-view")
     }
 
+    /// How many days away an event of the column `index` can be dropped, still in view.
+    private func reach(from index: Int, of count: Int) -> ClosedRange<Int> { (0 - index)...(count - 1 - index) }
+
     /// Notes the time as well: an event let go over another day must not also count as a swipe.
     private var drag: Binding<DayDrag?> {
-        Binding { dragging } set: { (dragging, lastDrag) = ($0, .now) }
+        Binding(get: { dragging }, set: { next in
+            dragging = next
+            lastDrag = .now
+        })
     }
 
     private func firstOffset(_ projected: [ProjectedDay], _ scale: GridScale) -> Double {

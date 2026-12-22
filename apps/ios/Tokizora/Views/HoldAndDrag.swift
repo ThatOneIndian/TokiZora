@@ -35,18 +35,23 @@ struct HoldAndDrag: UIGestureRecognizerRepresentable {
         var onChange: (Phase) -> Void = { _ in }
         private var anchor = 0.0
         private var current = 0.0
-        private var (anchorX, x) = (0.0, 0.0)
+        private var anchorX = 0.0
+        private var x = 0.0
         private var isDragged = false
         private var edgeScroll: Task<Void, Never>?
 
         func begin(_ hold: UIGestureRecognizer, at point: CGPoint) {
-            (anchor, current, isDragged) = (point.y, point.y, false)
-            (anchorX, x) = (point.x, point.x)
+            anchor = point.y
+            current = point.y
+            anchorX = point.x
+            x = point.x
+            isDragged = false
             report()
         }
 
         func move(_ hold: UIGestureRecognizer, to point: CGPoint) {
-            (current, x) = (point.y, point.x)
+            current = point.y
+            x = point.x
             isDragged = isDragged || max(abs(current - anchor), abs(x - anchorX)) > 8
             report()
             guard isDragged, edgeScroll == nil, let scroller = scroller(of: hold), depth(hold, in: scroller) != 0 else { return }

@@ -74,7 +74,7 @@ final class PadUITests: XCTestCase {
         let before = card.frame, column = headings.element(boundBy: 1).frame.minX - headings.element(boundBy: 0).frame.minX
         let first = headings.firstMatch.identifier
         // Two days on, or back when the week ends before that.
-        let days = before.midX + 2 * column < headings.element(boundBy: 6).frame.maxX ? 2.0 : -2.0
+        let days: CGFloat = before.midX + 2 * column < headings.element(boundBy: 6).frame.maxX ? 2.0 : -2.0
         let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
         start.press(forDuration: 0.8, thenDragTo: start.withOffset(CGVector(dx: days * column, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(app.buttons["toast-action"].waitForExistence(timeout: 5))
