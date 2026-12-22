@@ -66,10 +66,12 @@ final class PadUITests: XCTestCase {
 
     func testAnEventCanBeDraggedToAnotherDay() throws {
         let app = try launch(.landscapeLeft)
-        add(app, "Product review today 10am 1h")
+        // Not today: a week with today opens at the current time, which can leave 10:00 out of view.
+        add(app, "Product review in 7 days 10am 1h")
         app.buttons["view-week"].tap()
         let card = app.buttons.matching(identifier: "event-card").matching(NSPredicate(format: "label BEGINSWITH 'Product review'")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(card.isHittable)
         let headings = buttons(app, "week-day-")
         let before = card.frame, column = headings.element(boundBy: 1).frame.minX - headings.element(boundBy: 0).frame.minX
         let first = headings.firstMatch.identifier
