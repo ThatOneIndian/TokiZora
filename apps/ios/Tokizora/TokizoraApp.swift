@@ -7,6 +7,7 @@ struct TokizoraApp: App {
     @State private var alerts: Alerts
     @State private var device = DeviceCalendars()
     @State private var backups: Backups
+    @State private var sync: CloudSync
     /// Debug only: shows the Share extension's sheet with this text, then the app.
     @State private var testShare: String?
     @UIApplicationDelegateAdaptor(OrientationDelegate.self) private var orientation
@@ -35,6 +36,8 @@ struct TokizoraApp: App {
             // Stands in for the shortcut that opens Quick Add with words in it.
             if let at = CommandLine.arguments.firstIndex(of: "-uiTestingQuickAdd") { IntentRouter.shared.quickAdd = CommandLine.arguments[at + 1] }
             _store = State(initialValue: store)
+            // Never the Keychain or the real server.
+            _sync = State(initialValue: CloudSync(store: store, account: Account(secrets: MemorySecrets(), http: { _, _, _ in throw URLError(.notConnectedToInternet) })))
             // A folder that stands in for the Files picker, which another process draws.
             let folder = CommandLine.arguments.contains("-uiTestingBackups") ? URL.temporaryDirectory.appending(path: "uitest-backups-\(UUID().uuidString)") : nil
             _backups = State(initialValue: Backups(defaults: defaults, uiTestFolder: folder))
@@ -45,6 +48,7 @@ struct TokizoraApp: App {
         alerts.store = store
         _store = State(initialValue: store)
         _backups = State(initialValue: Backups(defaults: store.settings.defaults))
+        _sync = State(initialValue: CloudSync(store: store, account: Account(secrets: KeychainSecrets(defaults: store.settings.defaults))))
     }
 
     /// Navigation titles and segmented pickers take their font from UIKit, not SwiftUI.
@@ -65,7 +69,7 @@ struct TokizoraApp: App {
                     store.takeInOutbox()
                 }
             } else {
-                RootView().environment(store).environment(alerts).environment(device).environment(backups)
+                RootView().environment(store).environment(alerts).environment(device).environment(backups).environment(sync)
             }
         }
     }

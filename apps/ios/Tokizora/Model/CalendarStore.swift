@@ -56,6 +56,8 @@ final class CalendarStore {
     /// Looks trips up when Apple Maps is on.
     var lookup = TravelLookup.standard
     private var isLookingUp = false
+    /// The calendar was saved or replaced.
+    @ObservationIgnored var onSaved: () -> Void = {}
 
     init(settings: AppSettings, file: SnapshotFile = .standard, locale: @escaping () -> DeviceLocale = { .current }) {
         self.settings = settings
@@ -106,6 +108,7 @@ final class CalendarStore {
         didChange()
         refreshTravel()
         updateWidget()
+        onSaved()
     }
 
     /// Marked as seen before it is shown, so that even a crash never brings it back.
@@ -891,6 +894,45 @@ final class CalendarStore {
         return true
     }
 
+    // MARK: Account sync (the records only pass through; `CloudSync` runs it)
+
+    /// What the engine knows of the sync: its account, unsent changes, conflicts.
+    var cloud: CloudStatus {
+        _ = revision
+        return (try? engine.cloudStatus()) ?? CloudStatus()
+    }
+
+    /// Starts syncing with an account, or stops with nil. The calendar stays either way.
+    func link(_ userId: String?) {
+        guard isReady, cloud.userId != userId else { return }
+        try? engine.cloudUnlink()
+        if let userId { try? engine.cloudLink(userId) }
+        revision += 1
+        persist()
+    }
+
+    /// Settles an item that was changed on two devices.
+    func resolve(_ conflict: CloudConflict, keep: CloudKeep) {
+        change { try $0.cloudResolve(conflict.itemId, keep: keep) }
+        guard keep == .theirs else { return }
+        // The other version stayed: no edit, but one conflict less to keep.
+        revision += 1
+        persist()
+    }
+
+    /// Leaves nothing on this phone. False (and a message) when that could not be saved.
+    func clear() -> Bool {
+        let next = Engine()
+        do { try file.write(next.snapshot()) } catch {
+            toast = Toast(text: "The calendar is still on this device: it couldn’t be removed.", isError: true)
+            return false
+        }
+        try? FileManager.default.removeItem(at: file.replacedFolder)
+        replaced = nil
+        adopt(next)
+        return true
+    }
+
     private func persist() {
         do {
             try file.write(engine.snapshot())
@@ -898,6 +940,7 @@ final class CalendarStore {
             toast = Toast(text: "This change isn’t saved yet. Check that your iPhone has free space.", isError: true)
         }
         updateWidget()
+        onSaved()
     }
 
     /// Gives the home-screen widget the calendar as it is now. Test calendars stay out of it.
@@ -916,5 +959,27 @@ final class CalendarStore {
         case "invalidRecurrenceRule": "That repeat setting isn’t supported."
         default: "That change couldn’t be made."
         }
+    }
+}
+
+extension CalendarStore: SyncedCalendar {
+    func cloudCursor() throws -> Int64 { try engine.cloudStatus().cursor }
+    func cloudPush(nowMs: Int64) throws -> CloudPush { try engine.cloudPush(nowMs: nowMs) }
+
+    func cloudApply(_ records: CloudRecords, cursor: Int64) throws {
+        let applied = try engine.cloudApply(records, cursor: cursor)
+        if applied.changed {
+            (canUndo, canRedo) = (engine.canUndo, engine.canRedo)
+            didChange()
+            _ = updateTravel()
+        }
+        if !applied.conflictIds.isEmpty { toast = Toast(text: "Changed on two devices. Choose a version in Settings, Sync.") }
+        persist()
+    }
+
+    func cloudPushed(sent: CloudRecords, taken: CloudRecords) throws {
+        try engine.cloudPushed(sent: sent, taken: taken)
+        revision += 1
+        persist()
     }
 }

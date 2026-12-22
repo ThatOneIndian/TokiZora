@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Native iOS & iPadOS (`docs/IOS.md`)
 
-> **Status:** first version built 2026-12-12 (`apps/ios`, iPhone, local only). Sections 1 and 2 describe what exists. Sections 3 and 4 are still blueprint: the widgets and the EventKit reading that exist are described in section 1; writing to EventKit is not built.
+> **Status:** first version built 2026-12-12 (`apps/ios`, iPhone; account sync since 2026-12-22). Sections 1 and 2 describe what exists. Sections 3 and 4 are still blueprint: the widgets and the EventKit reading that exist are described in section 1; writing to EventKit is not built.
 > Visual rules: [BRAND.md](./BRAND.md).
 
 ## 1. What exists
@@ -102,7 +102,9 @@
 
 **Copies shown once:** The core merges the same event across calendars; CopiesViews.swift draws CopiesStrip on EventCard and CopiesNote in the form; the Calendars page switch Show every copy calls CalendarStore.setShowEveryCopy.
 
-**Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
+**Account sync** ([SYNC.md](./SYNC.md) section 11), off until the user signs in and turns it on in Settings, Sync. `Tokizora/Cloud/` holds the account (Supabase Auth over REST; Apple with the native button; Google in the system's sign-in window with PKCE), the server calls with the change feed, `SyncRunner`, the Swift twin of the web's, and `CloudSync`, which joins them to the store. It listens while the app is on screen and asks iOS for a few more seconds when an edit was made just before leaving. The sign-in is in this iPhone's Keychain only, never in a backup. Passkeys are not on iPhone yet: they need the app's domain association file on the website.
+
+**Not in this version:** writing to EventKit, sharing calendars, iPad layout. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test
 
