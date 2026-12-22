@@ -34,6 +34,9 @@ gh api repos/ThatOneIndian/TokiZora/actions/jobs/<job_id>/logs > job.log
 # Artifacts (zip download)
 gh api repos/ThatOneIndian/TokiZora/actions/runs/<run_id>/artifacts --jq '.artifacts[] | [.id, .name] | @tsv'
 gh api repos/ThatOneIndian/TokiZora/actions/artifacts/<artifact_id>/zip > artifact.zip
+# Where artifact downloads are blocked, the iPad's pictures are also in that job's log
+gh api repos/ThatOneIndian/TokiZora/actions/jobs/<job_id>/logs \
+  | sed -n 's/.*PICTURE \([^ ]*\) \(.*\)/\1 \2/p' | while read -r name data; do echo "$data" | base64 -d > "$name.jpg"; done
 ```
 
 Things to know:

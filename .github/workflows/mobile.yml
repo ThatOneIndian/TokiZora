@@ -151,7 +151,17 @@ jobs:
       - run: npm run test:ios ${{ matrix.tests }}
       - name: Take the pictures out of the iPad's test results
         if: always() && matrix.device == 'iPad'
-        run: xcrun xcresulttool export attachments --path apps/ios/build/Logs/Test/*.xcresult --output-path apps/ios/build/pictures
+        run: |
+          cd apps/ios/build
+          xcrun xcresulttool export attachments --path Logs/Test/*.xcresult --output-path pictures
+          # Also in the log, small: a cloud session can read logs but not download artifacts.
+          echo "::group::Pictures as base64 (docs/BUILDING.md)"
+          echo "NAMES $(tr -d '\n' < pictures/manifest.json)"
+          for picture in pictures/*; do
+            sips -s format jpeg -s formatOptions 45 -Z 1366 "$picture" --out small.jpg > /dev/null 2>&1 || continue
+            echo "PICTURE $(basename "$picture") $(base64 -i small.jpg | tr -d '\n')"
+          done
+          echo "::endgroup::"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
