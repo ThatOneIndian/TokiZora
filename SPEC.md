@@ -240,4 +240,4 @@ The original brief for each guide. The desktop and phone apps are built since; t
    - Full `crates/tokizora-sync` architecture: local SQLite outbox, 5-second command debounce flush, Sidecar Metadata pattern.
    - Google Calendar (`syncToken`, ETag, webhooks), Microsoft Graph (`deltaLink`), and CalDAV/iCloud adapters.
    - Cross-account deduplication (`ical_uid` + fuzzy title/time hash) and Privacy Mirroring (`x-tokizora-mirror-origin` extended property loop guard).
-   - Reference to `supabase/migrations/0001_initial_schema.sql` (include full DDL + RLS in that migration file).
+   - Reference to `supabase/migrations/20261222023615_initial_schema.sql` (include full DDL + RLS in that migration file).

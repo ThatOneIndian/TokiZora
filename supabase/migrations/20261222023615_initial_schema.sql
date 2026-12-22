@@ -24,9 +24,11 @@
 -- Known core-model gaps (reference schema vs `crates/tokizora-core/src/model.rs`).
 -- See docs/SYNC.md section 3.1 for the full list and the proposed resolution.
 --   * Identifiers: core ids / `calendarId` are free-form strings (seed data uses
---     `seed-ctx-...`, default calendar is `"local"`); this schema uses uuid.
---     The sync layer must map core string ids <-> uuid (e.g. UUIDv5 over the
---     string) or the schema must switch to text ids before live wiring.
+--     `seed-ctx-...`, every user's default calendar is `"local"`). `calendars`
+--     and `calendar_items` therefore use `text` ids with a composite primary key
+--     `(id, user_id)`: ids are unique per owner, not globally. Anything that
+--     looks a calendar up by id must also match its owner (`user_id` /
+--     `owner_id`); see `is_calendar_member(owner, calendar, role)` in 0002.
 --   * Buffers: core stores `u16` (0..65535); this schema caps each at 1440.
 --   * Zero-length items (end == start) are valid in core; the CHECKs below
 --     therefore use `>=` (not `>`).
@@ -128,7 +130,8 @@ CREATE POLICY connected_accounts_delete_own
 -- `ms_delta_link`, `caldav_ctag`) and webhook channel metadata live here.
 
 CREATE TABLE public.calendars (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  id text NOT NULL
+    CHECK (char_length(id) BETWEEN 1 AND 200),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   connected_account_id uuid,
   external_calendar_id text,
@@ -152,8 +155,8 @@ CREATE TABLE public.calendars (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
 
-  CONSTRAINT calendars_id_user_uq
-    UNIQUE (id, user_id),
+  CONSTRAINT calendars_pkey
+    PRIMARY KEY (id, user_id),
   CONSTRAINT calendars_connected_account_user_fk
     FOREIGN KEY (connected_account_id, user_id)
     REFERENCES public.connected_accounts(id, user_id)
@@ -210,9 +213,10 @@ CREATE POLICY calendars_delete_own
 -- sync/mirror loop-guard metadata.
 
 CREATE TABLE public.calendar_items (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  id text NOT NULL
+    CHECK (char_length(id) BETWEEN 1 AND 200),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  calendar_id uuid NOT NULL,
+  calendar_id text NOT NULL,
   external_id text,
   ical_uid text,
   etag text,
@@ -245,7 +249,7 @@ CREATE TABLE public.calendar_items (
     CHECK (color_hex IS NULL OR color_hex ~ '^#[0-9A-Fa-f]{6}$'),
   -- Viewport-only recurrence master & exception override pointers
   rrule text,
-  recurrence_master_id uuid,
+  recurrence_master_id text,
   original_start_utc timestamptz,
   is_cancelled boolean NOT NULL DEFAULT false,
   -- Completion state (for tasks and checklists)
@@ -253,14 +257,14 @@ CREATE TABLE public.calendar_items (
   -- Sync & privacy-mirror loop guard state
   sync_state text NOT NULL DEFAULT 'local_only'
     CHECK (sync_state IN ('local_only', 'clean', 'pending_push', 'conflict')),
-  mirror_origin_item_id uuid,
+  mirror_origin_item_id text,
   mirror_origin_key text,
   fuzzy_dedup_hash text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
 
-  CONSTRAINT calendar_items_id_user_uq
-    UNIQUE (id, user_id),
+  CONSTRAINT calendar_items_pkey
+    PRIMARY KEY (id, user_id),
   CONSTRAINT calendar_items_calendar_user_fk
     FOREIGN KEY (calendar_id, user_id)
     REFERENCES public.calendars(id, user_id)
@@ -336,7 +340,7 @@ CREATE TABLE public.calendar_items (
 );
 
 CREATE UNIQUE INDEX calendar_items_calendar_external_id_uidx
-  ON public.calendar_items (calendar_id, external_id)
+  ON public.calendar_items (user_id, calendar_id, external_id)
   WHERE external_id IS NOT NULL;
 
 -- Explicit B-tree indexes on all FK columns and user_id
@@ -427,8 +431,8 @@ CREATE POLICY calendar_items_delete_own
 CREATE TABLE public.item_dedup_links (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  primary_item_id uuid NOT NULL,
-  duplicate_item_id uuid NOT NULL,
+  primary_item_id text NOT NULL,
+  duplicate_item_id text NOT NULL,
   match_reason text NOT NULL
     CHECK (match_reason IN ('ical_uid', 'fuzzy_title_time', 'manual')),
   confidence smallint NOT NULL DEFAULT 100
@@ -500,8 +504,8 @@ CREATE POLICY item_dedup_links_delete_own
 CREATE TABLE public.privacy_mirror_rules (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  source_calendar_id uuid NOT NULL,
-  target_calendar_id uuid NOT NULL,
+  source_calendar_id text NOT NULL,
+  target_calendar_id text NOT NULL,
   visibility_mode text NOT NULL DEFAULT 'busy_only'
     CHECK (visibility_mode IN ('busy_only', 'masked_title', 'full')),
   masked_title_template text NOT NULL DEFAULT 'Busy',
@@ -578,8 +582,8 @@ CREATE TABLE public.mirror_instances (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   rule_id uuid NOT NULL,
-  source_item_id uuid NOT NULL,
-  target_item_id uuid,
+  source_item_id text NOT NULL,
+  target_item_id text,
   target_external_id text,
   mirror_origin_key text NOT NULL,
   last_mirrored_hash text,
@@ -659,9 +663,9 @@ CREATE POLICY mirror_instances_delete_own
 CREATE TABLE public.sync_outbox (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  calendar_id uuid NOT NULL,
-  item_id uuid,
-  target_item_id uuid NOT NULL,
+  calendar_id text NOT NULL,
+  item_id text,
+  target_item_id text NOT NULL,
   operation text NOT NULL
     CHECK (operation IN ('upsert', 'delete')),
   payload jsonb NOT NULL DEFAULT '{}'::jsonb

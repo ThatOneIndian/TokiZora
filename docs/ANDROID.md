@@ -211,7 +211,7 @@ Android devices often carry corporate Work Profile calendars (MDM-managed Exchan
 - Register a `ContentObserver` on `CalendarContract.Events.CONTENT_URI` via a foreground-aware observer / `WorkManager` `ContentUriTrigger` (`Constraints.Builder().addContentUriTrigger(CalendarContract.Events.CONTENT_URI, true)`) so external edits trigger incremental re-reads.
 
 ### Mapping `CalendarContract.Events` ↔ `CalendarItem` (Sidecar Pattern)
-Tokizora stores all data in its local **Room** (SQLite WAL) database whose `calendar_items` table follows the local schema in [DESKTOP.md](./DESKTOP.md) section 5.1 (same columns as `supabase/migrations/0001_initial_schema.sql`, but `TEXT` ids because core ids are free-form strings; see [SYNC.md](./SYNC.md) section 3.1), keeping `CalendarContract.Events.DESCRIPTION` clean of Tokizora metadata:
+Tokizora stores all data in its local **Room** (SQLite WAL) database whose `calendar_items` table follows the local schema in [DESKTOP.md](./DESKTOP.md) section 5.1 (same columns as `supabase/migrations/20261222023615_initial_schema.sql`, but `TEXT` ids because core ids are free-form strings; see [SYNC.md](./SYNC.md) section 3.1), keeping `CalendarContract.Events.DESCRIPTION` clean of Tokizora metadata:
 
 | `CalendarItem` Field | `CalendarContract.Events` Column | Tokizora Room Sidecar (`calendar_items`) |
 | :--- | :--- | :--- |

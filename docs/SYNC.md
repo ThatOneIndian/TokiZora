@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Multi-Provider Sync & Privacy Mirroring Blueprint (`docs/SYNC.md`)
 
-> **Status:** Blueprint only (deferred; not in Round 2). Reference Postgres DDL lives in [`supabase/migrations/0001_initial_schema.sql`](../supabase/migrations/0001_initial_schema.sql) and is validated for syntax on PostgreSQL 17 but is **not wired to any live Supabase project**. Do not scaffold `crates/tokizora-sync` or live OAuth flows yet. The Round 2 desktop app only implements the local half of this design: the 5s debounce hook and a local `sync_outbox` with a no-op sink ([DESKTOP.md](./DESKTOP.md) sections 5-6). Visual treatment of sync states follows [BRAND.md](./BRAND.md).
+> **Status:** Blueprint only (deferred; not in Round 2). Reference Postgres DDL lives in [`supabase/migrations/20261222023615_initial_schema.sql`](../supabase/migrations/20261222023615_initial_schema.sql) and is validated for syntax on PostgreSQL 17 but is **not wired to any live Supabase project**. Do not scaffold `crates/tokizora-sync` or live OAuth flows yet. The Round 2 desktop app only implements the local half of this design: the 5s debounce hook and a local `sync_outbox` with a no-op sink ([DESKTOP.md](./DESKTOP.md) sections 5-6). Visual treatment of sync states follows [BRAND.md](./BRAND.md).
 
 ## 1. Crate Architecture (`crates/tokizora-sync`)
 
@@ -64,7 +64,7 @@ External calendar protocols (Google Calendar, Microsoft Graph, CalDAV/iCalendar)
 
 ---
 
-## 3. Canonical Postgres Schema & Security (`supabase/migrations/0001_initial_schema.sql`)
+## 3. Canonical Postgres Schema & Security (`supabase/migrations/20261222023615_initial_schema.sql`)
 
 All multi-device cloud state and server-side sync metadata live in 7 Postgres tables with **Row-Level Security (RLS) enabled on every table** and explicit `SELECT`, `INSERT`, `UPDATE`, and `DELETE` policies `TO authenticated` enforcing `(select auth.uid()) = user_id`:
 
@@ -82,7 +82,7 @@ Compared against `crates/tokizora-core/src/model.rs` at the base commit (`Calend
 
 | # | Gap | Impact | Resolution |
 | :-- | :--- | :--- | :--- |
-| 1 | **Id types.** Core `id`, `calendarId`, `recurrenceMasterId` are free-form strings (seed data: `seed-ctx-q4-sprint`; default calendar `"local"`). Postgres uses `uuid`. | A raw core item cannot be inserted. | Local stores (desktop/iOS/Android) use `TEXT` ids (DESKTOP.md section 5.1). The sync layer assigns a stable uuid per item (UUIDv5 over `(user_id, core_id)`) or the schema moves to `text` ids before live wiring. **Decide before enabling sync.** |
+| 1 | **Id types.** Core `id`, `calendarId`, `recurrenceMasterId` are free-form strings (seed data: `seed-ctx-q4-sprint`; default calendar `"local"` for every user). | Ids are unique per user, not globally. | **Decided (2026-12-20):** `calendars` and `calendar_items` use `text` ids with primary key `(id, user_id)`, matching the local stores. Every lookup by calendar id also matches the owner: `is_calendar_member(p_owner_id, p_calendar_id, p_min_role)`, `calendar_busy_blocks(p_owner_id, p_calendar_id, ...)`, `calendar_member_roster(p_owner_id, p_calendar_id)`. |
 | 2 | **Buffer caps.** Core `u16` (0..65535) vs `CHECK ... <= 1440` per buffer. | Core can persist a buffer the cloud rejects. | Clamp to 1440 in the command layer (a buffer over 24h is a UI error) or relax the CHECK. Documented, not changed. |
 | 3 | **Zero-length items.** Core accepts `end == start` (it rejects only `end < start`). The original DDL required `end > start`. | Zero-length reminders failed to sync. | **Fixed in the migration:** CHECKs now use `>=` for `fixed_utc` and `floating_local`. |
 | 4 | **Recurring + unscheduled.** Core rejects an active (non-cancelled) `rrule` on an `Unscheduled` item (`InvalidRecurrenceRule`; a cancelled item skips that validation). DDL did not. | Schema allowed states the engine forbids. | **Fixed in the migration:** `calendar_items_rrule_requires_schedule_chk` (`rrule IS NULL OR is_cancelled OR time_mode <> 'unscheduled'`). |
@@ -167,7 +167,7 @@ Even if a user configures **bidirectional** mirror rules (`Calendar A -> Calenda
 
 ## 8. Provider Import & Sync Matrix (Tiered Architecture)
 
-> Schema: [`supabase/migrations/0002_sync_email_social.sql`](../supabase/migrations/0002_sync_email_social.sql) (Part A). Offline `.ics` parsing is already implemented in `crates/tokizora-core/src/ics.rs` (`parse_ics` / `TokizoraEngine::import_ics` / `WasmEngine.importIcs`).
+> Schema: [`supabase/migrations/20261222023839_sync_email_social.sql`](../supabase/migrations/20261222023839_sync_email_social.sql) (Part A). Offline `.ics` parsing is already implemented in `crates/tokizora-core/src/ics.rs` (`parse_ics` / `TokizoraEngine::import_ics` / `WasmEngine.importIcs`).
 
 Tokizora separates calendar ingestion into four clean tiers so users can bring in any calendar immediately without OAuth friction, while keeping external provider state isolated from Tokizora's Sidecar Metadata:
 
@@ -187,7 +187,7 @@ Tokizora separates calendar ingestion into four clean tiers so users can bring i
 
 ## 9. Email-to-Calendar Pipeline
 
-> Schema: [`supabase/migrations/0002_sync_email_social.sql`](../supabase/migrations/0002_sync_email_social.sql) (Part B: `inbound_email_addresses`, `inbound_email_drafts`, `purge_expired_inbound_drafts()`).
+> Schema: [`supabase/migrations/20261222023839_sync_email_social.sql`](../supabase/migrations/20261222023839_sync_email_social.sql) (Part B: `inbound_email_addresses`, `inbound_email_drafts`, `purge_expired_inbound_drafts()`).
 
 Users forward flight confirmations, restaurant reservations, or `.ics` invites to a personal revocable address (`add+<token>@in.tokizora.hoshizora.app`) without granting Tokizora OAuth read access to their inbox:
 
@@ -211,7 +211,7 @@ Users forward flight confirmations, restaurant reservations, or `.ics` invites t
 
 ## 10. Friends & Shared Calendars (Hoshizora Social Layer)
 
-> Schema: [`supabase/migrations/0002_sync_email_social.sql`](../supabase/migrations/0002_sync_email_social.sql) (Part C: `hoshizora_profiles`, `friendships`, `calendar_members`, `member_calendar_settings`, `calendar_invites`, `calendar_items` authorship/visibility, `calendar_busy_blocks()`, `calendar_member_roster()`, `shared_calendars_blocking_deletion()`).
+> Schema: [`supabase/migrations/20261222023839_sync_email_social.sql`](../supabase/migrations/20261222023839_sync_email_social.sql) (Part C: `hoshizora_profiles`, `friendships`, `calendar_members`, `member_calendar_settings`, `calendar_invites`, `calendar_items` authorship/visibility, `calendar_busy_blocks()`, `calendar_member_roster()`, `shared_calendars_blocking_deletion()`).
 
 ### 10.1 Suite-Wide Identity (`hoshizora_profiles`)
 - One profile per `auth.users` row (`handle` `^[a-z0-9_]{3,24}$`, `display_name`, `avatar_url`, `discoverable`, `home_time_zone`) shared across **Tokizora**, **Xpenzes**, and **Kotonoha** on the same Supabase auth project.
@@ -224,7 +224,7 @@ Users forward flight confirmations, restaurant reservations, or `.ics` invites t
 ### 10.3 Shared Layers & Membership (`calendar_members`, `member_calendar_settings`)
 - A shared calendar is simply a local, writable Tokizora layer (`calendars.connected_account_id IS NULL AND NOT is_read_only`). `public.calendar_members_guard()` blocks sharing provider-linked or read-only layers so remote OAuth sync cursors and external IDs never leak across accounts.
 - Role hierarchy (`public.calendar_role_rank()`): `free_busy (1) < viewer (2) < editor (3) < owner (4)` (where `calendars.user_id` is the implicit owner).
-- Membership checks run through `public.is_calendar_member(p_calendar_id, p_min_role)` (`STABLE`, `SECURITY DEFINER`, `SET search_path = ''`) to prevent RLS recursion.
+- Membership checks run through `public.is_calendar_member(p_owner_id, p_calendar_id, p_min_role)` (`STABLE`, `SECURITY DEFINER`, `SET search_path = ''`) to prevent RLS recursion.
 - Per-member display preferences (`show_on_home`, `color_override`, `notifications`, `hide_from_busy`) live in `member_calendar_settings`, strictly readable/writable only by that member and automatically removed by `calendar_members_cleanup_settings()` when a member leaves or is removed.
 
 ### 10.4 Invites (`calendar_invites`)
@@ -233,15 +233,15 @@ Users forward flight confirmations, restaurant reservations, or `.ics` invites t
 
 ### 10.5 Per-Event Visibility & `free_busy` Isolation
 - `calendar_items.visibility` (`'default'` | `'private'` | `'busy_only'`) is enforced by a **`RESTRICTIVE`** RLS policy (`calendar_items_visibility_author_only`) that ANDs with all permissive owner/member policies: `'private'` and `'busy_only'` rows are directly selectable only by their `created_by` author.
-- `free_busy` members have zero direct `SELECT` access to `calendar_items`. Instead, they query `public.calendar_busy_blocks(p_calendar_id, p_from, p_to)` which returns **time columns only** (`time_mode`, `start_utc`/`end_utc`, `start_local`/`end_local`/`origin_tz`, `start_date`/`end_date`, `rrule`, `recurrence_master_id`, `original_start_utc`, `is_cancelled`)—never titles, notes, locations, checklists, or buffers—leaving viewport RRULE expansion in `tokizora-core`.
-- Roster display uses `public.calendar_member_roster(p_calendar_id)` so members see co-member names/handles/timezones without widening `hoshizora_profiles` RLS.
+- `free_busy` members have zero direct `SELECT` access to `calendar_items`. Instead, they query `public.calendar_busy_blocks(p_owner_id, p_calendar_id, p_from, p_to)` which returns **time columns only** (`time_mode`, `start_utc`/`end_utc`, `start_local`/`end_local`/`origin_tz`, `start_date`/`end_date`, `rrule`, `recurrence_master_id`, `original_start_utc`, `is_cancelled`)—never titles, notes, locations, checklists, or buffers—leaving viewport RRULE expansion in `tokizora-core`.
+- Roster display uses `public.calendar_member_roster(p_owner_id, p_calendar_id)` so members see co-member names/handles/timezones without widening `hoshizora_profiles` RLS.
 
 ### 10.6 Authorship & Conflict Ordering (`revision`)
 - `public.calendar_items_track_authorship()` sets immutable `created_by` on `INSERT`, updates `last_modified_by` from `auth.uid()`, and monotonically increments server-assigned `revision` on every `UPDATE`.
 - Shared-calendar sync uses `revision` as the authoritative last-writer-wins (LWW) ordering key: clients send their expected `revision` on optimistic updates, detect concurrent edits when `server_revision > expected_revision`, and surface conflicts through the same `SyncState::Conflict` flow (Section 7). `calendar_items.user_id` remains the calendar owner (tenant) so `0001`'s composite tenant FKs continue to hold for editor-authored rows.
 
 ### 10.7 Realtime Delivery
-- `0002` guards adding `public.calendar_items` and `public.calendar_members` to `supabase_realtime` (`IF EXISTS ... pg_publication`). Clients subscribe per shared calendar using `calendar_id=eq.<uuid>` filters; Supabase Realtime evaluates each subscriber's RLS policies before dispatching changes.
+- `0002` guards adding `public.calendar_items` and `public.calendar_members` to `supabase_realtime` (`IF EXISTS ... pg_publication`). Clients subscribe per shared calendar using `calendar_id=eq.<id>` filters; Supabase Realtime evaluates each subscriber's RLS policies before dispatching changes.
 
 ### 10.8 Privacy & Multi-Timezone Behavior on Shared Layers
 - Shared trip layers (e.g., a group Japan itinerary) use the exact same dual-time model: `FloatingLocal` bookings stay pinned to destination wall-clock time for all members regardless of where each friend currently lives, while `FixedUtc` calls project into each member's local timezone and companion gutters.

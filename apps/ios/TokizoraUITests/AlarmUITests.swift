@@ -12,7 +12,8 @@ final class AlarmUITests: XCTestCase {
         field.typeText("Flight tomorrow 7am 1h")
         app.buttons["quick-add-save"].tap()
         let card = app.buttons.matching(identifier: "event-card").matching(NSPredicate(format: "label BEGINSWITH 'Flight'")).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        // The first test of a run meets a cold simulator, where one look at the screen takes seconds.
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
         var scrolls = 0
         while !card.isHittable, scrolls < 6 { app.swipeUp(); scrolls += 1 }
         card.tap()

@@ -29,8 +29,8 @@
 
 ### Reference Schema & Platform Blueprints (`supabase/`, `docs/`)
 - **Live PostgreSQL 17 Verified Migrations:**
-  - [`0001_initial_schema.sql`](../supabase/migrations/0001_initial_schema.sql): Audited and fixed (`end >= start` zero-duration support, `rrule` allowed on cancelled unscheduled items matching core).
-  - [`0002_sync_email_social.sql`](../supabase/migrations/0002_sync_email_social.sql): Additive DDL + RLS for CalDAV sync tokens, webhook secret hashes, read-only ICS `calendar_subscriptions`, `import_batches`/`item_provenance`, `inbound_email_addresses`/`inbound_email_drafts`, `hoshizora_profiles`, `friendships`, `calendar_members`, `member_calendar_settings`, `calendar_invites`, per-event `visibility` with `RESTRICTIVE` RLS, `calendar_busy_blocks()`, and guarded Realtime publication.
+  - [`20261222023615_initial_schema.sql`](../supabase/migrations/20261222023615_initial_schema.sql): Audited and fixed (`end >= start` zero-duration support, `rrule` allowed on cancelled unscheduled items matching core).
+  - [`20261222023839_sync_email_social.sql`](../supabase/migrations/20261222023839_sync_email_social.sql): Additive DDL + RLS for CalDAV sync tokens, webhook secret hashes, read-only ICS `calendar_subscriptions`, `import_batches`/`item_provenance`, `inbound_email_addresses`/`inbound_email_drafts`, `hoshizora_profiles`, `friendships`, `calendar_members`, `member_calendar_settings`, `calendar_invites`, per-event `visibility` with `RESTRICTIVE` RLS, `calendar_busy_blocks()`, and guarded Realtime publication.
 - **Documentation:** Added [`docs/BRAND.md`](./BRAND.md) (Hoshizora Universe design language), turned [`docs/DESKTOP.md`](./DESKTOP.md) into a step-by-step Round 2 build plan, audited [`docs/IOS.md`](./IOS.md) and [`docs/ANDROID.md`](./ANDROID.md), and extended [`docs/SYNC.md`](./SYNC.md) with Sections 8 (Provider Import & Sync Matrix), 9 (Email-to-Calendar), and 10 (Friends & Shared Calendars).
 
 ---
@@ -40,7 +40,7 @@
 - **User-decided defaults:** local-only items never sync unless `syncLocalOnlyItems` is enabled; recurring `FixedUtc` series anchor to `originTz` unless set to "Fluid timezone" (`followCurrent`), with the global default stamped only on new series.
 - **Shared calendars (local model + UI):** layers with owner/editor/viewer/free_busy roles, per-layer show-on-home / colour / mute, read-only enforcement, redacted "Busy" blocks, "Create shared calendar" flow (e.g. Japan Trip); invites are marked "Sync coming soon".
 - **`.ics` import UI:** button + drag-and-drop, import summary with warnings and one-click Undo; Settings and Calendars sheets; pluralised "calendar"-worded undo labels.
-- **Schema:** [`0003_recurrence_tz_and_engine_prefs.sql`](../supabase/migrations/0003_recurrence_tz_and_engine_prefs.sql) (recurrence anchoring + `user_engine_preferences`, PG17-verified with 0001/0002).
+- **Schema:** [`20261222023857_recurrence_tz_and_engine_prefs.sql`](../supabase/migrations/20261222023857_recurrence_tz_and_engine_prefs.sql) (recurrence anchoring + `user_engine_preferences`, PG17-verified with 0001/0002).
 - **Damaged items:** an item whose dates, zone or rule can't be read is left out by itself (a changed day alone, a series whole) instead of failing the day; a notice at the start and Settings > Damaged items list it, with Delete.
 - **Lighter undo:** each history step keeps only what it changed (`history.rs`), so 200 steps no longer mean 400 copies of the calendar.
 - **Web data safety:** saved data that can't be loaded (corrupt, or written by a newer version) is copied verbatim to `tokizora.v1.snapshot.backup.<ms>` and the app starts empty with a coral recovery notice, never an empty calendar written over it; if the backup can't be written, the session stops persisting so the original stays intact.
