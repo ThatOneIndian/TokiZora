@@ -272,9 +272,9 @@
       // they signed in with a one-time password, magic link, or recovery link.
       // "require_current_password": true,
       // Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
-      "max_frequency": "1s",
+      "max_frequency": "60s",
       // Number of characters used in the email OTP.
-      "otp_length": 6,
+      "otp_length": 8,
       // Number of seconds before the email OTP expires (defaults to 1 hour).
       "otp_expiry": 3600,
 
@@ -389,8 +389,10 @@
       // Sign in with Apple. client_id lists the web Services ID first, then the
       // iOS bundle id (native sign-in). Enable once the secret is in the env.
       "apple": {
-        "enabled": false,
-        "client_id": "",
+        "enabled": true,
+        // The iPhone app signs in natively, which needs only its bundle id. Web and Android also need a
+        // Services ID here and a secret.
+        "client_id": "com.hoshizora.tokizora.app",
         // DO NOT commit your OAuth provider secret to git. Use environment variable substitution instead:
         "secret": "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)",
         // Overrides the default auth callback URL derived from auth.external_url.

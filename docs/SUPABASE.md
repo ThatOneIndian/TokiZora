@@ -53,14 +53,16 @@ Configured in [`supabase/config.jsonc`](../supabase/config.jsonc)
 (`npx supabase config push --yes`, or the same values in the dashboard):
 
 - Email & password (8+ characters, letters and digits, email confirmation on).
-  Supabase's built-in mailer sends only a few emails an hour; add custom SMTP
-  before a public launch.
+  Supabase's built-in mailer sends 2 emails an hour, and only to members of the
+  Supabase organization; add custom SMTP before anyone else signs up by email.
 - Passkeys (experimental in Supabase Auth; the client opts in). Relying party
   `tokizora.hoshizora.app`. Changing it later invalidates every passkey.
-- Sign in with Google and Sign in with Apple: entries are ready but disabled
-  until their client ids are created and the secrets are set
-  (`SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET`, `SUPABASE_AUTH_EXTERNAL_APPLE_SECRET`).
-  The iPhone app must offer Apple whenever it offers Google.
+- Sign in with Apple is on for the iPhone app (native, bundle id
+  `com.hoshizora.tokizora.app`). Web and Android also need a Services ID and a
+  secret made from an Apple key, renewed every 6 months.
+- Sign in with Google is off until its client id and secret exist
+  (`SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET`). The iPhone app must offer Apple
+  whenever it offers Google.
 - Redirects: `https://tokizora.hoshizora.app/app/`, Pages previews,
   `http://localhost:8081` (Expo web dev) and
   `com.hoshizora.tokizora.app://auth-callback` (phone apps).

@@ -241,7 +241,7 @@ Users forward flight confirmations, restaurant reservations, or `.ics` invites t
 - Shared-calendar sync uses `revision` as the authoritative last-writer-wins (LWW) ordering key: clients send their expected `revision` on optimistic updates, detect concurrent edits when `server_revision > expected_revision`, and surface conflicts through the same `SyncState::Conflict` flow (Section 7). `calendar_items.user_id` remains the calendar owner (tenant) so `0001`'s composite tenant FKs continue to hold for editor-authored rows.
 
 ### 10.7 Realtime Delivery
-- `0002` guards adding `public.calendar_items` and `public.calendar_members` to `supabase_realtime` (`IF EXISTS ... pg_publication`). Clients subscribe per shared calendar using `calendar_id=eq.<uuid>` filters; Supabase Realtime evaluates each subscriber's RLS policies before dispatching changes.
+- `0002` guards adding `public.calendar_items` and `public.calendar_members` to `supabase_realtime` (`IF EXISTS ... pg_publication`). Clients subscribe per shared calendar using `calendar_id=eq.<id>` filters; Supabase Realtime evaluates each subscriber's RLS policies before dispatching changes.
 
 ### 10.8 Privacy & Multi-Timezone Behavior on Shared Layers
 - Shared trip layers (e.g., a group Japan itinerary) use the exact same dual-time model: `FloatingLocal` bookings stay pinned to destination wall-clock time for all members regardless of where each friend currently lives, while `FixedUtc` calls project into each member's local timezone and companion gutters.
