@@ -281,10 +281,13 @@ fun Timeline(days: List<ProjectedDay>, metrics: GridMetrics, store: CalendarStor
                 ),
             ) {
                 HourGutter(scale, metrics, now, backdrop, Modifier.width(metrics.gutter).fillMaxHeight())
+                val line = LocalTheme.current.gridLine
                 for ((i, day) in days.withIndex()) {
                     DayColumn(
                         day, scale, scroll, if (day.date == todayText) minute else null, store, screens, if (i == days.lastIndex) metrics.edge else 0.dp, backdrop,
-                        picked?.takeIf { it.first == day.date }?.second, { picked = it?.let { range -> day.date to range } }, Modifier.weight(1f).fillMaxHeight(),
+                        picked?.takeIf { it.first == day.date }?.second, { picked = it?.let { range -> day.date to range } },
+                        // Side by side, a hairline tells the days apart.
+                        Modifier.weight(1f).fillMaxHeight().then(if (days.size == 1) Modifier else Modifier.drawBehind { drawRect(line, size = Size(1.dp.toPx(), size.height)) }),
                     )
                 }
             }

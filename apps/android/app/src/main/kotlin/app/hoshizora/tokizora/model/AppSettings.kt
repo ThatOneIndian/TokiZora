@@ -10,7 +10,7 @@ import java.time.ZoneId
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
-enum class Appearance(val label: String) { Yozora("Yozora"), Asazora("Asazora"), System("Match phone"), DynamicSky("Dynamic sky") }
+enum class Appearance(val label: String) { Yozora("Yozora"), Asazora("Asazora"), System("Match device"), DynamicSky("Dynamic sky") }
 
 /** Where settings are kept; text only, so tests can use a map. */
 interface SettingsStorage {
@@ -32,6 +32,8 @@ class AppSettings(private val storage: SettingsStorage) {
     /** A faint gold wash behind busy days in Month and the month widget. */
     /** Adds the Insights page: how the time went, this week or month. */
     var insightsOn by stored({ it == "true" }, { it.toString() })
+    /** On a tablet, the panel beside Day, Week and Month. */
+    var sidePanel by stored({ it != "false" }, { it.toString() })
     var shadeBusyDays by stored({ it != "false" }, { it.toString() })
     /** Thin marks for golden hour, blue hour and twilight at the edge of the hour gutter. */
     var showSkyBands by stored({ it == "true" }, { it.toString() })

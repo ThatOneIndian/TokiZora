@@ -14,7 +14,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -33,6 +35,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -56,6 +60,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.hoshizora.tokizora.R
 import app.hoshizora.tokizora.core.FindTimeOptions
 import app.hoshizora.tokizora.core.text
 import app.hoshizora.tokizora.model.CalendarStore
@@ -68,7 +73,9 @@ fun isLowWindow() = LocalConfiguration.current.screenHeightDp < 480
 /** Day, Week, Month, Agenda and Year under one title area. Which of them is open is `screens.tab`. */
 @Composable
 fun CalendarScreen(store: CalendarStore, screens: Screens) {
-    val isLow = isLowWindow()
+    val room = room()
+    /** The switch shares the title row where a line of its own would cost too much, or where there is room. */
+    val isSwitchUp = isLowWindow() || room == Room.Panel
     /** Months away from this one, in Month. */
     var monthOffset by rememberSaveable { mutableLongStateOf(0) }
     /** Counts the taps on Today, which Agenda answers by scrolling. */
@@ -77,6 +84,7 @@ fun CalendarScreen(store: CalendarStore, screens: Screens) {
     var yearOffset by rememberSaveable { mutableLongStateOf(0) }
     var agenda by remember { mutableStateOf(AgendaPlace(store.today, true)) }
     val view = screens.tab
+    val hasPanel = room == Room.Panel && view.hasPanel && store.settings.sidePanel
     val month = store.today.withDayOfMonth(1).plusMonths(monthOffset)
     val year = store.today.year + yearOffset.toInt()
     val shown: LocalDate = when (view) {
@@ -102,22 +110,25 @@ fun CalendarScreen(store: CalendarStore, screens: Screens) {
             val steps: Stepper? = when (view) {
                 Tab.Month -> Stepper("month") { monthOffset += it }
                 Tab.Year -> Stepper("year") { yearOffset += it }
+                Tab.Week -> if (room == Room.Phone) null else Stepper("week") { store.selectedDay = store.selectedDay.plusWeeks(it) }
                 else -> null
             }
             Header(store, screens, shown, isAway, ::today, steps) {
-                if (isLow) ViewSwitch(view, Modifier.weight(1.6f).padding(horizontal = 8.dp)) { screens.tab = it }
+                if (isSwitchUp) ViewSwitch(view, Modifier.weight(1.6f).padding(horizontal = 8.dp)) { screens.tab = it }
             }
-            if (!isLow) ViewSwitch(view, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { screens.tab = it }
+            if (!isSwitchUp) ViewSwitch(view, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { screens.tab = it }
         }
         HorizontalDivider(color = LocalTheme.current.border)
-        Box(Modifier.weight(1f)) {
+        Row(Modifier.weight(1f)) {
+          Box(Modifier.weight(1f).fillMaxHeight()) {
             when (view) {
-                Tab.Week -> WeekScreen(store, screens)
-                Tab.Month -> MonthScreen(store, month) { day ->
+                Tab.Week -> WeekScreen(store, screens, hasPanel)
+                Tab.Month -> MonthScreen(store, screens, month, hasPanel) { day ->
+                    // Beside the panel the first tap fills it and the second opens the day.
+                    if (!hasPanel || store.selectedDay == day) screens.tab = Tab.Day
                     store.selectedDay = day
-                    screens.tab = Tab.Day
                 }
-                Tab.Agenda -> AgendaScreen(store, screens, todayTaps) { agenda = it }
+                Tab.Agenda -> Readable { AgendaScreen(store, screens, todayTaps) { agenda = it } }
                 Tab.Year -> YearScreen(store, screens, year, todayTaps, { picked ->
                     monthOffset = (picked.year * 12L + picked.monthValue) - (store.today.year * 12L + store.today.monthValue)
                     screens.tab = Tab.Month
@@ -127,11 +138,19 @@ fun CalendarScreen(store: CalendarStore, screens: Screens) {
                 }
                 else -> DayScreen(store, screens)
             }
+          }
+          if (hasPanel) {
+              VerticalDivider(color = LocalTheme.current.border)
+              SidePanel(store, screens, Modifier.width(320.dp).fillMaxHeight())
+          }
         }
     }
 }
 
-/** Arrows that move the title by `unit`s: "month" or "year". */
+/** The views that have a panel beside them on a tablet. Agenda already lists the days; Year needs the room. */
+private val Tab.hasPanel get() = this == Tab.Day || this == Tab.Week || this == Tab.Month
+
+/** Arrows that move the title by `unit`s: "week", "month" or "year". */
 class Stepper(val unit: String, val step: (Long) -> Unit)
 
 /** Where the agenda is, for the title and for Today. */
@@ -144,10 +163,11 @@ private fun Header(
 ) {
     val theme = LocalTheme.current
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        // The arrows take the room of the mark and the long month name. Cormorant has no kanji; the phone's serif does.
-        if (steps == null) Text("時空", Modifier.padding(end = 10.dp).clearAndSetSemantics { }, style = TextStyle(theme.goldText, 21.sp, fontFamily = FontFamily.Serif))
+        // On a phone the arrows take the room of the mark and the long month name. Cormorant has no kanji; the phone's serif does.
+        val isRoomy = steps == null || room() != Room.Phone
+        if (isRoomy) Text("時空", Modifier.padding(end = 10.dp).clearAndSetSemantics { }, style = TextStyle(theme.goldText, 21.sp, fontFamily = FontFamily.Serif))
         Text(
-            if (steps?.unit == "year") shown.text("yyyy") else shown.text(if (steps == null) "MMMM yyyy" else "MMM yyyy"),
+            if (steps?.unit == "year") shown.text("yyyy") else shown.text(if (isRoomy) "MMMM yyyy" else "MMM yyyy"),
             Modifier.weight(1f).semantics { heading(); contentDescription = if (steps?.unit == "year") shown.text("yyyy") else shown.text("MMMM yyyy") }.testTag("calendar-title"),
             style = editorial(30, theme.textPrimary), maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
@@ -158,6 +178,12 @@ private fun Header(
             IconButton({ steps.step(1) }) { Icon(Icons.AutoMirrored.Default.KeyboardArrowRight, "Next ${steps.unit}", tint = theme.goldText) }
         }
         if (screens.tab == Tab.Year) YearFilter(store, screens)
+        if (room() == Room.Panel && screens.tab.hasPanel) {
+            val isOn = store.settings.sidePanel
+            IconButton({ store.settings.sidePanel = !isOn }, Modifier.testTag("panel-toggle")) {
+                Icon(painterResource(R.drawable.ic_side_panel), if (isOn) "Hide side panel" else "Show side panel", tint = if (isOn) theme.goldText else theme.textSecondary)
+            }
+        }
         IconButton({ screens.query = "" }, Modifier.testTag("search")) { Icon(Icons.Default.Search, "Search", tint = theme.textSecondary) }
         MoreMenu(store, screens)
     }

@@ -64,6 +64,8 @@ android {
     buildFeatures { compose = true }
 
     testOptions {
+        // Robolectric draws the real screens at tablet sizes (TabletTest).
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
             // The engine built for this computer by scripts/build-android.sh.
             it.systemProperty("jna.library.path", rootDir.resolve("../../target/release").canonicalPath)
@@ -84,6 +86,9 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.jna)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)

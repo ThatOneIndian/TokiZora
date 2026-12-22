@@ -151,7 +151,7 @@ private fun HolidaysCard(store: CalendarStore) = Card("Holidays") {
 
 /** The calendars of the phone's own calendar app. */
 @Composable
-private fun DeviceCard(store: CalendarStore) = Card("On this phone") {
+private fun DeviceCard(store: CalendarStore) = Card("On this device") {
     val theme = LocalTheme.current
     val context = LocalContext.current
     val settings = store.settings
@@ -163,14 +163,14 @@ private fun DeviceCard(store: CalendarStore) = Card("On this phone") {
         settings.deviceCalendarsOn = it
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { isAllowed = DeviceCalendars.isAllowed(context) }
-    Switching("Show my phone’s calendars", settings.deviceCalendarsOn && isAllowed, Modifier.testTag("device-calendars")) {
+    Switching("Show my device’s calendars", settings.deviceCalendarsOn && isAllowed, Modifier.testTag("device-calendars")) {
         if (it && !isAllowed) ask() else settings.deviceCalendarsOn = it
     }
     if (wasRefused && !isAllowed) {
         Note("Tokizora isn’t allowed to read your calendars.", isError = true)
         TextButton({
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-        }, contentPadding = PaddingValues()) { Text("Allow in phone settings", style = ui(16, 500, theme.goldText)) }
+        }, contentPadding = PaddingValues()) { Text("Allow in device settings", style = ui(16, 500, theme.goldText)) }
         return@Card
     }
     if (settings.deviceCalendarsOn) for (calendar in store.deviceCalendars) {
@@ -181,7 +181,7 @@ private fun DeviceCard(store: CalendarStore) = Card("On this phone") {
             }
         }
     }
-    Note("Everything in your phone’s calendar app, Google included, from a year ago to two years ahead. Tokizora only shows these; tap one to open it there.")
+    Note("Everything in your device’s calendar app, Google included, from a year ago to two years ahead. Tokizora only shows these; tap one to open it there.")
 }
 
 /** Makes a calendar, or changes the name and color of one. */

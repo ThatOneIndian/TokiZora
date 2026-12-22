@@ -633,7 +633,7 @@ class CalendarStore(
         try {
             if (replaced != null) kept.write(replaced.text)
         } catch (_: IOException) {
-            fail("Your calendar wasn’t changed: the one you have now couldn’t be kept first. Check that your phone has free space.")
+            fail("Your calendar wasn’t changed: the one you have now couldn’t be kept first. Check that your device has free space.")
             return false
         }
         try {
@@ -644,7 +644,7 @@ class CalendarStore(
             } catch (_: IOException) {
                 // The kept copy stays the newer one, which is still the calendar that is on screen.
             }
-            fail("Your calendar wasn’t changed: the backup couldn’t be saved. Check that your phone has free space.")
+            fail("Your calendar wasn’t changed: the backup couldn’t be saved. Check that your device has free space.")
             return false
         }
         takeOver(next)
@@ -686,7 +686,7 @@ class CalendarStore(
         try {
             file.write(saved)
         } catch (_: IOException) {
-            fail("Your choices weren’t saved. Check that your phone has free space.")
+            fail("Your choices weren’t saved. Check that your device has free space.")
             return false
         }
         takeOver(next)
@@ -741,7 +741,7 @@ class CalendarStore(
             file.write(engine.snapshot())
             onSaved()
         } catch (_: IOException) {
-            toast = Toast("This change isn’t saved yet. Check that your phone has free space.", isError = true)
+            toast = Toast("This change isn’t saved yet. Check that your device has free space.", isError = true)
         }
     }
 

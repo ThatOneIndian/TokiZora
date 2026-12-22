@@ -67,7 +67,7 @@ internal fun SkyCityPicker(store: CalendarStore, back: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize().testTag("sky-cities")) {
             if (query.isEmpty()) item { CityRow("Off", null, chosen == null) { store.setSkyCity(null) } }
             items(cities, key = { it.id }) { city -> CityRow(city.name, city.country, chosen == city.id) { store.setSkyCity(city.id) } }
-            item { Note("Worked out on this phone.") }
+            item { Note("Worked out on this device.") }
         }
     }
 }

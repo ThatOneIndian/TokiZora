@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -192,7 +193,7 @@ fun Root(store: CalendarStore, screens: Screens) {
     LaunchedEffect(screens.deviceEvent) {
         val id = screens.deviceEvent ?: return@LaunchedEffect
         screens.deviceEvent = null
-        if (!DeviceCalendars.open(context, id)) store.fail("No calendar app on this phone can show that event.")
+        if (!DeviceCalendars.open(context, id)) store.fail("No calendar app on this device can show that event.")
     }
     // Opens there again next time.
     LaunchedEffect(screens.tab) { if (screens.tab.isCalendar) settings.calendarView = screens.tab }
@@ -201,12 +202,12 @@ fun Root(store: CalendarStore, screens: Screens) {
         Box(Modifier.fillMaxSize().background(LocalTheme.current.sky)) {
             // Kept in place under the editor (scroll positions), but hidden from screen readers.
             Box(if (screens.draft != null || screens.query != null || screens.findTime != null || screens.trip != null || screens.insights) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(store, screens) }
-            screens.query?.let { SearchScreen(it, store, screens) }
-            screens.findTime?.let { FindTimeScreen(it, store, screens) }
-            screens.trip?.let { TripScreen(it, store, screens) }
-            if (screens.insights) InsightsScreen(store) { screens.insights = false }
+            screens.query?.let { OverPage { SearchScreen(it, store, screens) } }
+            screens.findTime?.let { OverPage { FindTimeScreen(it, store, screens) } }
+            screens.trip?.let { OverPage { TripScreen(it, store, screens) } }
+            if (screens.insights) OverPage { InsightsScreen(store) { screens.insights = false } }
             // A copy made from the form starts as a form of its own.
-            screens.draft?.let { key(it.item.id) { EditorScreen(it, store, screens) } }
+            screens.draft?.let { key(it.item.id) { OverPage { EditorScreen(it, store, screens) } } }
             screens.offered?.let { OfferedFile(it, store, screens) }
             screens.holiday?.let { HolidayDialog(it, store, screens) }
             // A file another app handed over is asked about first.
@@ -222,11 +223,12 @@ fun Root(store: CalendarStore, screens: Screens) {
 private fun Tabs(store: CalendarStore, screens: Screens) {
     val theme = LocalTheme.current
     val saved = rememberSaveableStateHolder()
-    val isLow = isLowWindow()
+    // The bar is at the side where the window is low (a phone on its side) or wide (a tablet).
+    val isRail = isLowWindow() || room() != Room.Phone
     Scaffold(
         containerColor = theme.sky,
         bottomBar = {
-            if (!isLow) NavigationBar(containerColor = theme.surface) {
+            if (!isRail) NavigationBar(containerColor = theme.surface) {
                 for (target in Target.entries) {
                     NavigationBarItem(
                         selected = target.isOpen(screens.tab), onClick = { target.open(screens, store) }, modifier = Modifier.testTag("tab-${target.name.lowercase()}"),
@@ -241,7 +243,7 @@ private fun Tabs(store: CalendarStore, screens: Screens) {
         },
     ) { padding ->
         Row(Modifier.padding(padding).fillMaxSize()) {
-            if (isLow) NavigationRail(containerColor = theme.surface) {
+            if (isRail) NavigationRail(containerColor = theme.surface) {
                 Spacer(Modifier.weight(1f))
                 for (target in Target.entries) {
                     NavigationRailItem(
@@ -260,13 +262,13 @@ private fun Tabs(store: CalendarStore, screens: Screens) {
                 // One state per bar item: the calendar keeps its views' scroll positions when it is left and come back to.
                 saved.SaveableStateProvider(if (screens.tab.isCalendar) Tab.Day else screens.tab) {
                     when (screens.tab) {
-                        Tab.Todo -> TodoScreen(store, screens)
-                        Tab.Settings -> SettingsScreen(store, screens)
+                        Tab.Todo -> Readable { TodoScreen(store, screens) }
+                        Tab.Settings -> Readable { SettingsScreen(store, screens) }
                         else -> CalendarScreen(store, screens)
                     }
                 }
                 Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.weight(1f).padding(end = 12.dp)) { ToastBar(store) }
+                    Box(Modifier.weight(1f).padding(end = 12.dp)) { Box(Modifier.widthIn(max = 560.dp)) { ToastBar(store) } }
                     if (screens.tab != Tab.Settings) {
                         FloatingActionButton(
                             onClick = { screens.quickAdd = "" }, Modifier.testTag("quick-add"),

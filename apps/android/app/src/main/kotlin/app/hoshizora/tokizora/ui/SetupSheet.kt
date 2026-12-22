@@ -105,7 +105,7 @@ fun SetupSheet(store: CalendarStore, screens: Screens) {
                 }
             }
             Card {
-                Switching("Show your phone’s calendars", phoneCalendars, Modifier.testTag("setup-phone-calendars")) {
+                Switching("Show your device’s calendars", phoneCalendars, Modifier.testTag("setup-phone-calendars")) {
                     if (!it) phoneCalendars = false
                     else if (DeviceCalendars.isAllowed(context)) phoneCalendars = true
                     else askCalendars()
