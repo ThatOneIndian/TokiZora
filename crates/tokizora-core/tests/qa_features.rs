@@ -340,10 +340,11 @@ fn origin_dst_overlap_fall_back_yields_one_occurrence_per_day() {
 }
 
 #[test]
-fn invalid_origin_tz_in_snapshot_errors_cleanly_not_panics() {
+fn invalid_origin_tz_in_snapshot_is_left_out_and_reported() {
     let e = TokizoraEngine::with_items(vec![ny_series("2026-03-06T07:30:00Z", "2026-03-06T08:00:00Z", "Mars/Olympus")]);
-    let r = e.project_day("2026-03-07", "UTC", QuietHoursConfig::default());
-    assert!(matches!(r, Err(CoreError::InvalidTimeZone(_))), "{r:?}");
+    let day = e.project_day("2026-03-07", "UTC", QuietHoursConfig::default()).unwrap();
+    assert!(day.timed_items.is_empty());
+    assert_eq!(e.unreadable_items().len(), 1);
     // And it must reject on create/update, not only at projection time.
     let mut e = TokizoraEngine::new();
     let r = e.apply(Command::CreateItem { item: ny_series("2026-03-06T07:30:00Z", "2026-03-06T08:00:00Z", "Mars/Olympus") }, 0);

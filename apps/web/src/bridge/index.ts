@@ -23,6 +23,7 @@ export type {
   SkyDay,
   TaskBuckets,
   TrashLine,
+  UnreadableItem,
   YearPlan,
 } from '../wasm/tokizora_wasm';
 export {
