@@ -143,17 +143,27 @@ export function QuickAddModal({
     [parsed],
   );
 
-  const handleCommit = (): void => {
-    if (!parsed || !parsed.draft.title.trim()) {
+  // Reads the words again: a quick Enter comes before the preview has caught up with the last letters.
+  const committing = useRef(false);
+  const handleCommit = async (words: string): Promise<void> => {
+    const trimmed = words.trim();
+    if (!trimmed || committing.current) {
       return;
     }
-    const itemToCreate: CalendarItem = {
-      ...parsed.draft,
-      id: parsed.draft.id ? `${parsed.draft.id}-${createItemId('qa')}` : createItemId('qa'),
-    };
-    onCommit(itemToCreate);
-    setInput('');
-    onClose();
+    committing.current = true;
+    try {
+      const draft = (await parseQuickAdd(trimmed, entryTz))?.draft;
+      if (!draft?.title.trim()) {
+        return;
+      }
+      onCommit({ ...draft, id: draft.id ? `${draft.id}-${createItemId('qa')}` : createItemId('qa') });
+      setInput('');
+      onClose();
+    } catch {
+      // It could not be read: the words stay in the field.
+    } finally {
+      committing.current = false;
+    }
   };
 
   if (!visible) {
@@ -293,7 +303,7 @@ export function QuickAddModal({
               ref={inputRef}
               value={input}
               onChangeText={setInput}
-              onSubmitEditing={handleCommit}
+              onSubmitEditing={(e) => void handleCommit(e.nativeEvent.text)}
               onKeyPress={chipsOnArrowDown}
               placeholder="Dentist Thu 2pm 1h +25m drive floating"
               placeholderTextColor={tokens.textTertiary}
@@ -613,7 +623,7 @@ export function QuickAddModal({
               accessibilityRole="button"
               accessibilityLabel="Add to Calendar"
               disabled={!parsed || !parsed.draft.title.trim()}
-              onPress={handleCommit}
+              onPress={() => void handleCommit(input)}
               style={({ pressed }) => [
                 styles.commitBtn,
                 webViewStyle({
