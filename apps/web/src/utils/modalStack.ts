@@ -1,3 +1,5 @@
+import { tabbableAfter } from './tabbable';
+
 /**
  * Tiny registry of open modal layers (sheets, inspector, quick add).
  *
@@ -41,10 +43,23 @@ function keepFocusInOpeningLayer(event: FocusEvent): void {
   }
 }
 
+/**
+ * react-native-web only keeps Tab inside a dialog once it has faded in. Until then Tab walked off into the page behind.
+ */
+function keepTabInOpeningLayer(event: KeyboardEvent): void {
+  if (event.key !== 'Tab') return;
+  const dialog = Array.from(document.querySelectorAll('[data-opening]')).at(-1);
+  if (dialog) {
+    event.preventDefault();
+    tabbableAfter(dialog, event.shiftKey)?.focus();
+  }
+}
+
 function ensureListeners(): void {
   if (listenersInstalled || typeof window === 'undefined' || !window.addEventListener) return;
   window.addEventListener('keyup', handleEscape, true);
   window.addEventListener('focus', keepFocusInOpeningLayer, true);
+  window.addEventListener('keydown', keepTabInOpeningLayer, true);
   listenersInstalled = true;
 }
 

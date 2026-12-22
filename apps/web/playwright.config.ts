@@ -10,6 +10,8 @@ const PORT = Number(process.env.TOKIZORA_E2E_PORT ?? 8092);
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.e2e.ts',
+  // Runs in a container of its own: playwright.pictures.config.ts.
+  testIgnore: '**/visual.e2e.ts',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

@@ -86,6 +86,8 @@ jobs:
       # The runner image ships Google Chrome, which playwright.config.ts uses (channel 'chrome').
       - run: google-chrome --version
       - run: npm run test:e2e -- --trace off
+      # The main screens against e2e/__screens__, in Playwright's container (docs/BUILDING.md).
+      - run: npm run test:pictures
       - name: Keep screenshots of failed tests
         if: failure()
         uses: actions/upload-artifact@v7

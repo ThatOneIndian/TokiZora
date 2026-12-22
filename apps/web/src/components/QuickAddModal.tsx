@@ -143,15 +143,32 @@ export function QuickAddModal({
     [parsed],
   );
 
-  const handleCommit = (): void => {
-    if (!parsed || !parsed.draft.title.trim()) {
+  /** The save that is waiting for its text to be read; closing the dialog drops it. */
+  const saving = useRef<object | null>(null);
+  useEffect(() => {
+    saving.current = null;
+  }, [visible]);
+
+  // Reads the text again instead of using the preview, which can still be of the text before the last keys.
+  const handleCommit = async (): Promise<void> => {
+    const text = input.trim();
+    if (!text || saving.current) {
       return;
     }
-    const itemToCreate: CalendarItem = {
-      ...parsed.draft,
-      id: parsed.draft.id ? `${parsed.draft.id}-${createItemId('qa')}` : createItemId('qa'),
-    };
-    onCommit(itemToCreate);
+    const mine = {};
+    saving.current = mine;
+    const result = await Promise.resolve(parseQuickAdd(text, entryTz)).catch(() => null);
+    if (saving.current !== mine) {
+      return;
+    }
+    saving.current = null;
+    if (!result || !result.draft.title.trim()) {
+      return;
+    }
+    onCommit({
+      ...result.draft,
+      id: result.draft.id ? `${result.draft.id}-${createItemId('qa')}` : createItemId('qa'),
+    });
     setInput('');
     onClose();
   };

@@ -284,7 +284,7 @@ export function MonthGrid({
                   return (
                     <View
                       key={day.date}
-                      {...({ dataSet: { pasteDate: day.date } } as object)}
+                      {...({ dataSet: { pasteDate: day.date, cardDay: day.date } } as object)}
                       style={[
                         styles.dayCell,
                         isNarrow && styles.dayCellNarrow,

@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "e2e": "playwright test",
-    "test:e2e": "npm run build:web && playwright test"
+    "test:e2e": "npm run build:web && playwright test",
+    "test:pictures": "e2e/pictures.sh"
   },
   "dependencies": {
     "@expo/metro-runtime": "~6.1.2",

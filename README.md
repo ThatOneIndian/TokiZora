@@ -111,6 +111,7 @@ Without a Mac or the Android SDK, the `Mobile` GitHub Actions workflow builds an
 | `npm run test:web` | Vitest against the real compiled engine |
 | `npm run build:web` | Builds the engine and exports the web app |
 | `npm run test:e2e` | Playwright against the exported web build in local Chrome, desktop and phone sizes |
+| `npm --prefix apps/web run test:pictures` | Compares the main screens with stored pictures, in Docker ([docs/BUILDING.md](docs/BUILDING.md)) |
 | `npm run test:desktop` | `cargo test` for the Tauri host (also run `cargo clippy --all-targets -- -D warnings` there) |
 | `npm run test:ios` / `npm run test:android` | Unit and UI tests for the phone apps |
 | `npm run test:all` | Rust, desktop, WASM build, typecheck, Vitest and web export in one go |
