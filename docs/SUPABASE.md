@@ -70,5 +70,8 @@ Configured in [`supabase/config.jsonc`](../supabase/config.jsonc)
 
 ## Privacy
 
-`apps/web/public/privacy.html` describes sync. Play and App Store data-safety
+The web app hides sync until the `account_sync` migration is on the hosted
+project (`apps/web/src/cloud/offered.ts`). The commit that shows it also brings
+back the sync wording of `apps/web/public/{privacy,welcome}.html` from commit
+`e8b6d05`. No phone beta before that either: the phone apps do show sync. Play and App Store data-safety
 answers have to say the same before a build with sync leaves the beta.

@@ -6,6 +6,7 @@ import type { BackupController, TravelController } from '../hooks/useTokizoraEng
 import { DEMO_PROVIDER_LINE, TRAVEL_MODES } from '../travel';
 import { TravelAddressField } from './TravelAddressField';
 import { DesktopSettingsSection } from '../desktop/DesktopSettingsSection';
+import { offersSync } from '../cloud/offered';
 import { AccountSection } from './AccountSection';
 import { BackupSection } from './BackupSection';
 import { TemplatesSection } from './TemplatesSection';
@@ -87,7 +88,7 @@ export function SettingsSheet({
       onClose={onClose}
       testID="settings-sheet"
     >
-      <AccountSection />
+      {offersSync() ? <AccountSection /> : null}
 
       <View style={styles.section}>
         <SectionLabel>New repeating events follow</SectionLabel>
@@ -308,7 +309,7 @@ export function SettingsSheet({
           {...({ href: '/privacy', hrefAttrs: { target: '_blank', rel: 'noopener' } } as object)}
           style={[styles.meta, styles.footer, { fontFamily: typography.uiFont, color: tokens.textSecondary }]}
         >
-          Privacy policy · without sync, your calendar stays in this browser
+          Privacy policy · {offersSync() ? 'without sync, ' : ''}your calendar stays in this browser
         </Text>
       )}
     </Sheet>
