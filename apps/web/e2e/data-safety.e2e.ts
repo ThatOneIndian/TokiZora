@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { BACKUP_PREFIX, SNAPSHOT_KEY, fixedEvent, openApp, storageKeys } from './fixtures';
+import { BACKUP_PREFIX, SNAPSHOT_KEY, fixedEvent, openApp, storageKeys, topbarAction } from './fixtures';
 
 test('unreadable saved data shows a recovery notice, is backed up, and is not replaced by the demo', async ({ page }) => {
   const futureFormat = JSON.stringify({
@@ -21,4 +21,28 @@ test('unreadable saved data shows a recovery notice, is backed up, and is not re
   );
   expect(saved.backup).toBe(futureFormat);
   expect(saved.main).toBe(futureFormat);
+});
+
+test('one event with a damaged date is left out alone, listed in Settings, and can be deleted', async ({ page }) => {
+  const at = { startLocal: '2026-12-08T09:00:00', endLocal: '2026-12-08T10:00:00' };
+  await openApp(page, {
+    snapshot: {
+      version: 1,
+      items: [
+        { ...fixedEvent('bad', 'Broken lunch', '', ''), timeMode: { kind: 'floatingLocal', ...at, startLocal: 'next Tuesday' } },
+        { ...fixedEvent('bad-2', 'Broken series', '', ''), timeMode: { kind: 'floatingLocal', ...at }, rrule: 'FREQ=SOMETIMES' },
+        fixedEvent('good', 'Good meeting', '2026-12-08T15:00:00Z', '2026-12-08T16:00:00Z'),
+      ],
+    },
+    preferences: { tbdDrawerOpen: false },
+  });
+  await expect(page.getByRole('button', { name: /^Good meeting/ })).toBeVisible();
+  await expect(page.getByText('2 items can’t be shown')).toBeVisible();
+
+  await topbarAction(page, 'Open settings');
+  const section = page.getByTestId('damaged-section');
+  await section.getByRole('button', { name: 'Delete Broken lunch' }).click();
+  await expect(section.getByText('Broken lunch')).toHaveCount(0);
+  await section.getByRole('button', { name: 'Delete Broken series' }).click();
+  await expect(section).toHaveCount(0);
 });

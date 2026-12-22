@@ -14,9 +14,6 @@ use std::collections::BTreeMap;
 /// Default sync-debounce grace window in milliseconds (5 seconds).
 pub const SYNC_GRACE_WINDOW_MS: i64 = 5_000;
 
-/// Maximum number of undoable history entries retained (oldest entries are dropped first).
-pub const MAX_HISTORY_DEPTH: usize = 200;
-
 /// Reversible state mutation command executed by `TokizoraEngine`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -234,86 +231,6 @@ pub struct PersistedPendingSync {
     #[serde(default)]
     pub baseline: Option<CalendarItem>,
     pub deadline_ms: i64,
-}
-
-/// Snapshot-based reversible history entry guaranteeing byte-identical Undo/Redo.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HistoryEntry {
-    pub undo_label: String,
-    pub affected_ids: Vec<String>,
-    pub before_items: Vec<CalendarItem>,
-    pub after_items: Vec<CalendarItem>,
-    pub before_layers: Vec<Layer>,
-    pub after_layers: Vec<Layer>,
-    pub before_prefs: EnginePreferences,
-    pub after_prefs: EnginePreferences,
-    pub before_travel_settings: TravelSettings,
-    pub after_travel_settings: TravelSettings,
-    pub before_templates: Vec<ItemTemplate>,
-    pub after_templates: Vec<ItemTemplate>,
-    pub before_day_notes: Vec<DayNote>,
-    pub after_day_notes: Vec<DayNote>,
-    /// Only this step's own entries, because the trash can be emptied in between.
-    pub trash_added: Vec<TrashEntry>,
-    pub trash_taken: Vec<TrashEntry>,
-    /// Per-item plan deltas only (never whole-map snapshots), so un-recorded background estimate
-    /// updates for other items are not clobbered when this entry is undone or redone.
-    pub plan_changes: Vec<PlanChange>,
-}
-
-/// One item's travel plan before/after a history step.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PlanChange {
-    pub item_id: String,
-    pub before: Option<TravelPlan>,
-    pub after: Option<TravelPlan>,
-}
-
-/// Bounded/unbounded Undo-Redo command history stack.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct CommandHistory {
-    undo_stack: Vec<HistoryEntry>,
-    redo_stack: Vec<HistoryEntry>,
-}
-
-impl CommandHistory {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn push(&mut self, entry: HistoryEntry) {
-        self.undo_stack.push(entry);
-        if self.undo_stack.len() > MAX_HISTORY_DEPTH {
-            let excess = self.undo_stack.len() - MAX_HISTORY_DEPTH;
-            self.undo_stack.drain(..excess);
-        }
-        self.redo_stack.clear();
-    }
-
-    pub fn pop_undo(&mut self) -> Option<HistoryEntry> {
-        let entry = self.undo_stack.pop()?;
-        self.redo_stack.push(entry.clone());
-        Some(entry)
-    }
-
-    pub fn pop_redo(&mut self) -> Option<HistoryEntry> {
-        let entry = self.redo_stack.pop()?;
-        self.undo_stack.push(entry.clone());
-        Some(entry)
-    }
-
-    pub fn can_undo(&self) -> bool {
-        !self.undo_stack.is_empty()
-    }
-
-    pub fn can_redo(&self) -> bool {
-        !self.redo_stack.is_empty()
-    }
-
-    pub fn clear(&mut self) {
-        self.undo_stack.clear();
-        self.redo_stack.clear();
-    }
 }
 
 /// Transitions synced items to `PendingPush` on local mutation while preserving `LocalOnly`.

@@ -320,7 +320,7 @@ pub(crate) fn step_value<T: Serialize + DeserializeOwned + PartialEq>(current: &
 }
 
 /// The same for a list of records.
-pub(crate) fn step_list<T>(current: &mut Vec<T>, from: &[T], to: Vec<T>, id: fn(&T) -> &String)
+pub(crate) fn step_list<T>(current: &mut Vec<T>, from: &[T], to: Vec<T>, id: fn(&T) -> &str)
 where
     T: Serialize + DeserializeOwned + PartialEq + Clone,
 {
@@ -328,8 +328,8 @@ where
         *current = to;
         return;
     }
-    let old: HashMap<&String, &T> = from.iter().map(|v| (id(v), v)).collect();
-    let kept: HashSet<String> = to.iter().map(|v| id(v).clone()).collect();
+    let old: HashMap<&str, &T> = from.iter().map(|v| (id(v), v)).collect();
+    let kept: HashSet<String> = to.iter().map(|v| id(v).to_string()).collect();
     current.retain(|v| kept.contains(id(v)) || !old.contains_key(id(v)));
     for next in to {
         let before = old.get(id(&next)).copied();

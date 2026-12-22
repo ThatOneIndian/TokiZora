@@ -11,9 +11,10 @@ use crate::trash::{self, TrashEntry};
 use crate::templates::{self, ItemTemplate};
 use crate::cloud::{self, CloudState};
 use crate::commands::{
-    dirty_sync_state, shift_time_mode, Command, CommandHistory, EngineMutationResult,
-    EngineSnapshot, HistoryEntry, PendingSyncOperation, PlanChange, PersistedPendingSync, SyncOperationKind, SYNC_GRACE_WINDOW_MS,
+    dirty_sync_state, shift_time_mode, Command, EngineMutationResult,
+    EngineSnapshot, PendingSyncOperation, PersistedPendingSync, SyncOperationKind, SYNC_GRACE_WINDOW_MS,
 };
+use crate::history::{value_change, CommandHistory, HistoryEntry, ListChange, PlanChange};
 use crate::holidays::HOLIDAY_PREFIX;
 use crate::ics::{parse_ics, IcsImportSummary, ImportIcsOptions, ImportWarning};
 use crate::locale::DeviceLocale;
@@ -21,7 +22,7 @@ use crate::model::{
     is_hex_color, Buffers, CalendarItem, CoreError, EnginePreferences, ItemKind, Layer, LayerRole, LayerSharing,
     ProjectedDay, ProjectedRange, QuietHoursConfig, RecurrenceTzMode, SyncState, TimeMode,
 };
-use crate::recurrence::{expand_items_in_window, validate_rrule};
+use crate::recurrence::{check_readable, expand_items_in_window, validate_rrule};
 use crate::series::{self, delete_following, edit_series};
 use crate::time::{project_day_items, project_range};
 use crate::travel::{
@@ -216,12 +217,6 @@ impl TokizoraEngine {
     where
         F: FnOnce(&mut Working) -> Result<(String, Vec<String>), CoreError>,
     {
-        let before_items = self.items.clone();
-        let before_layers = self.layers.clone();
-        let before_prefs = self.prefs.clone();
-        let before_travel_settings = self.travel_settings.clone();
-        let before_templates = self.templates.clone();
-        let before_day_notes = self.day_notes.clone();
         let mut working = Working {
             items: self.items.clone(),
             layers: self.layers.clone(),
@@ -235,7 +230,7 @@ impl TokizoraEngine {
             time_zone: self.time_zone.clone(),
         };
         let (undo_label, mut affected_ids) = mutate(&mut working)?;
-        tasks::follow_completions(&mut working, &before_items, &mut affected_ids)?;
+        tasks::follow_completions(&mut working, &self.items, &mut affected_ids)?;
         // A plan never outlives its item (delete, cascade, layer removal): same undoable step.
         let live: HashSet<&str> = working.items.iter().map(|i| i.id.as_str()).collect();
         working.travel_plans.retain(|id, _| live.contains(id.as_str()));
@@ -244,31 +239,28 @@ impl TokizoraEngine {
         // Capture baselines before committing the mutation for any affected IDs not yet queued.
         let baselines = self.unqueued_baselines(&affected_ids);
 
-        self.items = working.items;
-        self.layers = working.layers;
-        self.prefs = working.prefs;
-        self.travel_settings = working.travel_settings;
+        let before_items = std::mem::replace(&mut self.items, working.items);
+        let before_layers = std::mem::replace(&mut self.layers, working.layers);
+        let before_prefs = std::mem::replace(&mut self.prefs, working.prefs);
+        let before_travel_settings = std::mem::replace(&mut self.travel_settings, working.travel_settings);
         self.travel_plans = working.travel_plans;
-        self.templates = working.templates;
-        self.day_notes = working.day_notes;
+        let before_templates = std::mem::replace(&mut self.templates, working.templates);
+        let before_day_notes = std::mem::replace(&mut self.day_notes, working.day_notes);
         let before_trash = std::mem::replace(&mut self.trash, working.trash);
         let only_in = |a: &[TrashEntry], b: &[TrashEntry]| a.iter().filter(|e| !b.iter().any(|o| o.id == e.id)).cloned().collect();
         let (trash_added, trash_taken) = (only_in(&self.trash, &before_trash), only_in(&before_trash, &self.trash));
+        let none = HashSet::new();
+        // The sync state of a touched item can still change after this step; undo has to know the old one.
+        let touched: HashSet<&str> = affected_ids.iter().map(String::as_str).collect();
         self.history.push(HistoryEntry {
             undo_label: undo_label.clone(),
             affected_ids: affected_ids.clone(),
-            before_items,
-            after_items: self.items.clone(),
-            before_layers: before_layers.clone(),
-            after_layers: self.layers.clone(),
-            before_prefs,
-            after_prefs: self.prefs.clone(),
-            before_travel_settings,
-            after_travel_settings: self.travel_settings.clone(),
-            before_templates,
-            after_templates: self.templates.clone(),
-            before_day_notes,
-            after_day_notes: self.day_notes.clone(),
+            items: ListChange::between(&before_items, &self.items, &touched),
+            layers: ListChange::between(&before_layers, &self.layers, &none),
+            templates: ListChange::between(&before_templates, &self.templates, &none),
+            day_notes: ListChange::between(&before_day_notes, &self.day_notes, &none),
+            prefs: value_change(before_prefs, &self.prefs),
+            travel_settings: value_change(before_travel_settings, &self.travel_settings),
             trash_added,
             trash_taken,
             plan_changes,
@@ -389,47 +381,61 @@ impl TokizoraEngine {
     /// any pending sync operations whose item state returned to its pre-queue baseline.
     pub fn undo(&mut self, now_ms: i64) -> Option<EngineMutationResult> {
         let entry = self.history.pop_undo()?;
-        let baselines = self.unqueued_baselines(&entry.affected_ids);
-        let prev_layers = self.layers.clone();
-        self.step_items(&entry.after_items, entry.before_items, &entry.affected_ids);
-        cloud::step_list(&mut self.layers, &entry.after_layers, entry.before_layers, |l| &l.id);
-        cloud::step_value(&mut self.prefs, &entry.after_prefs, entry.before_prefs);
-        cloud::step_value(&mut self.travel_settings, &entry.after_travel_settings, entry.before_travel_settings);
-        cloud::step_list(&mut self.templates, &entry.after_templates, entry.before_templates, |t| &t.id);
-        cloud::step_list(&mut self.day_notes, &entry.after_day_notes, entry.before_day_notes, |n| &n.id);
-        self.changed_at_ms = Some(now_ms);
-        self.swap_trash(&entry.trash_added, &entry.trash_taken);
-        self.restore_plans(&entry.plan_changes, false);
-        self.enqueue_baselines(baselines, now_ms, &prev_layers);
-        self.reconcile_pending_sync(&entry.affected_ids, now_ms);
-
-        Some(self.mutation_result(entry.undo_label, entry.affected_ids))
-    }
-
-    /// The trash may have been emptied since, so a step only takes back its own entries.
-    fn swap_trash(&mut self, out: &[TrashEntry], back: &[TrashEntry]) {
-        self.trash.retain(|e| !out.iter().any(|o| o.id == e.id));
-        self.trash.extend(back.iter().cloned());
+        Some(self.step_over(entry, false, now_ms))
     }
 
     /// Redoes the most recently undone command and updates the sync-debounce queue.
     pub fn redo(&mut self, now_ms: i64) -> Option<EngineMutationResult> {
         let entry = self.history.pop_redo()?;
+        Some(self.step_over(entry, true, now_ms))
+    }
+
+    fn step_over(&mut self, entry: HistoryEntry, forward: bool, now_ms: i64) -> EngineMutationResult {
         let baselines = self.unqueued_baselines(&entry.affected_ids);
+        self.step_items(&entry, forward);
         let prev_layers = self.layers.clone();
-        self.step_items(&entry.before_items, entry.after_items, &entry.affected_ids);
-        cloud::step_list(&mut self.layers, &entry.before_layers, entry.after_layers, |l| &l.id);
-        cloud::step_value(&mut self.prefs, &entry.before_prefs, entry.after_prefs);
-        cloud::step_value(&mut self.travel_settings, &entry.before_travel_settings, entry.after_travel_settings);
-        cloud::step_list(&mut self.templates, &entry.before_templates, entry.after_templates, |t| &t.id);
-        cloud::step_list(&mut self.day_notes, &entry.before_day_notes, entry.after_day_notes, |n| &n.id);
+        entry.layers.step(&mut self.layers, forward);
+        entry.templates.step(&mut self.templates, forward);
+        entry.day_notes.step(&mut self.day_notes, forward);
+        if let Some(change) = entry.prefs {
+            let (from, to) = if forward { *change } else { (change.1, change.0) };
+            cloud::step_value(&mut self.prefs, &from, to);
+        }
+        if let Some(change) = entry.travel_settings {
+            let (from, to) = if forward { *change } else { (change.1, change.0) };
+            cloud::step_value(&mut self.travel_settings, &from, to);
+        }
+        // The trash may have been emptied since, so a step only takes back its own entries.
+        let (out, back) = if forward { (&entry.trash_taken, &entry.trash_added) } else { (&entry.trash_added, &entry.trash_taken) };
+        self.trash.retain(|e| !out.iter().any(|o| o.id == e.id));
+        self.trash.extend(back.iter().cloned());
+        self.restore_plans(&entry.plan_changes, forward);
         self.changed_at_ms = Some(now_ms);
-        self.swap_trash(&entry.trash_taken, &entry.trash_added);
-        self.restore_plans(&entry.plan_changes, true);
         self.enqueue_baselines(baselines, now_ms, &prev_layers);
         self.reconcile_pending_sync(&entry.affected_ids, now_ms);
+        self.mutation_result(entry.undo_label, entry.affected_ids)
+    }
 
-        Some(self.mutation_result(entry.undo_label, entry.affected_ids))
+    /// Items the step does not name keep the sync state they have now.
+    fn step_items(&mut self, entry: &HistoryEntry, forward: bool) {
+        let affected: HashSet<&str> = entry.affected_ids.iter().map(String::as_str).collect();
+        let unnamed: HashMap<String, SyncState> = match &entry.items {
+            ListChange::Parts { changed, .. } if changed.iter().all(|(i, _)| affected.contains(i.id.as_str())) => HashMap::new(),
+            _ => self
+                .items
+                .iter()
+                .filter(|i| !affected.contains(i.id.as_str()))
+                .map(|i| (i.id.clone(), i.sync_state))
+                .collect(),
+        };
+        entry.items.step(&mut self.items, forward);
+        if !unnamed.is_empty() {
+            for item in &mut self.items {
+                if let Some(state) = unnamed.get(&item.id) {
+                    item.sync_state = *state;
+                }
+            }
+        }
     }
 
     pub(crate) fn can_shift(&self, item: &CalendarItem) -> bool {
@@ -478,7 +484,8 @@ impl TokizoraEngine {
             {
                 continue;
             }
-            if is_meant(item)? {
+            // What has no readable time is not on the day.
+            if is_meant(item).unwrap_or(false) && check_readable(item).is_ok() {
                 item_ids.push(item.id.clone());
             }
         }
@@ -496,7 +503,7 @@ impl TokizoraEngine {
                 {
                     continue;
                 }
-                if is_meant(&occ)? {
+                if is_meant(&occ).unwrap_or(false) {
                     let mut occ = occ;
                     // The stored exception must not claim the master's provider event id (a push
                     // would overwrite the whole series). `ical_uid` stays: iCal exceptions share
@@ -1239,40 +1246,6 @@ impl TokizoraEngine {
         Ok(Self::from_snapshot(snapshot))
     }
 
-    /// Takes the items one history step from `from` to `to`. What another device changed since stays.
-    fn step_items(&mut self, from: &[CalendarItem], to: Vec<CalendarItem>, affected_ids: &[String]) {
-        let same = |a: &CalendarItem, b: &CalendarItem| {
-            a.id == b.id && (a == b || items_match_ignoring_sync_state(&Some(a.clone()), &Some(b.clone())))
-        };
-        if self.items.len() == from.len() && self.items.iter().zip(from).all(|(a, b)| same(a, b)) {
-            self.restore_items_preserving_unrelated_sync_states(to, affected_ids);
-        } else {
-            let states: HashMap<String, SyncState> = self.items.iter().map(|i| (i.id.clone(), i.sync_state)).collect();
-            cloud::step_list(&mut self.items, from, to, |i| &i.id);
-            for item in &mut self.items {
-                if let Some(state) = states.get(&item.id) {
-                    item.sync_state = *state;
-                }
-            }
-        }
-    }
-
-    fn restore_items_preserving_unrelated_sync_states(
-        &mut self,
-        mut restored: Vec<CalendarItem>,
-        affected_ids: &[String],
-    ) {
-        let affected: HashSet<&str> = affected_ids.iter().map(String::as_str).collect();
-        for item in &mut restored {
-            if !affected.contains(item.id.as_str()) {
-                if let Some(current) = self.get_item(&item.id) {
-                    item.sync_state = current.sync_state;
-                }
-            }
-        }
-        self.items = restored;
-    }
-
     fn reconcile_pending_sync(&mut self, affected_ids: &[String], now_ms: i64) {
         for id in affected_ids {
             let current = self.get_item(id).cloned();
@@ -1703,7 +1676,18 @@ fn execute_command(w: &mut Working, cmd: Command) -> Result<(String, Vec<String>
                 (Some(stored), _) if stored.recurrence_master_id.is_some() && stored.original_start_utc.is_some() => {
                     let mut cancelled = stored.clone();
                     cancelled.is_cancelled = true;
-                    return series::put_exception(w, cancelled, &view_tz);
+                    if check_readable(stored).is_ok() {
+                        return series::put_exception(w, cancelled, &view_tz);
+                    }
+                    // Its own time is damaged; which day it stands for is all that is needed to skip that day.
+                    require_writable(&w.layers, &cancelled.calendar_id)?;
+                    require_master_writable(&w.items, &w.layers, &cancelled)?;
+                    cancelled.sync_state = dirty_sync_state(cancelled.sync_state);
+                    let done = (format!("Delete \"{}\"", cancelled.title), vec![item_id]);
+                    if let Some(at) = w.items.iter().position(|i| i.id == cancelled.id) {
+                        w.items[at] = cancelled;
+                    }
+                    return Ok(done);
                 }
                 (Some(_), _) => Command::DeleteItem { item_id },
                 (None, Some(shown)) if shown.recurrence_master_id.is_some() => {

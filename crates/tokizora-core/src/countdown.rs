@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::engine::{ProjectionOptions, TokizoraEngine};
 use crate::model::{CalendarItem, CoreError, ItemKind, LayerRole};
-use crate::recurrence::expand_items_in_window;
+use crate::recurrence::{check_readable, expand_items_in_window};
 use crate::search::civil_span;
 
 /// How far ahead the next time of a repeating item is looked for.
@@ -43,20 +43,19 @@ impl TokizoraEngine {
             .date();
         let items = self.projection_items(ProjectionOptions::default());
         let is_waited_for = |i: &CalendarItem| !i.is_cancelled && !i.is_completed && i.counts_down();
-        let first_day = |i: &CalendarItem| -> Result<Option<Date>, CoreError> {
-            Ok(civil_span(&i.time_mode, &tz)?.map(|(start, _)| start.date()))
-        };
+        let first_day = |i: &CalendarItem| civil_span(&i.time_mode, &tz).ok().flatten().map(|(start, _)| start.date());
 
         let mut found: Vec<(Date, CalendarItem)> = Vec::new();
         for item in items.iter() {
             // A changed day of a series comes up with its series.
             if item.recurrence_master_id.is_some()
                 || !is_waited_for(item)
+                || check_readable(item).is_err()
                 || self.role_of(&item.calendar_id) == Some(LayerRole::FreeBusy)
             {
                 continue;
             }
-            let Some(start) = first_day(item)? else { continue };
+            let Some(start) = first_day(item) else { continue };
             if item.rrule.is_none() {
                 if start >= today {
                     found.push((start, item.clone()));
@@ -71,7 +70,7 @@ impl TokizoraEngine {
             let from = today.max(start);
             let mut next: Option<(Date, CalendarItem)> = None;
             for occurrence in expand_items_in_window(&family, from, from.saturating_add(REPEAT_REACH_DAYS.days()), view_tz)? {
-                let Some(day) = first_day(&occurrence)? else { continue };
+                let Some(day) = first_day(&occurrence) else { continue };
                 if day >= today && is_waited_for(&occurrence) && next.as_ref().is_none_or(|(best, _)| day < *best) {
                     next = Some((day, occurrence));
                 }

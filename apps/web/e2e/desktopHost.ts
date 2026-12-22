@@ -121,7 +121,7 @@ export async function installDesktopHost(page: Page, config: DesktopHostConfig =
           );
         }
         if (request.method === 'listTemplates') return JSON.stringify(cfg.templates ?? []);
-        if (['countdowns', 'listCities', 'sky', 'skyLight', 'listTrash'].includes(request.method)) return '[]';
+        if (['countdowns', 'listCities', 'sky', 'skyLight', 'listTrash', 'listUnreadable'].includes(request.method)) return '[]';
         return JSON.stringify(request.method === 'inspectBackup' ? summary : {});
       },
       'plugin:event|listen': () => 1,

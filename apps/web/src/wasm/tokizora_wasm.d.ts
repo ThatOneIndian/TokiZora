@@ -730,6 +730,14 @@ export interface PersistedPendingSync {
     deadlineMs: number;
 }
 
+/** An item that appears on no day because its dates, zone or rule are damaged. */
+export interface UnreadableItem {
+    id: string;
+    title: string;
+    /** Technical, for a log rather than for the user. */
+    reason: string;
+}
+
 export type EngineRequest =
 | { method: 'listItems' }
 | { method: 'listUnscheduled' }
@@ -763,6 +771,7 @@ export type EngineRequest =
 | { method: 'runLate'; date: string; afterMinute: number; deltaMin: number; viewTz: string; preview?: boolean }
 | { method: 'taskBuckets'; viewTz: string }
 | { method: 'searchLog'; query: string; viewTz: string; limit?: number }
+| { method: 'listUnreadable' }
 | { method: 'listTrash' }
 | { method: 'purgeTrash'; all?: boolean; trashId?: string }
 | { method: 'projectYear'; year: number; viewTz: string; calendarIds?: string[] | null }

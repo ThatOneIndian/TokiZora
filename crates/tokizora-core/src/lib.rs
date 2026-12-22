@@ -15,6 +15,7 @@ pub mod engine;
 pub mod find_time;
 pub mod holidays;
 pub mod insights;
+mod history;
 pub mod ics;
 pub mod ics_export;
 pub mod layout;
@@ -36,6 +37,7 @@ pub mod time;
 pub mod trash;
 pub mod travel;
 pub mod trip;
+pub mod unreadable;
 pub mod year;
 
 pub use alerts::Alert;
@@ -64,6 +66,8 @@ pub use travel::{
     demo_minutes, DemoTravel, TravelApplyResult, TravelAuto, TravelEstimate, TravelEstimateValue, TravelMode, TravelOrigin,
     TravelPlan, TravelRequest, TravelRequestReason, TravelSettings, TravelState,
 };
+pub use history::MAX_HISTORY_DEPTH;
+pub use unreadable::UnreadableItem;
 pub use trip::{TripDay, TripEntry, TripPlan};
 
 pub fn core_version() -> &'static str {
