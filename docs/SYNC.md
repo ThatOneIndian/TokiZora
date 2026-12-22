@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Multi-Provider Sync & Privacy Mirroring Blueprint (`docs/SYNC.md`)
 
-> **Status:** Blueprint only (deferred; not in Round 2). Reference Postgres DDL lives in [`supabase/migrations/20261222023615_initial_schema.sql`](../supabase/migrations/20261222023615_initial_schema.sql) and is validated for syntax on PostgreSQL 17 but is **not wired to any live Supabase project**. Do not scaffold `crates/tokizora-sync` or live OAuth flows yet. The Round 2 desktop app only implements the local half of this design: the 5s debounce hook and a local `sync_outbox` with a no-op sink ([DESKTOP.md](./DESKTOP.md) sections 5-6). Visual treatment of sync states follows [BRAND.md](./BRAND.md).
+> **Status:** Account sync (one person's devices, [section 11](#11-account-sync-implemented)) is implemented in `tokizora-core` and the apps, against the hosted Supabase project ([SUPABASE.md](./SUPABASE.md)). Everything about calendar providers, the outbox, mirroring, email and shared calendars (sections 1 to 10) is still a blueprint: do not scaffold `crates/tokizora-sync` or live calendar-provider OAuth flows yet. Visual treatment of sync states follows [BRAND.md](./BRAND.md).
 
 ## 1. Crate Architecture (`crates/tokizora-sync`)
 
@@ -257,3 +257,37 @@ Users forward flight confirmations, restaurant reservations, or `.ics` invites t
 
 ### 10.9 Account Deletion & Ownership Transfer
 - Before deleting an `auth.users` account that owns shared calendars with active members, the client calls `public.shared_calendars_blocking_deletion()` to list `(calendar_id, name, member_count)`. The user must explicitly transfer ownership or confirm deletion (with member notice) so shared calendars are never silently orphaned or wiped without consent.
+
+## 11. Account Sync (implemented)
+
+Keeps one account's web, Mac, iPhone and Android calendars the same. The merging is in [`crates/tokizora-core/src/cloud.rs`](../crates/tokizora-core/src/cloud.rs), so every app behaves alike; hosts only carry JSON to the server and back.
+
+### 11.1 No outbox: what differs is what is sent
+- For each record the engine remembers the version it last had in common with the server (its *base*). A record that differs from its base has to be sent. Edits made offline, undone edits, restarts and restored backups all follow from that, with no queue that could disagree with the calendar.
+- The bases are saved in the same write as the calendar (`EngineSnapshot.cloud`; on the Mac `meta` key `cloud`). A backup file leaves them out. Restoring a backup keeps the account, so the other devices get the restored calendar.
+- `cloudPush` answers nothing until 5 seconds after the last edit (`notBeforeMs`), so an edit undone from its toast is never sent.
+
+### 11.2 What syncs
+- Records: `layer`, `item`, `preferences` (the engine's), `template`, `dayNote`, `trash`. Each body is the core's own JSON.
+- Not synced: `syncState`, undo history, the view (theme, zone, view mode), alerts, **auto travel settings, addresses and plans** (Settings promises that), built-in holidays, and a phone's own calendars.
+- Signing in sends nothing. Turning on "Sync this calendar" is the user's explicit choice that `LocalOnly` items may leave the device; `syncLocalOnlyItems` keeps its meaning for calendar providers later.
+
+### 11.3 Merging
+- What arrives is merged field by field against the base. Fields that only make sense together (time and repeat rule; done and when; trip and role) are taken whole from one side.
+- The same field changed on two devices: the server's version goes on the calendar, and this device's version of an item is kept as a conflict until the user picks *mine*, *theirs* or *both*. Other records take the server's version.
+- An edit wins over a deletion made elsewhere.
+- Undo and redo step only what they changed, so they never take back what came from another device.
+- Fields a version does not know are kept and sent back unchanged. A record it cannot read at all is left alone and read again after an update.
+
+### 11.4 Server
+- `sync_records(user_id, kind, id, revision, body)` and `sync_accounts(user_id, revision)`; the revision counts up over the whole account, so "everything above my cursor, in order" is the whole download. `body` is `NULL` for a deleted record; the row stays so that devices that were offline hear of it.
+- Clients read directly (RLS: own rows) and write only through `sync_push(p_changes)`, which takes a change only while the record still has the `baseRevision` it was made from, and answers with what it took. Pushes of one account take turns, so no revision appears after a higher one.
+- `sync_accounts` is in the Realtime publication: one small event for each push.
+- `delete_my_account()` removes the user and, by cascade, everything stored for them.
+
+### 11.5 What a host does
+1. `cloudLink { userId }` when the user turns sync on, `cloudUnlink` when they turn it off or sign out.
+2. One round: fetch records above `cloudStatus.cursor` in pages and give each page to `cloudApply { records, cursor }`; then send `cloudPush` with `sync_push` and report `cloudPushed { sent, taken }`. If something was not taken, go round again. Save after each step.
+3. Run it at the start, after an edit, on a Realtime event, when the app comes forward or gets a connection, and again later (5 s up to 5 min) after a failure.
+
+Web and Mac: [`apps/web/src/cloud/syncRunner.ts`](../apps/web/src/cloud/syncRunner.ts).

@@ -1,8 +1,8 @@
 # Tokizora (`時空`) — Supabase (cloud sync & accounts)
 
 Tokizora stays local-first: every app works with no account and no network.
-Supabase adds optional accounts and, next, sync between web, desktop, iPhone
-and Android. The sync design is in [`SYNC.md`](./SYNC.md).
+Supabase adds optional accounts and sync between web, desktop, iPhone and
+Android. How sync works is in [`SYNC.md`, section 11](./SYNC.md).
 
 ## Project
 
@@ -18,16 +18,17 @@ Never commit the secret key or the database password. Row Level Security on
 every table decides what a signed-in user can read; the publishable key alone
 reads nothing private.
 
-## Web app
+## Web and Mac
 
-- Client: [`apps/web/src/cloud/supabase.ts`](../apps/web/src/cloud/supabase.ts).
-  `supabase` is `null` when the env values are missing, so the calendar never
-  depends on the network.
-- Env: `apps/web/.env.local` (git-ignored; copy
-  [`apps/web/.env.example`](../apps/web/.env.example)) sets
-  `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Expo
-  inlines them at build time, so Cloudflare Pages needs the same two variables
-  in its build settings.
+- Client and server calls: [`apps/web/src/cloud/supabase.ts`](../apps/web/src/cloud/supabase.ts).
+  The URL and publishable key are built in. To use another project, copy
+  [`apps/web/.env.example`](../apps/web/.env.example) to `apps/web/.env.local`
+  (git-ignored) and change the two values.
+- Signing in: [`account.ts`](../apps/web/src/cloud/account.ts). The Mac app opens
+  the browser for Google and gets the answer back as a
+  `com.hoshizora.tokizora.app://auth-callback` link (`sign_in.rs`, `Info.plist`);
+  that only works in the built app, not under `npm run dev:desktop`. Passkeys work
+  only on `tokizora.hoshizora.app`.
 - Run: `npm run dev:web` from the repo root.
 
 ## Schema and migrations
@@ -60,8 +61,8 @@ Configured in [`supabase/config.jsonc`](../supabase/config.jsonc)
 - Sign in with Apple is on for the iPhone app (native, bundle id
   `com.hoshizora.tokizora.app`). Web and Android also need a Services ID and a
   secret made from an Apple key, renewed every 6 months.
-- Sign in with Google is off until its client id and secret exist
-  (`SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET`). The iPhone app must offer Apple
+- Sign in with Google is on. Its secret is only in the dashboard (locally
+  `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET`). The iPhone app must offer Apple
   whenever it offers Google.
 - Redirects: `https://tokizora.hoshizora.app/app/`, Pages previews,
   `http://localhost:8081` (Expo web dev) and
@@ -69,6 +70,8 @@ Configured in [`supabase/config.jsonc`](../supabase/config.jsonc)
 
 ## Privacy
 
-Once accounts or sync ship, update `apps/web/public/privacy.html` (and its
-effective date) and the Play / App Store data-safety answers: calendar data
-then leaves the device for Supabase (EU region).
+The web app hides sync until the `account_sync` migration is on the hosted
+project (`apps/web/src/cloud/offered.ts`). The commit that shows it also brings
+back the sync wording of `apps/web/public/{privacy,welcome}.html` from commit
+`e8b6d05`. No phone beta before that either: the phone apps do show sync. Play and App Store data-safety
+answers have to say the same before a build with sync leaves the beta.

@@ -408,8 +408,8 @@
       // Sign in with Google. client_id is the Web client id from Google Cloud
       // (add the iOS/Android client ids after it, comma-separated).
       "google": {
-        "enabled": false,
-        "client_id": "",
+        "enabled": true,
+        "client_id": "387941978233-td9pninukb3b4cfrvhfqpotag8bou4k4.apps.googleusercontent.com",
         "secret": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)",
         "skip_nonce_check": false
       }

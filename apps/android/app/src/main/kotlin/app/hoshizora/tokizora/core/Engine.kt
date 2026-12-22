@@ -371,6 +371,32 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
 
     // Plumbing
 
+    // Account sync (docs/SYNC.md section 11)
+
+    fun cloudStatus(): CloudStatus = call("cloudStatus")
+    fun cloudLink(userId: String): CloudStatus = call("cloudLink") { put("userId", userId) }
+    fun cloudUnlink() {
+        raw("cloudUnlink")
+    }
+    fun cloudApply(records: JsonArray, cursor: Long, nowMs: Long = System.currentTimeMillis()): CloudApplied = call("cloudApply", nowMs) {
+        put("records", records)
+        put("cursor", cursor)
+    }
+    fun cloudPush(nowMs: Long): CloudPush = call("cloudPush", nowMs) {}
+    fun cloudPushed(sent: JsonArray, taken: JsonArray) {
+        raw("cloudPushed") {
+            put("sent", sent)
+            put("taken", taken)
+        }
+    }
+
+    /** Null when the other version stays: nothing to undo. */
+    fun cloudResolve(itemId: String, keep: CloudKeep): MutationResult? = call("cloudResolve") {
+        put("itemId", itemId)
+        put("keep", keep.wire)
+        put("newId", newId())
+    }
+
     private fun command(kind: String, fields: JsonObjectBuilder.() -> Unit): JsonObject = buildJsonObject { put("kind", kind); fields() }
     private fun creating(item: CalendarItem) = command("createItem") { put("item", json.encodeToJsonElement(item)) }
     private fun updating(item: CalendarItem) = command("updateItem") { put("item", json.encodeToJsonElement(item)) }

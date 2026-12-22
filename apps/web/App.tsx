@@ -35,6 +35,8 @@ import { CopyPaste } from './src/components/CopyPaste';
 import { TrashKeeper } from './src/components/TrashSection';
 import { BackupReminder } from './src/components/BackupReminder';
 import { EngineContext } from './src/hooks/engineContext';
+import { CloudProvider, useCloudSync } from './src/hooks/useCloudSync';
+import { CloudStrip } from './src/components/CloudStrip';
 import { useBackupReminder } from './src/hooks/useBackupReminder';
 import { TbdDrawer } from './src/components/TbdDrawer';
 import { TimeGrid } from './src/components/TimeGrid';
@@ -179,6 +181,13 @@ function TokizoraBoundView({
   setInspector: React.Dispatch<React.SetStateAction<InspectorSession | null>>;
 }): React.ReactElement {
   const { tokens, typography, isDark } = useTheme();
+  const cloud = useCloudSync();
+  // Back from a reset mail: the new password is asked for in Settings.
+  useEffect(() => {
+    if (cloud.recovering) {
+      setSettingsOpen(true);
+    }
+  }, [cloud.recovering, setSettingsOpen]);
   const { width: viewportWidth } = useWindowDimensions();
   const drawerLayout = planDrawerLayout(viewportWidth);
   const layerColors = useMemo(
@@ -617,6 +626,7 @@ function TokizoraBoundView({
   }
 
   return (
+    <CloudProvider value={cloud}>
     <SheetToastContext.Provider value={sheetToast}>
     <View
       style={[
@@ -665,6 +675,8 @@ function TokizoraBoundView({
       {reminder.visible ? (
         <BackupReminder onBackUp={() => void backup.backUpNow()} onNotNow={reminder.dismiss} />
       ) : null}
+
+      <CloudStrip onReview={() => setSettingsOpen(true)} />
 
       {React.createElement('input', {
         ref: fileInputRef,
@@ -963,7 +975,6 @@ function TokizoraBoundView({
         visible={settingsOpen}
         enginePreferences={engine.enginePreferences}
         deviceWeekStart={engine.deviceLocale.weekStart}
-        pendingSyncCount={engine.pendingSyncCount}
         viewTz={engine.preferences.viewTz}
         theme={engine.preferences.theme}
         travel={engine.travel}
@@ -978,6 +989,7 @@ function TokizoraBoundView({
       <IcsDropOverlay visible={dragging} />
     </View>
     </SheetToastContext.Provider>
+    </CloudProvider>
   );
 }
 

@@ -9,6 +9,8 @@ export const PANEL_SHOWN_EVENT = 'tokizora://panel-shown';
 export const OPEN_ITEM_EVENT = 'tokizora://open-item';
 /** Calendar files were opened from Finder; collect them with `takeOpenedFiles`. */
 export const FILES_OPENED_EVENT = 'tokizora://files-opened';
+/** The browser answered a sign-in started with `openSignIn`; carries the link it opened the app with. */
+export const SIGN_IN_EVENT = 'tokizora://sign-in';
 /** Panel → main: the engine changed outside the main window, refresh. */
 export const ENGINE_CHANGED_EVENT = 'tokizora://engine-changed';
 
@@ -93,6 +95,8 @@ export const desktopShell = {
   setOpenAtLogin: (on: boolean) => call<boolean | null>('tokizora_set_open_at_login', { on }),
   /** Writes an `.ics`, `.txt` or `.md` file to the Downloads folder; resolves with the name it got. */
   saveIcs: ({ fileName, text }: Pick<IcsExport, 'fileName' | 'text'>) => call<string>('tokizora_save_ics', { fileName, text }),
+  /** Opens the account server's sign-in page in the browser; the host refuses any other address. */
+  openSignIn: (url: string) => call<void>('tokizora_open_sign_in', { url }),
   backupStatus: () => call<BackupStatus>('tokizora_backup_status'),
   /** A copy in `backups/` and in the chosen folder. */
   backupNow: () => call<BackupStatus>('tokizora_backup_now'),

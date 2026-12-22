@@ -18,7 +18,7 @@
   8. `docs/` — Blueprints and brand (`DESKTOP.md`, `IOS.md`, `ANDROID.md`, `SYNC.md`, `BRAND.md`, `TRAVEL.md`, `ROADMAP.md`, `FEATURE_PLAN.md`).
 - **DO NOT IMPLEMENT YET (Docs Only):**
   - Do NOT scaffold live provider sync crates, inbound-email services, or Google/Outlook/iCloud OAuth flows. Offline `.ics` import is in scope.
-- **User-decided defaults (configurable in settings):** `LocalOnly` items never sync unless the user enables it; recurring `FixedUtc` events expand in their origin timezone unless set to "fluid" (follow current location).
+- **User-decided defaults (configurable in settings):** `LocalOnly` items never sync unless the user enables it (turning on account sync in Settings is that choice, `docs/SYNC.md` section 11.2); recurring `FixedUtc` events expand in their origin timezone unless set to "fluid" (follow current location).
 
 ## Non-Negotiable Architectural Invariants
 1. **Pure Rust Core (`tokizora-core`):**

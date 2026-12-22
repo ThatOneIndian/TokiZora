@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.IntentCompat
+import app.hoshizora.tokizora.cloud.Account
 import app.hoshizora.tokizora.core.DeviceContent
 import app.hoshizora.tokizora.core.FindTimeOptions
 import app.hoshizora.tokizora.core.HOLIDAY_PREFIX
@@ -42,8 +43,13 @@ class MainActivity : ComponentActivity() {
                 val style = if (isDark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(style, style)
             }
-            Root(app.store, app.screens)
+            Root(app.store, app.screens, app.sync)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        app.sync.listen()
     }
 
     override fun onResume() {
@@ -56,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        app.sync.stopListening()
         // The theme or time zone may have changed in here.
         AgendaWidget.refresh(this)
         BackupJob.check(this)
@@ -77,7 +84,7 @@ class MainActivity : ComponentActivity() {
                     quickAdd(Shortcuts.quickAddText(text, intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()))
                 } else offer(file)
             }
-            Intent.ACTION_VIEW -> offer(intent.data)
+            Intent.ACTION_VIEW -> intent.data.let { if (it?.scheme == Account.SCHEME) app.sync.finish(it.toString()) else offer(it) }
             AgendaWidget.QUICK_ADD -> quickAdd("")
             Shortcuts.SHOW_TODAY -> ifFree {
                 store.refreshToday()

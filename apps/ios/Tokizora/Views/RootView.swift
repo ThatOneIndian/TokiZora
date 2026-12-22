@@ -13,6 +13,7 @@ struct RootView: View {
     @Environment(Alerts.self) private var alerts
     @Environment(DeviceCalendars.self) private var device
     @Environment(Backups.self) private var backups
+    @Environment(CloudSync.self) private var sync
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab = Tab.calendar
@@ -94,10 +95,16 @@ struct RootView: View {
         .preferredColorScheme(store.settings.appearance == .system ? nil : theme.isDark ? .dark : .light)
         .onChange(of: store.settings.appearance, initial: true) { store.refreshToday() }
         .onChange(of: scenePhase) {
-            if scenePhase == .active { refresh() }
+            if scenePhase == .active {
+                refresh()
+                sync.listen()
+            }
+            if scenePhase == .background { sync.stopListening() }
             if scenePhase != .inactive { Task { await backups.check(store) } }
         }
         .task { await backups.check(store) }
+        // Not every start tells of the change to active.
+        .task { if scenePhase == .active { sync.listen() } }
         .task { showSetupIfDue() }
         .onChange(of: isBusy) { showSetupIfDue() }
         .onChange(of: offered) { showSetupIfDue() }

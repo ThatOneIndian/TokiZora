@@ -47,6 +47,7 @@ impl DesktopState {
             templates: db::load_list(&conn, "templates")?,
             day_notes: db::load_list(&conn, "day_notes")?,
             trash: db::load_list(&conn, "trash")?,
+            cloud: db::load_list(&conn, "cloud")?.pop(),
         });
         crate::locale::give(&mut engine, locale, crate::locale::time_zone())?;
         let data_dir = conn
@@ -144,6 +145,7 @@ impl DesktopState {
         let before_layers = engine.stored_layers().to_vec();
         let before_prefs = engine.preferences().clone();
         let before_lists = (engine.templates().to_vec(), engine.day_notes().to_vec(), engine.trash().to_vec());
+        let before_cloud = engine.cloud_steps();
         let before_travel = (engine.travel_settings().clone(), engine.travel_plans().clone());
         let out = engine.dispatch_json(request_json, now)?;
         if engine.list_items() != before_items.as_slice()
@@ -163,8 +165,9 @@ impl DesktopState {
                 return Err(err);
             }
         }
-        if (engine.templates(), engine.day_notes(), engine.trash())
-            != (&before_lists.0[..], &before_lists.1[..], &before_lists.2[..])
+        if engine.cloud_steps() != before_cloud
+            || (engine.templates(), engine.day_notes(), engine.trash())
+                != (&before_lists.0[..], &before_lists.1[..], &before_lists.2[..])
         {
             let mut db = self.db.lock().map_err(IpcError::poisoned)?;
             if let Err(err) = crate::db::persist_lists(&mut db, &engine) {

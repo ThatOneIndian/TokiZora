@@ -405,8 +405,12 @@ public final class Engine {
     }
 
     private func raw(_ request: Request) throws -> String {
-        let json = String(decoding: try encoder.encode(request), as: UTF8.self)
-        do { return try ffi.dispatchJson(request: json, nowMs: nil) } catch { throw Self.map(error) }
+        try dispatch(String(decoding: encoder.encode(request), as: UTF8.self), nowMs: nil)
+    }
+
+    /// One request as JSON text. Without `nowMs` it is now.
+    func dispatch(_ json: String, nowMs: Int64?) throws -> String {
+        do { return try ffi.dispatchJson(request: json, nowMs: nowMs) } catch { throw Self.map(error) }
     }
 
     private func call<T: Decodable>(_ request: Request) throws -> T {
