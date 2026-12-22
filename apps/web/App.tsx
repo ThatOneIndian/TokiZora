@@ -49,6 +49,7 @@ import { DesktopPanel } from './src/desktop/DesktopPanel';
 import { desktopShell, isPanelWindow, type OpenedFile, type OpenItemTarget } from './src/desktop/shell';
 import { useDesktopShell } from './src/desktop/useDesktopShell';
 import { useIcsDropTarget } from './src/hooks/useIcsDropTarget';
+import { useCardArrows } from './src/hooks/useCardArrows';
 import { useKeyboardShortcuts } from './src/hooks/useKeyboardShortcuts';
 import { PX_PER_HOUR, useTokizoraEngine } from './src/hooks/useTokizoraEngine';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
@@ -357,6 +358,7 @@ function TokizoraBoundView({
     onUndo: engine.undo,
     onRedo: engine.redo,
   });
+  useCardArrows(engine.todayDateStr);
 
   const [openedFiles, setOpenedFiles] = useState<OpenedFile[]>([]);
   const nextOpenedFile = useCallback(() => setOpenedFiles((files) => files.slice(1)), []);

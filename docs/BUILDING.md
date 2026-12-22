@@ -1,4 +1,4 @@
-# Building the phone apps
+# Building the phone apps, and pictures of the web screens
 
 The iPhone app needs Xcode and the Android app needs the Android SDK and NDK. Cloud sessions have
 neither (and cannot download the Android SDK), so there are two ways to build them.
@@ -68,3 +68,21 @@ npm run build:android-core && npm run test:android
 
 Use the Mac for anything CI cannot do: running on an emulator with `npm run test:android:ui`,
 looking at the app, and signed release builds.
+
+## 3. Pictures of the screens (web)
+
+`apps/web/e2e/visual.e2e.ts` compares the day, week, month and year views, an open event, Quick Add
+and Settings with the pictures in `apps/web/e2e/__screens__`, in both themes and at desktop and phone
+size. The "Browser tests" job runs it. Text is drawn a little differently on every machine, so it only
+runs inside Playwright's container, which needs Docker (in a cloud session, start `dockerd` first):
+
+```bash
+npm run build:web
+npm --prefix apps/web run test:pictures                          # compare
+npm --prefix apps/web run test:pictures -- --update-snapshots    # take them again
+```
+
+When a change is meant to be seen, take the pictures again, look at the ones that changed, and commit
+them with the change. When a comparison fails, `apps/web/test-results` holds the expected picture, the
+actual one and the difference. A new Playwright version brings a new browser, so it may need new
+pictures too.

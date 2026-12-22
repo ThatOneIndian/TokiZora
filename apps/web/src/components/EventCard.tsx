@@ -40,6 +40,17 @@ export interface EventCardProps {
 const TOUCH_ONLY =
   typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none)').matches;
 
+const NUDGE_HEIGHT_PX = 18;
+/** From this width on, the buttons fit beside the middle of a card. */
+const ROOM_BESIDE_PX = 160;
+/** After this there is no room for the buttons below a card. */
+const LAST_ROOM_MIN = 1410;
+
+const NUDGES = [
+  { deltaMin: -15, label: '-15m', spoken: 'Nudge 15 minutes earlier' },
+  { deltaMin: 15, label: '+15m', spoken: 'Nudge 15 minutes later' },
+];
+
 interface WingBlockProps {
   span: LayoutSpan & { topOffset: number };
   hatchVar: string;
@@ -140,6 +151,9 @@ export function EventCard({
 }: EventCardProps): React.ReactElement {
   const { tokens, typography } = useTheme();
   const [hovered, setHovered] = useState(false);
+  const [keyFocused, setKeyFocused] = useState(false);
+  const [isWide, setIsWide] = useState(false);
+  const measure = (card: HTMLElement): void => setIsWide(card.clientWidth >= ROOM_BESIDE_PX);
 
   const {
     item,
@@ -172,9 +186,18 @@ export function EventCard({
 
   const { color: accent } = resolveCardAccent(projected, tokens);
   const ground = grounded ? tokens.surface : undefined;
-  const showControls = (hovered || isSelected) && !readOnly;
+  const showControls = (hovered || keyFocused || isSelected) && !readOnly;
   const { layout, titleLines } = eventCardDensity(renderedCoreHeight);
   const isCompact = layout !== 'full';
+  // On a short, narrow card the buttons would cover what is pressed to open it, so they hang below
+  // it, or above at the end of the day.
+  const nudgeTop = !isCompact
+    ? coreTopOffset + 4
+    : isWide
+      ? coreTopOffset + (renderedCoreHeight - NUDGE_HEIGHT_PX) / 2
+      : projected.endMin > LAST_ROOM_MIN
+        ? coreTopOffset + 1 - NUDGE_HEIGHT_PX
+        : coreTopOffset + renderedCoreHeight - 1;
   const titleOnly = layout === 'title';
   const showLocation =
     renderedCoreHeight >= 54 && item.location.trim().length > 0;
@@ -223,6 +246,31 @@ export function EventCard({
 
   return (
     <View
+      // The whole card with its buttons counts as hovered: going from one to the other must not hide them.
+      {...({
+        onMouseEnter: (e: React.MouseEvent<HTMLElement>) => {
+          measure(e.currentTarget);
+          setHovered(true);
+        },
+        onMouseLeave: () => setHovered(false),
+        onFocus: (e: React.FocusEvent<HTMLElement>) => {
+          measure(e.currentTarget);
+          setKeyFocused(e.target.matches(':focus-visible'));
+        },
+        onBlur: (e: React.FocusEvent<HTMLElement>) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) {
+            setKeyFocused(false);
+          }
+        },
+        // ⌥↑ and ⌥↓ do what the buttons do.
+        onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+          if (readOnly || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) {
+            return;
+          }
+          e.preventDefault();
+          onNudge(projected, e.key === 'ArrowUp' ? -15 : 15);
+        },
+      } as object)}
       style={[
         styles.outerContainer,
         {
@@ -265,8 +313,6 @@ export function EventCard({
         {...({ dataSet: { eventCard: projected.occurrenceId } } as object)}
         accessibilityRole="button"
         accessibilityLabel={`${busyOnly ? 'Busy' : shownTitle(item)} ${projected.zoneLabel ?? `${startLabel} to ${endLabel}`}${readOnly ? ', read-only' : ''}${tentativeSpoken(item)}${copiesSpoken(item)}`}
-        onHoverIn={() => setHovered(true)}
-        onHoverOut={() => setHovered(false)}
         onPress={() => onPress(item)}
         style={[
           styles.coreCard,
@@ -296,7 +342,7 @@ export function EventCard({
         ]}
       >
         <CopyStrips item={item} />
-        <View style={styles.topRow}>
+        <View style={[styles.topRow, showControls && (!isCompact || isWide) && styles.topRowBesideNudges]}>
           <View style={styles.metaLeft}>
             {item.kind === 'task' && !readOnly && (
               <Pressable
@@ -430,63 +476,6 @@ export function EventCard({
               </View>
             )}
           </View>
-
-          {showControls && (
-            <View style={styles.nudgeRow}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Nudge 15 minutes earlier"
-                onPress={(e) => handleStopProp(e, () => onNudge(projected, -15))}
-                style={[
-                  styles.nudgeBtn,
-                  webViewStyle({ cursor: 'pointer' }),
-                  {
-                    backgroundColor: tokens.elevated,
-                    borderColor: tokens.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.nudgeText,
-                    typography.tabularNumsStyle,
-                    {
-                      fontFamily: typography.uiFont,
-                      color: tokens.textSecondary,
-                    },
-                  ]}
-                >
-                  -15m
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Nudge 15 minutes later"
-                onPress={(e) => handleStopProp(e, () => onNudge(projected, 15))}
-                style={[
-                  styles.nudgeBtn,
-                  webViewStyle({ cursor: 'pointer' }),
-                  {
-                    backgroundColor: tokens.elevated,
-                    borderColor: tokens.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.nudgeText,
-                    typography.tabularNumsStyle,
-                    {
-                      fontFamily: typography.uiFont,
-                      color: tokens.textSecondary,
-                    },
-                  ]}
-                >
-                  +15m
-                </Text>
-              </Pressable>
-            </View>
-          )}
         </View>
 
         {!titleOnly && (
@@ -542,6 +531,34 @@ export function EventCard({
           </View>
         )}
       </Pressable>
+
+      {showControls && (
+        <View style={[styles.nudgeRow, { top: nudgeTop }]}>
+          {NUDGES.map(({ deltaMin, label, spoken }) => (
+            <Pressable
+              key={deltaMin}
+              accessibilityRole="button"
+              accessibilityLabel={spoken}
+              onPress={() => onNudge(projected, deltaMin)}
+              style={[
+                styles.nudgeBtn,
+                webViewStyle({ cursor: 'pointer' }),
+                { backgroundColor: tokens.elevated, borderColor: tokens.borderHover },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.nudgeText,
+                  typography.tabularNumsStyle,
+                  { fontFamily: typography.uiFont, color: tokens.textSecondary },
+                ]}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
 
       {recoverySpan && (
         <WingBlock
@@ -708,14 +725,18 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
   },
+  topRowBesideNudges: { paddingRight: 72 },
   nudgeRow: {
+    position: 'absolute',
+    right: 6,
+    zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
   },
   nudgeBtn: {
-    paddingHorizontal: 4,
-    paddingVertical: 1,
+    height: NUDGE_HEIGHT_PX,
+    justifyContent: 'center',
+    paddingHorizontal: 5,
     borderRadius: 4,
     borderWidth: 1,
   },

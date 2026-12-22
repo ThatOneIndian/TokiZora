@@ -59,7 +59,7 @@
   2. `wasm-pack build crates/tokizora-wasm --target web` (or the repo's configured build script)
   3. Web production build/typecheck for `apps/web`
   4. `cargo test` + `cargo clippy --all-targets -- -D warnings` in `apps/desktop/src-tauri`
-  5. `npm run test:e2e` (Playwright against the exported web build, local Chrome)
+  5. `npm run test:e2e` (Playwright against the exported web build, local Chrome), then `npm --prefix apps/web run test:pictures` when a main screen changes (`docs/BUILDING.md` section 3)
   6. For Rust or Android changes: `npm run build:android-core`, then `npm run test:android` (a new `CalendarItem` field must also be added to `apps/android/app/src/main/kotlin/app/hoshizora/tokizora/core/Models.kt`)
   7. For Rust or iOS changes: `npm run build:ios-core`, then `npm run test:ios` (a new `CalendarItem` field must also be added to `apps/ios/TokizoraCoreKit/Sources/TokizoraCoreKit/Models.swift`)
   - Without Xcode or the Android SDK (cloud sessions), 6 and 7 run in the `Mobile` GitHub Actions workflow: push the branch and read the run, per `docs/BUILDING.md`.

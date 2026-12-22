@@ -143,27 +143,34 @@ export function QuickAddModal({
     [parsed],
   );
 
-  // Reads the words again: a quick Enter comes before the preview has caught up with the last letters.
-  const committing = useRef(false);
-  const handleCommit = async (words: string): Promise<void> => {
-    const trimmed = words.trim();
-    if (!trimmed || committing.current) {
+  /** The save that is waiting for its text to be read; closing the dialog drops it. */
+  const saving = useRef<object | null>(null);
+  useEffect(() => {
+    saving.current = null;
+  }, [visible]);
+
+  // Reads the text again instead of using the preview, which can still be of the text before the last keys.
+  const handleCommit = async (): Promise<void> => {
+    const text = input.trim();
+    if (!text || saving.current) {
       return;
     }
-    committing.current = true;
-    try {
-      const draft = (await parseQuickAdd(trimmed, entryTz))?.draft;
-      if (!draft?.title.trim()) {
-        return;
-      }
-      onCommit({ ...draft, id: draft.id ? `${draft.id}-${createItemId('qa')}` : createItemId('qa') });
-      setInput('');
-      onClose();
-    } catch {
-      // It could not be read: the words stay in the field.
-    } finally {
-      committing.current = false;
+    const mine = {};
+    saving.current = mine;
+    const result = await Promise.resolve(parseQuickAdd(text, entryTz)).catch(() => null);
+    if (saving.current !== mine) {
+      return;
     }
+    saving.current = null;
+    if (!result || !result.draft.title.trim()) {
+      return;
+    }
+    onCommit({
+      ...result.draft,
+      id: result.draft.id ? `${result.draft.id}-${createItemId('qa')}` : createItemId('qa'),
+    });
+    setInput('');
+    onClose();
   };
 
   if (!visible) {
@@ -303,7 +310,7 @@ export function QuickAddModal({
               ref={inputRef}
               value={input}
               onChangeText={setInput}
-              onSubmitEditing={(e) => void handleCommit(e.nativeEvent.text)}
+              onSubmitEditing={handleCommit}
               onKeyPress={chipsOnArrowDown}
               placeholder="Dentist Thu 2pm 1h +25m drive floating"
               placeholderTextColor={tokens.textTertiary}
@@ -623,7 +630,7 @@ export function QuickAddModal({
               accessibilityRole="button"
               accessibilityLabel="Add to Calendar"
               disabled={!parsed || !parsed.draft.title.trim()}
-              onPress={() => void handleCommit(input)}
+              onPress={handleCommit}
               style={({ pressed }) => [
                 styles.commitBtn,
                 webViewStyle({

@@ -4,6 +4,7 @@ import { formatClock } from '../utils/clock';
 import { shouldCollapseTopBar } from '../utils/sheetLayout';
 import type { ViewMode } from '../bridge';
 import { PREVIEW_TIMEZONES } from '../data/defaults';
+import { useMenuKeys } from '../hooks/useMenuKeys';
 import { useTheme } from '../theme/ThemeContext';
 import {
   diffDateDays,
@@ -115,6 +116,8 @@ export function TopBar({
   const [tzMenuOpen, setTzMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const { width: viewportWidth } = useWindowDimensions();
+  useMenuKeys(tzMenuOpen, 'tz-menu', () => setTzMenuOpen(false));
+  useMenuKeys(moreOpen, 'topbar-more-menu', () => setMoreOpen(false));
   const compact = shouldCollapseTopBar(viewportWidth);
   const tzAnchorRef = useRef<View>(null);
   const [tzAnchorBox, setTzAnchorBox] = useState<{ x: number; width: number } | null>(null);
