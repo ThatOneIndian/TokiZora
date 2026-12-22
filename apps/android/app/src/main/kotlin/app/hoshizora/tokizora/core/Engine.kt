@@ -101,9 +101,10 @@ class Engine private constructor(private val ffi: TokizoraFfiEngine) {
     }
 
     /** The time an item gets when it is dragged. Nothing is stored yet. */
-    fun adjusted(time: TimeMode, zone: ZoneId, minutes: Int, lengthDeltaMin: Int): TimeMode = call("adjustTime") {
+    fun adjusted(time: TimeMode, zone: ZoneId, minutes: Int, lengthDeltaMin: Int, days: Int = 0): TimeMode = call("adjustTime") {
         put("viewTz", zone.id)
         put("timeMode", json.encodeToJsonElement(time))
+        put("days", days)
         put("minutes", minutes)
         put("lengthDeltaMin", lengthDeltaMin)
     }

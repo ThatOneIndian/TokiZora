@@ -99,7 +99,7 @@ private fun LazyListScope.section(section: TaskSection, count: Int, isFolded: Bo
 }
 
 @Composable
-private fun Todo(item: CalendarItem, section: TaskSection, store: CalendarStore, screens: Screens) {
+internal fun Todo(item: CalendarItem, section: TaskSection, store: CalendarStore, screens: Screens) {
     val theme = LocalTheme.current
     var isMenuOpen by remember { mutableStateOf(false) }
     Row(

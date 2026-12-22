@@ -28,7 +28,7 @@ struct SettingsView: View {
                                 ForEach([5, 10, 15], id: \.self) { Text("\($0) min early").tag($0) }
                             }
                             if alerts.isBlocked {
-                                Button("Allow in iPhone Settings") {
+                                Button("Allow in \(Device.name) Settings") {
                                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
                                 }
                                 .foregroundStyle(theme.goldText)
@@ -43,9 +43,9 @@ struct SettingsView: View {
                     }
                     Section {
                         NavigationLink {
-                            ZonePicker(title: "Main time zone", noneLabel: "Follow my iPhone", selection: $settings.fixedZone)
+                            ZonePicker(title: "Main time zone", noneLabel: "Follow my \(Device.name)", selection: $settings.fixedZone)
                         } label: {
-                            LabeledContent("Main", value: settings.fixedZone == nil ? "Follow iPhone (\(AppSettings.cityName(settings.deviceZone)))" : AppSettings.cityName(settings.viewZone))
+                            LabeledContent("Main", value: settings.fixedZone == nil ? "Follow \(Device.name) (\(AppSettings.cityName(settings.deviceZone)))" : AppSettings.cityName(settings.viewZone))
                         }
                         NavigationLink {
                             ZonePicker(title: "Second time zone", noneLabel: "None", selection: $settings.companionZone)
@@ -75,11 +75,11 @@ struct SettingsView: View {
                     } footer: { FormNote("A calm look at where your time went, by week or month. No goals and no scores.") }
                     Section {
                         NavigationLink("Calendars and files") { CalendarsView() }.accessibilityIdentifier("calendars")
-                    } footer: { FormNote("Make calendars, show the ones on your iPhone, and import or export .ics files.") }
+                    } footer: { FormNote("Make calendars, show the ones on your \(Device.name), and import or export .ics files.") }
                     SyncSection()
                     BackupSection()
                     Section {
-                        LabeledContent("Calendar", value: sync.isOn ? "Synced with your account" : "On this iPhone only")
+                        LabeledContent("Calendar", value: sync.isOn ? "Synced with your account" : "On this \(Device.name) only")
                         LabeledContent("Engine", value: coreVersion())
                     } footer: { FormNote("Nothing is sent anywhere unless you share it or turn on sync.") }
                 }
@@ -124,7 +124,7 @@ private struct TravelSettingsSection: View {
             if store.settings.useAppleMaps && settings.enabled {
                 FormNote("Addresses of your events are sent to Apple to work out the trip.")
             } else {
-                FormNote("Choose it on each event to get the time it takes to get there. Times are demo estimates until you use Apple Maps, which is sent the addresses of these events. Until then they stay on this iPhone.")
+                FormNote("Choose it on each event to get the time it takes to get there. Times are demo estimates until you use Apple Maps, which is sent the addresses of these events. Until then they stay on this \(Device.name).")
             }
         }
         .onChange(of: store.settings.useAppleMaps) { store.refreshToday() }

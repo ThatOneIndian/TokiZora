@@ -69,13 +69,13 @@ fun weekPageShows(start: LocalDate, count: Int, day: LocalDate) = day >= start &
 
 /** Three days upright and seven when there is room: one timeline, one scroll, one hour gutter. */
 @Composable
-fun WeekScreen(store: CalendarStore, screens: Screens) {
+fun WeekScreen(store: CalendarStore, screens: Screens, hasPanel: Boolean = false) {
     val count = weekDays(LocalConfiguration.current.screenWidthDp >= 600)
-    key(count) { CappedText(1.3f) { WeekPages(store, screens, count) } }
+    key(count) { CappedText(1.3f) { WeekPages(store, screens, count, hasPanel) } }
 }
 
 @Composable
-private fun WeekPages(store: CalendarStore, screens: Screens, count: Int) {
+private fun WeekPages(store: CalendarStore, screens: Screens, count: Int, hasPanel: Boolean) {
     val weekStart = store.weekStart
     fun startOf(day: LocalDate) = weekPageStart(day, count, weekStart)
     var anchor by remember { mutableStateOf(startOf(store.selectedDay)) }
@@ -102,12 +102,12 @@ private fun WeekPages(store: CalendarStore, screens: Screens, count: Int) {
         }
     }
     HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 0, key = { it }) { page ->
-        WeekPage(first(page), count, store, screens, scroll, isPlaced)
+        WeekPage(first(page), count, store, screens, scroll, isPlaced, hasPanel)
     }
 }
 
 @Composable
-private fun WeekPage(first: LocalDate, count: Int, store: CalendarStore, screens: Screens, scroll: ScrollState, isPlaced: MutableState<Boolean>) {
+private fun WeekPage(first: LocalDate, count: Int, store: CalendarStore, screens: Screens, scroll: ScrollState, isPlaced: MutableState<Boolean>, hasPanel: Boolean) {
     val theme = LocalTheme.current
     val metrics = GridMetrics.week()
     val days = store.range(first, first.plusDays(count - 1L), metrics.hour, metrics.seam)?.days
@@ -124,8 +124,9 @@ private fun WeekPage(first: LocalDate, count: Int, store: CalendarStore, screens
         isPlaced.value = true
     }
     fun openDay(day: LocalDate) {
+        // Beside the panel the first tap fills it and the second opens the day.
+        if (!hasPanel || store.selectedDay == day) screens.tab = Tab.Day
         store.selectedDay = day
-        screens.tab = Tab.Day
     }
     Column(Modifier.fillMaxSize()) {
         Names(days, metrics, store, ::openDay)

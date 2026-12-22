@@ -17,6 +17,7 @@ struct RootView: View {
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab = Tab.calendar
+    @State private var room = Room.of(UIScreen.main.bounds.size, isPad: Room.isPad)
     @State private var draft: ItemDraft?
     @State private var quickAddOpen = false
     @State private var quickAddText = ""
@@ -46,79 +47,93 @@ struct RootView: View {
         return base.with(layerColors: store.layerColors)
     }
 
-    var body: some View {
+    /// In three steps, because the compiler gives up on all of it as one expression.
+    var body: some View { following(presenting(tabs)) }
+
+    private var tabs: some View {
         TabView(selection: $tab) {
             page { CalendarView(openDraft: edit, openTrip: { trip = OpenTrip(id: $0) }, openSearch: { searchOpen = true }, openFindTime: { findTimeOpen = true }) }
                 .tabItem { Label("Calendar", systemImage: "calendar") }.tag(Tab.calendar)
-            page { TodoView(openDraft: { draft = $0 }) }
+            page { TodoView(openDraft: { draft = $0 }).readableWidth() }
                 .tabItem { Label("To do", systemImage: "checklist") }.tag(Tab.todo)
-            SettingsView()
+            SettingsView().readableWidth().background(theme.sky.ignoresSafeArea())
                 .tabItem { Label("Settings", systemImage: "gearshape") }.tag(Tab.settings)
         }
         .tint(theme.goldText)
-        .sheet(isPresented: $quickAddOpen) { QuickAddSheet(text: quickAddText).themed(theme) }
-        .sheet(isPresented: $searchOpen, onDismiss: openFound) {
-            SearchView { hit in
-                if let day = hit.date { showDay(day) }
-                found = hit.item.map { store.draft($0) } // A note only goes to its day.
+        // The whole window, so that the keyboard does not turn an iPad into a phone.
+        .background { Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { room = .of($0, isPad: Room.isPad) }.ignoresSafeArea() }
+        .environment(\.room, room)
+    }
+
+    private func presenting(_ content: some View) -> some View {
+        content
+            .sheet(isPresented: $quickAddOpen) { QuickAddSheet(text: quickAddText).themed(theme) }
+            .sheet(isPresented: $searchOpen, onDismiss: openFound) {
+                SearchView { hit in
+                    if let day = hit.date { showDay(day) }
+                    found = hit.item.map { store.draft($0) } // A note only goes to its day.
+                }
+                .themed(theme)
             }
-            .themed(theme)
-        }
-        .sheet(isPresented: $findTimeOpen, onDismiss: openFound) {
-            FindTimeView { time, options in
-                showDay(time.date)
-                var item = CalendarItem(id: Engine.newId())
-                item.timeMode = .fixedUtc(startUtc: time.startUtc, endUtc: time.endUtc)
-                item.buffers = options.buffers
-                found = ItemDraft(item: item, isNew: true, viewZone: store.settings.viewZone)
+            .sheet(isPresented: $findTimeOpen, onDismiss: openFound) {
+                FindTimeView { time, options in
+                    showDay(time.date)
+                    var item = CalendarItem(id: Engine.newId())
+                    item.timeMode = .fixedUtc(startUtc: time.startUtc, endUtc: time.endUtc)
+                    item.buffers = options.buffers
+                    found = ItemDraft(item: item, isNew: true, viewZone: store.settings.viewZone)
+                }
+                .themed(theme)
             }
-            .themed(theme)
-        }
-        .sheet(item: $trip) { trip in
-            TripView(id: trip.id, openDay: showDay)
-            .themed(theme)
-        }
-        .sheet(isPresented: $setupOpen) { SetupView().themed(theme) }
-        .sheet(item: $holiday) { HolidayView(item: $0).themed(theme) }
-        .sheet(item: $deviceEvent) { open in
-            DeviceEventView(event: open.event) { deviceEvent = nil }.ignoresSafeArea().tint(theme.goldText)
-        }
-        .task(id: deviceTrigger) { await device.sync(store) }
-        .sheet(item: $draft) { EditorView(draft: $0).themed(theme) }
-        .environment(\.theme, theme)
-        .onOpenURL { open($0) }
-        .onChange(of: [store.settings.appearance.rawValue, store.settings.fixedZone, String(store.settings.shadeBusyDays), String(store.isDaylight)], initial: true) { store.updateWidget() }
-        .alert("Add this calendar?", isPresented: Binding(get: { offered != nil && !setupOpen }, set: { if !$0 { offered = nil } }), presenting: offered) { url in
-            Button("Add") { if store.importFile(url) { tab = .calendar } }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("Everything in “\($0.lastPathComponent)” is copied into Tokizora. You can undo it.") }
-        .preferredColorScheme(store.settings.appearance == .system ? nil : theme.isDark ? .dark : .light)
-        .onChange(of: store.settings.appearance, initial: true) { store.refreshToday() }
-        .onChange(of: scenePhase) {
-            if scenePhase == .active {
-                refresh()
-                sync.listen()
+            .sheet(item: $trip) { trip in
+                TripView(id: trip.id, openDay: showDay)
+                .themed(theme)
             }
-            if scenePhase == .background { sync.stopListening() }
-            if scenePhase != .inactive { Task { await backups.check(store) } }
-        }
-        .task { await backups.check(store) }
-        // Not every start tells of the change to active.
-        .task { if scenePhase == .active { sync.listen() } }
-        .task { showSetupIfDue() }
-        .onChange(of: isBusy) { showSetupIfDue() }
-        .onChange(of: offered) { showSetupIfDue() }
-        .onChange(of: store.lastImport) { Task { await backups.afterImport(items: store.lastImport.items, store) } }
-        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refresh() }
-        .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in store.refreshLocale() }
-        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in store.refreshToday() }
-        .task(id: alertTrigger) { await alerts.sync(store) }
-        .onChange(of: alerts.opened, initial: true) { showOpenedAlert() }
-        .onChange(of: router.quickAdd, initial: true) { runIntents() }
-        .onChange(of: router.showToday, initial: true) { runIntents() }
-        .onChange(of: router.late, initial: true) { runIntents() }
-        .onChange(of: quickAddOpen) { if !quickAddOpen { quickAddText = "" } }
-        .task { store.takeInOutbox() }
+            .sheet(isPresented: $setupOpen) { SetupView().themed(theme) }
+            .sheet(item: $holiday) { HolidayView(item: $0).themed(theme) }
+            .sheet(item: $deviceEvent) { open in
+                DeviceEventView(event: open.event) { deviceEvent = nil }.ignoresSafeArea().tint(theme.goldText)
+            }
+            .task(id: deviceTrigger) { await device.sync(store) }
+            .sheet(item: $draft) { EditorView(draft: $0).themed(theme) }
+            .environment(\.theme, theme)
+            .onOpenURL { open($0) }
+            .onChange(of: [store.settings.appearance.rawValue, store.settings.fixedZone, String(store.settings.shadeBusyDays), String(store.isDaylight)], initial: true) { store.updateWidget() }
+            .alert("Add this calendar?", isPresented: Binding(get: { offered != nil && !setupOpen }, set: { if !$0 { offered = nil } }), presenting: offered) { url in
+                Button("Add") { if store.importFile(url) { tab = .calendar } }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("Everything in “\($0.lastPathComponent)” is copied into Tokizora. You can undo it.") }
+    }
+
+    private func following(_ content: some View) -> some View {
+        content
+            .preferredColorScheme(store.settings.appearance == .system ? nil : theme.isDark ? .dark : .light)
+            .onChange(of: store.settings.appearance, initial: true) { store.refreshToday() }
+            .onChange(of: scenePhase) {
+                if scenePhase == .active {
+                    refresh()
+                    sync.listen()
+                }
+                if scenePhase == .background { sync.stopListening() }
+                if scenePhase != .inactive { Task { await backups.check(store) } }
+            }
+            .task { await backups.check(store) }
+            // Not every start tells of the change to active.
+            .task { if scenePhase == .active { sync.listen() } }
+            .task { showSetupIfDue() }
+            .onChange(of: isBusy) { showSetupIfDue() }
+            .onChange(of: offered) { showSetupIfDue() }
+            .onChange(of: store.lastImport) { Task { await backups.afterImport(items: store.lastImport.items, store) } }
+            .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refresh() }
+            .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in store.refreshLocale() }
+            .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in store.refreshToday() }
+            .task(id: alertTrigger) { await alerts.sync(store) }
+            .onChange(of: alerts.opened, initial: true) { showOpenedAlert() }
+            .onChange(of: router.quickAdd, initial: true) { runIntents() }
+            .onChange(of: router.showToday, initial: true) { runIntents() }
+            .onChange(of: router.late, initial: true) { runIntents() }
+            .onChange(of: quickAddOpen) { if !quickAddOpen { quickAddText = "" } }
+            .task { store.takeInOutbox() }
     }
 
     private var alertTrigger: Alerts.Trigger {
@@ -155,7 +170,7 @@ struct RootView: View {
         if let next, next.item.isHoliday { return holiday = next.item }
         guard let next, next.item.isFromDevice else { return draft = next }
         deviceEvent = device.event(next.item.id).map { OpenDeviceEvent(id: next.item.id, event: $0) }
-        if deviceEvent == nil { store.toast = .init(text: "That event is no longer in your iPhone’s calendar.", isError: true) }
+        if deviceEvent == nil { store.toast = .init(text: "That event is no longer in your \(Device.name)’s calendar.", isError: true) }
     }
 
     /// What a shortcut or the Control Center control asked for.
@@ -242,7 +257,7 @@ struct RootView: View {
                             .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
                     }
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                    .accessibilityLabel("Quick add")
+                    .accessibilityLabel("Quick add").keyboardShortcut("n")
                     .accessibilityIdentifier("quick-add")
                 }
                 .padding(.horizontal, 16)

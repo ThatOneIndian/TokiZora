@@ -147,7 +147,7 @@ private fun QuietRun(run: FeedRow.Quiet) {
 }
 
 @Composable
-private fun AgendaDay(day: ProjectedDay, isToday: Boolean, store: CalendarStore, screens: Screens) {
+internal fun AgendaDay(day: ProjectedDay, isToday: Boolean, store: CalendarStore, screens: Screens) {
     val theme = LocalTheme.current
     val date = LocalDate.parse(day.date)
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(4.dp)) {

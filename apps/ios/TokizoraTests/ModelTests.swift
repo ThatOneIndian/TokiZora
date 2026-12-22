@@ -167,6 +167,13 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(scale.resize(lunch, toY: 0).end, 12 * 60 + 25)
         XCTAssertEqual(try engine.adjusted(lunch.item.timeMode, tz: la.identifier, minutes: 65, lengthDeltaMin: -30),
                        .fixedUtc(startUtc: "2026-12-12T21:15:00Z", endUtc: "2026-12-12T21:45:00Z"))
+        var nextDay = scale.move(lunch, toY: scale.y(12 * 60 + 10))
+        nextDay.days = 1
+        XCTAssertFalse(nextDay.isUnchanged, "the same time on another day is a move")
+        XCTAssertEqual(DayDrag(from: "2026-12-31", landing: nextDay).to, "2027-01-01")
+        // Across the change to summer time the clock stays the same.
+        XCTAssertEqual(try engine.adjusted(.fixedUtc(startUtc: "2026-03-07T17:00:00Z", endUtc: "2026-03-07T18:00:00Z"), tz: la.identifier, minutes: 0, lengthDeltaMin: 0, days: 1),
+                       .fixedUtc(startUtc: "2026-03-08T16:00:00Z", endUtc: "2026-03-08T17:00:00Z"))
     }
 
     func testOpeningAnOccurrenceAndSavingItUnchangedAsksNothing() {

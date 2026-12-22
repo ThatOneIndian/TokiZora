@@ -13,6 +13,7 @@ struct TokizoraApp: App {
     @UIApplicationDelegateAdaptor(OrientationDelegate.self) private var orientation
 
     init() {
+        if Room.isPad { Device.name = "iPad" }
         Self.useBrandFontInSystemControls()
         let alerts = Alerts()
         alerts.listen()

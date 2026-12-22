@@ -27,6 +27,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -188,6 +189,12 @@ class ModelTest {
         assertEquals(50, scale.resize(lunch, scale.y(14 * 60 + 2)).lengthDelta)
         assertEquals(12 * 60 + 25, scale.resize(lunch, 0.0).end)
         assertEquals(TimeMode.FixedUtc("2026-12-12T21:15:00Z", "2026-12-12T21:45:00Z"), engine.adjusted(lunch.item.timeMode, la, 65, -30))
+        assertFalse("the same time on another day is a move", scale.move(lunch, scale.y(12 * 60 + 10)).copy(days = 1).isUnchanged)
+        // Across the change to summer time the clock stays the same.
+        assertEquals(
+            TimeMode.FixedUtc("2026-03-08T16:00:00Z", "2026-03-08T17:00:00Z"),
+            engine.adjusted(TimeMode.FixedUtc("2026-03-07T17:00:00Z", "2026-03-07T18:00:00Z"), la, 0, 0, days = 1),
+        )
     }
 
     @Test

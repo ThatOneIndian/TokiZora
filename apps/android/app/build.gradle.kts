@@ -64,7 +64,7 @@ android {
     buildFeatures { compose = true }
 
     testOptions {
-        // Robolectric draws the real screens (SyncScreenTest).
+        // Robolectric draws the real screens (TabletTest, SyncScreenTest).
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             // The engine built for this computer by scripts/build-android.sh.

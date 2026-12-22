@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Native iOS & iPadOS (`docs/IOS.md`)
 
-> **Status:** first version built 2026-12-12 (`apps/ios`, iPhone; account sync since 2026-12-22). Sections 1 and 2 describe what exists. Sections 3 and 4 are still blueprint: the widgets and the EventKit reading that exist are described in section 1; writing to EventKit is not built.
+> **Status:** first version built 2026-12-12 (`apps/ios`, iPhone); iPad layouts and account sync since 2026-12-22. Sections 1 and 2 describe what exists. Sections 3 and 4 are still blueprint: the widgets and the EventKit reading that exist are described in section 1; writing to EventKit is not built.
 > Visual rules: [BRAND.md](./BRAND.md).
 
 ## 1. What exists
@@ -9,13 +9,13 @@
 | :--- | :--- | :--- |
 | Bridge crate | `crates/tokizora-uniffi` | UniFFI 0.33. `TokizoraFfiEngine`: `new`, `fromSnapshotJson`, `dispatchJson(request, nowMs)`, `canUndo`, `canRedo`. `nowMs` defaults to the system clock. |
 | Swift package | `apps/ios/TokizoraCoreKit` | `Models.swift` mirrors the JSON types; `Engine.swift` is the typed wrapper. The xcframework and `Generated/` are build output and not committed. |
-| App | `apps/ios/Tokizora` | SwiftUI, iOS 18+, iPhone, portrait. Day, Month, To do, Settings, Quick Add, editor. |
+| App | `apps/ios/Tokizora` | SwiftUI, iOS 18+, iPhone (portrait) and iPad. Day, Month, To do, Settings, Quick Add, editor. |
 | Widget | `apps/ios/TokizoraWidget`, `apps/ios/Shared` | Agenda for the home and lock screen, Month for the home screen. `Shared` is compiled into both the app and the widget. |
 | Tests | `apps/ios/TokizoraTests`, `TokizoraUITests` | Model and storage tests, and runs through the UI: Quick Add → edit → undo, choosing a time by dragging, moving, resizing and searching, and automatic travel with the month. |
 
 **Choosing a time by dragging** (`Views/HoldAndDrag.swift`): hold, then drag. It is a UIKit recogniser because a SwiftUI drag inside a scroll view stops the day from scrolling and the days from paging.
 
-**Moving and resizing events** uses the same recogniser on each card (`DayTimeline.drag`). `EventCard` is not a `Button`: a button takes the touch first and the hold then scrolls the day instead.
+**Moving and resizing events** uses the same recogniser on each card (`DayTimeline.drag`). In Week a card can also land in another day: the columns share one `DayDrag`, and a drag just let go does not count as a swipe to the next days. `EventCard` is not a `Button`: a button takes the touch first and the hold then scrolls the day instead.
 
 **Decisions that differ from the first blueprint**
 - **JSON instead of typed UniFFI records.** Swift calls the core's existing `dispatch_json` (`EngineRequest` in `crates/tokizora-core/src/api.rs`), so there is one wire contract and no second set of Rust types to keep in step. `testEveryEngineFieldSurvivesASwiftEdit` fails if a field is lost in Swift: a new `CalendarItem` field in Rust must also be added to `Models.swift`.
@@ -102,9 +102,11 @@
 
 **Copies shown once:** The core merges the same event across calendars; CopiesViews.swift draws CopiesStrip on EventCard and CopiesNote in the form; the Calendars page switch Show every copy calls CalendarStore.setShowEveryCopy.
 
-**Account sync** ([SYNC.md](./SYNC.md) section 11), off until the user signs in and turns it on in Settings, Sync. `Tokizora/Cloud/` holds the account (Supabase Auth over REST; Apple with the native button; Google in the system's sign-in window with PKCE), the server calls with the change feed, `SyncRunner`, the Swift twin of the web's, and `CloudSync`, which joins them to the store. It listens while the app is on screen and asks iOS for a few more seconds when an edit was made just before leaving. The sign-in is in this iPhone's Keychain only, never in a backup. Passkeys are not on iPhone yet: they need the app's domain association file on the website.
+**iPad** (`Views/Room.swift`, `WideMonthView.swift`, `SidePanel.swift`): only the window's size counts (`Room.of`, set in `RootView`, read as `@Environment(\.room)`), so a narrow iPad window gets the iPhone's layout. From 700 points wide (`.wide`, an iPad upright) Week has seven days with a bar per trip, the header has arrows, Year is four across, and Month's cells hold as many titles as fit, each opening its own event, with start times where a column is 110 points or more. From 1000 points (`.panel`, an iPad on its side) the view switch moves into the header and Day, Week and Month get a 320-point panel: a small month (not beside Month), the chosen day (not beside Day) and what waits this week. With the panel a tap on a day in Month or Week chooses it and a second tap opens it; the header's panel button hides it (`AppSettings.sidePanel`). To do, Settings and Agenda stay 720 points wide, and an iPad turns freely in every view. With a keyboard: ⌘N Quick Add, ⌘F search, ⌘T today. Texts name the device through `Device.name`. `PadUITests` runs on an iPad simulator in the `Mobile` workflow's iPad job, which uploads its pictures. Not verified: a real iPad, Stage Manager, an Apple Pencil, VoiceOver.
 
-**Not in this version:** writing to EventKit, sharing calendars, iPad layout. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
+**Account sync** ([SYNC.md](./SYNC.md) section 11), off until the user signs in and turns it on in Settings, Sync. `Tokizora/Cloud/` holds the account (Supabase Auth over REST; Apple with the native button; Google in the system's sign-in window with PKCE), the server calls with the change feed, `SyncRunner`, the Swift twin of the web's, and `CloudSync`, which joins them to the store. It listens while the app is on screen and asks iOS for a few more seconds when an edit was made just before leaving. The sign-in is in this device's Keychain only, never in a backup. Passkeys are not on iPhone yet: they need the app's domain association file on the website.
+
+**Not in this version:** writing to EventKit, sharing calendars. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test
 

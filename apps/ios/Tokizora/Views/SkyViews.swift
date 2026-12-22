@@ -156,7 +156,7 @@ struct SkySettingsSection: View {
                 Toggle("Show golden and blue hour", isOn: $settings.showSkyBands).tint(theme.gold).accessibilityIdentifier("sky-bands")
                 Toggle("Golden hour ends at the horizon", isOn: Binding(get: { store.preferences.goldenAboveHorizon }, set: { store.setGoldenAboveHorizon($0) })).tint(theme.gold)
             }
-        } footer: { FormNote("Shows the moon, and sunrise and sunset, for the city you choose. It is worked out on this iPhone.") }
+        } footer: { FormNote("Shows the moon, and sunrise and sunset, for the city you choose. It is worked out on this \(Device.name).") }
     }
 }
 

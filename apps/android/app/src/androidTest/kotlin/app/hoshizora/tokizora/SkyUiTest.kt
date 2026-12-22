@@ -49,7 +49,7 @@ class SkyUiTest {
         rule.onNodeWithTag("tab-settings").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithText("Moon and sun").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithText("Search city").performTextInput("toky")
-        rule.onNodeWithText("Worked out on this phone.").assertExists()
+        rule.onNodeWithText("Worked out on this device.").assertExists()
         rule.onNodeWithText("Tokyo").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitUntil(5_000) { store.preferences.skyCity != null }
         assertEquals("Tokyo", store.skyCity?.name)

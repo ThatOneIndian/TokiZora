@@ -93,8 +93,15 @@ jobs:
           if-no-files-found: ignore
 
   ios:
-    name: iPhone app
+    name: ${{ matrix.device }} app
     runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        # The iPad runs only the tests of its own layouts; everything else is the iPhone's job.
+        include:
+          - { device: iPhone, artifact: ios, tests: "" }
+          - { device: iPad, artifact: ipad, tests: "-- -only-testing:TokizoraUITests/PadUITests" }
     # The UI tests alone take about an hour on the hosted runner.
     timeout-minutes: 120
     steps:
@@ -120,7 +127,7 @@ jobs:
           restore-keys: ios-cargo-
       - run: xcodebuild -version
       - run: npm run build:ios-core
-      - name: Pick an iPhone simulator
+      - name: Pick a simulator
         run: |
           # The phone the tests are written for (test:ios's default), else the newest plain
           # "iPhone NN Pro". Not just any iPhone: odd shapes such as a foldable lay the app out
@@ -128,20 +135,39 @@ jobs:
           names="$(xcrun simctl list devices available -j \
             | jq -r '.devices | to_entries[] | select(.key | test("iOS")) | .value[] | .name')"
           echo "$names" | sort -u
-          name="iPhone 17 Pro"
-          echo "$names" | grep -qx "$name" \
-            || name="$(echo "$names" | grep -E '^iPhone [0-9]+ Pro$' | sort -V | tail -1)"
+          if [ "${{ matrix.device }}" = iPad ]; then
+            name="$(echo "$names" | grep -E '^iPad Pro 11-inch' | sort -V | tail -1)"
+            [ -n "$name" ] || name="$(echo "$names" | grep '^iPad' | sort -V | tail -1)"
+          else
+            name="iPhone 17 Pro"
+            echo "$names" | grep -qx "$name" \
+              || name="$(echo "$names" | grep -E '^iPhone [0-9]+ Pro$' | sort -V | tail -1)"
+          fi
           echo "Using $name"
           echo "IOS_SIMULATOR=$name" >> "$GITHUB_ENV"
           # Booting first keeps the UI test runner from timing out while the simulator starts.
           xcrun simctl boot "$name"
           xcrun simctl bootstatus "$name" -b
-      - run: npm run test:ios
+      - run: npm run test:ios ${{ matrix.tests }}
+      - name: Take the pictures out of the iPad's test results
+        if: always() && matrix.device == 'iPad'
+        run: |
+          cd apps/ios/build
+          xcrun xcresulttool export attachments --path Logs/Test/*.xcresult --output-path pictures
+          # Also in the log, small: a cloud session can read logs but not download artifacts.
+          echo "::group::Pictures as base64 (docs/BUILDING.md)"
+          echo "NAMES $(tr -d '\n' < pictures/manifest.json)"
+          for picture in pictures/*; do
+            sips -s format jpeg -s formatOptions 45 -Z 1366 "$picture" --out small.jpg > /dev/null 2>&1 || continue
+            echo "PICTURE $(basename "$picture") $(base64 -i small.jpg | tr -d '\n')"
+          done
+          echo "::endgroup::"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ios
+          name: ${{ matrix.artifact }}
           path: |
+            apps/ios/build/pictures/
             apps/ios/build/Build/Products/Debug-iphonesimulator/Tokizora.app
             apps/ios/build/Logs/Test/*.xcresult
           if-no-files-found: ignore

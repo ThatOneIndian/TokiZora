@@ -10,7 +10,7 @@ final class AppSettings {
             switch self {
             case .yozora: "Yozora"
             case .asazora: "Asazora"
-            case .system: "Match iPhone"
+            case .system: "Match \(Device.name)"
             case .dynamic: "Dynamic sky"
             }
         }
@@ -28,6 +28,8 @@ final class AppSettings {
     var quietHoursCollapsed: Bool { didSet { defaults.set(quietHoursCollapsed, forKey: "quietHoursCollapsed") } }
     /// Month cells (and the widget) tinted by how full the day is.
     var shadeBusyDays: Bool { didSet { defaults.set(shadeBusyDays, forKey: "shadeBusyDays") } }
+    /// On an iPad on its side, the panel beside Day, Week and Month.
+    var sidePanel: Bool { didSet { defaults.set(sidePanel, forKey: "sidePanel") } }
     /// `nil` follows the phone.
     var fixedZone: String? { didSet { defaults.set(fixedZone, forKey: "fixedZone") } }
     /// Second time zone shown next to the main one.
@@ -57,6 +59,7 @@ final class AppSettings {
         insightsOn = defaults.bool(forKey: "insightsOn")
         quietHoursCollapsed = defaults.object(forKey: "quietHoursCollapsed") as? Bool ?? true
         shadeBusyDays = defaults.object(forKey: "shadeBusyDays") as? Bool ?? true
+        sidePanel = defaults.object(forKey: "sidePanel") as? Bool ?? true
         fixedZone = defaults.string(forKey: "fixedZone")
         companionZone = defaults.string(forKey: "companionZone")
         alertsOn = defaults.bool(forKey: "alertsOn")

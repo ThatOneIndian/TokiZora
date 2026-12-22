@@ -106,7 +106,7 @@ struct SetupView: View {
                         }
                     }
                     row {
-                        Toggle("Show your phone’s calendars", isOn: Binding(get: { current.deviceCalendars }, set: { isOn in
+                        Toggle("Show your \(Device.name)’s calendars", isOn: Binding(get: { current.deviceCalendars }, set: { isOn in
                             var next = current
                             Task {
                                 await next.setDeviceCalendars(isOn) { await device.requestAccess() }

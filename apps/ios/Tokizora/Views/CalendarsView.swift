@@ -80,12 +80,12 @@ struct CalendarsView: View {
     private var deviceSection: some View {
         let settings = store.settings
         return Section {
-            Toggle("Show my iPhone’s calendars", isOn: Binding(get: { settings.deviceCalendarsOn && !device.isBlocked }, set: { isOn in
+            Toggle("Show my \(Device.name)’s calendars", isOn: Binding(get: { settings.deviceCalendarsOn && !device.isBlocked }, set: { isOn in
                 Task { settings.deviceCalendarsOn = isOn ? await device.requestAccess() : false }
             }))
             .tint(theme.gold).disabled(device.isBlocked).accessibilityIdentifier("device-calendars")
             if device.isBlocked {
-                Button("Allow in iPhone Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }.foregroundStyle(theme.goldText)
+                Button("Allow in \(Device.name) Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }.foregroundStyle(theme.goldText)
             } else if settings.deviceCalendarsOn {
                 ForEach(device.calendars) { calendar in
                     Toggle(isOn: Binding(get: { !settings.hiddenDeviceCalendars.contains(calendar.id) }, set: {
@@ -102,9 +102,9 @@ struct CalendarsView: View {
                     .tint(theme.gold)
                 }
             }
-        } header: { FormNote("On this iPhone") } footer: {
+        } header: { FormNote("On this \(Device.name)") } footer: {
             if device.isBlocked { FormNote("Tokizora isn’t allowed to read your calendars.", isError: true) }
-            else { FormNote("Everything in your iPhone’s Calendar app, Google and iCloud included, from a year ago to two years ahead. Tokizora only shows these; tap one to open it.") }
+            else { FormNote("Everything in your \(Device.name)’s Calendar app, Google and iCloud included, from a year ago to two years ahead. Tokizora only shows these; tap one to open it.") }
         }
     }
 
@@ -120,7 +120,7 @@ struct CalendarsView: View {
                 .tint(theme.gold).accessibilityIdentifier("holidays-\(calendar.country)")
             }
         } header: { FormNote("Holidays") } footer: {
-            FormNote("Public holidays, worked out on this iPhone with nothing to download. Tokizora only shows these; tap one to read it.")
+            FormNote("Public holidays, worked out on this \(Device.name) with nothing to download. Tokizora only shows these; tap one to read it.")
         }
     }
 

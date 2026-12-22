@@ -96,7 +96,7 @@ final class CalendarStore {
             adopt(engine)
             if let gone = try? engine.purgeTrash(), gone > 0 { persist() } // What has been in the trash for thirty days.
         } catch {
-            toast = Toast(text: "Your calendar can’t be opened right now. Unlock your iPhone and try again.", isError: true)
+            toast = Toast(text: "Your calendar can’t be opened right now. Unlock your \(Device.name) and try again.", isError: true)
         }
     }
 
@@ -130,7 +130,7 @@ final class CalendarStore {
             adopt(try Engine(snapshot: saved))
             return true
         } catch {
-            toast = Toast(text: "Those choices couldn’t be saved. Check that your iPhone has free space.", isError: true)
+            toast = Toast(text: "Those choices couldn’t be saved. Check that your \(Device.name) has free space.", isError: true)
             return false
         }
     }
@@ -438,7 +438,7 @@ final class CalendarStore {
     func restore(_ text: String) -> Bool {
         guard isReady else {
             load()
-            toast = Toast(text: "Your calendar can’t be opened right now. Unlock your iPhone and try again.", isError: true)
+            toast = Toast(text: "Your calendar can’t be opened right now. Unlock your \(Device.name) and try again.", isError: true)
             return false
         }
         let next: Engine, restored: Restored
@@ -455,7 +455,7 @@ final class CalendarStore {
             try file.write(next.snapshot())
         } catch {
             if let kept { try? FileManager.default.removeItem(at: kept) }
-            toast = Toast(text: "Your calendar wasn’t replaced, because it couldn’t be saved. Check that your iPhone has free space.", isError: true)
+            toast = Toast(text: "Your calendar wasn’t replaced, because it couldn’t be saved. Check that your \(Device.name) has free space.", isError: true)
             return false
         }
         if let kept {
@@ -723,9 +723,9 @@ final class CalendarStore {
     }
 
     /// The item as it would be after a drag, for `save`.
-    func adjusted(_ item: CalendarItem, minutes: Int, lengthDeltaMin: Int) -> CalendarItem? {
+    func adjusted(_ item: CalendarItem, minutes: Int, lengthDeltaMin: Int, days: Int = 0) -> CalendarItem? {
         var next = item
-        guard let time = try? engine.adjusted(item.timeMode, tz: settings.viewZone.identifier, minutes: minutes, lengthDeltaMin: lengthDeltaMin) else { return nil }
+        guard let time = try? engine.adjusted(item.timeMode, tz: settings.viewZone.identifier, minutes: minutes, lengthDeltaMin: lengthDeltaMin, days: days) else { return nil }
         next.timeMode = time
         return next
     }
@@ -937,7 +937,7 @@ final class CalendarStore {
         do {
             try file.write(engine.snapshot())
         } catch {
-            toast = Toast(text: "This change isn’t saved yet. Check that your iPhone has free space.", isError: true)
+            toast = Toast(text: "This change isn’t saved yet. Check that your \(Device.name) has free space.", isError: true)
         }
         updateWidget()
         onSaved()

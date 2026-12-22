@@ -84,7 +84,7 @@ fun SettingsScreen(store: CalendarStore, screens: Screens) {
         page = null
     }
     when (page) {
-        Page.MainZone -> ZonePicker("Main time zone", "Follow my phone", settings.fixedZone, { page = null }) {
+        Page.MainZone -> ZonePicker("Main time zone", "Follow my device", settings.fixedZone, { page = null }) {
             settings.fixedZone = it
             zonesChanged()
         }
@@ -120,7 +120,7 @@ private fun SettingsList(store: CalendarStore, screens: Screens, open: (Page) ->
         WeekCard(store)
         ViewCard(store) { open(Page.Sky) }
         Card("Time zones") {
-            val main = settings.fixedZone?.let { settings.viewZone.city } ?: "Follow phone (${settings.deviceZone.city})"
+            val main = settings.fixedZone?.let { settings.viewZone.city } ?: "Follow device (${settings.deviceZone.city})"
             ValueRow("Main", main) { open(Page.MainZone) }
             ValueRow("Second", settings.companion?.city ?: "None") { open(Page.SecondZone) }
             Note("The second zone’s start time appears on each fixed event.")
@@ -136,7 +136,7 @@ private fun SettingsList(store: CalendarStore, screens: Screens, open: (Page) ->
         }
         Card {
             ValueRow("Calendars and files", "") { open(Page.Calendars) }
-            Note("Make calendars, show the ones on your phone, and import or export .ics files.")
+            Note("Make calendars, show the ones on your device, and import or export .ics files.")
         }
         Card {
             ValueRow("Templates", store.templates.size.takeIf { it > 0 }?.toString().orEmpty()) { open(Page.Templates) }
@@ -162,7 +162,7 @@ private fun SettingsList(store: CalendarStore, screens: Screens, open: (Page) ->
             }
         }
         Card {
-            ValueRow("Calendar", if (sync?.isOn == true) "Synced with your account" else "On this phone only")
+            ValueRow("Calendar", if (sync?.isOn == true) "Synced with your account" else "On this device only")
             ValueRow("Engine", remember { coreVersion() })
             Note("Nothing is sent anywhere unless you share it or turn on sync.")
         }
@@ -187,7 +187,7 @@ private fun TravelCard(store: CalendarStore) = Card {
         Address("Home address", settings.homeAddress, Modifier.testTag("travel-home")) { store.setTravel(store.travel.settings.copy(homeAddress = it)) }
         Address("Work address", settings.workAddress) { store.setTravel(store.travel.settings.copy(workAddress = it)) }
     }
-    Note("Choose it on each event to get the time it takes to get there. Times are demo estimates until live maps arrive; addresses stay on this phone.")
+    Note("Choose it on each event to get the time it takes to get there. Times are demo estimates until live maps arrive; addresses stay on this device.")
 }
 
 /** Saved once the typing is over: when the field is left, or the app or page is. */
@@ -228,7 +228,7 @@ private fun AlertsCard(store: CalendarStore) = Card {
         Note("Notifications are turned off for Tokizora, so alerts can’t appear.", isError = true)
         TextButton({
             context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-        }) { Text("Allow in phone settings", style = ui(16, 500, theme.goldText)) }
+        }) { Text("Allow in device settings", style = ui(16, 500, theme.goldText)) }
     } else {
         Note("Tells you when to get ready or leave, counting prep and travel time.")
     }

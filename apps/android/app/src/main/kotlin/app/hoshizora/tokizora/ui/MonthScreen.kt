@@ -67,7 +67,9 @@ import java.time.YearMonth
 
 /** One month at a glance, in whole weeks. Cells show real titles, never dots. The title and arrows are the calendar's own. */
 @Composable
-fun MonthScreen(store: CalendarStore, month: LocalDate, openDay: (LocalDate) -> Unit) = CappedText(1.15f) {
+fun MonthScreen(store: CalendarStore, screens: Screens, month: LocalDate, hasPanel: Boolean, openDay: (LocalDate) -> Unit) = CappedText(1.15f) {
+    val isWide = room() != Room.Phone
+    val chosen = store.selectedDay.takeIf { hasPanel }
     val theme = LocalTheme.current
     val weeks = store.month(YearMonth.from(month))?.days.orEmpty().chunked(7)
     // One read for the whole month, not one per cell.
@@ -80,8 +82,13 @@ fun MonthScreen(store: CalendarStore, month: LocalDate, openDay: (LocalDate) -> 
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // The weeks share the screen; busy ones may need more, then the month scrolls.
             val height = (maxHeight / weeks.size.coerceAtLeast(1)).coerceAtLeast(96.dp)
+            // The title keeps the room: times only where a column is wide enough for both.
+            val hasTimes = maxWidth / 7 >= 110.dp
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                for (week in weeks) Week(week, month, store.today, height, store.settings.shadeBusyDays, sky, isNorth, openDay)
+                for (week in weeks) {
+                    if (isWide) WideWeek(week, month, chosen, height, hasTimes, store, screens, sky, isNorth, openDay)
+                    else Week(week, month, store.today, height, store.settings.shadeBusyDays, sky, isNorth, openDay)
+                }
             }
         }
     }
@@ -112,14 +119,15 @@ private fun Week(days: List<ProjectedDay>, month: LocalDate, today: LocalDate, h
 }
 
 @Composable
-private fun Ribbon(ribbon: CalendarItem, from: Int, to: Int) {
+internal fun Ribbon(ribbon: CalendarItem, from: Int, to: Int, size: Int = 11, open: (() -> Unit)? = null) {
     val theme = LocalTheme.current
-    Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
+    Row(Modifier.fillMaxWidth().then(if (open == null) Modifier.clearAndSetSemantics { } else Modifier)) {
         if (from > 0) Spacer(Modifier.weight(from.toFloat()))
         Text(
             "✦ ${ribbon.shownTitle}", Modifier.weight((to - from + 1).toFloat()).padding(horizontal = 2.dp)
-                .background(theme.gold.copy(alpha = 0.16f), RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-            style = ui(11, 500, theme.goldText), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                .background(theme.gold.copy(alpha = 0.16f), RoundedCornerShape(5.dp))
+                .then(if (open == null) Modifier else Modifier.clickable(onClick = open).spokenAs("${ribbon.shownTitle}, trip").testTag("month-trip")).padding(horizontal = 6.dp, vertical = 2.dp),
+            style = ui(size, 500, theme.goldText), maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (to < 6) Spacer(Modifier.weight((6 - to).toFloat()))
     }

@@ -10,6 +10,7 @@ struct YearView: View {
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.room) private var room
     @State private var year: Int?
     @State private var openMarks: Set<String> = []
 
@@ -22,7 +23,7 @@ struct YearView: View {
             top
             ScrollViewReader { proxy in
                 ScrollView {
-                    let columns = Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: textSize >= .accessibility1 ? 1 : 2)
+                    let columns = Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: (textSize >= .accessibility1 ? 1 : 2) * (room == .phone ? 1 : 2))
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
                         ForEach(1...12, id: \.self) { n in
                             let month = String(format: "%04d-%02d", shownYear, n)
