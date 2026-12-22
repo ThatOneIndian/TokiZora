@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -73,7 +74,7 @@ fun Note(text: String, isError: Boolean = false) {
 
 @Composable
 fun Field(
-    value: String, label: String, modifier: Modifier = Modifier, size: Int = 16, isMultiline: Boolean = false,
+    value: String, label: String, modifier: Modifier = Modifier, size: Int = 16, isMultiline: Boolean = false, isSecret: Boolean = false,
     decoration: TextDecoration? = null, options: KeyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
     actions: KeyboardActions = KeyboardActions.Default, change: (String) -> Unit,
 ) {
@@ -83,14 +84,16 @@ fun Field(
         focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
         focusedIndicatorColor = theme.gold, unfocusedIndicatorColor = theme.border,
     )
+    val shown = if (isSecret) PasswordVisualTransformation() else VisualTransformation.None
     // A Material text field without its side margins, so text lines up with the rows around it.
     BasicTextField(
         value, change, modifier.fillMaxWidth().heightIn(min = 56.dp), singleLine = !isMultiline, maxLines = if (isMultiline) 8 else 1,
         textStyle = ui(size, if (size > 16) 500 else 400, theme.textPrimary).copy(textDecoration = decoration),
         keyboardOptions = options, keyboardActions = actions, interactionSource = source, cursorBrush = SolidColor(theme.gold),
+        visualTransformation = shown,
     ) { inner ->
         TextFieldDefaults.DecorationBox(
-            value, inner, enabled = true, singleLine = !isMultiline, VisualTransformation.None, source, label = { Text(label) }, colors = colors,
+            value, inner, enabled = true, singleLine = !isMultiline, shown, source, label = { Text(label) }, colors = colors,
             contentPadding = TextFieldDefaults.contentPaddingWithLabel(start = 0.dp, end = 0.dp),
         )
     }

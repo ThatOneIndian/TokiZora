@@ -4,6 +4,7 @@ import TokizoraCoreKit
 struct SettingsView: View {
     @Environment(CalendarStore.self) private var store
     @Environment(Alerts.self) private var alerts
+    @Environment(CloudSync.self) private var sync
     @Environment(\.openURL) private var openURL
     @Environment(\.theme) private var theme
 
@@ -75,11 +76,12 @@ struct SettingsView: View {
                     Section {
                         NavigationLink("Calendars and files") { CalendarsView() }.accessibilityIdentifier("calendars")
                     } footer: { FormNote("Make calendars, show the ones on your \(Device.name), and import or export .ics files.") }
+                    SyncSection()
                     BackupSection()
                     Section {
-                        LabeledContent("Calendar", value: "On this \(Device.name) only")
+                        LabeledContent("Calendar", value: sync.isOn ? "Synced with your account" : "On this \(Device.name) only")
                         LabeledContent("Engine", value: coreVersion())
-                    } footer: { FormNote("Nothing is sent anywhere unless you share it.") }
+                    } footer: { FormNote("Nothing is sent anywhere unless you share it or turn on sync.") }
                 }
                 .listRowBackground(theme.elevated)
             }

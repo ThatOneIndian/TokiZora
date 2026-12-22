@@ -67,7 +67,7 @@ impl TokizoraEngine {
     /// Everything that is stored, as one file. The sync queue stays behind: it belongs to this device.
     pub fn export_backup(&self, view_tz: &str, now_ms: i64) -> Result<Backup, CoreError> {
         let tz = zone(view_tz)?;
-        let snapshot = EngineSnapshot { pending_sync: Vec::new(), ..self.export_snapshot() };
+        let snapshot = EngineSnapshot { pending_sync: Vec::new(), cloud: None, ..self.export_snapshot() };
         let summary = summarize(&snapshot, Some(now_ms), &tz);
         let at = Timestamp::from_millisecond(now_ms)
             .map_err(|e| CoreError::InvalidTimestamp(format!("{now_ms}: {e}")))?
@@ -131,6 +131,7 @@ fn read(text: &str) -> Result<(EngineSnapshot, Option<i64>), CoreError> {
         return Err(bad("the backup is damaged: two items share an id"));
     }
     snapshot.pending_sync.clear();
+    snapshot.cloud = None;
     Ok((snapshot, created_ms))
 }
 

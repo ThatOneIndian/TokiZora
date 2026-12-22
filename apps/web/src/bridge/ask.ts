@@ -1,6 +1,10 @@
 import type {
   CalendarItem,
+  CloudApplied,
+  CloudPush,
+  CloudStatus,
   Countdown,
+  EngineMutationResult,
   EngineRequest,
   Insights,
   ItemTemplate,
@@ -48,7 +52,18 @@ export interface EngineAnswers {
   projectYear: YearPlan;
   insights: Insights;
   upcomingAlerts: UpcomingAlert[];
+  cloudStatus: CloudStatus;
+  cloudLink: CloudStatus;
+  cloudUnlink: null;
+  cloudApply: CloudApplied;
+  cloudPush: CloudPush;
+  cloudPushed: null;
+  /** Null when the other version stays: nothing to undo. */
+  cloudResolve: EngineMutationResult | null;
 }
+
+/** These change what this device has in common with the server, or the calendar itself. */
+const CLOUD_WRITES = new Set<string>(['cloudLink', 'cloudUnlink', 'cloudApply', 'cloudPushed', 'cloudResolve']);
 
 export type AskMethod = keyof EngineAnswers;
 
@@ -59,5 +74,9 @@ export type AskRequest<M extends AskMethod = AskMethod> = Extract<EngineRequest,
  * A purge that removed nothing must not save: it runs at every start, also over saved data that could not be read.
  */
 export function askChangedData(request: AskRequest, answer: unknown): boolean {
-  return (request.method === 'runLate' && !request.preview) || (request.method === 'purgeTrash' && answer !== 0);
+  return (
+    (request.method === 'runLate' && !request.preview) ||
+    (request.method === 'purgeTrash' && answer !== 0) ||
+    CLOUD_WRITES.has(request.method)
+  );
 }

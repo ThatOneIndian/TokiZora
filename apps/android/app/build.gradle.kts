@@ -64,7 +64,7 @@ android {
     buildFeatures { compose = true }
 
     testOptions {
-        // Robolectric draws the real screens at tablet sizes (TabletTest).
+        // Robolectric draws the real screens (TabletTest, SyncScreenTest).
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             // The engine built for this computer by scripts/build-android.sh.
@@ -82,10 +82,12 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
     implementation(variantOf(libs.jna) { artifactType("aar") })
 
     testImplementation(libs.junit)
     testImplementation(libs.jna)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)

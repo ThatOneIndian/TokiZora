@@ -504,7 +504,7 @@ fn read_only_layers_allow_travel_plans_and_estimates_without_touching_the_item()
     let mut e = TokizoraEngine::from_snapshot(EngineSnapshot {
         templates: Vec::new(),
         day_notes: Vec::new(),
-        trash: Vec::new(),
+        trash: Vec::new(), cloud: None,
         version: 1,
         items: vec![fixed("v", "Shared Dinner", "Izakaya", "2026-04-10T10:00:00Z", "2026-04-10T11:00:00Z", "shared")],
         layers: vec![viewer_layer()],

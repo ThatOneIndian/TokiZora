@@ -9,6 +9,7 @@ use crate::day_notes::{self, DayNote};
 use crate::tasks;
 use crate::trash::{self, TrashEntry};
 use crate::templates::{self, ItemTemplate};
+use crate::cloud::{self, CloudState};
 use crate::commands::{
     dirty_sync_state, shift_time_mode, Command, EngineMutationResult,
     EngineSnapshot, PendingSyncOperation, PersistedPendingSync, SyncOperationKind, SYNC_GRACE_WINDOW_MS,
@@ -73,16 +74,16 @@ struct InternalPendingSync {
 /// 5-second sync-debounce queue, and dual-time day/range projections.
 #[derive(Debug, Clone, Default)]
 pub struct TokizoraEngine {
-    items: Vec<CalendarItem>,
-    layers: Vec<Layer>,
-    prefs: EnginePreferences,
+    pub(crate) items: Vec<CalendarItem>,
+    pub(crate) layers: Vec<Layer>,
+    pub(crate) prefs: EnginePreferences,
     history: CommandHistory,
     pending_sync: BTreeMap<String, InternalPendingSync>,
     travel_settings: TravelSettings,
-    travel_plans: BTreeMap<String, TravelPlan>,
+    pub(crate) travel_plans: BTreeMap<String, TravelPlan>,
     /// Viewport of the latest tracked `plan_travel_requests` call (not persisted).
     travel_window: Option<TravelWindow>,
-    templates: Vec<ItemTemplate>,
+    pub(crate) templates: Vec<ItemTemplate>,
     pub(crate) day_notes: Vec<DayNote>,
     pub(crate) trash: Vec<TrashEntry>,
     /// The device's own calendars, as the host last read them: shown, never stored or changed.
@@ -91,6 +92,10 @@ pub struct TokizoraEngine {
     pub(crate) locale: DeviceLocale,
     /// Where the device is, for what happens "today". Told by the host, not stored.
     pub(crate) time_zone: Option<String>,
+    pub(crate) cloud: Option<CloudState>,
+    pub(crate) cloud_steps: u64,
+    /// When the user last changed something; not stored.
+    pub(crate) changed_at_ms: Option<i64>,
 }
 
 /// Every id of a device calendar or event starts with this, so they can't be mistaken for our own.
@@ -118,6 +123,9 @@ impl TokizoraEngine {
             device_items: Vec::new(),
             locale: DeviceLocale::default(),
             time_zone: None,
+            cloud: None,
+            cloud_steps: 0,
+            changed_at_ms: None,
         }
     }
 
@@ -258,6 +266,7 @@ impl TokizoraEngine {
             plan_changes,
         });
 
+        self.changed_at_ms = Some(now_ms);
         self.enqueue_baselines(baselines, now_ms, &before_layers);
         self.reconcile_pending_sync(&affected_ids, now_ms);
 
@@ -389,16 +398,19 @@ impl TokizoraEngine {
         entry.templates.step(&mut self.templates, forward);
         entry.day_notes.step(&mut self.day_notes, forward);
         if let Some(change) = entry.prefs {
-            self.prefs = if forward { change.1 } else { change.0 };
+            let (from, to) = if forward { *change } else { (change.1, change.0) };
+            cloud::step_value(&mut self.prefs, &from, to);
         }
         if let Some(change) = entry.travel_settings {
-            self.travel_settings = if forward { change.1 } else { change.0 };
+            let (from, to) = if forward { *change } else { (change.1, change.0) };
+            cloud::step_value(&mut self.travel_settings, &from, to);
         }
         // The trash may have been emptied since, so a step only takes back its own entries.
         let (out, back) = if forward { (&entry.trash_taken, &entry.trash_added) } else { (&entry.trash_added, &entry.trash_taken) };
         self.trash.retain(|e| !out.iter().any(|o| o.id == e.id));
         self.trash.extend(back.iter().cloned());
         self.restore_plans(&entry.plan_changes, forward);
+        self.changed_at_ms = Some(now_ms);
         self.enqueue_baselines(baselines, now_ms, &prev_layers);
         self.reconcile_pending_sync(&entry.affected_ids, now_ms);
         self.mutation_result(entry.undo_label, entry.affected_ids)
@@ -1171,6 +1183,7 @@ impl TokizoraEngine {
             templates: self.templates.clone(),
             day_notes: self.day_notes.clone(),
             trash: self.trash.clone(),
+            cloud: self.cloud_snapshot(),
         }
     }
 
@@ -1205,16 +1218,21 @@ impl TokizoraEngine {
                 )
             })
             .collect();
+        if let Some(cloud) = snapshot.cloud {
+            engine.restore_cloud(cloud);
+        }
         engine
     }
 
-    /// Puts a snapshot in place of everything stored. What the host told this session stays.
+    /// Puts a snapshot in place of everything stored. What the host told this session stays, and so
+    /// does the account it syncs with: the other devices then get the same calendar.
     pub(crate) fn replace_stored(&mut self, snapshot: EngineSnapshot) {
         let device_layers = std::mem::take(&mut self.device_layers);
         let device_items = std::mem::take(&mut self.device_items);
         let locale = self.locale;
         let time_zone = self.time_zone.take();
-        *self = Self { device_layers, device_items, locale, time_zone, ..Self::from_snapshot(snapshot) };
+        let (cloud, cloud_steps) = (self.cloud.take(), self.cloud_steps + 1);
+        *self = Self { device_layers, device_items, locale, time_zone, cloud, cloud_steps, ..Self::from_snapshot(snapshot) };
     }
 
     pub fn export_snapshot_json(&self) -> Result<String, CoreError> {

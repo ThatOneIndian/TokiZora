@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Native Android Blueprint (`docs/ANDROID.md`)
 
-> **Status:** first version built 2026-12-12 (`apps/android`, phones, local only). Section 1 describes what exists. Sections 2 to 5 are the original blueprint: the Glance widgets, two-way CalendarContract bridge and sync in them are not built, and where they disagree with section 1, section 1 is right.
+> **Status:** first version built 2026-12-12 (`apps/android`, phones; account sync since 2026-12-22). Section 1 describes what exists. Sections 2 to 5 are the original blueprint: the Glance widgets, two-way CalendarContract bridge and background sync in them are not built, and where they disagree with section 1, section 1 is right.
 > Visual rules: [BRAND.md](./BRAND.md).
 
 ## 1. What exists
@@ -15,7 +15,8 @@
 
 **Decisions that differ from the blueprint below**
 - **JSON, one snapshot file, no Room or Hilt**, for the same reasons as iOS. The file (`tokizora.json` in the app's private storage) is replaced in one step; a damaged one is set aside, never overwritten. `everyEngineFieldSurvivesAKotlinEdit` fails if a field is lost in Kotlin.
-- **No internet permission**, and cloud backup is switched off, so the calendar cannot leave the phone through the app. Copying to a new phone directly still works.
+- **Account sync** ([SYNC.md](./SYNC.md) section 11), off until the user signs in and turns it on in Settings, Sync. `cloud/` holds the account (Supabase Auth over REST with OkHttp; Google through the browser with PKCE and a `com.hoshizora.tokizora.app://auth-callback` link), the server calls with the change feed, and `SyncRunner`, the Kotlin twin of the web's; `model/CloudSync.kt` joins them to the store. It listens while the app is on screen; an edit made just before leaving is still sent if Android lets the app finish. The session is in its own `account` preferences, which are never backed up or copied to a new phone. Passkeys and Sign in with Apple are not on Android yet.
+- The internet permission is only for that. Cloud backup is switched off; copying the calendar to a new phone directly still works.
 - `minSdk` 28, `targetSdk` 36. The application id is `com.hoshizora.tokizora.app`, as on iOS (the Kotlin package and `namespace` stay `app.hoshizora.tokizora`).
 
 **Fonts:** `res/font` holds the same variable Outfit and Cormorant Garamond files as iOS (SIL Open Font License, stated inside each file). `時空` uses the phone's serif because Cormorant has no kanji.
@@ -101,7 +102,7 @@
 
 **Tablets** (`ui/WideWindow.kt`, `ui/SidePanel.kt`, `ui/WideMonth.kt`): only the window's size counts (`Room.of`), so a tablet in a narrow split screen gets the phone's layout. From 600 dp wide and 480 dp high (`Room.Wide`, a tablet upright) the bar is at the side, Week has seven days and arrows, and Month's cells hold as many titles as fit, each opening its own event, with start times where a column is 110 dp or more, and trip bars that open the trip. From 1000 dp (`Room.Panel`, a tablet on its side) the view switch moves into the title row and Day, Week and Month get a 320 dp panel: a small month (not beside Month), the chosen day (not beside Day) and what waits this week. With the panel, a tap on a day in Month or Week chooses it and a second tap opens it. The panel's button in the title row hides it (`AppSettings.sidePanel`). The form, search, Find a time, trips and Insights are a card in the middle (`OverPage`); touching beside it is Back, so the form still asks before losing anything. To do, Settings and Agenda stay 720 dp wide. `TabletTest` runs the real screens and engine at tablet sizes with Robolectric in `npm run test:android` and writes pictures to `app/build/reports/tablet/` (in CI's `android` artifact). Not verified: a real tablet or foldable, TalkBack.
 
-**Not in this version:** writing to the phone's calendars, sharing calendars, sync.
+**Not in this version:** writing to the phone's calendars, sharing calendars.
 
 ### Build and test
 
@@ -135,7 +136,7 @@ The bundle is `app/build/outputs/bundle/release/app-release.aab`. Code shrinking
 Play Console needs these before the first internal release:
 - **Exact alarms** (`USE_EXACT_ALARM`): declare the app as a calendar; Play allows the permission for calendar apps.
 - **Full-screen intent** (`USE_FULL_SCREEN_INTENT`, used only for an alert the user set to ring like an alarm): declare it. Play grants it by default only to calling and alarm apps, so on Android 14 and later it starts off and the app already asks once (`Alarms.shouldAskFullScreen`); without it the alert is an ordinary notification.
-- **Data safety**: nothing is collected or shared, and there is no internet permission.
+- **Data safety**: with sync, the email address, user id and calendar content are collected for app functionality, optional, encrypted in transit and deletable in the app. Change the answers in Play before a build with sync leaves the beta.
 - **Privacy policy URL**, content rating and target audience.
 
 ---

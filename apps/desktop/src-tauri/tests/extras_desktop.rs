@@ -129,3 +129,38 @@ fn the_trash_keeps_restores_and_purges_across_restarts() {
     assert_eq!(ask(&state, json!({"method": "listTrash"})), json!([]));
     assert!(state.engine.read().unwrap().get_item("dentist").is_none());
 }
+
+/// What is in common with the account is saved together with the calendar: after a restart nothing
+/// looks changed, and an edit or deletion made before it is still to be sent.
+#[test]
+fn sync_state_survives_a_restart() {
+    let path = file("cloud");
+    let state = open(&path);
+    ask(&state, json!({"method": "cloudLink", "userId": "u"}));
+    let body = |id: &str| json!({"id": id, "kind": "event", "title": id});
+    let records = json!([
+        {"kind": "item", "id": "a", "revision": 1, "body": body("a")},
+        {"kind": "item", "id": "b", "revision": 2, "body": body("b")},
+        {"kind": "item", "id": "c", "revision": 3, "body": body("c")},
+    ]);
+    ask(&state, json!({"method": "cloudApply", "records": records, "cursor": 3}));
+    drop(state);
+
+    let state = open(&path);
+    let status = ask(&state, json!({"method": "cloudStatus"}));
+    assert_eq!((&status["userId"], &status["cursor"], &status["pendingCount"]), (&json!("u"), &json!(3), &json!(0)));
+    let mut item = ask(&state, json!({"method": "getItem", "itemId": "a"}));
+    item["title"] = json!("changed");
+    command(&state, json!({"kind": "updateItem", "item": item}));
+    command(&state, json!({"kind": "deleteItem", "itemId": "b"}));
+    drop(state);
+
+    let state = open(&path);
+    let sent = ask(&state, json!({"method": "cloudPush"}))["changes"].clone();
+    // "a" changed, "b" deleted, and its entry in the trash.
+    assert_eq!(sent.as_array().unwrap().len(), 3, "{sent}");
+    let taken: Vec<_> = sent.as_array().unwrap().iter().zip(4..).map(|(c, r)| json!({"kind": c["kind"], "id": c["id"], "revision": r})).collect();
+    ask(&state, json!({"method": "cloudPushed", "sent": sent, "taken": taken}));
+    drop(state);
+    assert_eq!(ask(&open(&path), json!({"method": "cloudStatus"}))["pendingCount"], 0);
+}

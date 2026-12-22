@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Native iOS & iPadOS (`docs/IOS.md`)
 
-> **Status:** first version built 2026-12-12 (`apps/ios`, iPhone, local only); iPad layouts since 2026-12-22. Sections 1 and 2 describe what exists. Sections 3 and 4 are still blueprint: the widgets and the EventKit reading that exist are described in section 1; writing to EventKit is not built.
+> **Status:** first version built 2026-12-12 (`apps/ios`, iPhone); iPad layouts and account sync since 2026-12-22. Sections 1 and 2 describe what exists. Sections 3 and 4 are still blueprint: the widgets and the EventKit reading that exist are described in section 1; writing to EventKit is not built.
 > Visual rules: [BRAND.md](./BRAND.md).
 
 ## 1. What exists
@@ -104,7 +104,9 @@
 
 **iPad** (`Views/Room.swift`, `WideMonthView.swift`, `SidePanel.swift`): only the window's size counts (`Room.of`, set in `RootView`, read as `@Environment(\.room)`), so a narrow iPad window gets the iPhone's layout. From 700 points wide (`.wide`, an iPad upright) Week has seven days with a bar per trip, the header has arrows, Year is four across, and Month's cells hold as many titles as fit, each opening its own event, with start times where a column is 110 points or more. From 1000 points (`.panel`, an iPad on its side) the view switch moves into the header and Day, Week and Month get a 320-point panel: a small month (not beside Month), the chosen day (not beside Day) and what waits this week. With the panel a tap on a day in Month or Week chooses it and a second tap opens it; the header's panel button hides it (`AppSettings.sidePanel`). To do, Settings and Agenda stay 720 points wide, and an iPad turns freely in every view. With a keyboard: ⌘N Quick Add, ⌘F search, ⌘T today. Texts name the device through `Device.name`. `PadUITests` runs on an iPad simulator in the `Mobile` workflow's iPad job, which uploads its pictures. Not verified: a real iPad, Stage Manager, an Apple Pencil, VoiceOver.
 
-**Not in this version:** writing to EventKit, sharing calendars, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
+**Account sync** ([SYNC.md](./SYNC.md) section 11), off until the user signs in and turns it on in Settings, Sync. `Tokizora/Cloud/` holds the account (Supabase Auth over REST; Apple with the native button; Google in the system's sign-in window with PKCE), the server calls with the change feed, `SyncRunner`, the Swift twin of the web's, and `CloudSync`, which joins them to the store. It listens while the app is on screen and asks iOS for a few more seconds when an edit was made just before leaving. The sign-in is in this device's Keychain only, never in a backup. Passkeys are not on iPhone yet: they need the app's domain association file on the website.
+
+**Not in this version:** writing to EventKit, sharing calendars. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test
 

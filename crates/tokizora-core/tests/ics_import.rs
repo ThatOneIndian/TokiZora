@@ -390,7 +390,7 @@ fn syncing_engine() -> TokizoraEngine {
     TokizoraEngine::from_snapshot(EngineSnapshot {
         templates: Vec::new(),
         day_notes: Vec::new(),
-        trash: Vec::new(),
+        trash: Vec::new(), cloud: None,
         version: 1,
         items: Vec::new(),
         layers: Vec::new(),

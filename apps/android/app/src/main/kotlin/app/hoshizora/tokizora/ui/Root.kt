@@ -67,6 +67,7 @@ import app.hoshizora.tokizora.core.isHoliday
 import app.hoshizora.tokizora.core.isTrip
 import app.hoshizora.tokizora.model.Appearance
 import app.hoshizora.tokizora.model.CalendarStore
+import app.hoshizora.tokizora.model.CloudSync
 import app.hoshizora.tokizora.model.DeviceCalendars
 import app.hoshizora.tokizora.model.TaskSection
 import app.hoshizora.tokizora.model.ItemDraft
@@ -172,7 +173,7 @@ fun CalendarStore.theme(): Theme = when (settings.appearance) {
 }.copy(layerColors = layerColors)
 
 @Composable
-fun Root(store: CalendarStore, screens: Screens) {
+fun Root(store: CalendarStore, screens: Screens, sync: CloudSync? = null) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -198,7 +199,7 @@ fun Root(store: CalendarStore, screens: Screens) {
     // Opens there again next time.
     LaunchedEffect(screens.tab) { if (screens.tab.isCalendar) settings.calendarView = screens.tab }
     TokizoraTheme(store.theme()) {
-      CompositionLocalProvider(LocalHour12 provides store.hour12, LocalWeekStart provides store.weekStart, LocalCalendarNames provides store.calendarNames) {
+      CompositionLocalProvider(LocalHour12 provides store.hour12, LocalWeekStart provides store.weekStart, LocalCalendarNames provides store.calendarNames, LocalSync provides sync) {
         Box(Modifier.fillMaxSize().background(LocalTheme.current.sky)) {
             // Kept in place under the editor (scroll positions), but hidden from screen readers.
             Box(if (screens.draft != null || screens.query != null || screens.findTime != null || screens.trip != null || screens.insights) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(store, screens) }

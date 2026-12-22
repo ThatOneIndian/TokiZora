@@ -11,6 +11,14 @@ export {
 export type { AskMethod, AskRequest, EngineAnswers, UpcomingAlert } from './ask';
 export type {
   BucketSpan,
+  CloudApplied,
+  CloudChange,
+  CloudConflict,
+  CloudKeep,
+  CloudPush,
+  CloudReceipt,
+  CloudRecord,
+  CloudStatus,
   Countdown,
   DayNote,
   Insights,

@@ -71,7 +71,7 @@ import java.time.Instant
 import java.time.ZoneId
 import uniffi.tokizora_uniffi.coreVersion
 
-private enum class Page { MainZone, SecondZone, Calendars, Templates, Trash, Sky }
+private enum class Page { MainZone, SecondZone, Calendars, Templates, Trash, Sky, Sync }
 
 @Composable
 fun SettingsScreen(store: CalendarStore, screens: Screens) {
@@ -96,6 +96,7 @@ fun SettingsScreen(store: CalendarStore, screens: Screens) {
         Page.Templates -> TemplatesScreen(store) { page = null }
         Page.Trash -> TrashScreen(store) { page = null }
         Page.Sky -> SkyCityPicker(store) { page = null }
+        Page.Sync -> LocalSync.current?.let { SyncScreen(store, it) { page = null } }
         null -> SettingsList(store, screens) { page = it }
     }
 }
@@ -105,6 +106,7 @@ private fun SettingsList(store: CalendarStore, screens: Screens, open: (Page) ->
     val context = LocalContext.current
     val theme = LocalTheme.current
     val settings = store.settings
+    val sync = LocalSync.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 88.dp), Arrangement.spacedBy(16.dp)) {
         Box(Modifier.heightIn(min = 56.dp), Alignment.CenterStart) {
             Text("Settings", Modifier.semantics { heading() }, style = editorial(30, theme.textPrimary))
@@ -144,6 +146,12 @@ private fun SettingsList(store: CalendarStore, screens: Screens, open: (Page) ->
             ValueRow("Trash", store.trash.size.takeIf { it > 0 }?.toString().orEmpty()) { open(Page.Trash) }
             Note("What you delete waits here for 30 days.")
         }
+        if (sync != null) {
+            Card {
+                ValueRow("Sync · Beta", sync.summary) { open(Page.Sync) }
+                Note("Have this calendar on your other phones, tablets and computers too.")
+            }
+        }
         BackupCard(store)
         if (AgendaWidget.canPin(context)) {
             Card {
@@ -154,9 +162,9 @@ private fun SettingsList(store: CalendarStore, screens: Screens, open: (Page) ->
             }
         }
         Card {
-            ValueRow("Calendar", "On this device only")
+            ValueRow("Calendar", if (sync?.isOn == true) "Synced with your account" else "On this device only")
             ValueRow("Engine", remember { coreVersion() })
-            Note("Nothing is sent anywhere unless you share it.")
+            Note("Nothing is sent anywhere unless you share it or turn on sync.")
         }
     }
 }

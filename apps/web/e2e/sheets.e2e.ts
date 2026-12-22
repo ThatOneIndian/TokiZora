@@ -7,19 +7,6 @@ async function openSheet(page: Page, label: string, testId: string, closeName: R
   await expect(page.getByRole('button', { name: closeName }).last()).toBeFocused();
 }
 
-test('Settings: "Sync local-only items" is off by default and the change survives a reload', async ({ page }) => {
-  await openApp(page);
-  await openSheet(page, 'Open settings', 'settings-sheet', /^Close Settings/);
-  const toggle = page.getByTestId('toggle-sync-local-only');
-  await expect(toggle).toHaveAttribute('aria-checked', 'false');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-checked', 'true');
-
-  await page.reload();
-  await openSheet(page, 'Open settings', 'settings-sheet', /^Close Settings/);
-  await expect(page.getByTestId('toggle-sync-local-only')).toHaveAttribute('aria-checked', 'true');
-});
-
 test('Calendars: create a "Japan Trip" shared calendar, see the invite notice, and toggle show-on-home', async ({ page }) => {
   await openApp(page);
   await openSheet(page, 'Open calendars and layers', 'calendars-sheet', /^Close Calendars/);

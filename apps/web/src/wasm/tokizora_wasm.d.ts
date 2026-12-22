@@ -715,7 +715,58 @@ export interface EngineSnapshot {
     dayNotes?: DayNote[];
     /** Deletions of the last thirty days, each with all it takes to put it back. */
     trash?: TrashEntry[];
+    /** What this device has in common with its account; kept as it is. */
+    cloud?: { userId: string; [key: string]: unknown };
 }
+
+/** The records of an account, as in `tokizora_core::cloud`. `body` is null when it was deleted. */
+export interface CloudRecord {
+    kind: string;
+    id: string;
+    revision: number;
+    body: Record<string, unknown> | null;
+}
+
+export interface CloudChange {
+    kind: string;
+    id: string;
+    baseRevision: number;
+    body: Record<string, unknown> | null;
+}
+
+export interface CloudReceipt {
+    kind: string;
+    id: string;
+    revision: number;
+}
+
+export interface CloudPush {
+    changes: CloudChange[];
+    hasMore: boolean;
+    /** Nothing yet: the last edit may still be undone. Ask again then. */
+    notBeforeMs: number | null;
+}
+
+/** Changed here and elsewhere in ways that could not be combined; `mine` waits for the user's word. */
+export interface CloudConflict {
+    itemId: string;
+    mine: CalendarItem;
+    atMs: number;
+}
+
+export interface CloudStatus {
+    userId: string | null;
+    cursor: number;
+    pendingCount: number;
+    conflicts: CloudConflict[];
+}
+
+export interface CloudApplied {
+    changed: boolean;
+    conflictIds: string[];
+}
+
+export type CloudKeep = 'mine' | 'theirs' | 'both';
 
 /** Kept as it is; show `listTrash` instead. */
 export interface TrashEntry {
@@ -773,6 +824,13 @@ export type EngineRequest =
 | { method: 'searchLog'; query: string; viewTz: string; limit?: number }
 | { method: 'listUnreadable' }
 | { method: 'listTrash' }
+| { method: 'cloudStatus' }
+| { method: 'cloudLink'; userId: string }
+| { method: 'cloudUnlink' }
+| { method: 'cloudApply'; records: CloudRecord[]; cursor?: number | null }
+| { method: 'cloudPush' }
+| { method: 'cloudPushed'; sent: CloudChange[]; taken: CloudReceipt[] }
+| { method: 'cloudResolve'; itemId: string; keep: CloudKeep; newId?: string }
 | { method: 'purgeTrash'; all?: boolean; trashId?: string }
 | { method: 'projectYear'; year: number; viewTz: string; calendarIds?: string[] | null }
 | { method: 'insights'; startDate: string; endDate: string; viewTz: string }

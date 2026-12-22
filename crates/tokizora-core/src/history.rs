@@ -3,6 +3,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+
+use crate::cloud;
 use crate::day_notes::DayNote;
 use crate::model::{CalendarItem, EnginePreferences, Layer};
 use crate::templates::ItemTemplate;
@@ -12,7 +16,7 @@ use crate::travel::{TravelPlan, TravelSettings};
 /// Maximum number of undoable history entries retained (oldest entries are dropped first).
 pub const MAX_HISTORY_DEPTH: usize = 200;
 
-pub(crate) trait Keyed: Clone + PartialEq {
+pub(crate) trait Keyed: Clone + PartialEq + Serialize + DeserializeOwned {
     fn key(&self) -> &str;
 }
 
@@ -72,11 +76,13 @@ impl<T: Keyed> ListChange<T> {
         }
     }
 
-    /// Takes `list` back over this step, or forward over it again.
+    /// Takes `list` back over this step, or forward over it again. What another device changed in it
+    /// since stays.
     pub(crate) fn step(&self, list: &mut Vec<T>, forward: bool) {
         let (removed, added, changed) = match self {
             Self::Whole { before, after } => {
-                *list = if forward { after } else { before }.clone();
+                let (from, to) = if forward { (before, after) } else { (after, before) };
+                cloud::step_list(list, from, to.clone(), Keyed::key);
                 return;
             }
             Self::Parts { removed, added, changed } => (removed, added, changed),
@@ -89,10 +95,10 @@ impl<T: Keyed> ListChange<T> {
         if !changed.is_empty() {
             let places: HashMap<String, usize> = list.iter().enumerate().map(|(at, t)| (t.key().to_string(), at)).collect();
             for (old, new) in changed {
-                let target = if forward { new } else { old };
-                match places.get(target.key()) {
-                    Some(&at) => list[at] = target.clone(),
-                    None => list.push(target.clone()),
+                let (from, to) = if forward { (old, new) } else { (new, old) };
+                // Not there: deleted on another device since, and no edit of it can be stepped.
+                if let Some(&at) = places.get(to.key()) {
+                    cloud::step_value(&mut list[at], from, to.clone());
                 }
             }
         }
