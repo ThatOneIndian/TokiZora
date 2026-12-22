@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Privacy Policy · Tokizora 時空</title>
-    <meta name="description" content="How Tokizora handles your data: your calendar stays on your device. No accounts, no analytics, no ads." />
+    <meta name="description" content="How Tokizora handles your data: your calendar stays on your device unless you turn on sync. No analytics, no ads." />
     <meta name="theme-color" content="#0B0C1A" />
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -90,14 +90,15 @@
       <header>
         <a class="mark" href="/">✦ 時空 Tokizora</a>
         <h1>Privacy Policy</h1>
-        <p class="meta">Effective 19 December 2026</p>
+        <p class="meta">Effective 22 December 2026</p>
       </header>
 
       <section class="summary">
         <h2>The short version</h2>
         <p>
-          Your calendar stays on your device. Tokizora has no accounts, no servers that hold your data, no analytics,
-          no advertising and no tracking. We never see your events, and we don’t collect, sell or share personal data.
+          Your calendar stays on your device unless you sign in and turn on sync. Then a copy is kept on our server so
+          your other devices can have it, and you can delete it at any time. There are no analytics, no advertising and
+          no tracking, and we never sell your data or use it for anything but sync.
         </p>
       </section>
 
@@ -113,14 +114,42 @@
         <h2>What stays on your device</h2>
         <p>
           Everything you put into Tokizora (events, tasks, notes, checklists, layers, buffers, templates, trips and
-          settings) is stored only on your device: in the app’s private storage on Android, iPhone and desktop, and
-          in your browser’s local storage on the web. It is not uploaded to us or to anyone else.
+          settings) is stored on your device: in the app’s private storage on Android, iPhone and desktop, and in your
+          browser’s local storage on the web. Without sync it is not uploaded to us or to anyone else.
         </p>
         <p>
-          The Android app doesn’t even have permission to use the internet, and its data is excluded from Google’s
-          cloud backups. On iPhone, your phone’s own iCloud or computer backup may include Tokizora’s data, the same
+          The Android app’s data is excluded from Google’s cloud backups. On iPhone, your phone’s own iCloud or computer backup may include Tokizora’s data, the same
           as for any app; that backup is yours and is handled by Apple, not by us.
         </p>
+      </section>
+
+      <section>
+        <h2>If you turn on sync (beta)</h2>
+        <p>Sync is optional and off until you create an account, sign in and turn it on.</p>
+        <ul>
+          <li>
+            <strong>Your account.</strong> We store your email address and how you sign in. Passwords are stored only
+            as a hash, passkeys only as their public half. If you sign in with Google or Apple, they give us your email
+            address and may add your name and picture.
+          </li>
+          <li>
+            <strong>Your calendar.</strong> Your events, tasks, notes, calendars, templates, trash and calendar settings
+            are copied to our server and to the other devices you sign in on. Auto travel settings and addresses, and
+            the phone calendars Tokizora only reads, are never copied. A travel time already filled in on an event is
+            part of that event.
+          </li>
+          <li>
+            <strong>Where.</strong> On servers in the European Union run by
+            <a href="https://supabase.com/privacy">Supabase</a>, which stores the data for us and also receives standard
+            request details such as your IP address. Data is encrypted on its way and on the server’s disks. It is not
+            end-to-end encrypted: we could technically read it, and only do so if you ask us to fix a problem with it.
+          </li>
+          <li>
+            <strong>Stopping.</strong> Turning sync off stops the copying. Deleting your account in Settings deletes the
+            account and everything stored for it from the server; the calendars on your devices stay. Backups of the
+            server that still hold it expire within days.
+          </li>
+        </ul>
       </section>
 
       <section>
@@ -147,6 +176,7 @@
         <h2>When information leaves your device</h2>
         <p>Only when you choose to, in these cases:</p>
         <ul>
+          <li><strong>Sync.</strong> As described above.</li>
           <li>
             <strong>Sharing and exporting.</strong> When you share an event, export a calendar file, or save a
             backup to a folder you pick (which may be a cloud folder such as iCloud Drive or Google Drive), the data
@@ -179,23 +209,23 @@
       <section>
         <h2>Deleting your data</h2>
         <p>
-          Because your data lives on your device, you control it entirely. Delete items in the app, clear the
-          browser’s site data for the web app, or uninstall the app to remove everything. Backups you saved yourself
+          Delete items in the app, clear the
+          browser’s site data for the web app, or uninstall the app to remove everything on that device. If you use
+          sync, delete your account in Settings to remove the server’s copy too. Backups you saved yourself
           stay wherever you put them.
         </p>
       </section>
 
       <section>
         <h2>Children</h2>
-        <p>Tokizora is a general-audience app. It does not knowingly collect any personal data from anyone, including children.</p>
+        <p>Tokizora is a general-audience app. It is not aimed at children, and we do not knowingly collect personal data from them.</p>
       </section>
 
       <section>
         <h2>Changes to this policy</h2>
         <p>
           If we change how Tokizora handles data, we’ll update this page and its effective date before the change
-          ships. If a future feature such as calendar sync ever needs to send data off your device, it will be off
-          by default and will ask you first.
+          ships. Anything that sends data off your device is off by default and asks you first.
         </p>
       </section>
 
