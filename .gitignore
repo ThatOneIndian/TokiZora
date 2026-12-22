@@ -48,3 +48,6 @@ xcuserdata/
 .env.local
 .env.*.local
 !.env.example
+
+# wasm-pack copies the workspace licence here
+crates/LICENSE
