@@ -19,6 +19,8 @@ struct WeekView: View {
     @ScaledMetric(relativeTo: .caption) private var gutter = 44.0
     @ScaledMetric(relativeTo: .caption) private var seam = 36.0
     @State private var position = ScrollPosition()
+    @State private var dragging: DayDrag?
+    @State private var lastDrag = Date.distantPast
 
     var body: some View {
         let count = WeekLayout.days(isLandscape: verticalSize == .compact || room != .phone, size: textSize)
@@ -34,8 +36,8 @@ struct WeekView: View {
                     ZStack(alignment: .topLeading) {
                         HStack(spacing: 0) {
                             HourGutter(scale: scale, width: gutter)
-                            ForEach(projected) { day in
-                                DayColumn(day: day.date, projected: day, scale: scale, trailing: 2, openDraft: openDraft)
+                            ForEach(Array(projected.enumerated()), id: \.element.id) { index, day in
+                                DayColumn(day: day.date, projected: day, scale: scale, dragging: drag, reach: -index...(projected.count - 1 - index), trailing: 2, openDraft: openDraft)
                                     .frame(maxWidth: .infinity)
                                     .overlay(alignment: .leading) { theme.gridLine.frame(width: 1) }
                             }
@@ -61,6 +63,11 @@ struct WeekView: View {
         .accessibilityIdentifier("week-view")
     }
 
+    /// Notes the time as well: an event let go over another day must not also count as a swipe.
+    private var drag: Binding<DayDrag?> {
+        Binding { dragging } set: { (dragging, lastDrag) = ($0, .now) }
+    }
+
     private func firstOffset(_ projected: [ProjectedDay], _ scale: GridScale) -> Double {
         let shownToday = projected.contains { $0.date == store.today }
         let now = CivilTime.minuteOfDay(.now, in: store.settings.viewZone)
@@ -72,7 +79,7 @@ struct WeekView: View {
     private func swipe(by count: Int) -> some Gesture {
         DragGesture(minimumDistance: 30).onEnded { drag in
             let (dx, dy) = (drag.translation.width, drag.translation.height)
-            guard abs(dx) > 70, abs(dx) > abs(dy) * 2 else { return }
+            guard abs(dx) > 70, abs(dx) > abs(dy) * 2, dragging == nil, Date.now.timeIntervalSince(lastDrag) > 0.5 else { return }
             page(dx < 0 ? count : -count)
         }
     }

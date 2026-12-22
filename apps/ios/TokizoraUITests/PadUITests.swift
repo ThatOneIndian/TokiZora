@@ -64,6 +64,26 @@ final class PadUITests: XCTestCase {
         XCTAssertTrue(panel(app).waitForExistence(timeout: 5))
     }
 
+    func testAnEventCanBeDraggedToAnotherDay() throws {
+        let app = try launch(.landscapeLeft)
+        add(app, "Product review today 10am 1h")
+        app.buttons["view-week"].tap()
+        let card = app.buttons.matching(identifier: "event-card").matching(NSPredicate(format: "label BEGINSWITH 'Product review'")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let headings = buttons(app, "week-day-")
+        let before = card.frame, column = headings.element(boundBy: 1).frame.minX - headings.element(boundBy: 0).frame.minX
+        let first = headings.firstMatch.identifier
+        // Two days on, or back when the week ends before that.
+        let days = before.midX + 2 * column < headings.element(boundBy: 6).frame.maxX ? 2.0 : -2.0
+        let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        start.press(forDuration: 0.8, thenDragTo: start.withOffset(CGVector(dx: days * column, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(app.buttons["toast-action"].waitForExistence(timeout: 5))
+        XCTAssertEqual(card.frame.minX, before.minX + days * column, accuracy: 6)
+        XCTAssertEqual(card.frame.minY, before.minY, accuracy: 6)
+        XCTAssertEqual(headings.firstMatch.identifier, first, "a drag does not turn the week")
+        shot("ipad-week-dragged")
+    }
+
     func testOnItsSideMonthOpensAnEventFromItsTitleAndADayInThePanel() throws {
         let app = try launch(.landscapeLeft)
         fill(app)

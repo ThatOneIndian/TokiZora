@@ -272,8 +272,8 @@ class CalendarStore(
         if (query.isBlank()) LifeLog() else query { engine.searchLog(query, settings.viewZone) } ?: LifeLog()
 
     /** The item as it would be after a drag, for `save`. */
-    fun adjusted(item: CalendarItem, minutes: Int, lengthDeltaMin: Int): CalendarItem? =
-        query { item.copy(timeMode = engine.adjusted(item.timeMode, settings.viewZone, minutes, lengthDeltaMin)) }
+    fun adjusted(item: CalendarItem, minutes: Int, lengthDeltaMin: Int, days: Int = 0): CalendarItem? =
+        query { item.copy(timeMode = engine.adjusted(item.timeMode, settings.viewZone, minutes, lengthDeltaMin, days)) }
 
     fun findTime(options: FindTimeOptions): List<OpenTime> = query { engine.findTime(options, settings.viewZone) }.orEmpty()
 

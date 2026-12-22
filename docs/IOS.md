@@ -15,7 +15,7 @@
 
 **Choosing a time by dragging** (`Views/HoldAndDrag.swift`): hold, then drag. It is a UIKit recogniser because a SwiftUI drag inside a scroll view stops the day from scrolling and the days from paging.
 
-**Moving and resizing events** uses the same recogniser on each card (`DayTimeline.drag`). `EventCard` is not a `Button`: a button takes the touch first and the hold then scrolls the day instead.
+**Moving and resizing events** uses the same recogniser on each card (`DayTimeline.drag`). In Week a card can also land in another day: the columns share one `DayDrag`, and a drag just let go does not count as a swipe to the next days. `EventCard` is not a `Button`: a button takes the touch first and the hold then scrolls the day instead.
 
 **Decisions that differ from the first blueprint**
 - **JSON instead of typed UniFFI records.** Swift calls the core's existing `dispatch_json` (`EngineRequest` in `crates/tokizora-core/src/api.rs`), so there is one wire contract and no second set of Rust types to keep in step. `testEveryEngineFieldSurvivesASwiftEdit` fails if a field is lost in Swift: a new `CalendarItem` field in Rust must also be added to `Models.swift`.

@@ -70,16 +70,24 @@ struct GridScale {
     }
 }
 
-/// Where a dragged event would land. `end` passes 1440 when it runs past midnight.
+/// Where a dragged event would land, `days` columns away. `end` passes 1440 when it runs past midnight.
 struct Landing: Equatable {
     let timed: TimedItem
     let start: Int
     let end: Int
+    var days = 0
 
     var minutes: Int { start - timed.startMin }
     var lengthDelta: Int { end - start - (timed.endMin - timed.startMin) }
-    var isUnchanged: Bool { minutes == 0 && lengthDelta == 0 }
+    var isUnchanged: Bool { minutes == 0 && lengthDelta == 0 && days == 0 }
     func label(_ locale: DeviceLocale) -> String { "\(locale.clock(minute: start))–\(locale.clock(minute: end > 1440 ? end - 1440 : end))" }
+}
+
+/// An event being dragged out of the day `from`.
+struct DayDrag: Equatable {
+    let from: String
+    let landing: Landing
+    var to: String { CivilTime.addDays(from, landing.days) }
 }
 
 extension TimedItem {
@@ -107,6 +115,7 @@ struct DayTimeline: View {
     @ScaledMetric(relativeTo: .body) private var hour = 64.0
     @State private var position = ScrollPosition()
     @State private var isPicking = false
+    @State private var dragging: DayDrag?
 
     @ScaledMetric(relativeTo: .caption) private var gutter = 56.0
     @ScaledMetric(relativeTo: .caption) private var seam = 36.0
@@ -119,7 +128,7 @@ struct DayTimeline: View {
                 DayNotesStrip(date: day, notes: projected.dayNotes)
                 ScrollView {
                     ZStack(alignment: .topLeading) {
-                        DayColumn(day: day, projected: projected, scale: scale, gutter: gutter, bands: bands, shade: shade, openDraft: openDraft) { isPicking = $0 }
+                        DayColumn(day: day, projected: projected, scale: scale, dragging: $dragging, gutter: gutter, bands: bands, shade: shade, openDraft: openDraft) { isPicking = $0 }
                         if projected.quietHours.collapsed {
                             SeamButton(quiet: projected.quietHours, hidden: projected.quietHours.hiddenItemCount, scale: scale, seam: seam).padding(.leading, gutter).padding(.trailing, 12)
                         }
@@ -258,11 +267,15 @@ struct HourGutter: View {
 
 /// One day's grid, cards and the touches on them: tap or hold to add, hold a card to move or resize
 /// it. A day has its own hour gutter on the left (`gutter`); the days of a week share one outside, and
-/// pass 0. Each column keeps its own drag, so a card moves within its day.
+/// pass 0, and share one drag, so a card can land in another day.
 struct DayColumn: View {
     let day: String
     let projected: ProjectedDay
     let scale: GridScale
+    /// What is being dragged, from this day or another one shown.
+    @Binding var dragging: DayDrag?
+    /// How many days away an event can be dropped.
+    var reach = 0...0
     var gutter = 0.0
     var trailing = 12.0
     /// Thin marks at the gutter's edge.
@@ -276,7 +289,6 @@ struct DayColumn: View {
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
     @State private var picked: Range<Int>?
-    @State private var landing: Landing?
     @State private var isResizing = false
     @State private var dropped: (base: CalendarItem, item: CalendarItem)?
     @State private var askScope: [SeriesScope] = []
@@ -285,7 +297,7 @@ struct DayColumn: View {
         ZStack(alignment: .topLeading) {
             grid
             ForEach(projected.timedItems.filter { !folded($0) }) { eventCard($0) }
-            if let landing {
+            if let landing = dragging?.landing, dragging?.to == day {
                 PickedTime(minutes: landing.start..<min(landing.end, 1440), scale: scale, label: landing.label(store.locale), title: landing.timed.item.shownTitle)
                     .padding(.leading, gutter).padding(.trailing, trailing).accessibilityIdentifier("landing-time")
             }
@@ -293,7 +305,7 @@ struct DayColumn: View {
             if day == store.today { NowLine(scale: scale, zone: store.settings.viewZone, isCompact: gutter == 0) }
         }
         .frame(height: projected.quietHours.totalGridPx, alignment: .top)
-        .sensoryFeedback(trigger: landing) { old, new in new == nil ? nil : old == nil ? .impact : .selection }
+        .sensoryFeedback(trigger: dragging?.from == day ? dragging : nil) { old, new in new == nil ? nil : old == nil ? .impact : .selection }
         .scopeDialog("Move repeating item?", scopes: $askScope) { scope in
             if let dropped { store.save(dropped.item, from: dropped.base, scope: scope) }
         }
@@ -331,7 +343,7 @@ struct DayColumn: View {
         }
         .gesture(HoldAndDrag { phase in
             switch phase {
-            case let .changed(anchor, current, isDragged):
+            case let .changed(anchor, current, _, isDragged):
                 let (from, to) = (anchor - Self.overhang, current - Self.overhang)
                 let next = isDragged ? scale.span(from: from, to: to) : scale.holdSpan(at: from)
                 if next != picked { picked = next }
@@ -374,24 +386,27 @@ struct DayColumn: View {
 
     // MARK: Events
 
-    /// Hold a card and drag to move it; hold its lower part to change when it ends.
-    private func drag(_ timed: TimedItem, _ phase: HoldAndDrag.Phase, height: Double) {
+    /// Hold a card and drag to move it, also to another day; hold its lower part to change when it ends.
+    /// `left` is where the card starts in its column, `width` the column's.
+    private func drag(_ timed: TimedItem, _ phase: HoldAndDrag.Phase, height: Double, left: Double, width: Double) {
         guard !timed.readOnly, !timed.busyOnly else { return }
         switch phase {
-        case let .changed(anchor, current, _):
-            if landing == nil {
+        case let .changed(anchor, current, x, _):
+            if dragging == nil {
                 isResizing = height >= 44 && anchor > height - min(24, height / 3) && timed.endsHere
             }
             let moved = current - anchor
-            let next = isResizing ? scale.resize(timed, toY: scale.y(timed.endMin) + moved) : scale.move(timed, toY: scale.y(timed.startMin) + moved)
-            if next != landing { landing = next }
-        case .cancelled: landing = nil
+            var next = isResizing ? scale.resize(timed, toY: scale.y(timed.endMin) + moved) : scale.move(timed, toY: scale.y(timed.startMin) + moved)
+            if !isResizing, width > 0 { next.days = min(max(Int(((left + x) / width).rounded(.down)), reach.lowerBound), reach.upperBound) }
+            let drag = DayDrag(from: day, landing: next)
+            if drag != dragging { dragging = drag }
+        case .cancelled: dragging = nil
         case .ended:
-            guard let drop = landing else { return }
-            landing = nil
+            guard let drop = dragging?.landing else { return }
+            dragging = nil
             if drop.isUnchanged { return open(timed.item) }
             let base = store.stored(timed.item.id) ?? timed.item
-            guard let item = store.adjusted(base, minutes: drop.minutes, lengthDeltaMin: drop.lengthDelta) else { return }
+            guard let item = store.adjusted(base, minutes: drop.minutes, lengthDeltaMin: drop.lengthDelta, days: drop.days) else { return }
             if store.series(of: base) == nil {
                 store.save(item)
             } else {
@@ -413,8 +428,8 @@ struct DayColumn: View {
                 }
                 EventCard(timed: timed, companion: gutter == 0 ? nil : store.settings.companion) { if !timed.busyOnly { open(timed.item) } }
                     .frame(width: width - 3, height: max(timed.coreSpan.heightPx - 2, 18))
-                    .opacity(landing?.timed.id == timed.id ? 0.35 : 1)
-                    .gesture(HoldAndDrag { drag(timed, $0, height: max(timed.coreSpan.heightPx - 2, 18)) })
+                    .opacity(dragging?.landing.timed.id == timed.id ? 0.35 : 1)
+                    .gesture(HoldAndDrag { drag(timed, $0, height: max(timed.coreSpan.heightPx - 2, 18), left: x, width: geo.size.width) })
                     .offset(x: x, y: timed.coreSpan.topPx)
             }
         }

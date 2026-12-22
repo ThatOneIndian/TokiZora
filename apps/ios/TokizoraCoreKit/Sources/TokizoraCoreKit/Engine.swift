@@ -164,8 +164,8 @@ public final class Engine {
     }
 
     /// The time an item gets when it is dragged. Nothing is stored yet.
-    public func adjusted(_ time: TimeMode, tz: String, minutes: Int, lengthDeltaMin: Int) throws -> TimeMode {
-        try call(Request(method: "adjustTime", viewTz: tz, timeMode: time, minutes: minutes, lengthDeltaMin: lengthDeltaMin))
+    public func adjusted(_ time: TimeMode, tz: String, minutes: Int, lengthDeltaMin: Int, days: Int = 0) throws -> TimeMode {
+        try call(Request(method: "adjustTime", viewTz: tz, timeMode: time, days: days, minutes: minutes, lengthDeltaMin: lengthDeltaMin))
     }
 
     /// `.ics` text of one item or calendar, or of everything.

@@ -720,9 +720,9 @@ final class CalendarStore {
     }
 
     /// The item as it would be after a drag, for `save`.
-    func adjusted(_ item: CalendarItem, minutes: Int, lengthDeltaMin: Int) -> CalendarItem? {
+    func adjusted(_ item: CalendarItem, minutes: Int, lengthDeltaMin: Int, days: Int = 0) -> CalendarItem? {
         var next = item
-        guard let time = try? engine.adjusted(item.timeMode, tz: settings.viewZone.identifier, minutes: minutes, lengthDeltaMin: lengthDeltaMin) else { return nil }
+        guard let time = try? engine.adjusted(item.timeMode, tz: settings.viewZone.identifier, minutes: minutes, lengthDeltaMin: lengthDeltaMin, days: days) else { return nil }
         next.timeMode = time
         return next
     }

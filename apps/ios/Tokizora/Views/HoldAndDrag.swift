@@ -1,12 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// Hold, then drag up or down. A UIKit recogniser, because a SwiftUI drag inside a scroll view would
+/// Hold, then drag. A UIKit recogniser, because a SwiftUI drag inside a scroll view would
 /// stop the day from scrolling and the days from paging.
 struct HoldAndDrag: UIGestureRecognizerRepresentable {
     enum Phase {
-        /// Heights in the view's own space. `isDragged` is false while the finger has not moved yet.
-        case changed(anchor: Double, current: Double, isDragged: Bool)
+        /// Heights, and `x`, in the view's own space. `isDragged` is false while the finger has not moved yet.
+        case changed(anchor: Double, current: Double, x: Double, isDragged: Bool)
         case ended, cancelled
     }
 
@@ -22,8 +22,8 @@ struct HoldAndDrag: UIGestureRecognizerRepresentable {
         let drag = context.coordinator
         drag.onChange = onChange
         switch hold.state {
-        case .began: drag.begin(hold, at: context.converter.localLocation.y)
-        case .changed: drag.move(hold, to: context.converter.localLocation.y)
+        case .began: drag.begin(hold, at: context.converter.localLocation)
+        case .changed: drag.move(hold, to: context.converter.localLocation)
         case .ended: drag.finish(.ended)
         default: drag.finish(.cancelled)
         }
@@ -35,17 +35,19 @@ struct HoldAndDrag: UIGestureRecognizerRepresentable {
         var onChange: (Phase) -> Void = { _ in }
         private var anchor = 0.0
         private var current = 0.0
+        private var (anchorX, x) = (0.0, 0.0)
         private var isDragged = false
         private var edgeScroll: Task<Void, Never>?
 
-        func begin(_ hold: UIGestureRecognizer, at y: Double) {
-            (anchor, current, isDragged) = (y, y, false)
+        func begin(_ hold: UIGestureRecognizer, at point: CGPoint) {
+            (anchor, current, isDragged) = (point.y, point.y, false)
+            (anchorX, x) = (point.x, point.x)
             report()
         }
 
-        func move(_ hold: UIGestureRecognizer, to y: Double) {
-            current = y
-            isDragged = isDragged || abs(y - anchor) > 8
+        func move(_ hold: UIGestureRecognizer, to point: CGPoint) {
+            (current, x) = (point.y, point.x)
+            isDragged = isDragged || max(abs(current - anchor), abs(x - anchorX)) > 8
             report()
             guard isDragged, edgeScroll == nil, let scroller = scroller(of: hold), depth(hold, in: scroller) != 0 else { return }
             // Near the top or bottom edge the day keeps scrolling, to reach hours out of view.
@@ -69,7 +71,7 @@ struct HoldAndDrag: UIGestureRecognizerRepresentable {
             onChange(phase)
         }
 
-        private func report() { onChange(.changed(anchor: anchor, current: current, isDragged: isDragged)) }
+        private func report() { onChange(.changed(anchor: anchor, current: current, x: x, isDragged: isDragged)) }
 
         /// How far the finger is into the top (negative) or bottom edge zone, from -1 to 1.
         private func depth(_ hold: UIGestureRecognizer, in scroller: UIScrollView) -> Double {

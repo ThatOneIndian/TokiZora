@@ -150,6 +150,30 @@ class TabletTest {
     }
 
     @Test @Config(qualifiers = ON_ITS_SIDE)
+    fun anEventCanBeDraggedToAnotherDay() {
+        open(Tab.Week)
+        val column = rule.onAllNodesWithTag("hour-grid")[0].fetchSemanticsNode().size.width.toFloat()
+        // Two days on, or back when the week ends before that.
+        val days = if (store.today.plusDays(2) < store.today.weekStart(store.weekStart).plusWeeks(1)) 2 else -2
+        val id = "Gym-${store.today}"
+        fun start() = (store.stored(id)!!.timeMode as TimeMode.FixedUtc).startUtc.let { java.time.Instant.parse(it).atZone(store.settings.viewZone).toLocalDateTime() }
+        val before = start()
+        val card = rule.onAllNodesWithTag("event-card").filterToOne(hasContentDescription("Gym,", substring = true)).performScrollTo()
+        card.performTouchInput {
+            down(Offset(width / 2f, 12f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            repeat(4) { moveBy(Offset(column * days / 4, 0f)) }
+        }
+        rule.onNodeWithTag("landing-time").assertIsDisplayed()
+        picture("week-drag")
+        card.performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(before.plusDays(days.toLong()), start())
+        rule.runOnIdle { store.undo() }
+        assertEquals(before, start())
+    }
+
+    @Test @Config(qualifiers = ON_ITS_SIDE)
     fun dayAndTheOtherPagesOnItsSide() {
         open(Tab.Day)
         rule.onNodeWithTag("side-panel").assertIsDisplayed()
