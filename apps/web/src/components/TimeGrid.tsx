@@ -554,6 +554,7 @@ export function TimeGrid({
               {days.map((day, idx) => (
                 <View
                   key={day.date}
+                  {...({ dataSet: { cardDay: day.date } } as object)}
                   style={[
                     styles.allDayCell,
                     idx < days.length - 1 && {
@@ -832,6 +833,7 @@ export function TimeGrid({
                 <div
                   key={day.date}
                   data-day={day.date}
+                  data-card-day={day.date}
                   onPointerDown={(e) => handlePointerDown(e, day)}
                   onDragOver={(e) => {
                     e.preventDefault();

@@ -9,6 +9,7 @@ import { DesktopSettingsSection } from '../desktop/DesktopSettingsSection';
 import { BackupSection } from './BackupSection';
 import { TemplatesSection } from './TemplatesSection';
 import { DamagedSection } from './DamagedSection';
+import { ShortcutsSection } from './ShortcutsSection';
 import { TrashSection } from './TrashSection';
 import { useTheme } from '../theme/ThemeContext';
 import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
@@ -342,6 +343,8 @@ export function SettingsSheet({
           <ViewSwitchRow name="insights" title="Insights" hint="A quiet look at where the time went." />
         </View>
       </View>
+
+      <ShortcutsSection />
 
       {isTauriRuntime() ? null : (
         <Text

@@ -43,9 +43,7 @@ test('a nudged day moves alone, and deleting it afterwards does not bring the ol
   await open(page);
   const today = standupOn(page, TODAY);
   await today.hover();
-  // Clicked in the page rather than with the mouse: moving the mouse onto the buttons ends the
-  // card's hover and hides them (see ROADMAP.md, "±15 min buttons").
-  await today.getByRole('button', { name: 'Nudge 15 minutes later' }).evaluate((el) => (el as HTMLElement).click());
+  await page.getByRole('button', { name: 'Nudge 15 minutes later' }).click();
   await expect(grid(page, TODAY).getByRole('button', { name: /^Standup 14:15 to 15:15/ })).toBeVisible();
   await expect(grid(page, '2026-12-09').getByRole('button', { name: /^Standup 14:00 to 15:00/ })).toBeVisible();
 

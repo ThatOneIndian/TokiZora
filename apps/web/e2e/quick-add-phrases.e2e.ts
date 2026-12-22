@@ -74,3 +74,26 @@ test('a place, an all-day span and a TBD draft are saved as they were read', asy
     timeMode: { kind: 'unscheduled' },
   });
 });
+
+test('Enter right after the last letter saves what was typed, not an earlier preview', async ({ page }) => {
+  await openApp(page, { snapshot: { version: 1, items: [] }, preferences: { tbdDrawerOpen: false } });
+  /** The text and Enter in one go, before the preview of that text can be ready. */
+  const typeAndEnter = (text: string) =>
+    page.getByPlaceholder(PLACEHOLDER).evaluate((el, value) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+      el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    }, text);
+
+  let input = await quickAdd(page);
+  await typeAndEnter('tbd Dinner with Ren');
+  await expect(input).toBeHidden();
+
+  input = await quickAdd(page);
+  await input.fill('tbd Lunch');
+  await expect(page.getByText('TBD Draft · Unscheduled', { exact: true })).toBeVisible();
+  await typeAndEnter('tbd Lunch with Mei');
+  await expect(input).toBeHidden();
+
+  await expect.poll(async () => (await stored(page)).map((i) => i.title).sort()).toEqual(['Dinner with Ren', 'Lunch with Mei']);
+});

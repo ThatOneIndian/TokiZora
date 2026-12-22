@@ -52,7 +52,7 @@ describe('web Escape ownership', () => {
     try {
       const lower = registerLayer();
       const upper = registerLayer();
-      expect(added.map(({ type }) => type)).toEqual(['keyup', 'focus']); // installed once, not per layer
+      expect(added.map(({ type }) => type)).toEqual(['keyup', 'focus', 'keydown']); // installed once, not per layer
       expect(added[0]).toEqual(expect.objectContaining({ type: 'keyup', capture: true }));
       const closeLower = vi.fn();
       const closeUpper = vi.fn();

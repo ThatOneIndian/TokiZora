@@ -109,7 +109,7 @@ Rules in `SPEC.md`, "Later Features".
 New features are planned in [`FEATURE_PLAN.md`](./FEATURE_PLAN.md); this list holds engineering follow-ups.
 
 ### High Priority
-1. **Extend e2e coverage:** Asazora visual snapshots, and the desktop build through `tauri-driver`. (`.ics` drag-and-drop, Quick Add phrases, Running late, the TBD drawer and keyboard-only use are covered.)
+1. **Extend e2e coverage:** the desktop build through `tauri-driver`. (`.ics` drag-and-drop, Quick Add phrases, Running late, the TBD drawer, keyboard-only use and pictures of the main screens in both themes are covered.)
 2. **Damaged items on the phones:** the core leaves out single items with unreadable dates and lists them (`listUnreadable`); the web and Mac show them in Settings, the iPhone and Android apps only leave them out so far.
 
 3. **Live travel provider:** Google Routes behind a server function (web) and the Tauri process with a keychain key (desktop), per TRAVEL.md section 6. Needs the network scope opened, an API key and a billing decision.
@@ -118,8 +118,7 @@ New features are planned in [`FEATURE_PLAN.md`](./FEATURE_PLAN.md); this list ho
 4. **Undo and the sync queue:** undoing a preference change does not recreate a pending entry dropped at flush while it was off (minor).
 5. **NLP grammar extensions:** the list is done; what is left is other languages.
 6. **Zero-flash paint:** inline pre-paint theme script. (Offline use and own fonts are done.)
-7. **Keyboard use:** add modal focus traps and arrow-key card navigation.
-7a. **±15 min buttons on web cards:** they show while the mouse is over a card, but moving the mouse onto them ends the card's hover (the Pressable's own hover) and hides them, so a mouse cannot press them. Tracking hover with pointer enter/leave on the whole card fixes that, but on a 30-minute card the buttons then cover its middle and a click meant to open it nudges it instead; the buttons need a place that leaves room to open the card. `one-occurrence.e2e.ts` presses them from the page for now.
+7. **Keyboard use:** in the year view, arrow keys between days. (Arrow keys between events, Alt+arrows to move one by 15 minutes, menus and dialogs are done; Settings lists the keys.)
 8. **CI:** on macOS, `test:ios`. (The core, the WASM engine, the web app, the desktop Rust workspace and the browser tests run on every push.)
 9. **Travel follow-ups:** per-occurrence estimates and staleness for repeating events (one estimate covers the whole series today), mark an estimate stale when the event loses its location, decide whether hidden calendars can be an Auto origin, a compact travel label at 375px, and `radio` semantics for chip groups.
 
