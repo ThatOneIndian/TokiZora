@@ -172,6 +172,8 @@ pub enum EngineRequest {
         #[serde(default = "default_search_limit")]
         limit: usize,
     },
+    /// Items that appear on no day because their data is damaged (see [`TokizoraEngine::unreadable_items`]).
+    ListUnreadable,
     ListTrash,
     /// Deletes for good: what is older than thirty days (hosts ask for this at launch), or `all`, or
     /// one entry. No undo. Returns how many went.
@@ -387,6 +389,7 @@ impl TokizoraEngine {
             }
             EngineRequest::TaskBuckets { view_tz } => to_value(&self.task_buckets(&view_tz, now_ms)?),
             EngineRequest::SearchLog { query, view_tz, limit } => to_value(&self.life_log(&query, &view_tz, limit, now_ms)?),
+            EngineRequest::ListUnreadable => to_value(&self.unreadable_items()),
             EngineRequest::ListTrash => to_value(&self.list_trash(now_ms)),
             EngineRequest::PurgeTrash { all, trash_id } => to_value(&self.purge_trash(all, trash_id.as_deref(), now_ms)?),
             EngineRequest::ListTemplates => to_value(&self.templates()),

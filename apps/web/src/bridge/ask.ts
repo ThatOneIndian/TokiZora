@@ -10,6 +10,7 @@ import type {
   SkyDay,
   TaskBuckets,
   TrashLine,
+  UnreadableItem,
   YearPlan,
 } from '../wasm/tokizora_wasm';
 
@@ -41,6 +42,7 @@ export interface EngineAnswers {
   runLate: RunLate;
   taskBuckets: TaskBuckets;
   searchLog: LifeLog;
+  listUnreadable: UnreadableItem[];
   listTrash: TrashLine[];
   purgeTrash: number;
   projectYear: YearPlan;

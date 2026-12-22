@@ -85,10 +85,10 @@ impl TokizoraEngine {
         let items = self.items_between(ProjectionOptions::default(), &year.0, &year.1);
 
         let (mut last, mut upcoming, mut open) = (Vec::new(), Vec::new(), Vec::new());
-        let mut put = |item: &CalendarItem, is_repeating: bool| -> Result<(), CoreError> {
+        let mut put = |item: &CalendarItem, is_repeating: bool| {
             let is_task = matches!(item.kind, ItemKind::Task | ItemKind::TbdDraft);
             let done = item.completed_at.as_deref().filter(|_| item.is_completed).and_then(|t| t.parse::<Timestamp>().ok());
-            let span = match (civil_span(&item.time_mode, &tz)?, done) {
+            let span = match (civil_span(&item.time_mode, &tz).unwrap_or(None), done) {
                 // A task happened when it was ticked off.
                 (_, Some(done)) if is_task => Some((done.to_zoned(tz.clone()).datetime(), now)),
                 (span, _) => span,
@@ -99,7 +99,6 @@ impl TokizoraEngine {
                 Some((start, _)) if !is_task || item.is_completed => last.push((start, hit(Some(start.date())))),
                 span => open.push((DateTime::MAX, hit(span.map(|s| s.0.date())))),
             }
-            Ok(())
         };
         for item in items.iter() {
             if item.is_cancelled || self.role_of(&item.calendar_id) == Some(LayerRole::FreeBusy) || find(item, &words).is_none() {
@@ -110,12 +109,12 @@ impl TokizoraEngine {
                 continue;
             }
             if item.rrule.is_none() {
-                put(item, series.is_some())?;
+                put(item, series.is_some());
                 continue;
             }
             for side in [Side::Last, Side::Next] {
                 if let Some(one) = occurrence(&items, item, view_tz, &tz, now, side)? {
-                    put(&one, true)?;
+                    put(&one, true);
                 }
             }
         }

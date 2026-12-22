@@ -41,6 +41,8 @@
 - **Shared calendars (local model + UI):** layers with owner/editor/viewer/free_busy roles, per-layer show-on-home / colour / mute, read-only enforcement, redacted "Busy" blocks, "Create shared calendar" flow (e.g. Japan Trip); invites are marked "Sync coming soon".
 - **`.ics` import UI:** button + drag-and-drop, import summary with warnings and one-click Undo; Settings and Calendars sheets; pluralised "calendar"-worded undo labels.
 - **Schema:** [`20261222023857_recurrence_tz_and_engine_prefs.sql`](../supabase/migrations/20261222023857_recurrence_tz_and_engine_prefs.sql) (recurrence anchoring + `user_engine_preferences`, PG17-verified with 0001/0002).
+- **Damaged items:** an item whose dates, zone or rule can't be read is left out by itself (a changed day alone, a series whole) instead of failing the day; a notice at the start and Settings > Damaged items list it, with Delete.
+- **Lighter undo:** each history step keeps only what it changed (`history.rs`), so 200 steps no longer mean 400 copies of the calendar.
 - **Web data safety:** saved data that can't be loaded (corrupt, or written by a newer version) is copied verbatim to `tokizora.v1.snapshot.backup.<ms>` and the app starts empty with a coral recovery notice, never an empty calendar written over it; if the backup can't be written, the session stops persisting so the original stays intact.
 - **Persistent sync queue:** `EngineSnapshot.pendingSync` carries the 5s debounce queue, so web keeps pending pushes across reloads (desktop keeps using its SQLite outbox).
 - **Playwright e2e harness (`apps/web/e2e`, `npm run test:e2e`):** runs the exported build in the installed Chrome at desktop and phone sizes. Covers the shell, saved-data recovery, `.ics` import + Undo + idempotent re-import, Settings, Calendars / "Japan Trip" sharing, default-calendar protection, Esc stacking with focus, busy/read-only cards and the series fluid switch.
@@ -108,12 +110,12 @@ New features are planned in [`FEATURE_PLAN.md`](./FEATURE_PLAN.md); this list ho
 
 ### High Priority
 1. **Extend e2e coverage:** Asazora visual snapshots, and the desktop build through `tauri-driver`. (`.ics` drag-and-drop, Quick Add phrases, Running late, the TBD drawer and keyboard-only use are covered.)
-2. **Resilient projection on legacy corrupt snapshots:** skip/flag individual corrupt `FloatingLocal` items in `project_day` instead of failing the whole day.
+2. **Damaged items on the phones:** the core leaves out single items with unreadable dates and lists them (`listUnreadable`); the web and Mac show them in Settings, the iPhone and Android apps only leave them out so far.
 
 3. **Live travel provider:** Google Routes behind a server function (web) and the Tauri process with a keychain key (desktop), per TRAVEL.md section 6. Needs the network scope opened, an API key and a billing decision.
 
 ### Medium Priority
-4. **Per-entry history diffs:** `CommandHistory` stores full snapshots (now including layers and prefs); switch to per-entry diffs for large calendars. Also: undoing a preference change does not recreate a pending entry dropped at flush while it was off (minor).
+4. **Undo and the sync queue:** undoing a preference change does not recreate a pending entry dropped at flush while it was off (minor).
 5. **NLP grammar extensions:** the list is done; what is left is other languages.
 6. **Zero-flash paint:** inline pre-paint theme script. (Offline use and own fonts are done.)
 7. **Keyboard use:** add modal focus traps and arrow-key card navigation.

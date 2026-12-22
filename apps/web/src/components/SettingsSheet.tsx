@@ -8,6 +8,7 @@ import { TravelAddressField } from './TravelAddressField';
 import { DesktopSettingsSection } from '../desktop/DesktopSettingsSection';
 import { BackupSection } from './BackupSection';
 import { TemplatesSection } from './TemplatesSection';
+import { DamagedSection } from './DamagedSection';
 import { TrashSection } from './TrashSection';
 import { useTheme } from '../theme/ThemeContext';
 import { ChipButton, SectionLabel, Sheet, Toggle } from './SheetKit';
@@ -298,6 +299,8 @@ export function SettingsSheet({
           </View>
         </View>
       ) : null}
+
+      <DamagedSection />
 
       <DesktopSettingsSection visible={visible} />
 

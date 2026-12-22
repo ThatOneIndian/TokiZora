@@ -151,13 +151,9 @@ fn project_day_expanded(
     let mut all_day_items = Vec::new();
     let mut timed_items = Vec::new();
 
-    for item in items {
-        if item.is_cancelled {
-            continue;
-        }
-
+    let mut place = |item: &CalendarItem| -> Result<(), CoreError> {
         match &item.time_mode {
-            TimeMode::Unscheduled => continue,
+            TimeMode::Unscheduled => {}
             TimeMode::AllDay {
                 start_date,
                 end_date,
@@ -192,17 +188,17 @@ fn project_day_expanded(
                     start_ts < day_end_ts && end_ts > day_start_ts
                 };
                 if !intersects {
-                    continue;
+                    return Ok(());
                 }
 
                 if item.kind == ItemKind::Context {
                     context_ribbons.push(item.clone());
-                    continue;
+                    return Ok(());
                 }
 
                 if is_stay(item) && start_ts.to_zoned(tz.clone()).date() != end_ts.to_zoned(tz.clone()).date() {
                     all_day_items.push(item.clone());
-                    continue;
+                    return Ok(());
                 }
 
                 let start_z = start_ts.to_zoned(tz.clone());
@@ -256,17 +252,17 @@ fn project_day_expanded(
                     start_dt < next_day_dt && end_dt > day_start_dt
                 };
                 if !intersects {
-                    continue;
+                    return Ok(());
                 }
 
                 if item.kind == ItemKind::Context {
                     context_ribbons.push(item.clone());
-                    continue;
+                    return Ok(());
                 }
 
                 if is_stay(item) && start_dt.date() != end_dt.date() {
                     all_day_items.push(item.clone());
-                    continue;
+                    return Ok(());
                 }
 
                 let (start_min, start_label) = if start_dt <= day_start_dt {
@@ -299,6 +295,11 @@ fn project_day_expanded(
                 ));
             }
         }
+        Ok(())
+    };
+    for item in items.iter().filter(|i| !i.is_cancelled) {
+        // One with a damaged date is left out, not the whole day (see `TokizoraEngine::unreadable_items`).
+        let _ = place(item);
     }
 
     crate::layout::pack_day_timed_items(&mut timed_items);
@@ -1123,16 +1124,15 @@ mod tests {
             },
             Buffers::default(),
         );
-        assert!(matches!(
-            project_day_items(
+        assert!(project_day_items(
                 &[inverted_fixed],
                 "2026-04-10",
                 "UTC",
                 QuietHoursConfig::default()
             )
-            .unwrap_err(),
-            CoreError::InvalidTimeRange(_)
-        ));
+            .unwrap()
+            .timed_items
+            .is_empty());
 
         let inverted_local = make_event(
             "inv-l",
@@ -1144,15 +1144,14 @@ mod tests {
             },
             Buffers::default(),
         );
-        assert!(matches!(
-            project_day_items(
+        assert!(project_day_items(
                 &[inverted_local],
                 "2026-04-10",
                 "UTC",
                 QuietHoursConfig::default()
             )
-            .unwrap_err(),
-            CoreError::InvalidTimeRange(_)
-        ));
+            .unwrap()
+            .timed_items
+            .is_empty());
     }
 }

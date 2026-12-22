@@ -19,7 +19,7 @@ use crate::engine::TokizoraEngine;
 use crate::model::{
     Bucket, Buffers, CalendarItem, ChecklistItem, CoreError, ItemKind, LayerRole, RecurrenceTzMode, TimeMode, TripRole,
 };
-use crate::recurrence::{parse_rrule, rule_zone};
+use crate::recurrence::{check_readable, parse_rrule, rule_zone};
 
 pub(crate) const EXTRAS_PROP: &str = "X-TOKIZORA-ITEM";
 
@@ -179,6 +179,10 @@ impl Writer {
                 None => {}
             }
         }
+        // One damaged item must not keep the rest from being exported; asked for alone, it says why.
+        if self.extras {
+            roots.retain(|i| check_readable(i).is_ok());
+        }
         let mut used: HashSet<String> = HashSet::new();
         for item in &roots {
             let own = format!("{}@tokizora", item.id);
@@ -206,9 +210,13 @@ impl Writer {
         let mut changed = Vec::new();
         for exception in family {
             let Some(key) = exception.original_start_utc.as_deref() else { continue };
-            if exception.is_cancelled || exception.time_mode == TimeMode::Unscheduled {
+            // What the calendar can't show is left out here too, with its changed or skipped day.
+            if self.key(key, &item.time_mode, &zone).is_err() {
+                continue;
+            }
+            if exception.is_cancelled || exception.time_mode == TimeMode::Unscheduled || check_readable(exception).is_err() {
                 skipped.push(key);
-                if !exception.is_cancelled {
+                if !exception.is_cancelled && exception.time_mode == TimeMode::Unscheduled {
                     self.todo(exception, &format!("{}@tokizora", exception.id));
                 }
             } else {
