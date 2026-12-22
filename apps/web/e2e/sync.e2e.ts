@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { FakeCloud } from '../src/__tests__/fixtures/fakeCloud';
+import { SYNC_PREVIEW_KEY } from '../src/cloud/offered';
 import { CLOUD_PASSWORD, CLOUD_USER, installCloud } from './cloudHost';
 import { NOW, fixedEvent, openApp, openCard, topbarAction } from './fixtures';
 
@@ -7,7 +8,7 @@ const DINNER = fixedEvent('dinner', 'Dinner', '2026-12-08T18:00:00Z', '2026-12-0
 
 async function openDevice(page: Page, cloud: FakeCloud, items: object[] = []): Promise<void> {
   await installCloud(page, cloud);
-  await openApp(page, { snapshot: { version: 1, items } });
+  await openApp(page, { snapshot: { version: 1, items }, storage: { [SYNC_PREVIEW_KEY]: '1' } });
 }
 
 async function openSettings(page: Page): Promise<void> {
@@ -36,6 +37,13 @@ async function secondDevice(browser: Browser, cloud: FakeCloud, items: object[] 
   await openDevice(page, cloud, items);
   return page;
 }
+
+test('sync is not mentioned until it is offered', async ({ page }) => {
+  await openApp(page);
+  await topbarAction(page, 'Open settings');
+  await expect(page.getByTestId('settings-sheet')).toBeVisible();
+  await expect(page.getByTestId('account-section')).toHaveCount(0);
+});
 
 test('signing in sends nothing; turning sync on brings the calendar to a second device', async ({ page, browser }) => {
   const cloud = new FakeCloud();

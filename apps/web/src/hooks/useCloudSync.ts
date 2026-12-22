@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { isTauriRuntime, type CloudKeep, type CloudStatus } from '../bridge';
 import { account } from '../cloud/account';
+import { offersSync } from '../cloud/offered';
 import { supabase, supabaseServer } from '../cloud/supabase';
 import { SyncRunner, type SyncState } from '../cloud/syncRunner';
 import { SIGN_IN_EVENT, subscribe } from '../desktop/shell';
@@ -58,6 +59,9 @@ export function useCloudSync(): CloudSync {
   const runner = useRef<SyncRunner | null>(null);
 
   useEffect(() => {
+    if (!offersSync()) {
+      return undefined;
+    }
     const { data } = supabase().auth.onAuthStateChange((event, session) => {
       const next = session?.user;
       // Every hour the session is renewed: the same user must stay the same object.
