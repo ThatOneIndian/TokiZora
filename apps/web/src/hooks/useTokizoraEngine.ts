@@ -245,6 +245,10 @@ export interface UseTokizoraEngineResult {
   ) => Promise<EngineMutationResult | null>;
   /** Asks the engine for anything in `EngineAnswers`; null (with the reason shown) when it refuses. */
   ask: <M extends AskMethod>(request: AskRequest<M>) => Promise<EngineAnswers[M] | null>;
+  /** The same, but rejects: for work in the background, which has its own way to say so. */
+  askQuietly: <M extends AskMethod>(request: AskRequest<M>) => Promise<EngineAnswers[M]>;
+  /** Empties this device's calendar, for good. */
+  clearCalendar: () => Promise<void>;
   /** Runs any command as one undo step; `note` replaces the words of its undo note. */
   run: (command: Command, note?: string) => Promise<EngineMutationResult | null>;
   /** Shows what a change did, with Undo, and reads everything again. */
@@ -1637,6 +1641,19 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     [guarded],
   );
 
+  const askQuietly = useCallback(async <M extends AskMethod>(request: AskRequest<M>): Promise<EngineAnswers[M]> => {
+    const transport = transportRef.current;
+    if (!transport) {
+      throw new Error('The calendar is not open.');
+    }
+    return transport.ask(request, Date.now());
+  }, []);
+
+  const clearCalendar = useCallback(async (): Promise<void> => {
+    await transportRef.current?.resetCalendar([]);
+    setRevision((r) => r + 1);
+  }, []);
+
   const askLight = useCallback(
     (date: string) => ask({ method: 'skyLight', date, viewTz: preferences.viewTz }),
     [ask, preferences.viewTz],
@@ -1794,6 +1811,8 @@ export function useTokizoraEngine(): UseTokizoraEngineResult {
     applyLayerCommand,
     patchLayerSubscription,
     ask,
+    askQuietly,
+    clearCalendar,
     run,
     showChange,
     showInfo,

@@ -12,6 +12,7 @@ pub mod locale;
 pub mod login_item;
 pub mod settings;
 pub mod shell;
+pub mod sign_in;
 pub mod state;
 
 use tauri::Manager;
@@ -101,6 +102,7 @@ pub fn run() {
             shell::tokizora_dismiss_panel,
             shell::tokizora_open_main,
             files::tokizora_take_opened_files,
+            sign_in::tokizora_open_sign_in,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Tokizora desktop application");
@@ -111,6 +113,10 @@ pub fn run() {
             // Clicking the Dock icon brings the calendar back after its window was closed.
             tauri::RunEvent::Reopen { .. } => shell::show_main(_app),
             tauri::RunEvent::Opened { urls } => {
+                if let Some(answer) = urls.iter().find(|url| sign_in::is_answer(url)) {
+                    shell::show_main(_app);
+                    let _ = tauri::Emitter::emit_to(_app, shell::MAIN, sign_in::SIGN_IN_EVENT, answer.as_str());
+                }
                 let files = _app.state::<files::OpenedFiles>();
                 // Every file counts, so no short-circuiting here.
                 let added = urls.iter().filter_map(|url| url.to_file_path().ok()).filter(|path| files.add(path)).count();

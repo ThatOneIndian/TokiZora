@@ -6,6 +6,7 @@ import type { BackupController, TravelController } from '../hooks/useTokizoraEng
 import { DEMO_PROVIDER_LINE, TRAVEL_MODES } from '../travel';
 import { TravelAddressField } from './TravelAddressField';
 import { DesktopSettingsSection } from '../desktop/DesktopSettingsSection';
+import { AccountSection } from './AccountSection';
 import { BackupSection } from './BackupSection';
 import { TemplatesSection } from './TemplatesSection';
 import { DamagedSection } from './DamagedSection';
@@ -20,7 +21,6 @@ export interface SettingsSheetProps {
   enginePreferences: EnginePreferences;
   /** What this device says, for "As on this device". */
   deviceWeekStart?: WeekStart;
-  pendingSyncCount: number;
   viewTz: string;
   theme: ThemeChoice;
   /** Personal auto-travel settings; omitted in tests that do not exercise travel. */
@@ -64,7 +64,6 @@ export function SettingsSheet({
   visible,
   enginePreferences,
   deviceWeekStart = 'monday',
-  pendingSyncCount,
   viewTz,
   theme,
   travel,
@@ -87,52 +86,7 @@ export function SettingsSheet({
       onClose={onClose}
       testID="settings-sheet"
     >
-      <View style={styles.section}>
-        <SectionLabel>Sync</SectionLabel>
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: tokens.glass, borderColor: tokens.border },
-          ]}
-        >
-          <View style={styles.row}>
-            <View style={styles.rowText}>
-              <Text
-                style={[
-                  styles.rowTitle,
-                  { fontFamily: typography.uiFont, color: tokens.textPrimary },
-                ]}
-              >
-                Sync local-only items
-              </Text>
-              <Text style={body}>
-                Local-only items stay on this device unless you turn this on.
-                Hoshizora sync is coming soon, so today nothing leaves your
-                device either way.
-              </Text>
-            </View>
-            <Toggle
-              testID="toggle-sync-local-only"
-              label="Sync local-only items"
-              value={enginePreferences.syncLocalOnlyItems}
-              onChange={(next) =>
-                onSetEnginePreferences({ syncLocalOnlyItems: next })
-              }
-            />
-          </View>
-          <Text
-            style={[
-              styles.meta,
-              typography.tabularNumsStyle,
-              { fontFamily: typography.uiFont, color: tokens.textTertiary },
-            ]}
-          >
-            {pendingSyncCount === 0
-              ? 'Nothing waiting to sync'
-              : `${pendingSyncCount} waiting in the 5 s undo window`}
-          </Text>
-        </View>
-      </View>
+      <AccountSection />
 
       <View style={styles.section}>
         <SectionLabel>New repeating events follow</SectionLabel>
@@ -351,7 +305,7 @@ export function SettingsSheet({
           {...({ href: '/privacy', hrefAttrs: { target: '_blank', rel: 'noopener' } } as object)}
           style={[styles.meta, styles.footer, { fontFamily: typography.uiFont, color: tokens.textSecondary }]}
         >
-          Privacy policy · your calendar stays in this browser
+          Privacy policy · without sync, your calendar stays in this browser
         </Text>
       )}
     </Sheet>
