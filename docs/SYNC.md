@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Multi-Provider Sync & Privacy Mirroring Blueprint (`docs/SYNC.md`)
 
-> **Status:** Blueprint only (deferred; not in Round 2). Reference Postgres DDL lives in [`supabase/migrations/0001_initial_schema.sql`](../supabase/migrations/0001_initial_schema.sql) and is validated for syntax on PostgreSQL 17 but is **not wired to any live Supabase project**. Do not scaffold `crates/tokizora-sync` or live OAuth flows yet. The Round 2 desktop app only implements the local half of this design: the 5s debounce hook and a local `sync_outbox` with a no-op sink ([DESKTOP.md](./DESKTOP.md) sections 5-6). Visual treatment of sync states follows [BRAND.md](./BRAND.md).
+> **Status:** Blueprint only (deferred; not in Round 2). Reference Postgres DDL lives in [`supabase/migrations/20261222023615_initial_schema.sql`](../supabase/migrations/20261222023615_initial_schema.sql) and is validated for syntax on PostgreSQL 17 but is **not wired to any live Supabase project**. Do not scaffold `crates/tokizora-sync` or live OAuth flows yet. The Round 2 desktop app only implements the local half of this design: the 5s debounce hook and a local `sync_outbox` with a no-op sink ([DESKTOP.md](./DESKTOP.md) sections 5-6). Visual treatment of sync states follows [BRAND.md](./BRAND.md).
 
 ## 1. Crate Architecture (`crates/tokizora-sync`)
 
@@ -64,7 +64,7 @@ External calendar protocols (Google Calendar, Microsoft Graph, CalDAV/iCalendar)
 
 ---
 
-## 3. Canonical Postgres Schema & Security (`supabase/migrations/0001_initial_schema.sql`)
+## 3. Canonical Postgres Schema & Security (`supabase/migrations/20261222023615_initial_schema.sql`)
 
 All multi-device cloud state and server-side sync metadata live in 7 Postgres tables with **Row-Level Security (RLS) enabled on every table** and explicit `SELECT`, `INSERT`, `UPDATE`, and `DELETE` policies `TO authenticated` enforcing `(select auth.uid()) = user_id`:
 
@@ -167,7 +167,7 @@ Even if a user configures **bidirectional** mirror rules (`Calendar A -> Calenda
 
 ## 8. Provider Import & Sync Matrix (Tiered Architecture)
 
-> Schema: [`supabase/migrations/0002_sync_email_social.sql`](../supabase/migrations/0002_sync_email_social.sql) (Part A). Offline `.ics` parsing is already implemented in `crates/tokizora-core/src/ics.rs` (`parse_ics` / `TokizoraEngine::import_ics` / `WasmEngine.importIcs`).
+> Schema: [`supabase/migrations/20261222023839_sync_email_social.sql`](../supabase/migrations/20261222023839_sync_email_social.sql) (Part A). Offline `.ics` parsing is already implemented in `crates/tokizora-core/src/ics.rs` (`parse_ics` / `TokizoraEngine::import_ics` / `WasmEngine.importIcs`).
 
 Tokizora separates calendar ingestion into four clean tiers so users can bring in any calendar immediately without OAuth friction, while keeping external provider state isolated from Tokizora's Sidecar Metadata:
 
@@ -187,7 +187,7 @@ Tokizora separates calendar ingestion into four clean tiers so users can bring i
 
 ## 9. Email-to-Calendar Pipeline
 
-> Schema: [`supabase/migrations/0002_sync_email_social.sql`](../supabase/migrations/0002_sync_email_social.sql) (Part B: `inbound_email_addresses`, `inbound_email_drafts`, `purge_expired_inbound_drafts()`).
+> Schema: [`supabase/migrations/20261222023839_sync_email_social.sql`](../supabase/migrations/20261222023839_sync_email_social.sql) (Part B: `inbound_email_addresses`, `inbound_email_drafts`, `purge_expired_inbound_drafts()`).
 
 Users forward flight confirmations, restaurant reservations, or `.ics` invites to a personal revocable address (`add+<token>@in.tokizora.hoshizora.app`) without granting Tokizora OAuth read access to their inbox:
 
@@ -211,7 +211,7 @@ Users forward flight confirmations, restaurant reservations, or `.ics` invites t
 
 ## 10. Friends & Shared Calendars (Hoshizora Social Layer)
 
-> Schema: [`supabase/migrations/0002_sync_email_social.sql`](../supabase/migrations/0002_sync_email_social.sql) (Part C: `hoshizora_profiles`, `friendships`, `calendar_members`, `member_calendar_settings`, `calendar_invites`, `calendar_items` authorship/visibility, `calendar_busy_blocks()`, `calendar_member_roster()`, `shared_calendars_blocking_deletion()`).
+> Schema: [`supabase/migrations/20261222023839_sync_email_social.sql`](../supabase/migrations/20261222023839_sync_email_social.sql) (Part C: `hoshizora_profiles`, `friendships`, `calendar_members`, `member_calendar_settings`, `calendar_invites`, `calendar_items` authorship/visibility, `calendar_busy_blocks()`, `calendar_member_roster()`, `shared_calendars_blocking_deletion()`).
 
 ### 10.1 Suite-Wide Identity (`hoshizora_profiles`)
 - One profile per `auth.users` row (`handle` `^[a-z0-9_]{3,24}$`, `display_name`, `avatar_url`, `discoverable`, `home_time_zone`) shared across **Tokizora**, **Xpenzes**, and **Kotonoha** on the same Supabase auth project.

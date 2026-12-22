@@ -1,6 +1,5 @@
 -- =============================================================================
 -- Tokizora (時空) — 0003: origin-anchored recurrence + engine preferences
--- Reference schema only (not wired to a live Supabase project yet).
 --
 -- Mirrors tokizora-core r3 features:
 --   * FixedUtc recurring masters carry `recurrence_origin_tz` and

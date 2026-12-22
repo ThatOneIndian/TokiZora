@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Tokizora Calendar (時空) — 0002: Provider Import/Sync, Email-to-Calendar, Social
 -- ============================================================================
--- Additive migration on top of 0001_initial_schema.sql. Design: docs/SYNC.md
+-- Additive migration on top of 20261222023615_initial_schema.sql. Design: docs/SYNC.md
 -- sections 8 (provider import & sync matrix), 9 (email to calendar) and
 -- 10 (friends & shared calendars). Reference DDL only: NOT wired to a live
 -- Supabase project, no OAuth, no edge functions.

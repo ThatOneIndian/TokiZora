@@ -32,8 +32,10 @@ reads nothing private.
 
 ## Schema and migrations
 
-- `supabase/migrations/` holds the schema. `0001`–`0003` are the reference sync
-  schema. `calendars` and `calendar_items` use `text` ids with primary key
+- `supabase/migrations/` holds the schema, applied to the hosted project on
+  2026-12-22. Older notes call the three sync migrations `0001`
+  (`initial_schema`), `0002` (`sync_email_social`) and `0003`
+  (`recurrence_tz_and_engine_prefs`). `calendars` and `calendar_items` use `text` ids with primary key
   `(id, user_id)` (ids are unique per owner; every user has a `"local"`
   calendar), so every calendar lookup also matches its owner.
 - New migration: `npx supabase migration new <name>`.
