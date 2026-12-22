@@ -8,4 +8,8 @@
         <exclude domain="sharedpref" />
         <exclude domain="external" />
     </cloud-backup>
+    <!-- Two phones can't share one sign-in: the server would end both. -->
+    <device-transfer>
+        <exclude domain="sharedpref" path="account.xml" />
+    </device-transfer>
 </data-extraction-rules>

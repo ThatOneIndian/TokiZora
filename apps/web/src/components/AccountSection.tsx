@@ -127,6 +127,7 @@ function Field({
 
 function SignIn(): React.ReactElement {
   const text = useText();
+  const { status } = useCloud();
   const { busy, error, note, run } = useAction();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -139,10 +140,12 @@ function SignIn(): React.ReactElement {
   };
   return (
     <>
-      <Text style={text.body}>
-        Your calendar is on this device only. Sign in to have it on your other devices too. Nothing is sent until you turn
-        sync on.
-      </Text>
+      {status?.userId ? null : (
+        <Text style={text.body}>
+          Your calendar is on this device only. Sign in to have it on your other devices too. Nothing is sent until you turn
+          sync on.
+        </Text>
+      )}
       <Field testID="account-email" label="Email" value={email} onChange={setEmail} onSubmit={signIn} autoComplete="email" />
       <Field
         testID="account-password"

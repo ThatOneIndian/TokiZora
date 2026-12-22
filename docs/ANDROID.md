@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Native Android Blueprint (`docs/ANDROID.md`)
 
-> **Status:** first version built 2026-12-12 (`apps/android`, phones, local only). Section 1 describes what exists. Sections 2 to 5 are the original blueprint: the Glance widgets, two-way CalendarContract bridge and sync in them are not built, and where they disagree with section 1, section 1 is right.
+> **Status:** first version built 2026-12-12 (`apps/android`, phones; account sync since 2026-12-22). Section 1 describes what exists. Sections 2 to 5 are the original blueprint: the Glance widgets, two-way CalendarContract bridge and background sync in them are not built, and where they disagree with section 1, section 1 is right.
 > Visual rules: [BRAND.md](./BRAND.md).
 
 ## 1. What exists
@@ -15,7 +15,8 @@
 
 **Decisions that differ from the blueprint below**
 - **JSON, one snapshot file, no Room or Hilt**, for the same reasons as iOS. The file (`tokizora.json` in the app's private storage) is replaced in one step; a damaged one is set aside, never overwritten. `everyEngineFieldSurvivesAKotlinEdit` fails if a field is lost in Kotlin.
-- **No internet permission**, and cloud backup is switched off, so the calendar cannot leave the phone through the app. Copying to a new phone directly still works.
+- **Account sync** ([SYNC.md](./SYNC.md) section 11), off until the user signs in and turns it on in Settings, Sync. `cloud/` holds the account (Supabase Auth over REST with OkHttp; Google through the browser with PKCE and a `com.hoshizora.tokizora.app://auth-callback` link), the server calls with the change feed, and `SyncRunner`, the Kotlin twin of the web's; `model/CloudSync.kt` joins them to the store. It listens while the app is on screen; an edit made just before leaving is still sent if Android lets the app finish. The session is in its own `account` preferences, which are never backed up or copied to a new phone. Passkeys and Sign in with Apple are not on Android yet.
+- The internet permission is only for that. Cloud backup is switched off; copying the calendar to a new phone directly still works.
 - `minSdk` 28, `targetSdk` 36. The application id is `com.hoshizora.tokizora.app`, as on iOS (the Kotlin package and `namespace` stay `app.hoshizora.tokizora`).
 
 **Fonts:** `res/font` holds the same variable Outfit and Cormorant Garamond files as iOS (SIL Open Font License, stated inside each file). `時空` uses the phone's serif because Cormorant has no kanji.
@@ -99,7 +100,7 @@
 
 **First-run setup** (`ui/SetupSheet.kt`, `model/FirstRun.kt`): one bottom sheet, "Make it yours", on the very first open and never again. `FirstRun.isDue` is a pure rule: never marked, no saved calendar, no stored settings, and the app was not updated (`firstInstallTime == lastUpdateTime`), so an update over older data stays quiet. `MainActivity` decides it before anything is saved and writes the mark first, so a crash never brings it back; a file another app handed over is asked about before the sheet. Rows: Theme (previews live), Week starts on, Holidays (None, Japan, United States; None clears the others), phone calendars and alerts. The switches ask for their permission through the same `rememberAsk` as Settings, and a refusal turns the switch back off without a word. Done applies the choices through `CalendarStore.applySetup`: at most one `setPreferences`, then a fresh engine from its own snapshot takes over through the same `takeOver` as a restore, so there is no toast and nothing to undo; Skip, Back and swiping away change nothing. Not verified: the permission dialogs on the sheet by hand, and TalkBack.
 
-**Not in this version:** writing to the phone's calendars, sharing calendars, a tablet layout, sync.
+**Not in this version:** writing to the phone's calendars, sharing calendars, a tablet layout.
 
 ### Build and test
 
@@ -133,7 +134,7 @@ The bundle is `app/build/outputs/bundle/release/app-release.aab`. Code shrinking
 Play Console needs these before the first internal release:
 - **Exact alarms** (`USE_EXACT_ALARM`): declare the app as a calendar; Play allows the permission for calendar apps.
 - **Full-screen intent** (`USE_FULL_SCREEN_INTENT`, used only for an alert the user set to ring like an alarm): declare it. Play grants it by default only to calling and alarm apps, so on Android 14 and later it starts off and the app already asks once (`Alarms.shouldAskFullScreen`); without it the alert is an ordinary notification.
-- **Data safety**: nothing is collected or shared, and there is no internet permission.
+- **Data safety**: with sync, the email address, user id and calendar content are collected for app functionality, optional, encrypted in transit and deletable in the app. Change the answers in Play before a build with sync leaves the beta.
 - **Privacy policy URL**, content rating and target audience.
 
 ---

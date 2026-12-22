@@ -4,9 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.hoshizora.tokizora.cloud.SyncedCalendar
 import app.hoshizora.tokizora.core.Backup
 import app.hoshizora.tokizora.core.BackupSummary
 import app.hoshizora.tokizora.core.CalendarItem
+import app.hoshizora.tokizora.core.CloudConflict
+import app.hoshizora.tokizora.core.CloudKeep
+import app.hoshizora.tokizora.core.CloudStatus
 import app.hoshizora.tokizora.core.DeviceContent
 import app.hoshizora.tokizora.core.DayNote
 import app.hoshizora.tokizora.core.DeviceLocale
@@ -58,6 +62,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import kotlinx.serialization.json.JsonArray
 
 /** App state: the engine, what is on screen, and saving. All engine calls from screens go through here. */
 class CalendarStore(
@@ -716,6 +721,66 @@ class CalendarStore(
     fun undo() = change(ToastAction.Redo) { it.undo() }
     fun redo() = change { it.redo() }
 
+    // Account sync. The records only pass through; `CloudSync` runs it.
+
+    /** What the engine knows of the sync: its account, unsent changes, conflicts. */
+    val cloud: CloudStatus get() = query { engine.cloudStatus() } ?: CloudStatus()
+
+    /** Starts syncing with an account, or stops with null. The calendar stays either way. */
+    fun link(userId: String?) {
+        if (!isReady || engine.cloudStatus().userId == userId) return
+        engine.cloudUnlink()
+        if (userId != null) engine.cloudLink(userId)
+        revision++
+        persist()
+    }
+
+    val synced: SyncedCalendar = object : SyncedCalendar {
+        override val cursor get() = engine.cloudStatus().cursor
+        override fun toPush(nowMs: Long) = engine.cloudPush(nowMs)
+
+        override fun apply(records: JsonArray, cursor: Long) {
+            val applied = engine.cloudApply(records, cursor)
+            if (applied.changed) {
+                didChange()
+                updateTravel()
+            }
+            if (applied.conflictIds.isNotEmpty()) toast = Toast("Changed on two devices. Choose a version in Settings, Sync.")
+            persist(isShown = applied.changed)
+        }
+
+        override fun pushed(sent: JsonArray, taken: JsonArray) {
+            engine.cloudPushed(sent, taken)
+            revision++
+            persist(isShown = false)
+        }
+    }
+
+    /** Settles an item that was changed on two devices. */
+    fun resolve(conflict: CloudConflict, keep: CloudKeep) {
+        change { it.cloudResolve(conflict.itemId, keep) }
+        // The other version stayed: no edit, but one conflict less to keep.
+        if (keep == CloudKeep.Theirs) {
+            revision++
+            persist()
+        }
+    }
+
+    /** Leaves nothing on this phone. False (and a message) when that could not be saved. */
+    fun clear(): Boolean {
+        val next = Engine()
+        try {
+            file.write(next.snapshot())
+        } catch (_: IOException) {
+            fail("The calendar is still on this device: it couldn’t be removed.")
+            return false
+        }
+        kept.delete()
+        keptSummary = null
+        takeOver(next)
+        return true
+    }
+
     private fun change(then: ToastAction = ToastAction.Undo, body: (Engine) -> MutationResult?): Boolean {
         if (!isReady) {
             load()
@@ -736,10 +801,11 @@ class CalendarStore(
         return true
     }
 
-    private fun persist() {
+    /** [isShown]: widgets and alerts may look different now. */
+    private fun persist(isShown: Boolean = true) {
         try {
             file.write(engine.snapshot())
-            onSaved()
+            if (isShown) onSaved()
         } catch (_: IOException) {
             toast = Toast("This change isn’t saved yet. Check that your phone has free space.", isError = true)
         }
