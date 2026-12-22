@@ -11,7 +11,7 @@
 | **Desktop App** (macOS/Win/Linux) | **Tauri v2**, the core in-process, local SQLite, the `apps/web` UI | **Built**, checked on macOS only (`apps/desktop`, `docs/DESKTOP.md`) |
 | **iPhone App** | **Native Swift + SwiftUI** + WidgetKit + EventKit (reading) | **Built**, local only, checked in the simulator (`apps/ios`, `docs/IOS.md`) |
 | **Android App** | **Native Kotlin + Jetpack Compose** + RemoteViews widgets + CalendarContract (reading) | **Built**, local only, checked in the emulator (`apps/android`, `docs/ANDROID.md`) |
-| **iPad and Android tablet layouts** | The same two apps | Later (`docs/FEATURE_PLAN.md` section 4) |
+| **iPad and Android tablet layouts** | The same two apps | First version (`docs/IOS.md`, `docs/ANDROID.md`) |
 | **Sync & Cloud Backend** | **Rust (`tokizora-sync`)** + Supabase + Google/MS/CalDAV | **Document in `docs/SYNC.md` + SQL schema only** |
 
 ---

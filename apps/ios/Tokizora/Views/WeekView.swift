@@ -7,18 +7,21 @@ struct WeekView: View {
     let openDraft: (ItemDraft) -> Void
     let openTrip: (String) -> Void
     let openDay: (String) -> Void
+    /// The chosen day is marked while a panel beside the week shows it.
+    var isChosenMarked = false
 
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.verticalSizeClass) private var verticalSize
+    @Environment(\.room) private var room
     @ScaledMetric(relativeTo: .body) private var hour = 64.0
     @ScaledMetric(relativeTo: .caption) private var gutter = 44.0
     @ScaledMetric(relativeTo: .caption) private var seam = 36.0
     @State private var position = ScrollPosition()
 
     var body: some View {
-        let count = WeekLayout.days(isLandscape: verticalSize == .compact, size: textSize)
+        let count = WeekLayout.days(isLandscape: verticalSize == .compact || room != .phone, size: textSize)
         let first = WeekLayout.first(of: store.selectedDay, count: count, weekStart: store.weekStart)
         let days = (0..<count).map { CivilTime.addDays(first, $0) }
         let projected = days.compactMap { store.day($0, hourHeight: hour, seamHeight: seam) }
@@ -93,6 +96,7 @@ struct WeekView: View {
                         Text(CivilTime.title(day, "d")).font(.ui(17, isToday ? .semibold : .regular)).monospacedDigit()
                             .foregroundStyle(isToday ? theme.goldText : theme.textPrimary)
                             .lineLimit(1).fixedSize().frame(minWidth: 34, minHeight: 34)
+                            .background(isChosenMarked && day == store.selectedDay ? theme.gold.opacity(0.16) : .clear, in: .circle)
                             .overlay(Circle().strokeBorder(isToday ? theme.gold : .clear, lineWidth: 1.5))
                     }
                     .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
@@ -110,11 +114,14 @@ struct WeekView: View {
 
     /// Trips and all-day items of each day, above the hours. Two each, then one "+2 more" for the whole band.
     @ViewBuilder private func allDay(_ days: [ProjectedDay]) -> some View {
-        let rows = days.map { $0.contextRibbons + $0.allDayItems }
-        if rows.contains(where: { !$0.isEmpty }) {
+        // On an iPad a trip is one bar over its days; in a phone's narrow columns each day says it.
+        let hasBars = room != .phone && !TripBars.trips(in: days).isEmpty
+        let rows = days.map { (room == .phone ? $0.contextRibbons : []) + $0.allDayItems }
+        if hasBars || rows.contains(where: { !$0.isEmpty }) {
             let isOpen = store.openAllDay.contains("week")
             let hidden = rows.map { $0.count - AllDayDrawer.visible($0.count, open: false) }.max() ?? 0
             VStack(spacing: 0) {
+                if hasBars { TripBars(days: days, openDraft: openDraft, openTrip: openTrip).padding(.leading, gutter).padding(.top, 4) }
                 HStack(alignment: .top, spacing: 0) {
                     Color.clear.frame(width: gutter, height: 1)
                     ForEach(Array(zip(days, rows)), id: \.0.date) { _, items in

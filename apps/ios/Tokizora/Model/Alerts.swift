@@ -134,7 +134,7 @@ final class Alerts: NSObject {
         if ahead.count > included {
             let content = UNMutableNotificationContent()
             content.title = "Open Tokizora to keep your alerts coming"
-            content.body = "iPhone only holds a limited number of upcoming alerts."
+            content.body = "\(Device.name) only holds a limited number of upcoming alerts."
             content.sound = .default
             let wait = ahead[included].fireDate.timeIntervalSince(now)
             requests.append(UNNotificationRequest(identifier: moreId, content: content,

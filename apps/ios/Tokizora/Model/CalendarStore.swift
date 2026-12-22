@@ -94,7 +94,7 @@ final class CalendarStore {
             adopt(engine)
             if let gone = try? engine.purgeTrash(), gone > 0 { persist() } // What has been in the trash for thirty days.
         } catch {
-            toast = Toast(text: "Your calendar can’t be opened right now. Unlock your iPhone and try again.", isError: true)
+            toast = Toast(text: "Your calendar can’t be opened right now. Unlock your \(Device.name) and try again.", isError: true)
         }
     }
 
@@ -127,7 +127,7 @@ final class CalendarStore {
             adopt(try Engine(snapshot: saved))
             return true
         } catch {
-            toast = Toast(text: "Those choices couldn’t be saved. Check that your iPhone has free space.", isError: true)
+            toast = Toast(text: "Those choices couldn’t be saved. Check that your \(Device.name) has free space.", isError: true)
             return false
         }
     }
@@ -435,7 +435,7 @@ final class CalendarStore {
     func restore(_ text: String) -> Bool {
         guard isReady else {
             load()
-            toast = Toast(text: "Your calendar can’t be opened right now. Unlock your iPhone and try again.", isError: true)
+            toast = Toast(text: "Your calendar can’t be opened right now. Unlock your \(Device.name) and try again.", isError: true)
             return false
         }
         let next: Engine, restored: Restored
@@ -452,7 +452,7 @@ final class CalendarStore {
             try file.write(next.snapshot())
         } catch {
             if let kept { try? FileManager.default.removeItem(at: kept) }
-            toast = Toast(text: "Your calendar wasn’t replaced, because it couldn’t be saved. Check that your iPhone has free space.", isError: true)
+            toast = Toast(text: "Your calendar wasn’t replaced, because it couldn’t be saved. Check that your \(Device.name) has free space.", isError: true)
             return false
         }
         if let kept {
@@ -895,7 +895,7 @@ final class CalendarStore {
         do {
             try file.write(engine.snapshot())
         } catch {
-            toast = Toast(text: "This change isn’t saved yet. Check that your iPhone has free space.", isError: true)
+            toast = Toast(text: "This change isn’t saved yet. Check that your \(Device.name) has free space.", isError: true)
         }
         updateWidget()
     }

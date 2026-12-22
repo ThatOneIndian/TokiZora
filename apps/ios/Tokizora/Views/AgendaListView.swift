@@ -10,7 +10,6 @@ struct AgendaListView: View {
 
     @Environment(CalendarStore.self) private var store
     @Environment(\.theme) private var theme
-    @Environment(\.dynamicTypeSize) private var textSize
     @State private var blocks: [AgendaList.Block] = []
     /// The loaded days, in whole days from today.
     @State private var reach = -0...30
@@ -97,7 +96,7 @@ struct AgendaListView: View {
                     .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine).accessibilityLabel("Note: \(note.text)")
                 }
                 if rows.isEmpty, notes[date] == nil { quiet("Nothing planned") }
-                ForEach(rows) { row($0, date: date) }
+                ForEach(rows) { AgendaRowView(row: $0, openDraft: openDraft, openTrip: openTrip) }
             }
         case let .quiet(from, to):
             quiet(AgendaList.quietLine(from: from, to: to))
@@ -121,8 +120,19 @@ struct AgendaListView: View {
             .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).padding(.horizontal, 16)
             .accessibilityIdentifier("agenda-quiet")
     }
+}
 
-    private func row(_ row: AgendaList.Row, date: String) -> some View {
+/// One item of a day, as Agenda and the iPad's side panel list it.
+struct AgendaRowView: View {
+    let row: AgendaList.Row
+    let openDraft: (ItemDraft) -> Void
+    let openTrip: (String) -> Void
+
+    @Environment(CalendarStore.self) private var store
+    @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
         return Button { row.isTrip ? openTrip(row.item.id) : openDraft(store.draft(row.item)) } label: {
             HStack(spacing: 10) {

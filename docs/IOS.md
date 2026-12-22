@@ -1,6 +1,6 @@
 # Tokizora (`時空`) — Native iOS & iPadOS (`docs/IOS.md`)
 
-> **Status:** first version built 2026-12-12 (`apps/ios`, iPhone, local only). Sections 1 and 2 describe what exists. Sections 3 and 4 are still blueprint: the widgets and the EventKit reading that exist are described in section 1; writing to EventKit is not built.
+> **Status:** first version built 2026-12-12 (`apps/ios`, iPhone, local only); iPad layouts since 2026-12-22. Sections 1 and 2 describe what exists. Sections 3 and 4 are still blueprint: the widgets and the EventKit reading that exist are described in section 1; writing to EventKit is not built.
 > Visual rules: [BRAND.md](./BRAND.md).
 
 ## 1. What exists
@@ -9,7 +9,7 @@
 | :--- | :--- | :--- |
 | Bridge crate | `crates/tokizora-uniffi` | UniFFI 0.33. `TokizoraFfiEngine`: `new`, `fromSnapshotJson`, `dispatchJson(request, nowMs)`, `canUndo`, `canRedo`. `nowMs` defaults to the system clock. |
 | Swift package | `apps/ios/TokizoraCoreKit` | `Models.swift` mirrors the JSON types; `Engine.swift` is the typed wrapper. The xcframework and `Generated/` are build output and not committed. |
-| App | `apps/ios/Tokizora` | SwiftUI, iOS 18+, iPhone, portrait. Day, Month, To do, Settings, Quick Add, editor. |
+| App | `apps/ios/Tokizora` | SwiftUI, iOS 18+, iPhone (portrait) and iPad. Day, Month, To do, Settings, Quick Add, editor. |
 | Widget | `apps/ios/TokizoraWidget`, `apps/ios/Shared` | Agenda for the home and lock screen, Month for the home screen. `Shared` is compiled into both the app and the widget. |
 | Tests | `apps/ios/TokizoraTests`, `TokizoraUITests` | Model and storage tests, and runs through the UI: Quick Add → edit → undo, choosing a time by dragging, moving, resizing and searching, and automatic travel with the month. |
 
@@ -102,7 +102,9 @@
 
 **Copies shown once:** The core merges the same event across calendars; CopiesViews.swift draws CopiesStrip on EventCard and CopiesNote in the form; the Calendars page switch Show every copy calls CalendarStore.setShowEveryCopy.
 
-**Not in this version:** writing to EventKit, sharing calendars, iPad layout, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
+**iPad** (`Views/Room.swift`, `WideMonthView.swift`, `SidePanel.swift`): only the window's size counts (`Room.of`, set in `RootView`, read as `@Environment(\.room)`), so a narrow iPad window gets the iPhone's layout. From 700 points wide (`.wide`, an iPad upright) Week has seven days with a bar per trip, the header has arrows, Year is four across, and Month's cells hold as many titles as fit, each opening its own event, with start times where a column is 110 points or more. From 1000 points (`.panel`, an iPad on its side) the view switch moves into the header and Day, Week and Month get a 320-point panel: a small month (not beside Month), the chosen day (not beside Day) and what waits this week. With the panel a tap on a day in Month or Week chooses it and a second tap opens it; the header's panel button hides it (`AppSettings.sidePanel`). To do, Settings and Agenda stay 720 points wide, and an iPad turns freely in every view. With a keyboard: ⌘N Quick Add, ⌘F search, ⌘T today. Texts name the device through `Device.name`. `PadUITests` runs on an iPad simulator in the `Mobile` workflow's iPad job, which uploads its pictures. Not verified: a real iPad, Stage Manager, an Apple Pencil, VoiceOver.
+
+**Not in this version:** writing to EventKit, sharing calendars, sync. Never run on a physical iPhone: none is available, so the simulator is the test target. Have a tester try it on a real one before any release.
 
 ## 2. Build and test
 

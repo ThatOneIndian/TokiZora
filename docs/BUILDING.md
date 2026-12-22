@@ -11,6 +11,7 @@ neither (and cannot download the Android SDK), so there are two ways to build th
 | :--- | :--- | :--- | :--- |
 | Android app | `ubuntu-latest` | `npm run build:android-core`, `npm run test:android`, `./gradlew :app:assembleDebug` | `android`: debug APK and lint/test reports |
 | iPhone app | `xcode-27` | `npm run build:ios-core`, `npm run test:ios` on the newest iPhone simulator in the image | `ios`: simulator `Tokizora.app` and the `.xcresult` |
+| iPad app | `xcode-27` | the same build, then only `PadUITests` on an 11-inch iPad Pro simulator | `ipad`: the same, and the tests' pictures |
 
 It runs on pushes to `master` and on pull requests that touch `crates/tokizora-core`, `crates/tokizora-uniffi`,
 `apps/ios`, `apps/android`, the two build scripts, `Cargo.*` or `package.json`, and by hand from the

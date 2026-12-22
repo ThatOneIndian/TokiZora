@@ -19,7 +19,7 @@ final class Backups {
         var words: String {
             switch self {
             case .gone: "The folder for copies can’t be found. Choose it again."
-            case .noSpace: "There isn’t enough space for a copy. Free some space on your iPhone or in the folder’s drive."
+            case .noSpace: "There isn’t enough space for a copy. Free some space on your \(Device.name) or in the folder’s drive."
             case .other: "The last copy couldn’t be saved. Check the folder, or choose it again."
             }
         }
@@ -294,7 +294,7 @@ extension Backups {
     nonisolated static func shownName(_ folder: URL) -> String {
         switch folder.lastPathComponent {
         case "com~apple~CloudDocs": "iCloud Drive"
-        case "File Provider Storage": "On My iPhone"
+        case "File Provider Storage": "On My \(Device.name)"
         case let name: name
         }
     }

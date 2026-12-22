@@ -154,7 +154,7 @@ This lifts CLAUDE.md's "do not wire live Supabase/OAuth yet" rule, so update CLA
 - **Local MCP server on the Mac — M.** Lets Claude and other assistants search, find time, create and run "Running late" through the desktop app's engine, on that computer only. Reclaim, Vimcal and Akiflow ship MCP.
 - **Japanese — L.** Japanese UI text in all apps and a Japanese Quick Add grammar (`明日15時 歯医者`, `来週の月曜`). Rokuyō and Japanese era years as optional display. Fantastical parses Japanese.
 - **Calendar sets — S.** Named groups of visible calendars (Work, Personal, Trip), switched with one tap.
-- **iPad and Android tablet layouts — L.**
+- **iPad and Android tablet layouts — L.** First version done 2026-12-22 (IOS.md, ANDROID.md).
 - **Focus timer, and a Live Activity for the current event or Running late — M.**
 - **Habits — M.** Simple tracking, not auto-scheduling.
 - **Booking links and meeting polls — L,** after sync.

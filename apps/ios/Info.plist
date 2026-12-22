@@ -25,9 +25,9 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Scans a flyer or a printed page so Tokizora can find the events on it. The picture stays on your iPhone.</string>
+	<string>Scans a flyer or a printed page so Tokizora can find the events on it. The picture stays on your device.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Shows the events in your iPhone’s calendars next to the ones in Tokizora. They stay on your iPhone.</string>
+	<string>Shows the events in your device’s calendars next to the ones in Tokizora. They stay on your device.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

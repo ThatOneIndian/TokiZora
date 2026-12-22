@@ -16,6 +16,7 @@ struct RootView: View {
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab = Tab.calendar
+    @State private var room = Room.of(UIScreen.main.bounds.size, isPad: Room.isPad)
     @State private var draft: ItemDraft?
     @State private var quickAddOpen = false
     @State private var quickAddText = ""
@@ -49,12 +50,15 @@ struct RootView: View {
         TabView(selection: $tab) {
             page { CalendarView(openDraft: edit, openTrip: { trip = OpenTrip(id: $0) }, openSearch: { searchOpen = true }, openFindTime: { findTimeOpen = true }) }
                 .tabItem { Label("Calendar", systemImage: "calendar") }.tag(Tab.calendar)
-            page { TodoView(openDraft: { draft = $0 }) }
+            page { TodoView(openDraft: { draft = $0 }).readableWidth() }
                 .tabItem { Label("To do", systemImage: "checklist") }.tag(Tab.todo)
-            SettingsView()
+            SettingsView().readableWidth().background(theme.sky.ignoresSafeArea())
                 .tabItem { Label("Settings", systemImage: "gearshape") }.tag(Tab.settings)
         }
         .tint(theme.goldText)
+        // The whole window, so that the keyboard does not turn an iPad into a phone.
+        .background { Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { room = .of($0, isPad: Room.isPad) }.ignoresSafeArea() }
+        .environment(\.room, room)
         .sheet(isPresented: $quickAddOpen) { QuickAddSheet(text: quickAddText).themed(theme) }
         .sheet(isPresented: $searchOpen, onDismiss: openFound) {
             SearchView { hit in
@@ -148,7 +152,7 @@ struct RootView: View {
         if let next, next.item.isHoliday { return holiday = next.item }
         guard let next, next.item.isFromDevice else { return draft = next }
         deviceEvent = device.event(next.item.id).map { OpenDeviceEvent(id: next.item.id, event: $0) }
-        if deviceEvent == nil { store.toast = .init(text: "That event is no longer in your iPhone’s calendar.", isError: true) }
+        if deviceEvent == nil { store.toast = .init(text: "That event is no longer in your \(Device.name)’s calendar.", isError: true) }
     }
 
     /// What a shortcut or the Control Center control asked for.
@@ -235,7 +239,7 @@ struct RootView: View {
                             .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
                     }
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                    .accessibilityLabel("Quick add")
+                    .accessibilityLabel("Quick add").keyboardShortcut("n")
                     .accessibilityIdentifier("quick-add")
                 }
                 .padding(.horizontal, 16)

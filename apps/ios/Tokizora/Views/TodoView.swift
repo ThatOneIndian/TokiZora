@@ -61,7 +61,7 @@ struct TodoView: View {
                     .accessibilityIdentifier("todo-fold-\(title)")
                     Spacer()
                     if canAdd {
-                        Button { openDraft(newTask(in: span)) } label: { Image(systemName: "plus").frame(width: 44, height: 44).contentShape(.rect) }
+                        Button { openDraft(Self.newTask(in: span, zone: store.settings.viewZone)) } label: { Image(systemName: "plus").frame(width: 44, height: 44).contentShape(.rect) }
                             .foregroundStyle(theme.goldText).accessibilityLabel("Add to \(title.lowercased())").accessibilityIdentifier("todo-add-\(title)")
                     }
                 }
@@ -70,10 +70,10 @@ struct TodoView: View {
         }
     }
 
-    private func newTask(in span: Bucket.Span?) -> ItemDraft {
+    static func newTask(in span: Bucket.Span?, zone: TimeZone) -> ItemDraft {
         var item = CalendarItem(id: Engine.newId(), kind: .task, title: "", timeMode: .unscheduled)
-        item.bucket = span.map { Bucket(span: $0, from: CivilTime.day(.now, in: store.settings.viewZone)) }
-        return ItemDraft(item: item, isNew: true, viewZone: store.settings.viewZone)
+        item.bucket = span.map { Bucket(span: $0, from: CivilTime.day(.now, in: zone)) }
+        return ItemDraft(item: item, isNew: true, viewZone: zone)
     }
 
     private func row(_ item: CalendarItem, in section: String) -> some View {
