@@ -166,7 +166,7 @@ Migrations: `PRAGMA user_version` + embedded `migrations/NNNN_*.sql` run in orde
 
 ### 5.1 Local schema (`migrations/0001_local.sql`)
 
-Local tables intentionally track `supabase/migrations/0001_initial_schema.sql` column names so a future sync layer maps rows 1:1, with these **deliberate differences**: no `user_id`/RLS (single local user); **`id` and `calendar_id` are `TEXT`** because core ids are free-form strings (seed ids look like `seed-ctx-q4-sprint`, the default calendar id is `"local"`); enums use the Postgres snake_case spelling; booleans are `INTEGER 0/1`.
+Local tables intentionally track `supabase/migrations/20261222023615_initial_schema.sql` column names so a future sync layer maps rows 1:1, with these **deliberate differences**: no `user_id`/RLS (single local user); **`id` and `calendar_id` are `TEXT`** because core ids are free-form strings (seed ids look like `seed-ctx-q4-sprint`, the default calendar id is `"local"`); enums use the Postgres snake_case spelling; booleans are `INTEGER 0/1`.
 
 ```sql
 CREATE TABLE calendar_items (

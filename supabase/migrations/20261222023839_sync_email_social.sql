@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Tokizora Calendar (時空) — 0002: Provider Import/Sync, Email-to-Calendar, Social
 -- ============================================================================
--- Additive migration on top of 0001_initial_schema.sql. Design: docs/SYNC.md
+-- Additive migration on top of 20261222023615_initial_schema.sql. Design: docs/SYNC.md
 -- sections 8 (provider import & sync matrix), 9 (email to calendar) and
 -- 10 (friends & shared calendars). Reference DDL only: NOT wired to a live
 -- Supabase project, no OAuth, no edge functions.
@@ -91,7 +91,7 @@ COMMENT ON COLUMN public.connected_accounts.vault_secret_id IS
 CREATE TABLE public.calendar_subscriptions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  calendar_id uuid NOT NULL,
+  calendar_id text NOT NULL,
   url_vault_secret_id uuid NOT NULL,
   display_host text NOT NULL,
   poll_interval_min integer NOT NULL DEFAULT 60
@@ -114,7 +114,7 @@ CREATE TABLE public.calendar_subscriptions (
     FOREIGN KEY (calendar_id, user_id)
     REFERENCES public.calendars(id, user_id)
     ON DELETE CASCADE,
-  CONSTRAINT calendar_subscriptions_calendar_uq UNIQUE (calendar_id)
+  CONSTRAINT calendar_subscriptions_calendar_uq UNIQUE (user_id, calendar_id)
 );
 
 COMMENT ON COLUMN public.calendar_subscriptions.url_vault_secret_id IS
@@ -182,7 +182,7 @@ CREATE POLICY calendar_subscriptions_delete_own
 CREATE TABLE public.import_batches (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  calendar_id uuid NOT NULL,
+  calendar_id text NOT NULL,
   source text NOT NULL
     CHECK (source IN ('ics_file', 'ics_feed', 'email', 'share_target')),
   source_label text NOT NULL DEFAULT '',
@@ -226,9 +226,9 @@ CREATE POLICY import_batches_delete_own
   USING ((select auth.uid()) = user_id);
 
 CREATE TABLE public.item_provenance (
-  item_id uuid PRIMARY KEY,
+  item_id text NOT NULL,
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  calendar_id uuid NOT NULL,
+  calendar_id text NOT NULL,
   batch_id uuid,
   source text NOT NULL
     CHECK (source IN ('ics_file', 'ics_feed', 'email', 'share_target')),
@@ -240,6 +240,8 @@ CREATE TABLE public.item_provenance (
     CHECK (message_id_hash IS NULL OR message_id_hash ~ '^[0-9a-f]{64}$'),
   imported_at timestamptz NOT NULL DEFAULT now(),
 
+  CONSTRAINT item_provenance_pkey
+    PRIMARY KEY (item_id, user_id),
   CONSTRAINT item_provenance_item_user_fk
     FOREIGN KEY (item_id, user_id)
     REFERENCES public.calendar_items(id, user_id)
@@ -253,7 +255,7 @@ CREATE TABLE public.item_provenance (
     REFERENCES public.import_batches(id, user_id)
     ON DELETE SET NULL (batch_id),
   CONSTRAINT item_provenance_calendar_uid_uq
-    UNIQUE (calendar_id, ical_uid, recurrence_id)
+    UNIQUE (user_id, calendar_id, ical_uid, recurrence_id)
 );
 
 CREATE INDEX item_provenance_user_id_idx ON public.item_provenance (user_id);
@@ -369,7 +371,7 @@ CREATE TABLE public.inbound_email_drafts (
     CHECK (message_id_hash ~ '^[0-9a-f]{64}$'),
   draft_index smallint NOT NULL DEFAULT 0 CHECK (draft_index >= 0),
   ical_uid text,
-  confirmed_item_id uuid,
+  confirmed_item_id text,
   received_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL DEFAULT (now() + interval '30 days'),
   resolved_at timestamptz,
@@ -643,7 +645,7 @@ GRANT EXECUTE ON FUNCTION public.find_profile_by_handle(text) TO authenticated;
 
 CREATE TABLE public.calendar_members (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  calendar_id uuid NOT NULL,
+  calendar_id text NOT NULL,
   owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   member_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   role text NOT NULL
@@ -658,7 +660,7 @@ CREATE TABLE public.calendar_members (
     REFERENCES public.calendars(id, user_id)
     ON DELETE CASCADE,
   CONSTRAINT calendar_members_not_owner_chk CHECK (member_user_id <> owner_id),
-  CONSTRAINT calendar_members_calendar_member_uq UNIQUE (calendar_id, member_user_id)
+  CONSTRAINT calendar_members_calendar_member_uq UNIQUE (owner_id, calendar_id, member_user_id)
 );
 
 CREATE INDEX calendar_members_calendar_id_idx ON public.calendar_members (calendar_id);
@@ -667,7 +669,8 @@ CREATE INDEX calendar_members_member_user_id_idx ON public.calendar_members (mem
 CREATE INDEX calendar_members_invited_by_idx ON public.calendar_members (invited_by);
 
 CREATE OR REPLACE FUNCTION public.is_calendar_member(
-  p_calendar_id uuid,
+  p_owner_id uuid,
+  p_calendar_id text,
   p_min_role text DEFAULT 'viewer'
 )
 RETURNS boolean
@@ -680,18 +683,20 @@ AS $$
     EXISTS (
       SELECT 1 FROM public.calendars c
       WHERE c.id = p_calendar_id
+        AND c.user_id = p_owner_id
         AND c.user_id = (select auth.uid())
     )
     OR EXISTS (
       SELECT 1 FROM public.calendar_members m
-      WHERE m.calendar_id = p_calendar_id
+      WHERE m.owner_id = p_owner_id
+        AND m.calendar_id = p_calendar_id
         AND m.member_user_id = (select auth.uid())
         AND public.calendar_role_rank(m.role) >= public.calendar_role_rank(p_min_role)
     );
 $$;
 
-REVOKE ALL ON FUNCTION public.is_calendar_member(uuid, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.is_calendar_member(uuid, text) TO authenticated;
+REVOKE ALL ON FUNCTION public.is_calendar_member(uuid, text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_calendar_member(uuid, text, text) TO authenticated;
 
 -- Provider-linked layers expose sync cursors and external ids; they can never
 -- be shared. Only local-only Tokizora layers (connected_account_id IS NULL).
@@ -706,6 +711,7 @@ BEGIN
     IF EXISTS (
       SELECT 1 FROM public.calendars c
       WHERE c.id = NEW.calendar_id
+        AND c.user_id = NEW.owner_id
         AND (c.connected_account_id IS NOT NULL OR c.is_read_only)
     ) THEN
       RAISE EXCEPTION 'only local, writable Tokizora layers can be shared'
@@ -738,19 +744,19 @@ ALTER TABLE public.calendar_members ENABLE ROW LEVEL SECURITY;
 -- Everyone on a calendar (any role) can see who else is on it.
 CREATE POLICY calendar_members_select_member
   ON public.calendar_members FOR SELECT TO authenticated
-  USING (public.is_calendar_member(calendar_id, 'free_busy'));
+  USING (public.is_calendar_member(owner_id, calendar_id, 'free_busy'));
 
 -- Owner changes roles.
 CREATE POLICY calendar_members_update_owner
   ON public.calendar_members FOR UPDATE TO authenticated
-  USING (public.is_calendar_member(calendar_id, 'owner'))
-  WITH CHECK (public.is_calendar_member(calendar_id, 'owner'));
+  USING (public.is_calendar_member(owner_id, calendar_id, 'owner'))
+  WITH CHECK (public.is_calendar_member(owner_id, calendar_id, 'owner'));
 
 -- Owner removes anyone; a member can leave at any time.
 CREATE POLICY calendar_members_delete_owner_or_self
   ON public.calendar_members FOR DELETE TO authenticated
   USING (
-    public.is_calendar_member(calendar_id, 'owner')
+    public.is_calendar_member(owner_id, calendar_id, 'owner')
     OR member_user_id = (select auth.uid())
   );
 
@@ -760,7 +766,8 @@ CREATE POLICY calendar_members_delete_owner_or_self
 
 CREATE TABLE public.member_calendar_settings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  calendar_id uuid NOT NULL REFERENCES public.calendars(id) ON DELETE CASCADE,
+  calendar_id text NOT NULL,
+  owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   show_on_home boolean NOT NULL DEFAULT true,
   color_override text
@@ -771,11 +778,16 @@ CREATE TABLE public.member_calendar_settings (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
 
-  CONSTRAINT member_calendar_settings_calendar_user_uq UNIQUE (calendar_id, user_id)
+  CONSTRAINT member_calendar_settings_calendar_owner_fk
+    FOREIGN KEY (calendar_id, owner_id)
+    REFERENCES public.calendars(id, user_id)
+    ON DELETE CASCADE,
+  CONSTRAINT member_calendar_settings_calendar_user_uq UNIQUE (owner_id, calendar_id, user_id)
 );
 
 CREATE INDEX member_calendar_settings_user_id_idx ON public.member_calendar_settings (user_id);
 CREATE INDEX member_calendar_settings_calendar_id_idx ON public.member_calendar_settings (calendar_id);
+CREATE INDEX member_calendar_settings_owner_id_idx ON public.member_calendar_settings (owner_id);
 
 CREATE TRIGGER set_member_calendar_settings_updated_at
   BEFORE UPDATE ON public.member_calendar_settings
@@ -791,7 +803,7 @@ CREATE POLICY member_calendar_settings_insert_own
   ON public.member_calendar_settings FOR INSERT TO authenticated
   WITH CHECK (
     (select auth.uid()) = user_id
-    AND public.is_calendar_member(calendar_id, 'free_busy')
+    AND public.is_calendar_member(owner_id, calendar_id, 'free_busy')
   );
 CREATE POLICY member_calendar_settings_update_own
   ON public.member_calendar_settings FOR UPDATE TO authenticated
@@ -810,7 +822,8 @@ SET search_path = ''
 AS $$
 BEGIN
   DELETE FROM public.member_calendar_settings
-  WHERE calendar_id = OLD.calendar_id AND user_id = OLD.member_user_id;
+  WHERE owner_id = OLD.owner_id AND calendar_id = OLD.calendar_id
+    AND user_id = OLD.member_user_id;
   RETURN OLD;
 END;
 $$;
@@ -828,7 +841,7 @@ CREATE TRIGGER calendar_members_cleanup_settings_trg
 
 CREATE TABLE public.calendar_invites (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  calendar_id uuid NOT NULL,
+  calendar_id text NOT NULL,
   owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   invited_by uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   kind text NOT NULL
@@ -877,7 +890,7 @@ ALTER TABLE public.calendar_invites ENABLE ROW LEVEL SECURITY;
 CREATE POLICY calendar_invites_select_owner_or_invitee
   ON public.calendar_invites FOR SELECT TO authenticated
   USING (
-    public.is_calendar_member(calendar_id, 'owner')
+    public.is_calendar_member(owner_id, calendar_id, 'owner')
     OR invitee_user_id = (select auth.uid())
   );
 
@@ -885,7 +898,7 @@ CREATE POLICY calendar_invites_select_owner_or_invitee
 CREATE POLICY calendar_invites_insert_owner
   ON public.calendar_invites FOR INSERT TO authenticated
   WITH CHECK (
-    public.is_calendar_member(calendar_id, 'owner')
+    public.is_calendar_member(owner_id, calendar_id, 'owner')
     AND invited_by = (select auth.uid())
     AND use_count = 0
     AND accepted_at IS NULL
@@ -905,21 +918,21 @@ CREATE POLICY calendar_invites_insert_owner
 -- Owner may revoke / extend; the use counter is only moved by the functions.
 CREATE POLICY calendar_invites_update_owner
   ON public.calendar_invites FOR UPDATE TO authenticated
-  USING (public.is_calendar_member(calendar_id, 'owner'))
-  WITH CHECK (public.is_calendar_member(calendar_id, 'owner'));
+  USING (public.is_calendar_member(owner_id, calendar_id, 'owner'))
+  WITH CHECK (public.is_calendar_member(owner_id, calendar_id, 'owner'));
 
 -- Owner deletes; an invited friend can decline (delete) their own invite.
 CREATE POLICY calendar_invites_delete_owner_or_invitee
   ON public.calendar_invites FOR DELETE TO authenticated
   USING (
-    public.is_calendar_member(calendar_id, 'owner')
+    public.is_calendar_member(owner_id, calendar_id, 'owner')
     OR invitee_user_id = (select auth.uid())
   );
 
 -- Redeem a link/email token. Generic failure (no oracle for which condition
 -- failed). The plaintext token never touches a table.
 CREATE OR REPLACE FUNCTION public.redeem_calendar_invite(p_token text)
-RETURNS uuid
+RETURNS text
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
@@ -952,7 +965,7 @@ BEGIN
 
   INSERT INTO public.calendar_members (calendar_id, owner_id, member_user_id, role, invited_by)
   VALUES (v_inv.calendar_id, v_inv.owner_id, v_uid, v_inv.role, v_inv.invited_by)
-  ON CONFLICT (calendar_id, member_user_id) DO NOTHING;
+  ON CONFLICT (owner_id, calendar_id, member_user_id) DO NOTHING;
   GET DIAGNOSTICS v_inserted = ROW_COUNT;
 
   IF v_inserted = 1 THEN
@@ -969,7 +982,7 @@ GRANT EXECUTE ON FUNCTION public.redeem_calendar_invite(text) TO authenticated;
 
 -- Accept a direct friend invite addressed to the caller.
 CREATE OR REPLACE FUNCTION public.accept_calendar_invite(p_invite_id uuid)
-RETURNS uuid
+RETURNS text
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
@@ -993,7 +1006,7 @@ BEGIN
 
   INSERT INTO public.calendar_members (calendar_id, owner_id, member_user_id, role, invited_by)
   VALUES (v_inv.calendar_id, v_inv.owner_id, v_uid, v_inv.role, v_inv.invited_by)
-  ON CONFLICT (calendar_id, member_user_id) DO NOTHING;
+  ON CONFLICT (owner_id, calendar_id, member_user_id) DO NOTHING;
 
   UPDATE public.calendar_invites
   SET use_count = 1, accepted_by = v_uid, accepted_at = pg_catalog.now()
@@ -1055,20 +1068,20 @@ CREATE TRIGGER calendar_items_track_authorship_trg
 -- row access at all (rank 1 < viewer 2).
 CREATE POLICY calendar_items_select_member
   ON public.calendar_items FOR SELECT TO authenticated
-  USING (public.is_calendar_member(calendar_id, 'viewer'));
+  USING (public.is_calendar_member(user_id, calendar_id, 'viewer'));
 
 CREATE POLICY calendar_items_insert_member
   ON public.calendar_items FOR INSERT TO authenticated
-  WITH CHECK (public.is_calendar_member(calendar_id, 'editor'));
+  WITH CHECK (public.is_calendar_member(user_id, calendar_id, 'editor'));
 
 CREATE POLICY calendar_items_update_member
   ON public.calendar_items FOR UPDATE TO authenticated
-  USING (public.is_calendar_member(calendar_id, 'editor'))
-  WITH CHECK (public.is_calendar_member(calendar_id, 'editor'));
+  USING (public.is_calendar_member(user_id, calendar_id, 'editor'))
+  WITH CHECK (public.is_calendar_member(user_id, calendar_id, 'editor'));
 
 CREATE POLICY calendar_items_delete_member
   ON public.calendar_items FOR DELETE TO authenticated
-  USING (public.is_calendar_member(calendar_id, 'editor'));
+  USING (public.is_calendar_member(user_id, calendar_id, 'editor'));
 
 -- RESTRICTIVE: ANDs with every permissive policy above (owner policies
 -- included), so a private / busy-only event is hidden from everyone except its
@@ -1087,7 +1100,7 @@ CREATE POLICY calendar_items_visibility_author_only
 -- Members read the layer row (name/colour/tz) of calendars they belong to, any role.
 CREATE POLICY calendars_select_member
   ON public.calendars FOR SELECT TO authenticated
-  USING (public.is_calendar_member(id, 'free_busy'));
+  USING (public.is_calendar_member(user_id, id, 'free_busy'));
 
 -- ----------------------------------------------------------------------------
 -- C7. Busy blocks for free_busy members (and a safe view for everyone)
@@ -1098,12 +1111,13 @@ CREATE POLICY calendars_select_member
 -- inside the viewport window; `is_cancelled` lets it suppress overrides.
 
 CREATE OR REPLACE FUNCTION public.calendar_busy_blocks(
-  p_calendar_id uuid,
+  p_owner_id uuid,
+  p_calendar_id text,
   p_from timestamptz,
   p_to timestamptz
 )
 RETURNS TABLE (
-  block_id uuid,
+  block_id text,
   time_mode text,
   start_utc timestamptz,
   end_utc timestamptz,
@@ -1113,7 +1127,7 @@ RETURNS TABLE (
   start_date date,
   end_date date,
   rrule text,
-  recurrence_master_id uuid,
+  recurrence_master_id text,
   original_start_utc timestamptz,
   is_cancelled boolean
 )
@@ -1126,8 +1140,9 @@ AS $$
          i.origin_tz, i.start_date, i.end_date, i.rrule,
          i.recurrence_master_id, i.original_start_utc, i.is_cancelled
   FROM public.calendar_items i
-  WHERE i.calendar_id = p_calendar_id
-    AND public.is_calendar_member(p_calendar_id, 'free_busy')
+  WHERE i.user_id = p_owner_id
+    AND i.calendar_id = p_calendar_id
+    AND public.is_calendar_member(p_owner_id, p_calendar_id, 'free_busy')
     AND i.item_kind = 'event'
     AND i.time_mode <> 'unscheduled'
     AND (
@@ -1144,11 +1159,11 @@ AS $$
     );
 $$;
 
-REVOKE ALL ON FUNCTION public.calendar_busy_blocks(uuid, timestamptz, timestamptz) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.calendar_busy_blocks(uuid, timestamptz, timestamptz) TO authenticated;
+REVOKE ALL ON FUNCTION public.calendar_busy_blocks(uuid, text, timestamptz, timestamptz) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.calendar_busy_blocks(uuid, text, timestamptz, timestamptz) TO authenticated;
 
 -- Member roster with display info, without widening hoshizora_profiles RLS.
-CREATE OR REPLACE FUNCTION public.calendar_member_roster(p_calendar_id uuid)
+CREATE OR REPLACE FUNCTION public.calendar_member_roster(p_owner_id uuid, p_calendar_id text)
 RETURNS TABLE (user_id uuid, role text, handle text, display_name text, avatar_url text, home_time_zone text)
 LANGUAGE sql
 STABLE
@@ -1158,23 +1173,24 @@ AS $$
   SELECT u.user_id, u.role, p.handle, p.display_name, p.avatar_url, p.home_time_zone
   FROM (
     SELECT c.user_id AS user_id, 'owner'::text AS role
-    FROM public.calendars c WHERE c.id = p_calendar_id
+    FROM public.calendars c WHERE c.id = p_calendar_id AND c.user_id = p_owner_id
     UNION ALL
     SELECT m.member_user_id, m.role
-    FROM public.calendar_members m WHERE m.calendar_id = p_calendar_id
+    FROM public.calendar_members m
+    WHERE m.owner_id = p_owner_id AND m.calendar_id = p_calendar_id
   ) u
   LEFT JOIN public.hoshizora_profiles p ON p.user_id = u.user_id
-  WHERE public.is_calendar_member(p_calendar_id, 'free_busy');
+  WHERE public.is_calendar_member(p_owner_id, p_calendar_id, 'free_busy');
 $$;
 
-REVOKE ALL ON FUNCTION public.calendar_member_roster(uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.calendar_member_roster(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.calendar_member_roster(uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.calendar_member_roster(uuid, text) TO authenticated;
 
 -- Pre-flight for account deletion: shared calendars the caller owns that still
 -- have other members. Ownership must be transferred (or the calendar deleted
 -- for all, with notice) before the account can be removed. See docs/SYNC.md 10.9.
 CREATE OR REPLACE FUNCTION public.shared_calendars_blocking_deletion()
-RETURNS TABLE (calendar_id uuid, name text, member_count bigint)
+RETURNS TABLE (calendar_id text, name text, member_count bigint)
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
@@ -1182,7 +1198,7 @@ SET search_path = ''
 AS $$
   SELECT c.id, c.name, pg_catalog.count(m.id)
   FROM public.calendars c
-  JOIN public.calendar_members m ON m.calendar_id = c.id
+  JOIN public.calendar_members m ON m.calendar_id = c.id AND m.owner_id = c.user_id
   WHERE c.user_id = (select auth.uid())
   GROUP BY c.id, c.name;
 $$;
@@ -1194,7 +1210,7 @@ GRANT EXECUTE ON FUNCTION public.shared_calendars_blocking_deletion() TO authent
 -- C8. Realtime (guarded: the publication exists on Supabase, not on bare Postgres)
 -- ----------------------------------------------------------------------------
 -- postgres_changes honours RLS, so members only receive rows they can SELECT.
--- Clients subscribe per calendar: filter `calendar_id=eq.<uuid>` (Realtime
+-- Clients subscribe per calendar: filter `calendar_id=eq.<id>` (plus `user_id` client-side) (Realtime
 -- filters cannot express a membership join).
 DO $$
 BEGIN

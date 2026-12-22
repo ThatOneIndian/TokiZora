@@ -42,3 +42,9 @@ xcuserdata/
 /apps/android/app/src/main/jniLibs/
 /apps/android/app/src/main/kotlin/uniffi/
 .idea/
+
+# Env files (may hold secrets; public Supabase values are documented in docs/SUPABASE.md)
+.env
+.env.local
+.env.*.local
+!.env.example

@@ -14,7 +14,7 @@
   4. `apps/desktop` — Tauri v2 desktop host linking `tokizora-core` in-process (local SQLite store, `TauriCoreTransport` behind `CoreBridge`), per `docs/DESKTOP.md`.
   5. `crates/tokizora-uniffi` + `apps/ios` — UniFFI bridge and native SwiftUI iPhone app (local only), per `docs/IOS.md`.
   6. `apps/android` — native Kotlin/Compose phone app on the same UniFFI bridge (local only), per `docs/ANDROID.md`.
-  7. `supabase/migrations/` — Reference Postgres schema (`0001`–`0003`; do NOT wire live Supabase/OAuth yet).
+  7. `supabase/` — Hosted Supabase project `slcmgxjqikichsekvylu` (cloud sync + accounts), per `docs/SUPABASE.md`: migrations, `config.jsonc` (auth), and the web client in `apps/web/src/cloud/`. Calendar-provider OAuth (Google/Outlook/iCloud calendars) is still docs-only; Sign in with Google/Apple for Tokizora accounts is in scope.
   8. `docs/` — Blueprints and brand (`DESKTOP.md`, `IOS.md`, `ANDROID.md`, `SYNC.md`, `BRAND.md`, `TRAVEL.md`, `ROADMAP.md`, `FEATURE_PLAN.md`).
 - **DO NOT IMPLEMENT YET (Docs Only):**
   - Do NOT scaffold live provider sync crates, inbound-email services, or Google/Outlook/iCloud OAuth flows. Offline `.ics` import is in scope.
